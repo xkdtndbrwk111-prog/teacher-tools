@@ -6,7 +6,7 @@ $legacy=Join-Path $env:LOCALAPPDATA 'TeacherToolsLocal'
 New-Item -ItemType Directory -Path $legacy -Force|Out-Null
 Set-Content -LiteralPath (Join-Path $legacy 'keep.txt') 'untouched'
 $manifest=Get-Content -LiteralPath (Join-Path $Package 'manifest.json') -Raw|ConvertFrom-Json
-$root=Join-Path $env:LOCALAPPDATA ('TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-'+$manifest.source.Substring(0,32))
+$root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
 $setup=Join-Path $Package 'Setup.exe'
 function Invoke-Setup([string]$mode,[int]$expected){
  $p=Start-Process -FilePath $setup -ArgumentList "--ci-smoke $mode" -PassThru
@@ -31,7 +31,25 @@ Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result')
 if((Get-Content -LiteralPath $keep -Raw).Trim() -cne 'preserve'){throw 'Native data lost'}
 if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched' -or @(Get-ChildItem -LiteralPath $legacy -Force).Count -ne 1){throw 'Legacy data changed'}
 foreach($port in @(17439,4188,4189)){if(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue){throw 'Listener survived'}}
-Write-Host 'PASS native startup, port collision refusal, tamper refusal, reopen and legacy data preservation'
+# Start the installed launcher itself, not the extracted installer.
+$installed=Join-Path $root 'Setup.exe'
+$p=Start-Process -FilePath $installed -ArgumentList '--ci-installed window' -PassThru
+if(!$p.WaitForExit(120000)){$p.Kill();throw 'Installed launcher timed out'}
+if($p.ExitCode -ne 0){throw ('Installed launcher failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw))}
+$p.Dispose()
+# A different build identity must not create a second installation or replace data.
+$manifestFile=Join-Path $Package 'manifest.json'
+$originalManifest=[IO.File]::ReadAllBytes($manifestFile)
+try{
+ $other=Get-Content -LiteralPath $manifestFile -Raw|ConvertFrom-Json
+ $other.source=if($other.source -eq ('a'*40)){'b'*40}else{'a'*40}
+ [IO.File]::WriteAllText($manifestFile,($other|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+ Invoke-Setup window 1
+ if(@(Get-ChildItem -LiteralPath (Split-Path $root -Parent) -Directory).Count -ne 1){throw 'Build-specific second installation created'}
+ if((Get-Content -LiteralPath $keep -Raw).Trim() -cne 'preserve'){throw 'Other installer changed data'}
+ if((Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw|ConvertFrom-Json).source -cne $manifest.source){throw 'Other installer changed installed identity'}
+}finally{[IO.File]::WriteAllBytes($manifestFile,$originalManifest)}
+Write-Host 'PASS native startup, fixed installation identity, installed launcher, second build refusal and legacy data preservation'
 
 # Exercise actual signed runtime replacement with a disposable test key. No release key/feed.
 $p=Start-Process -FilePath $setup -ArgumentList '--ci-update-cycle' -PassThru

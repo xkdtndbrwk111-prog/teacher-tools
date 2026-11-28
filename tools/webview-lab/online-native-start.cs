@@ -19,6 +19,9 @@ internal static class OnlineNativeStart {
  const int Port=17439;
  const string Version="1.66.43-field-a1";
  const string ParentName="TeacherToolsWebView2OnlinePilotNative";
+ // Stable native install identity, not a commit or a release number. Retain the
+ // lab root shape required by the native children until field approval.
+ const string InstallName="hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1";
  static readonly string[] Required={"bin/HOJA-Native-Launch-Lab.exe","bin/HOJA-Native-Server.exe","bin/Microsoft.Web.WebView2.Core.dll","bin/Microsoft.Web.WebView2.WinForms.dll","bin/WebView2Loader.dll","local/TeacherToolsLocal/dashboard.html","local/TeacherToolsLocal/asset-book-reader-host.zip"};
  static readonly string[] Forbidden={"bin/HOJA-Field-Static.exe","bin/field-manager.zip","bin/field-game.zip"};
  static void Require(bool ok,string msg){if(!ok)throw new IOException(msg);}
@@ -170,7 +173,8 @@ internal static class OnlineNativeStart {
  [STAThread] static int Main(string[] args){
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
-  bool installed=args.Length==1&&args[0]=="--start";
+  bool ciInstalled=args.Length==2&&args[0]=="--ci-installed"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+  bool installed=ciInstalled||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&args.Length!=0)return 2;
   string root=null;
   try{
@@ -178,7 +182,7 @@ internal static class OnlineNativeStart {
    string manifest=Path.Combine(package,"manifest.json");Plain(package);var m=Load(manifest);
    string local=Environment.GetEnvironmentVariable("LOCALAPPDATA");Require(!String.IsNullOrEmpty(local)&&Path.IsPathRooted(local),"Missing local profile");
    local=Path.GetFullPath(local);Dir(local);string parent=Path.Combine(local,ParentName);Dir(parent);
-   root=Path.Combine(parent,"hoja-webview-lab-"+m.Source.Substring(0,32));
+   root=Path.Combine(parent,InstallName);
    Require(!installed||String.Equals(package,root,StringComparison.OrdinalIgnoreCase),"Wrong installed start location");
    using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
     PortFree();
@@ -193,15 +197,24 @@ internal static class OnlineNativeStart {
       }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
      }
     }
-    Verify(root,m);
-    Require(Hash(Path.Combine(root,"manifest.json"))==Hash(manifest),"Installed manifest mismatch");
-    if(ciUpdate)CiUpdateCycle(root,m);
-    else Run(root,ci,ci?args[1]:"window");
-    if(ci)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
+    // Re-running Setup with another package must never overwrite the stable
+    // installation. Future signed updates use the installed inventory, not the
+    // extracted Setup directory. A different setup can be used only on a fresh PC.
+    string installedManifest=Path.Combine(root,"manifest.json");
+    Require(Hash(installedManifest)==Hash(manifest),"Another version is already installed. Use the installed launcher; existing data has been preserved.");
+    var installedInventory=Load(installedManifest);
+    var paths=new List<string>();foreach(Entry e in installedInventory.Files)paths.Add(e.Path);
+    var kernel=new NativeUpdateKernel(root,paths);
+    if(kernel.Recover())File.WriteAllText(Path.Combine(root,"native-recovery.result"),"PASS incomplete update rolled back before startup");
+    else kernel.ClearCompleted();
+    Verify(root,installedInventory);
+    if(ciUpdate)CiUpdateCycle(root,installedInventory);
+    else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"window");
+    if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
    }
    return 0;
   }catch(Exception e){
-   if(ci||ciUpdate){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
+   if(ci||ciUpdate||ciInstalled){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
    else MessageBox.Show(e.Message,"HOJA WebView2 online pilot",MessageBoxButtons.OK,MessageBoxIcon.Error);
    return 1;
   }
