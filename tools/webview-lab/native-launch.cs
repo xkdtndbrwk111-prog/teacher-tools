@@ -484,6 +484,13 @@ internal sealed class NativeBoardLaunch : Form {
             }
             await Task.Delay(100);
         }
+        if(label=="automatic seasonal backdrop"){
+            string diagnostic="unavailable";
+            try{
+                diagnostic=await browser.CoreWebView2.ExecuteScriptAsync(@"(()=>{const c=document.getElementById('ttBackdropScene'),b=document.getElementById('ttBackdrop');let pixel=null,pixelError=null;try{if(c)pixel=Array.from(c.getContext('2d').getImageData(384,128,1,1).data)}catch(e){pixelError=e.name}const state=e=>e?{hidden:e.hidden,display:getComputedStyle(e).display,visibility:getComputedStyle(e).visibility,rect:[e.clientWidth,e.clientHeight]}:null;return {canvas:state(c),backdrop:state(b),width:c?.width,height:c?.height,pixel,pixelError,documentHidden:document.hidden,focus:window.ttMediaFocusActive?.(),assets:performance.getEntriesByType('resource').filter(r=>/museum-[^/?]+[.](webp|png)/i.test(r.name)).slice(-20).map(r=>({name:new URL(r.name).pathname.split('/').pop(),status:r.responseStatus,bytes:r.decodedBodySize,duration:Math.round(r.duration)}))}})()");
+            }catch(Exception ex){diagnostic=ex.GetType().Name;}
+            throw new IOException("Field ledger timeout: "+label+"; backdrop diagnostics="+diagnostic);
+        }
         throw new IOException("Field ledger timeout: "+label);
     }
     async void VerifyFieldCoins(){
