@@ -454,6 +454,63 @@ internal sealed class NativeBoardLaunch : Form {
     }
 #if NATIVE_FIELD_PILOT
     CoreWebView2Frame fieldGameFrame;
+    CoreWebView2Frame canvaBenchFrame;
+    bool canvaBenchActive;
+    const string CanvaBenchUrl="https://www.canva.com/design/DAHbK9cH-I4/nM4K4QI4Pq-8XoJghlnFMQ/view?embed";
+    bool CanvaBenchDocument(string raw){return canvaBenchActive&&raw==CanvaBenchUrl;}
+    bool CanvaBenchResource(string raw,string method,bool document){
+        if(!canvaBenchActive)return false;
+        if(document)return method=="GET"&&CanvaBenchDocument(raw);
+        Uri u;if(!Uri.TryCreate(raw,UriKind.Absolute,out u))return false;
+        string h=u.Host;
+        if(!(h=="canva.com"||h.EndsWith(".canva.com",StringComparison.Ordinal)||h=="canvausercontent.com"||h.EndsWith(".canvausercontent.com",StringComparison.Ordinal)||h=="canvacdn.com"||h.EndsWith(".canvacdn.com",StringComparison.Ordinal)))return false;
+        return FieldProviderPolicy.Resource(raw,method,false);
+    }
+    // Disposable online CI only: same real view, warm cache, alternating focus states.
+    // rAF is a scheduling proxy, not decoded video FPS or slide transition latency.
+    async Task<string> CanvaBenchEval(CoreWebView2Frame frame,string js){
+        var t=frame.ExecuteScriptAsync(js);
+        if(await Task.WhenAny(t,Task.Delay(3000))!=t)throw new IOException("Canva frame script timeout");
+        return await t;
+    }
+    async Task<string> VerifyCanvaBench(CoreWebView2 core){
+        canvaBenchActive=true;
+        try{
+            Require(await core.ExecuteScriptAsync("(()=>{document.getElementById('ttMediaOpen').click();return true})()")=="true","meeting launcher");
+            await FieldBoardWait("!!document.querySelector('[data-media-tool=meeting] .mm-tile')&&document.getElementById('ttMediaDialog').open","meeting card",20);
+            Require(await core.ExecuteScriptAsync("(()=>{const c=document.querySelector('[data-media-tool=meeting]');c.querySelector('.mm-tile').click();c.querySelector('.mm-back-actions button').click();return document.querySelector('#ttMediaStage iframe')?.src==='"+CanvaBenchUrl+"'})()")=="true","default Canva view");
+            bool ready=false;
+            for(int i=0;i<20;i++){
+                var frame=canvaBenchFrame;
+                if(frame!=null)try{
+                    if(await CanvaBenchEval(frame,"(()=>location.href.startsWith('https://www.canva.com/design/')&&document.readyState==='complete'&&!!document.querySelector('canvas,svg image, [role=img]')&&document.visibilityState==='visible')()")=="true"){ready=true;break;}
+                }catch(System.Runtime.InteropServices.COMException){}
+                await Task.Delay(400);
+            }
+            if(!ready)return "CANVA BENCH INCONCLUSIVE: actual viewer not verified (provider, policy, or readiness)";
+            await core.ExecuteScriptAsync(@"(()=>{const style=[...document.querySelectorAll('style')].find(s=>s.textContent.includes('body:has(> #ttMediaDialog[open].mm-playing) #ttBackdrop'));if(!style)throw Error('focus style not found');window.__benchFocusOriginal=window.ttMediaFocusActive;window.__benchFocusStyle=style;return true})()");
+            const string sample=@"(()=>{window.__hojaBenchSample=null;const gaps=[],start=performance.now();let prev=start;function tick(t){gaps.push(t-prev);prev=t;if(t-start<2400){requestAnimationFrame(tick);return}gaps.sort((a,b)=>a-b);window.__hojaBenchSample={elapsed:Math.round(t-start),frames:gaps.length,p50:Math.round(gaps[Math.floor(gaps.length*.5)]*10)/10,p95:Math.round(gaps[Math.floor(gaps.length*.95)]*10)/10,over50:gaps.filter(g=>g>50).length,visible:!document.hidden}}requestAnimationFrame(tick);return true})()";
+            var output=new System.Collections.Generic.List<string>();
+            foreach(bool enabled in new[]{false,true,true,false}){
+                string state=enabled?"true":"false";
+                Require(await core.ExecuteScriptAsync("(()=>{const on="+state+";window.__benchFocusStyle.sheet.disabled=!on;window.ttMediaFocusActive=on?window.__benchFocusOriginal:()=>false;return window.ttMediaFocusActive()===on&&getComputedStyle(document.getElementById('ttBackdrop')).visibility===(on?'hidden':'visible')})()")=="true","focus A/B switch");
+                await Task.Delay(300);
+                var frame=canvaBenchFrame;if(frame==null)throw new IOException("Canva frame lost");
+                Require(await core.ExecuteScriptAsync(sample)=="true","parent sample start");
+                Require(await CanvaBenchEval(frame,sample)=="true","viewer sample start");
+                await Task.Delay(2700);
+                string parent=await core.ExecuteScriptAsync("window.__hojaBenchSample");
+                string child=await CanvaBenchEval(frame,"window.__hojaBenchSample");
+                if(parent=="null"||child=="null"||child.Contains("\"visible\":false"))return "CANVA BENCH INCONCLUSIVE: incomplete or hidden frame sample";
+                output.Add("{\"focus\":"+state+",\"board\":"+parent+",\"viewer\":"+child+"}");
+            }
+            return "CANVA BENCH LIVE RAF (proxy, ABBA): ["+String.Join(",",output)+"]";
+        }catch(Exception e){return "CANVA BENCH INCONCLUSIVE: "+e.GetType().Name+" "+e.Message;}
+        finally{
+            canvaBenchActive=false;canvaBenchFrame=null;
+            // Restore and close below before returning to the remaining board tests.
+        }
+    }
     async Task FieldFrameWait(string js,string label,int count){
         for(int i=0;i<count;i++){
             var f=fieldGameFrame;
@@ -600,8 +657,8 @@ internal sealed class NativeBoardLaunch : Form {
         }
         if(File.Exists(Path.Combine(root,"field-smoke.flag")))core.FrameCreated+=(s,e)=>{
             var f=e.Frame;
-            f.NavigationStarting+=(x,y)=>{if(FieldGame(y.Uri))fieldGameFrame=f;};
-            f.Destroyed+=(x,y)=>{if(Object.ReferenceEquals(fieldGameFrame,f))fieldGameFrame=null;};
+            f.NavigationStarting+=(x,y)=>{if(FieldGame(y.Uri))fieldGameFrame=f;if(CanvaBenchDocument(y.Uri))canvaBenchFrame=f;};
+            f.Destroyed+=(x,y)=>{if(Object.ReferenceEquals(fieldGameFrame,f))fieldGameFrame=null;if(Object.ReferenceEquals(canvaBenchFrame,f))canvaBenchFrame=null;};
         };
 #endif
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
@@ -611,6 +668,7 @@ internal sealed class NativeBoardLaunch : Form {
             bool allowed=Lab.Local(e.Uri)||e.Uri=="about:blank";
 #if NATIVE_FIELD_PILOT
             if(!allowed&&FieldGame(e.Uri))allowed=true;
+            if(!allowed&&CanvaBenchDocument(e.Uri))allowed=true;
             if(!allowed&&File.Exists(Path.Combine(root,"field-provider-live.flag")))allowed=FieldProviderPolicy.Frame(e.Uri);
 #endif
             if(!allowed)e.Cancel=true;
@@ -663,6 +721,7 @@ internal sealed class NativeBoardLaunch : Form {
              }
 #endif
              if(!allowed&&e.Request.Uri==Origin+"/api/open-manager"&&e.Request.Method=="POST")allowed=true;
+             if(!allowed&&CanvaBenchResource(e.Request.Uri,e.Request.Method,e.ResourceContext==CoreWebView2WebResourceContext.Document))allowed=true;
             if(!allowed&&File.Exists(Path.Combine(root,"field-provider-live.flag")))allowed=FieldProviderPolicy.Resource(e.Request.Uri,e.Request.Method,e.ResourceContext==CoreWebView2WebResourceContext.Document);
 #endif
             if(!allowed)e.Response=env.CreateWebResourceResponse(new MemoryStream(),403,"Lab blocked","Content-Type: text/plain");
@@ -751,6 +810,13 @@ internal sealed class NativeBoardLaunch : Form {
             Require(ready,"field game actual protocol 4 ready");
             Require(await core.ExecuteScriptAsync("(()=>{document.getElementById('miniBack').click();return !document.getElementById('miniGames').open&&!document.getElementById('miniFrame').hasAttribute('src')})()")=="true","field game close");
             File.WriteAllText(Path.Combine(root,"field-game-smoke.result"),"PASS real "+(FieldGameOrigin.StartsWith("https:")?"online":"packaged")+" mini-game protocol 4 ready and close");
+#if NATIVE_ONLINE_PILOT
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
+                string report=await VerifyCanvaBench(core);
+                await core.ExecuteScriptAsync(@"(()=>{if(window.__benchFocusStyle)window.__benchFocusStyle.sheet.disabled=false;if(window.__benchFocusOriginal)window.ttMediaFocusActive=window.__benchFocusOriginal;const d=document.getElementById('ttMediaDialog');if(d?.open)document.getElementById('ttMediaBottomClose').click();return !d?.open})()");
+                File.AppendAllText(Path.Combine(root,"field-game-smoke.result"),Environment.NewLine+report);
+            }
+#endif
         }
 #endif
         PublishUpdateReady();
