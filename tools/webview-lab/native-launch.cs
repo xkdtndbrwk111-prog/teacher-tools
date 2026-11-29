@@ -456,6 +456,8 @@ internal sealed class NativeBoardLaunch : Form {
     CoreWebView2Frame fieldGameFrame;
     CoreWebView2Frame canvaBenchFrame;
     bool canvaBenchActive;
+    int canvaBenchBlocked,canvaBenchAllowed;
+    string canvaBenchNavigation="none";
     const string CanvaBenchUrl="https://www.canva.com/design/DAHbK9cH-I4/nM4K4QI4Pq-8XoJghlnFMQ/view?embed";
     bool CanvaBenchDocument(string raw){return canvaBenchActive&&raw==CanvaBenchUrl;}
     bool CanvaBenchResource(string raw,string method,bool document){
@@ -474,20 +476,21 @@ internal sealed class NativeBoardLaunch : Form {
         return await t;
     }
     async Task<string> VerifyCanvaBench(CoreWebView2 core){
-        canvaBenchActive=true;
+        canvaBenchActive=true;canvaBenchBlocked=0;canvaBenchAllowed=0;canvaBenchNavigation="none";
         try{
             Require(await core.ExecuteScriptAsync("(()=>{document.getElementById('ttMediaOpen').click();return true})()")=="true","meeting launcher");
             await FieldBoardWait("!!document.querySelector('[data-media-tool=meeting] .mm-tile')&&document.getElementById('ttMediaDialog').open","meeting card",20);
             Require(await core.ExecuteScriptAsync("(()=>{const c=document.querySelector('[data-media-tool=meeting]');c.querySelector('.mm-tile').click();c.querySelector('.mm-back-actions button').click();return document.querySelector('#ttMediaStage iframe')?.src==='"+CanvaBenchUrl+"'})()")=="true","default Canva view");
-            bool ready=false;
+            bool ready=false;string lastState="no frame";
             for(int i=0;i<20;i++){
                 var frame=canvaBenchFrame;
                 if(frame!=null)try{
+                    lastState=await CanvaBenchEval(frame,@"(()=>({origin:location.origin,ready:document.readyState,visible:!document.hidden,canvas:document.querySelectorAll('canvas').length,images:document.querySelectorAll('svg image,[role=img],img').length,body:!!document.body,signIn:!!document.querySelector('input[type=password]'),resources:performance.getEntriesByType('resource').length}))()");
                     if(await CanvaBenchEval(frame,"(()=>location.href.startsWith('https://www.canva.com/design/')&&document.readyState==='complete'&&!!document.querySelector('canvas,svg image, [role=img]')&&document.visibilityState==='visible')()")=="true"){ready=true;break;}
                 }catch(System.Runtime.InteropServices.COMException){}
                 await Task.Delay(400);
             }
-            if(!ready)return "CANVA BENCH INCONCLUSIVE: actual viewer not verified (provider, policy, or readiness)";
+            if(!ready)return "CANVA BENCH INCONCLUSIVE: actual viewer not verified; nav="+canvaBenchNavigation+" allowed="+canvaBenchAllowed+" blocked="+canvaBenchBlocked+" state="+lastState;
             await core.ExecuteScriptAsync(@"(()=>{const style=[...document.querySelectorAll('style')].find(s=>s.textContent.includes('body:has(> #ttMediaDialog[open].mm-playing) #ttBackdrop'));if(!style)throw Error('focus style not found');window.__benchFocusOriginal=window.ttMediaFocusActive;window.__benchFocusStyle=style;return true})()");
             const string sample=@"(()=>{window.__hojaBenchSample=null;const gaps=[],start=performance.now();let prev=start;function tick(t){gaps.push(t-prev);prev=t;if(t-start<2400){requestAnimationFrame(tick);return}gaps.sort((a,b)=>a-b);window.__hojaBenchSample={elapsed:Math.round(t-start),frames:gaps.length,p50:Math.round(gaps[Math.floor(gaps.length*.5)]*10)/10,p95:Math.round(gaps[Math.floor(gaps.length*.95)]*10)/10,over50:gaps.filter(g=>g>50).length,visible:!document.hidden}}requestAnimationFrame(tick);return true})()";
             var output=new System.Collections.Generic.List<string>();
@@ -510,6 +513,27 @@ internal sealed class NativeBoardLaunch : Form {
             canvaBenchActive=false;canvaBenchFrame=null;
             // Restore and close below before returning to the remaining board tests.
         }
+    }
+    // Local synthetic playback measures the real board's decorative canvas work.
+    // It does not claim to measure Canva's renderer, decoded video, or slide latency.
+    async Task<string> VerifyLocalMediaBench(CoreWebView2 core){
+        const string setup=@"(()=>{const d=document.getElementById('ttMediaDialog'),style=[...document.querySelectorAll('style')].find(s=>s.textContent.includes('body:has(> #ttMediaDialog[open].mm-playing) #ttBackdrop'));if(!d||d.open||!style)return false;window.__localBench={d,style,original:window.ttMediaFocusActive,methods:[],counts:{},running:true};const b=window.__localBench;const p=CanvasRenderingContext2D.prototype;for(const name of ['drawImage','fillRect','clearRect']){const orig=p[name];b.methods.push([name,orig]);p[name]=function(...a){const id=this.canvas?.id;if(id&&['ttBackdropScene','ttBackdropParticles','ttPhotoParticles','blackParticles','ttBlackScene'].includes(id))b.counts[id]=(b.counts[id]||0)+1;return orig.apply(this,a)}}const canvas=document.createElement('canvas');canvas.width=960;canvas.height=540;canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%';const stage=document.getElementById('ttMediaStage');stage.append(canvas);b.canvas=canvas;const g=canvas.getContext('2d');function tick(t){if(!b.running)return;g.fillStyle='#101827';g.fillRect(0,0,960,540);for(let i=0;i<64;i++){g.fillStyle='hsl('+((i*17)%360)+',60%,60%)';g.fillRect((i*47+t*.08)%960,(i*31)%540,24,24)}requestAnimationFrame(tick)}d.classList.add('mm-playing');d.showModal();requestAnimationFrame(tick);return true})()";
+        const string sample=@"(()=>{const b=window.__localBench;b.counts={};b.result=null;const gaps=[],start=performance.now();let prev=start;function tick(t){gaps.push(t-prev);prev=t;if(t-start<1600){requestAnimationFrame(tick);return}gaps.sort((a,b)=>a-b);b.result={elapsed:Math.round(t-start),frames:gaps.length,p50:gaps[Math.floor(gaps.length*.5)],p95:gaps[Math.floor(gaps.length*.95)],over50:gaps.filter(g=>g>50).length,decorativeCalls:b.counts,visible:!document.hidden}}requestAnimationFrame(tick);return true})()";
+        try{
+            Require(await core.ExecuteScriptAsync(setup)=="true","local media fixture");
+            var results=new System.Collections.Generic.List<string>();
+            foreach(bool enabled in new[]{false,true,true,false}){
+                string state=enabled?"true":"false";
+                Require(await core.ExecuteScriptAsync("(()=>{const b=window.__localBench,on="+state+";b.style.sheet.disabled=!on;window.ttMediaFocusActive=on?b.original:()=>false;return window.ttMediaFocusActive()===on&&getComputedStyle(document.getElementById('ttBackdrop')).visibility===(on?'hidden':'visible')})()")=="true","local focus switch");
+                await Task.Delay(350);
+                Require(await core.ExecuteScriptAsync(sample)=="true","local sample");
+                await Task.Delay(1900);
+                string value=await core.ExecuteScriptAsync("window.__localBench.result");
+                if(value=="null"||value.Contains("\"visible\":false"))return "LOCAL MEDIA BENCH INCONCLUSIVE: sample incomplete";
+                results.Add("{\"focus\":"+state+",\"sample\":"+value+"}");
+            }
+            return "LOCAL MEDIA BENCH (synthetic, ABBA): ["+String.Join(",",results)+"]";
+        }catch(Exception e){return "LOCAL MEDIA BENCH INCONCLUSIVE: "+e.GetType().Name+" "+e.Message;}
     }
     async Task FieldFrameWait(string js,string label,int count){
         for(int i=0;i<count;i++){
@@ -657,7 +681,8 @@ internal sealed class NativeBoardLaunch : Form {
         }
         if(File.Exists(Path.Combine(root,"field-smoke.flag")))core.FrameCreated+=(s,e)=>{
             var f=e.Frame;
-            f.NavigationStarting+=(x,y)=>{if(FieldGame(y.Uri))fieldGameFrame=f;if(CanvaBenchDocument(y.Uri))canvaBenchFrame=f;};
+            f.NavigationStarting+=(x,y)=>{if(FieldGame(y.Uri))fieldGameFrame=f;if(CanvaBenchDocument(y.Uri)){canvaBenchFrame=f;canvaBenchNavigation="started";}};
+            f.NavigationCompleted+=(x,y)=>{if(Object.ReferenceEquals(canvaBenchFrame,f))canvaBenchNavigation=y.IsSuccess?"success":y.WebErrorStatus.ToString();};
             f.Destroyed+=(x,y)=>{if(Object.ReferenceEquals(fieldGameFrame,f))fieldGameFrame=null;if(Object.ReferenceEquals(canvaBenchFrame,f))canvaBenchFrame=null;};
         };
 #endif
@@ -721,7 +746,8 @@ internal sealed class NativeBoardLaunch : Form {
              }
 #endif
              if(!allowed&&e.Request.Uri==Origin+"/api/open-manager"&&e.Request.Method=="POST")allowed=true;
-             if(!allowed&&CanvaBenchResource(e.Request.Uri,e.Request.Method,e.ResourceContext==CoreWebView2WebResourceContext.Document))allowed=true;
+             if(!allowed&&CanvaBenchResource(e.Request.Uri,e.Request.Method,e.ResourceContext==CoreWebView2WebResourceContext.Document)){allowed=true;canvaBenchAllowed++;}
+             else if(!allowed&&canvaBenchActive&&e.Request.Uri.StartsWith("https://",StringComparison.Ordinal))canvaBenchBlocked++;
             if(!allowed&&File.Exists(Path.Combine(root,"field-provider-live.flag")))allowed=FieldProviderPolicy.Resource(e.Request.Uri,e.Request.Method,e.ResourceContext==CoreWebView2WebResourceContext.Document);
 #endif
             if(!allowed)e.Response=env.CreateWebResourceResponse(new MemoryStream(),403,"Lab blocked","Content-Type: text/plain");
@@ -815,6 +841,9 @@ internal sealed class NativeBoardLaunch : Form {
                 string report=await VerifyCanvaBench(core);
                 await core.ExecuteScriptAsync(@"(()=>{if(window.__benchFocusStyle)window.__benchFocusStyle.sheet.disabled=false;if(window.__benchFocusOriginal)window.ttMediaFocusActive=window.__benchFocusOriginal;const d=document.getElementById('ttMediaDialog');if(d?.open)document.getElementById('ttMediaBottomClose').click();return !d?.open})()");
                 File.AppendAllText(Path.Combine(root,"field-game-smoke.result"),Environment.NewLine+report);
+                string localReport=await VerifyLocalMediaBench(core);
+                await core.ExecuteScriptAsync(@"(()=>{const b=window.__localBench;if(b){b.running=false;for(const [name,fn] of b.methods)CanvasRenderingContext2D.prototype[name]=fn;b.style.sheet.disabled=false;window.ttMediaFocusActive=b.original;b.canvas?.remove();if(b.d.open)b.d.close();b.d.classList.remove('mm-playing');delete window.__localBench}return true})()");
+                File.AppendAllText(Path.Combine(root,"field-game-smoke.result"),Environment.NewLine+localReport);
             }
 #endif
         }
