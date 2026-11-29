@@ -1441,7 +1441,7 @@ internal static class NativeReadServer {
  sealed class BookLabSession{
   public string Token,OpenId,Url,OwnerStart;public long OwnerPid,OwnerWindow,Pages,Seq;
   public DateTime Lease;public bool Closed;public Dictionary<string,object> Layout;
-  public string StageDirectory;
+  public string StageDirectory,Failure;
   public Process Reader;public IntPtr ReaderJob;public bool ProcessFixture;
  }
  static BookLabSession bookLab;
@@ -1578,6 +1578,7 @@ internal static class NativeReadServer {
   return owner!=null&&LongVal(owner,"pid")==b.OwnerPid&&LongVal(owner,"window")==b.OwnerWindow&&TextVal(owner,"startTicks")==b.OwnerStart;
  }
  static void BookExpire(){
+  if(bookLab!=null&&!bookLab.Closed&&bookLab.Reader!=null&&bookLab.Reader.HasExited)bookLab.Failure="READER_EXIT_"+bookLab.Reader.ExitCode.ToString(CultureInfo.InvariantCulture);
   if(bookLab!=null&&!bookLab.Closed&&(!BookFixture()||(bookLab.ProcessFixture&&(!BookProcessEnabled()||bookLab.Reader==null||bookLab.Reader.HasExited))||(DateTime.UtcNow-bookLab.Lease).TotalSeconds>35||!BookOwnerMatches(bookLab,NativeBoardOwner(false))))CloseBookStage(bookLab);
  }
  static Dictionary<string,object> BookCommand(object v,long pages,Dictionary<string,object> layout){
@@ -1591,7 +1592,7 @@ internal static class NativeReadServer {
  }
  // 5A-3a: translate only verified original BookReader state, never infer a bookmark.
  static Dictionary<string,object> BookStatus(BookLabSession b){
-  var result=new Dictionary<string,object>{{"ok",true},{"ready",false},{"closed",b.Closed},{"page",0},{"saved",0},{"total",b.Pages},{"status",b.Closed?"격리 세션 종료":"책 재생기 시작 중"},{"navigationMode","pending"},{"ack",0},{"bookmarkValid",false},{"visible",false},{"owned",false},{"immersive",false},{"exitFull",false},{"cleanControls",false},{"seekFailed",false},{"seekPage",0},{"manual",false},{"fixtureSeq",b.Seq},{"fixturePid",b.Reader==null?0:b.Reader.Id}};
+  var result=new Dictionary<string,object>{{"ok",true},{"ready",false},{"closed",b.Closed},{"page",0},{"saved",0},{"total",b.Pages},{"status",b.Closed?(b.Failure??"격리 세션 종료"):"책 재생기 시작 중"},{"navigationMode","pending"},{"ack",0},{"bookmarkValid",false},{"visible",false},{"owned",false},{"immersive",false},{"exitFull",false},{"cleanControls",false},{"seekFailed",false},{"seekPage",0},{"manual",false},{"fixtureSeq",b.Seq},{"fixturePid",b.Reader==null?0:b.Reader.Id}};
   bool synthetic=!FieldBookLive()&&BookFixture()&&File.Exists(Path.Combine(labRoot,"book-state-fixture.flag"));
   if(b.Closed||(!synthetic&&(!b.ProcessFixture||b.Reader==null||b.Reader.HasExited)))return result;
   try{
@@ -1867,7 +1868,12 @@ internal static class NativeReadServer {
    }
    if(BookProcessEnabled()){
     try{if(bookLab.StageDirectory==null)throw new IOException("Missing stage");StartBookProcess(bookLab,x);}
-    catch(Exception ex){try{CloseBookStage(bookLab);}catch{}bookLab=null;Console.Error.WriteLine("Reader start rejected: "+ex.GetType().Name);Json(s,"409 Conflict","{\"error\":\"native unavailable\",\"reason\":\"READER_START_ERROR\"}");return;}
+    catch(Exception ex){try{CloseBookStage(bookLab);}catch{}bookLab=null;
+     var win32=ex as System.ComponentModel.Win32Exception;
+     string diagnostic=win32!=null?"WIN32_"+win32.NativeErrorCode.ToString(CultureInfo.InvariantCulture):"HRESULT_"+unchecked((uint)ex.HResult).ToString("X8",CultureInfo.InvariantCulture);
+     Console.Error.WriteLine("Reader start rejected: "+ex.GetType().Name+" "+diagnostic);
+     if(FieldBookLive())Json(s,"409 Conflict",Serializer().Serialize(new Dictionary<string,object>{{"error","native unavailable"},{"reason","READER_START_ERROR"},{"diagnostic",diagnostic}}));
+     else Json(s,"409 Conflict","{\"error\":\"native unavailable\",\"reason\":\"READER_START_ERROR\"}");return;}
    }
    Json(s,"200 OK",Serializer().Serialize(new Dictionary<string,object>{{"ok",true},{"session",bookLab.Token}}));return;
   }

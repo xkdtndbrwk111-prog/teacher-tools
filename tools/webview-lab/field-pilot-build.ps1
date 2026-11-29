@@ -20,6 +20,7 @@ Get-ChildItem -LiteralPath $source -File|Where-Object {$_.Name -match '^museum-[
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
 $utf8=[Text.UTF8Encoding]::new($false)
+& (Join-Path $PSScriptRoot 'field-dashboard-overlay.ps1') -Dashboard (Join-Path $runtime 'dashboard.html')
 # Candidate-only diagnostics, dormant unless the native offline smoke installs a trace sink.
 # Keep the original renderer and its security/acknowledgement gates intact.
 $presentBoard=Join-Path $runtime 'presentation-board.js'

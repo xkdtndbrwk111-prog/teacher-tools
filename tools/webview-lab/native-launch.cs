@@ -731,6 +731,9 @@ internal sealed class NativeBoardLaunch : Form {
             if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("HOJA_FIELD_MANAGER_SMOKE"))){
                 await FieldBoardWait("(()=>document.getElementById('schoolNow')?.textContent.startsWith('FIELD TEST SCHOOL ·')&&!document.getElementById('schoolSetup')?.open&&!document.querySelector('dialog[open]'))()","configured school and unobstructed board",100);
             }
+            // Exercise the candidate overlay without contacting Canva or playing audio.
+            await FieldBoardWait("(()=>{const c=document.getElementById('ttBackdropScene');return !!c&&!c.hidden&&c.getContext('2d').getImageData(384,128,1,1).data[3]===255})()","automatic seasonal backdrop",100);
+            Require(await core.ExecuteScriptAsync("(()=>{const d=document.getElementById('ttMediaDialog');if(!d||d.open||typeof window.ttMediaFocusActive!=='function')return false;d.classList.add('mm-playing');d.showModal();const ok=window.ttMediaFocusActive()&&getComputedStyle(document.getElementById('ttBackdrop')).visibility==='hidden'&&getComputedStyle(d).backdropFilter==='none';d.close();d.classList.remove('mm-playing');return ok&&!window.ttMediaFocusActive()&&getComputedStyle(document.getElementById('ttBackdrop')).visibility!=='hidden'})()")=="true","media focus active and restored");
             // Fresh isolated pilot data only, no clock override or fake game message.
             Require(await core.ExecuteScriptAsync("(()=>{document.getElementById('openMiniGames').click();return document.getElementById('miniGames').open})()")=="true","field game menu open");
             bool ready=false;
