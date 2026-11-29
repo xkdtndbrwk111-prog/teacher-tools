@@ -73,6 +73,9 @@ internal sealed class NativeUpdateKernel {
  }
  string Pending{get{return Path.Combine(tx,"pending.json");}}
  string NewRoot{get{return Path.Combine(tx,"new");}}
+ string TargetEnvelope{get{return Path.Combine(tx,"target-envelope.json");}}
+ string CurrentEnvelope{get{return Path.Combine(root,"native-current-signed.json");}}
+ public bool HasInstalledSnapshot{get{Plain(CurrentEnvelope);return File.Exists(CurrentEnvelope);}}
  string OldRoot{get{return Path.Combine(tx,"old");}}
  void CleanTree(string path){
   if(!Directory.Exists(path))return;Plain(path);
@@ -81,7 +84,7 @@ internal sealed class NativeUpdateKernel {
   Directory.Delete(path);
  }
  public void ClearCompleted(){Plain(tx);Require(!File.Exists(Pending),"Unfinished transaction");CleanTree(tx);}
- Journal ReadManifest(byte[] envelope,string publicKey,string currentVersion){
+ Journal ReadManifest(byte[] envelope,string publicKey,string currentVersion,bool installed=false){
   Require(VersionValid(currentVersion),"Current version");
   var e=Decode(envelope,MaxEnvelope);
   string payloadText=Text(e,"payload"),signatureText=Text(e,"signature");
@@ -92,11 +95,11 @@ internal sealed class NativeUpdateKernel {
   var m=Decode(payload,262144);
   string version=Text(m,"version");
   Require(Text(m,"schema")=="TT-NATIVE-SNAPSHOT-1"&&Text(m,"channel")=="online-pilot"&&Convert.ToInt32(Val(m,"kernel"))==1&&VersionValid(version),"Manifest contract");
-  Require(new Version(version)>new Version(currentVersion),"Non-increasing version");
+  Require(installed?version==currentVersion:new Version(version)>new Version(currentVersion),"Version mismatch or non-increasing version");
   string release=FileHash(Local(root,ReleasePath,false));Require(HashValid(release),"Installed release missing");
   bool approved=false;int bases=0;
   foreach(object raw in Seq(m,"bases")){string b=raw as string;Require(HashValid(b)&&++bases<=80,"Invalid base list");if(b==release)approved=true;}
-  Require(approved,"Unapproved installed release");
+  Require(bases>0&&(installed||approved),"Unapproved installed release");
   var result=new Journal{Token=Guid.NewGuid().ToString("N"),Version=version};
   var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);long total=0;
   foreach(object raw in Seq(m,"files")){
@@ -104,10 +107,17 @@ internal sealed class NativeUpdateKernel {
    Require(path!=null&&allowed.Contains(path)&&ProgramPath(path)&&seen.Add(path)&&HashValid(sha)&&size is int,"Invalid snapshot entry");
    int length=(int)size;Require(length>=1&&length<=MaxFile,"Snapshot file limit");total+=length;Require(total<=MaxTotal,"Snapshot total limit");
    string before=FileHash(Local(root,path,false));
-   if(before!=sha)result.Files.Add(new Item{Path=path,Before=before,After=sha,Bytes=length});
+   if(installed)Require(before==sha&&new FileInfo(Local(root,path,false)).Length==length,"Installed signed file mismatch: "+path);
+   else if(before!=sha)result.Files.Add(new Item{Path=path,Before=before,After=sha,Bytes=length});
   }
-  Require(seen.Count==allowed.Count&&result.Files.Exists(f=>f.Path==ReleasePath),"Incomplete snapshot or unchanged release");
+  Require(seen.Count==allowed.Count&&(installed||result.Files.Exists(f=>f.Path==ReleasePath)),"Incomplete snapshot or unchanged release");
   return result;
+ }
+ public string VerifyInstalledSnapshot(string publicKey){
+  var release=Decode(Read(Local(root,ReleasePath,false),MaxFile),MaxEnvelope);
+  string version=Text(release,"version");
+  ReadManifest(Read(CurrentEnvelope,MaxEnvelope),publicKey,version,true);
+  return version;
  }
  public string Prepare(byte[] envelope,string publicKey,string currentVersion,Func<string,int,byte[]> fetch){
   Require(!Directory.Exists(tx)&&!File.Exists(tx),"Existing transaction");
@@ -128,7 +138,8 @@ internal sealed class NativeUpdateKernel {
     }
    }
    var files=new List<object>();foreach(Item f in j.Files)files.Add(new Dictionary<string,object>{{"path",f.Path},{"before",f.Before},{"after",f.After},{"bytes",f.Bytes}});
-   // Pending is committed only after every staged file and backup is durable.
+   Atomic(TargetEnvelope,envelope);
+   // Pending is committed only after every staged file, backup and signed target are durable.
    Atomic(Pending,utf8.GetBytes(Json().Serialize(new Dictionary<string,object>{{"schema",1},{"token",j.Token},{"version",j.Version},{"files",files}})));
    return j.Token;
   }catch{if(!File.Exists(Pending))ClearCompleted();throw;}
@@ -162,6 +173,12 @@ internal sealed class NativeUpdateKernel {
  public bool Recover(){
   Plain(tx);if(!File.Exists(Pending))return false;
   var j=ReadJournal(); // entire old backup set validated before any rollback writes
+  // CurrentEnvelope is the durable commit point. If power fails after its
+  // atomic replacement, finish cleanup instead of undoing an accepted update.
+  if(HasInstalledSnapshot&&FileHash(CurrentEnvelope)==FileHash(TargetEnvelope)){
+   foreach(Item f in j.Files)Require(FileHash(Local(root,f.Path,false))==f.After,"Committed update integrity");
+   File.Delete(Pending);ClearCompleted();return false;
+  }
   foreach(Item f in j.Files){
    string dest=Local(root,f.Path,false);
    if(f.Before!="")Atomic(Local(root,f.Path,true),Read(Local(OldRoot,f.Path,false),MaxFile));
@@ -175,6 +192,7 @@ internal sealed class NativeUpdateKernel {
  public void Confirm(string readyToken,string readyVersion){
   var j=ReadJournal();Require(j.Token==readyToken&&j.Version==readyVersion,"Readiness identity");
   foreach(Item f in j.Files)Require(FileHash(Local(root,f.Path,false))==f.After,"Confirmation integrity");
+  Atomic(CurrentEnvelope,Read(TargetEnvelope,MaxEnvelope));
   File.Delete(Pending);ClearCompleted();
  }
  // Isolated tests use an ephemeral RSA key and synthetic file bytes; no network,
@@ -220,7 +238,16 @@ internal sealed class NativeUpdateKernel {
     Require(k.Recover()&&FileHash(p)==Hash(oldProgram)&&FileHash(r)==Hash(oldRelease),"Unconfirmed rollback failed");
     token=k.Prepare(good,key,"1.66.43",fetch);k.Apply(token);k.Confirm(token,"1.66.44");
     Require(!k.Recover()&&FileHash(p)==Hash(newProgram)&&FileHash(r)==Hash(newRelease)&&File.ReadAllText(data)=="classroom-sentinel","Committed update/data preservation");
-    Console.WriteLine("PASS native RSA snapshot, wrong key/signature/base/downgrade/path/blob refusal, interrupted and unconfirmed rollback, committed update, data sentinel");
+    Require(k.VerifyInstalledSnapshot(key)=="1.66.44","Signed installed receipt");
+    using(var wrong=new RSACryptoServiceProvider(2048)){wrong.PersistKeyInCsp=false;reject(()=>k.VerifyInstalledSnapshot(wrong.ToXmlString(false)));}
+    Atomic(p,oldProgram);reject(()=>k.VerifyInstalledSnapshot(key));Atomic(p,newProgram);
+    // Simulate crash just after the commit point, before removing pending.
+    File.Delete(k.CurrentEnvelope);Atomic(p,oldProgram);Atomic(r,oldRelease);
+    token=k.Prepare(good,key,"1.66.43",fetch);k.Apply(token);
+    Atomic(k.CurrentEnvelope,Read(k.TargetEnvelope,MaxEnvelope));
+    Require(!k.Recover()&&!Directory.Exists(k.tx)&&k.VerifyInstalledSnapshot(key)=="1.66.44","Post-commit crash recovery");
+    Require(File.ReadAllText(data)=="classroom-sentinel","Post-commit data preservation");
+    Console.WriteLine("PASS native RSA snapshot, wrong key/signature/base/downgrade/path/blob refusal, interrupted and unconfirmed rollback, committed update, signed installed receipt and post-commit recovery, data sentinel");
    }
    return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}finally{if(Directory.Exists(root))Directory.Delete(root,true);}

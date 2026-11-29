@@ -59,3 +59,22 @@ $p.Dispose()
 Get-Content -LiteralPath (Join-Path $root 'native-update-cycle.result')
 if(Test-Path (Join-Path $root 'native-update-transaction')){throw 'Pending update survived successful test'}
 Write-Host 'PASS actual signed update/rollback and WebView2 profile persistence in native setup'
+
+# Fresh process from the actual installed executable must accept the authenticated
+# new inventory instead of incorrectly comparing it against the initial package.
+$p=Start-Process -FilePath $installed -ArgumentList '--ci-installed window' -PassThru
+if(!$p.WaitForExit(120000)){$p.Kill();throw 'Updated installed launcher timed out'}
+if($p.ExitCode -ne 0){throw ('Updated installed launcher failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw))}
+$p.Dispose()
+if((Get-Content -LiteralPath (Join-Path $root 'native-current-version.result') -Raw).Trim() -cne '1.66.44'){throw 'Wrong verified installed version'}
+if((Get-Content -LiteralPath $keep -Raw).Trim() -cne 'classroom-sentinel'){throw 'Updated classroom data lost'}
+$receipt=Join-Path $root 'native-current-signed.json'
+$receiptBytes=[IO.File]::ReadAllBytes($receipt)
+try{
+ [IO.File]::WriteAllText($receipt,'{}')
+ $p=Start-Process -FilePath $installed -ArgumentList '--ci-installed window' -PassThru
+ if(!$p.WaitForExit(120000)){$p.Kill();throw 'Receipt rejection timed out'}
+ if($p.ExitCode -ne 1){throw 'Tampered signed installed inventory accepted'}
+ $p.Dispose()
+}finally{[IO.File]::WriteAllBytes($receipt,$receiptBytes)}
+Write-Host 'PASS fresh installed launcher after signed update, persisted version and tampered receipt rejection'

@@ -17,6 +17,8 @@ using System.Windows.Forms;
 // shell scripts, registry changes, elevation, or automatic migration.
 internal static class OnlineNativeStart {
  const int Port=17439;
+ // Pinned existing publisher key; no network feed enabled at this stage.
+ const string PublisherKey="<RSAKeyValue><Modulus>uJWav5jiIgqwKanGoBnw1QWyhpxsyjkWu8l2RdlxipSygIpnJk2eWHUT5B88i+3fOAvo72NYaEtNZYLkmCVue0Ex2tzzPa9VAgbMyer0VxG2Mort6P2qGilNu3hX0wgtgUbJC5ee75MOO0bUTUwoZRiSnDoWif5c8JCvM6ALvYskFbVkHjqP9ydpcMGura726q1wLLD7Iw+DtQgWP9g083VN+fhFFd2+z/lfmHkR8ljwkBrFbMwpHnEYU8oblcS0gkq/Es/9pldZ7idrG8iYxiXim68594CZBzvoMo9G5/axig/9A/pxrG23fP7posJBvN7ZF4vKRQqkEp/E1swZ7Q==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
  const string Version="1.66.43-field-a1";
  const string ParentName="TeacherToolsWebView2OnlinePilotNative";
  // Stable native install identity, not a commit or a release number. Retain the
@@ -75,6 +77,7 @@ internal static class OnlineNativeStart {
   Run(root,true,"window");File.WriteAllText(probe,"verify");
   using(var key=new RSACryptoServiceProvider(2048)){
    key.PersistKeyInCsp=false;
+   File.WriteAllText(Path.Combine(root,"ci-update-public.xml"),key.ToXmlString(false));
    for(int pass=0;pass<2;pass++){
     bool broken=pass==0;
     var snapshot=new Manifest{Source=original.Source};var blobs=new Dictionary<string,byte[]>();
@@ -99,6 +102,7 @@ internal static class OnlineNativeStart {
     }else{
      if(launchFailure!=null){kernel.Recover();throw new IOException("Updated board failed readiness",launchFailure);}
      kernel.Confirm(token,after);Require(!kernel.Recover(),"Confirmed update rolled back");
+     Require(kernel.VerifyInstalledSnapshot(key.ToXmlString(false))==after,"Persisted signed snapshot");
      Verify(root,snapshot);Run(root,true,"wallpaper");
      Require(File.ReadAllText(sentinel)=="classroom-sentinel","Update lost classroom data");
      File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS actual signed updated board readiness, window/wallpaper reopen, persistent WebView2 memo and classroom data\r\n");
@@ -207,7 +211,17 @@ internal static class OnlineNativeStart {
     var kernel=new NativeUpdateKernel(root,paths);
     if(kernel.Recover())File.WriteAllText(Path.Combine(root,"native-recovery.result"),"PASS incomplete update rolled back before startup");
     else kernel.ClearCompleted();
-    Verify(root,installedInventory);
+    if(kernel.HasInstalledSnapshot){
+     string verificationKey=PublisherKey;
+     // Test keys are never accepted by normal installed --start.
+     if(ciInstalled&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
+      string testKey=Path.Combine(root,"ci-update-public.xml");Plain(testKey);
+      Require(new FileInfo(testKey).Length<=8192,"CI test key size");
+      verificationKey=File.ReadAllText(testKey);
+     }
+     string verifiedVersion=kernel.VerifyInstalledSnapshot(verificationKey);
+     File.WriteAllText(Path.Combine(root,"native-current-version.result"),verifiedVersion);
+    }else Verify(root,installedInventory);
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"window");
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
