@@ -113,6 +113,9 @@ internal sealed class NativeUpdateKernel {
   Require(seen.Count==allowed.Count&&(installed||result.Files.Exists(f=>f.Path==ReleasePath)),"Incomplete snapshot or unchanged release");
   return result;
  }
+ public string TargetVersion(byte[] envelope,string publicKey,string currentVersion){
+  return ReadManifest(envelope,publicKey,currentVersion).Version;
+ }
  public string VerifyInstalledSnapshot(string publicKey){
   var release=Decode(Read(Local(root,ReleasePath,false),MaxFile),MaxEnvelope);
   string version=Text(release,"version");

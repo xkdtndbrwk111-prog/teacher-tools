@@ -17,7 +17,9 @@ using System.Windows.Forms;
 // shell scripts, registry changes, elevation, or automatic migration.
 internal static class OnlineNativeStart {
  const int Port=17439;
- // Pinned existing publisher key; no network feed enabled at this stage.
+ // Separate native channel, never reads or writes the legacy runtime feed.
+ const string FeedBase="https://xkdtndbrwk111-prog.github.io/teacher-tools/stable/native-v1/";
+ // Pinned existing publisher key.
  const string PublisherKey="<RSAKeyValue><Modulus>uJWav5jiIgqwKanGoBnw1QWyhpxsyjkWu8l2RdlxipSygIpnJk2eWHUT5B88i+3fOAvo72NYaEtNZYLkmCVue0Ex2tzzPa9VAgbMyer0VxG2Mort6P2qGilNu3hX0wgtgUbJC5ee75MOO0bUTUwoZRiSnDoWif5c8JCvM6ALvYskFbVkHjqP9ydpcMGura726q1wLLD7Iw+DtQgWP9g083VN+fhFFd2+z/lfmHkR8ljwkBrFbMwpHnEYU8oblcS0gkq/Es/9pldZ7idrG8iYxiXim68594CZBzvoMo9G5/axig/9A/pxrG23fP7posJBvN7ZF4vKRQqkEp/E1swZ7Q==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
  const string Version="1.66.43-field-a1";
  const string ParentName="TeacherToolsWebView2OnlinePilotNative";
@@ -60,6 +62,76 @@ internal static class OnlineNativeStart {
  // Ephemeral key, synthetic signed release content, no public feed or release key.
  static byte[] JsonBytes(object data){return new UTF8Encoding(false).GetBytes(new JavaScriptSerializer().Serialize(data));}
  static string HashBytes(byte[] bytes){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
+ static string ReadVersion(string root){
+  string path=LocalPath(root,"local/TeacherToolsLocal/release.json");Plain(path);
+  Require(new FileInfo(path).Length<=65536,"Release metadata size");
+  var d=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+  string version=Text(d,"version");
+  Require(version!=null&&Regex.IsMatch(version,@"\A[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}\z"),"Installed version");
+  return version;
+ }
+ static byte[] FeedGet(string relative,int limit){
+  Require(relative=="latest.json"||Regex.IsMatch(relative,@"\Ablobs/[a-f0-9]{64}\.bin\z"),"Native feed path");
+  Require(limit>0&&limit<=16*1024*1024,"Native feed byte limit");
+  ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+  var request=(HttpWebRequest)WebRequest.Create(FeedBase+relative);
+  request.AllowAutoRedirect=false;request.Timeout=5000;request.ReadWriteTimeout=5000;
+  request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+  request.UserAgent="HOJA-Native-Update/1";
+  using(var response=(HttpWebResponse)request.GetResponse()){
+   Require(response.StatusCode==HttpStatusCode.OK&&response.ContentLength<=limit,"Native feed response");
+   using(var stream=response.GetResponseStream())using(var output=new MemoryStream()){
+    var buf=new byte[8192];int n;var timer=Stopwatch.StartNew();
+    while((n=stream.Read(buf,0,buf.Length))>0){
+     Require(output.Length+n<=limit&&timer.ElapsedMilliseconds<15000,"Native feed byte/time limit");
+     output.Write(buf,0,n);
+    }
+    Require(output.Length>0,"Empty native feed");
+    return output.ToArray();
+   }
+  }
+ }
+ static void UpdateStatus(string root,string status){
+  try{File.WriteAllText(Path.Combine(root,"native-update-status.txt"),status);}catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ // Returns only after the owned board closes. Confirmation happens at actual
+ // readiness; any failure before that point rolls back before the old board starts.
+ static void StartWithUpdate(string root,Manifest baseline,NativeUpdateKernel kernel,string key,bool ci,string mode,
+   Func<byte[]> getEnvelope,Func<string,int,byte[]> getBlob){
+  string before=ReadVersion(root),target=null,token=null;
+  bool accepted=false;
+  try{
+   byte[] envelope=getEnvelope();
+   if(envelope!=null){
+    target=kernel.TargetVersion(envelope,key,before);
+    token=kernel.Prepare(envelope,key,before,getBlob);
+    kernel.Apply(token);
+   }
+  }catch(Exception e){
+   if(kernel.Recover())UpdateStatus(root,"rolled-back-before-launch");
+   else{kernel.ClearCompleted();UpdateStatus(root,"update-skipped-"+e.GetType().Name);}
+   if(kernel.HasInstalledSnapshot)kernel.VerifyInstalledSnapshot(key);else Verify(root,baseline);
+   token=null;
+  }
+  if(token==null){Run(root,ci,mode);return;}
+  try{
+   Run(root,ci,mode,()=>{
+    Require(ReadVersion(root)==target,"Updated release mismatch");
+    kernel.Confirm(token,target);
+    accepted=true;
+    UpdateStatus(root,"updated-"+target);
+   });
+  }catch{
+   if(accepted)throw;
+   bool recovered=kernel.Recover();
+   // Confirmation may have committed durably just before a cleanup error.
+   if(!recovered&&kernel.HasInstalledSnapshot&&kernel.VerifyInstalledSnapshot(key)==target)throw;
+   Require(recovered,"Update rollback missing");
+   if(kernel.HasInstalledSnapshot)kernel.VerifyInstalledSnapshot(key);else Verify(root,baseline);
+   UpdateStatus(root,"rolled-back-"+target);
+   Run(root,ci,mode);
+  }
+ }
  static void CiUpdateCycle(string root,Manifest original){
   Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI update cycle only");
   const string releaseRel="local/TeacherToolsLocal/release.json",dashRel="local/TeacherToolsLocal/dashboard.html";
@@ -90,18 +162,15 @@ internal static class OnlineNativeStart {
     }
     byte[] payload=JsonBytes(new Dictionary<string,object>{{"schema","TT-NATIVE-SNAPSHOT-1"},{"channel","online-pilot"},{"kernel",1},{"version",after},{"bases",new[]{oldReleaseHash}},{"files",entries}});
     byte[] envelope=JsonBytes(new Dictionary<string,object>{{"payload",Convert.ToBase64String(payload)},{"signature",Convert.ToBase64String(key.SignData(payload,"SHA256"))}});
-    string token=kernel.Prepare(envelope,key.ToXmlString(false),before,(sha,length)=>blobs[sha]);
-    kernel.Apply(token);Verify(root,snapshot);
-    Exception launchFailure=null;
-    try{Run(root,true,"window");}catch(Exception e){launchFailure=e;}
+    StartWithUpdate(root,original,kernel,key.ToXmlString(false),true,"window",()=>envelope,(sha,length)=>blobs[sha]);
     if(broken){
-     Require(launchFailure!=null,"Broken signed update unexpectedly reached board readiness");
-     Require(kernel.Recover(),"Broken board rollback missing");Verify(root,original);Run(root,true,"window");
+     Require(File.ReadAllText(Path.Combine(root,"native-update-status.txt"))=="rolled-back-"+after,"Broken signed update did not roll back");
+     Verify(root,original);
      Require(File.ReadAllText(sentinel)=="classroom-sentinel","Rollback lost classroom data");
      File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS actual broken board rollback and reopened original memo\r\n");
     }else{
-     if(launchFailure!=null){kernel.Recover();throw new IOException("Updated board failed readiness",launchFailure);}
-     kernel.Confirm(token,after);Require(!kernel.Recover(),"Confirmed update rolled back");
+     Require(File.ReadAllText(Path.Combine(root,"native-update-status.txt"))=="updated-"+after,"Updated readiness not confirmed");
+     Require(!kernel.Recover(),"Confirmed update rolled back");
      Require(kernel.VerifyInstalledSnapshot(key.ToXmlString(false))==after,"Persisted signed snapshot");
      Verify(root,snapshot);Run(root,true,"wallpaper");
      Require(File.ReadAllText(sentinel)=="classroom-sentinel","Update lost classroom data");
@@ -109,6 +178,11 @@ internal static class OnlineNativeStart {
     }
    }
   }
+  // Offline, tampered or replayed feeds must not prevent the installed version launching.
+  StartWithUpdate(root,original,kernel,File.ReadAllText(Path.Combine(root,"ci-update-public.xml")),true,"window",
+   ()=>{throw new WebException("offline fixture");},(sha,length)=>{throw new IOException("Unexpected blob request");});
+  Require(ReadVersion(root)==after&&File.ReadAllText(sentinel)=="classroom-sentinel","Offline launch lost update/data");
+  File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS automatic startup update path and offline fallback\r\n");
   File.Delete(probe);
  }
  static void PortFree(){foreach(var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())Require(ep.Port!=Port,"Port 17439 already in use. No existing process was stopped.");}
@@ -149,7 +223,7 @@ internal static class OnlineNativeStart {
    string file=Path.Combine(root,name);if(File.Exists(file)){Plain(file);File.Delete(file);}
   }
  }
- static void Run(string root,bool ci,string mode){
+ static void Run(string root,bool ci,string mode,Action onReady=null){
   PortFree();ClearFlags(root);
   foreach(string name in new[]{"field-pilot.flag","field-online.flag","coin-write-fixture.flag","media-read-fixture.flag","media-write-fixture.flag"})WriteFlag(root,name);
   if(!ci)foreach(string name in new[]{"field-provider-live.flag","neis-live.flag","field-book-live.flag","field-audio-live.flag","field-system-live.flag","system-open-live.flag","photo-picker-live.flag","field-manager-live.flag","field-transfer-live.flag"})WriteFlag(root,name);
@@ -166,6 +240,7 @@ internal static class OnlineNativeStart {
    string br=Path.Combine(root,"native-launch.ready");Ready(board,br,60000);
    string[] ready=File.ReadAllText(br).Trim().Split(' ');
    Require(ready.Length==3&&ready[0]==mode&&ready[1]==board.Id.ToString(),"Board ownership mismatch");
+   if(onReady!=null)onReady();
    if(ci)File.WriteAllText(Path.Combine(root,"native-launch.stop"),"stop");
    while(!board.WaitForExit(200))Require(!server.HasExited,"Owned server exited");
    Require(board.ExitCode==0,"Board failed");
@@ -223,6 +298,8 @@ internal static class OnlineNativeStart {
      File.WriteAllText(Path.Combine(root,"native-current-version.result"),verifiedVersion);
     }else Verify(root,installedInventory);
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
+    else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"window",
+     ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
     else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"window");
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
    }

@@ -78,3 +78,5 @@ try{
  $p.Dispose()
 }finally{[IO.File]::WriteAllBytes($receipt,$receiptBytes)}
 Write-Host 'PASS fresh installed launcher after signed update, persisted version and tampered receipt rejection'
+
+if((Get-Content -LiteralPath (Join-Path $root 'native-update-cycle.result') -Raw) -notmatch 'PASS automatic startup update path and offline fallback'){throw 'Automatic update path missing'}
