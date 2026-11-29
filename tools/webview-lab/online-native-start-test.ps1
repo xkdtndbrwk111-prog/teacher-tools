@@ -49,6 +49,35 @@ try{
  if((Get-Content -LiteralPath $keep -Raw).Trim() -cne 'preserve'){throw 'Other installer changed data'}
  if((Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw|ConvertFrom-Json).source -cne $manifest.source){throw 'Other installer changed installed identity'}
 }finally{[IO.File]::WriteAllBytes($manifestFile,$originalManifest)}
+$shortcutRoot=Join-Path $root 'shortcut-test'
+$linkName=([string][char]0xD638)+([string][char]0xC790)+([string][char]0xBCF4)+([string][char]0xB4DC)+' WebView2.lnk'
+$desktop=Join-Path $shortcutRoot "desktop/$linkName"
+$startup=Join-Path $shortcutRoot "startup/$linkName"
+function Verify-Link([string]$file){
+ if(!(Test-Path -LiteralPath $file)){throw "Missing shortcut: $file"}
+ $shell=New-Object -ComObject WScript.Shell
+ try{
+  $link=$shell.CreateShortcut($file)
+  try{if($link.TargetPath -ine $installed -or $link.Arguments -cne '--start' -or $link.WorkingDirectory -ine $root){throw 'Shortcut identity mismatch'}}
+  finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link)}
+ }finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)}
+}
+function Toggle-Startup([string]$mode){
+ $p=Start-Process -FilePath $installed -ArgumentList "--ci-shortcuts $mode" -PassThru
+ if(!$p.WaitForExit(30000)){$p.Kill();throw 'Shortcut operation timed out'}
+ if($p.ExitCode -ne 0){throw "Shortcut operation failed: $($p.ExitCode)"}
+ $p.Dispose()
+}
+Verify-Link $desktop
+if(Test-Path -LiteralPath $startup){throw 'Autostart enabled without consent'}
+Toggle-Startup on
+Verify-Link $startup
+Toggle-Startup on
+if(@(Get-ChildItem -LiteralPath (Split-Path $startup -Parent) -Filter '*.lnk').Count -ne 1){throw 'Duplicate startup shortcuts'}
+Toggle-Startup off
+if(Test-Path -LiteralPath $startup){throw 'Autostart not removed'}
+Toggle-Startup on
+Write-Host 'PASS desktop shortcut and opt-in startup toggle'
 Write-Host 'PASS native startup, fixed installation identity, installed launcher, second build refusal and legacy data preservation'
 
 # Exercise actual signed runtime replacement with a disposable test key. No release key/feed.
@@ -80,3 +109,9 @@ try{
 Write-Host 'PASS fresh installed launcher after signed update, persisted version and tampered receipt rejection'
 
 if((Get-Content -LiteralPath (Join-Path $root 'native-update-cycle.result') -Raw) -notmatch 'PASS automatic startup update path and offline fallback'){throw 'Automatic update path missing'}
+
+Verify-Link $desktop
+Verify-Link $startup
+Toggle-Startup off
+if(Test-Path -LiteralPath $startup){throw 'Updated autostart removal failed'}
+Write-Host 'PASS desktop/startup shortcut stable across signed update'

@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -249,11 +250,49 @@ internal static class OnlineNativeStart {
    finally{try{Stop(server,Path.Combine(root,"native-read-server.stop"),15000);}finally{CloseHandle(job);}}
   }
  }
+ // Stable link name, isolated from existing legacy shortcuts until field approval.
+ const string LinkName="호자보드 WebView2.lnk";
+ static object ComCall(object obj,string name,BindingFlags flags,params object[] args){
+  return obj.GetType().InvokeMember(name,flags,null,obj,args);
+ }
+ static void ReleaseCom(object obj){if(obj!=null&&Marshal.IsComObject(obj))Marshal.FinalReleaseComObject(obj);}
+ static void SetShortcut(string root,bool startup,bool enable,bool ci){
+  string folder=ci?Path.Combine(root,"shortcut-test",startup?"startup":"desktop"):
+   Environment.GetFolderPath(startup?Environment.SpecialFolder.Startup:Environment.SpecialFolder.DesktopDirectory);
+  Require(!String.IsNullOrWhiteSpace(folder)&&Path.IsPathRooted(folder),"Shortcut folder missing");
+  Dir(folder);
+  string link=Path.Combine(folder,LinkName),exe=Path.Combine(root,"Setup.exe"),icon=LocalPath(root,"local/TeacherToolsLocal/hoja.ico");
+  Plain(exe);Plain(icon);
+  object shell=null,shortcut=null;string temp=null;
+  try{
+   shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
+   if(File.Exists(link)){
+    Plain(link);shortcut=ComCall(shell,"CreateShortcut",BindingFlags.InvokeMethod,link);
+    string current=(string)ComCall(shortcut,"TargetPath",BindingFlags.GetProperty);
+    string arguments=(string)ComCall(shortcut,"Arguments",BindingFlags.GetProperty);
+    Require(String.Equals(current,exe,StringComparison.OrdinalIgnoreCase)&&arguments=="--start","Unrelated shortcut left untouched: "+LinkName);
+    ReleaseCom(shortcut);shortcut=null;
+    if(!enable){File.Delete(link);return;}
+   }else if(!enable)return;
+   temp=Path.Combine(folder,".hoja-"+Guid.NewGuid().ToString("N")+".lnk");
+   shortcut=ComCall(shell,"CreateShortcut",BindingFlags.InvokeMethod,temp);
+   ComCall(shortcut,"TargetPath",BindingFlags.SetProperty,exe);
+   ComCall(shortcut,"Arguments",BindingFlags.SetProperty,"--start");
+   ComCall(shortcut,"WorkingDirectory",BindingFlags.SetProperty,root);
+   ComCall(shortcut,"IconLocation",BindingFlags.SetProperty,icon+",0");
+   ComCall(shortcut,"Description",BindingFlags.SetProperty,"호자보드 WebView2");
+   ComCall(shortcut,"Save",BindingFlags.InvokeMethod);
+   ReleaseCom(shortcut);shortcut=null;Plain(temp);
+   if(File.Exists(link))File.Replace(temp,link,null);else File.Move(temp,link);
+  }finally{ReleaseCom(shortcut);ReleaseCom(shell);if(temp!=null&&File.Exists(temp))File.Delete(temp);}
+ }
  [STAThread] static int Main(string[] args){
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciInstalled=args.Length==2&&args[0]=="--ci-installed"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
-  bool installed=ciInstalled||(args.Length==1&&args[0]=="--start");
+  bool ciShortcut=args.Length==2&&args[0]=="--ci-shortcuts"&&(args[1]=="on"||args[1]=="off")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+  bool shortcut=args.Length==1&&(args[0]=="--autostart-on"||args[0]=="--autostart-off");
+  bool installed=ciInstalled||ciShortcut||shortcut||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&args.Length!=0)return 2;
   string root=null;
   try{
@@ -262,9 +301,11 @@ internal static class OnlineNativeStart {
    string local=Environment.GetEnvironmentVariable("LOCALAPPDATA");Require(!String.IsNullOrEmpty(local)&&Path.IsPathRooted(local),"Missing local profile");
    local=Path.GetFullPath(local);Dir(local);string parent=Path.Combine(local,ParentName);Dir(parent);
    root=Path.Combine(parent,InstallName);
+   if(args.Length==0&&String.Equals(package,root,StringComparison.OrdinalIgnoreCase))installed=true;
    Require(!installed||String.Equals(package,root,StringComparison.OrdinalIgnoreCase),"Wrong installed start location");
    using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
-    PortFree();
+    if(!shortcut&&!ciShortcut)PortFree();
+    bool fresh=false;
     if(!installed){
      string payload=Path.Combine(package,"payload");Verify(payload,m);
      if(!Directory.Exists(root)){
@@ -272,7 +313,7 @@ internal static class OnlineNativeStart {
       try{
        foreach(Entry e in m.Files){string dest=LocalPath(stage,e.Path);Directory.CreateDirectory(Path.GetDirectoryName(dest));File.Copy(LocalPath(payload,e.Path),dest);}
        Verify(stage,m);File.Copy(manifest,Path.Combine(stage,"manifest.json"));
-       File.Copy(Application.ExecutablePath,Path.Combine(stage,"Setup.exe"));Directory.Move(stage,root);
+       File.Copy(Application.ExecutablePath,Path.Combine(stage,"Setup.exe"));Directory.Move(stage,root);fresh=true;
       }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
      }
     }
@@ -289,7 +330,7 @@ internal static class OnlineNativeStart {
     if(kernel.HasInstalledSnapshot){
      string verificationKey=PublisherKey;
      // Test keys are never accepted by normal installed --start.
-     if(ciInstalled&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
+     if((ciInstalled||ciShortcut)&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
       string testKey=Path.Combine(root,"ci-update-public.xml");Plain(testKey);
       Require(new FileInfo(testKey).Length<=8192,"CI test key size");
       verificationKey=File.ReadAllText(testKey);
@@ -297,6 +338,17 @@ internal static class OnlineNativeStart {
      string verifiedVersion=kernel.VerifyInstalledSnapshot(verificationKey);
      File.WriteAllText(Path.Combine(root,"native-current-version.result"),verifiedVersion);
     }else Verify(root,installedInventory);
+    if(ciShortcut||shortcut){
+     SetShortcut(root,true,ciShortcut?args[1]=="on":args[0]=="--autostart-on",ciShortcut);
+     return 0;
+    }
+    if(fresh){
+     SetShortcut(root,false,true,ci);
+     if(!ci){
+      var choice=MessageBox.Show("Windows 로그인 시 호자보드를 자동으로 실행할까요?","호자보드 WebView2",MessageBoxButtons.YesNo,MessageBoxIcon.Question);
+      SetShortcut(root,true,choice==DialogResult.Yes,false);
+     }
+    }
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"window",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
@@ -305,7 +357,7 @@ internal static class OnlineNativeStart {
    }
    return 0;
   }catch(Exception e){
-   if(ci||ciUpdate||ciInstalled){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
+   if(ci||ciUpdate||ciInstalled||ciShortcut){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
    else MessageBox.Show(e.Message,"HOJA WebView2 online pilot",MessageBoxButtons.OK,MessageBoxIcon.Error);
    return 1;
   }
