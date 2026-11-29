@@ -196,6 +196,17 @@ jobs:
       - name: Native installer and launcher lifecycle without PowerShell child
         shell: powershell
         run: tools/webview-lab/online-native-start-test.ps1 -Package (Join-Path $env:RUNNER_TEMP 'HOJA-WebView2-NativeStart')
+      - name: Upload tested native installer candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: HOJA-WebView2-NativeSetup-Candidate
+          path: |
+            ${{ runner.temp }}/HOJA-WebView2-NativeStart/Setup.exe
+            ${{ runner.temp }}/HOJA-WebView2-NativeStart/manifest.json
+            ${{ runner.temp }}/HOJA-WebView2-NativeStart/payload/
+            ${{ runner.temp }}/HOJA-WebView2-NativeStart/READ-ME.md
+          if-no-files-found: error
+          retention-days: 14
   phase7d-native-transaction:
     name: Phase 7D-1 native signed transaction research
     runs-on: windows-latest

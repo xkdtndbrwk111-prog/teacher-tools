@@ -539,8 +539,12 @@ window.__labMenuPoint=()=>{const h=ST.hits.find(h=>h.key==='menu'),r=stCanvas.ge
             await Task.Delay(200);
         }
         Require(closeObserved&&File.Exists(Path.Combine(root,"manager.done")),"Chrome manager handshake");
-        await core.ExecuteScriptAsync(@"(async()=>{try{const s=await (await fetch('/api/seating')).json();document.documentElement.dataset.labManager=s.classId==='LAB_CLASS_2'&&s.students.length===2&&s.students.some(x=>x.id==='m2'&&x.name==='LAB_MANAGER_TWO')&&s.assignments.length===2?'ok':'bad'}catch(e){document.documentElement.dataset.labManager='error'}})()");
-        Require(await WaitResult(core,"document.documentElement.dataset.labManager||''")=="\"ok\"","WebView2 reads real manager seating");
+        // The Chrome sender has acknowledged persistence. Re-read fresh API
+        // bytes in the actual WebView2; a bounded retry tolerates transient I/O,
+        // but the exact roster and swapped assignments must still match.
+        await core.ExecuteScriptAsync(@"(async()=>{let detail='no response';for(let i=0;i<12;i++){try{const r=await fetch('/api/seating',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const s=await r.json();const ok=s.classId==='LAB_CLASS_2'&&s.students.length===2&&s.students.some(x=>x.id==='m1'&&x.name==='LAB_MANAGER_RENAMED')&&s.students.some(x=>x.id==='m2'&&x.name==='LAB_MANAGER_TWO')&&s.assignments.length===2&&s.assignments.some(x=>x.studentId==='m1'&&x.seatId==='s1')&&s.assignments.some(x=>x.studentId==='m2'&&x.seatId==='s0');if(ok){document.documentElement.dataset.labManager='ok';return}detail='class/roster/assignment mismatch'}catch(e){detail=String(e).slice(0,120)}await new Promise(r=>setTimeout(r,200))}document.documentElement.dataset.labManager=detail})()");
+        string managerRead=await WaitResult(core,"document.documentElement.dataset.labManager||''");
+        Require(managerRead=="\"ok\"","WebView2 reads real manager seating: "+managerRead);
         Require(await core.ExecuteScriptAsync("!document.getElementById('ttPresentation').open")=="true","presentation closed");
         heartbeat.Stop();File.Delete(modeFile);modeFile=null;
     }
