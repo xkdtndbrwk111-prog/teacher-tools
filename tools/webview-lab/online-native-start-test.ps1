@@ -57,8 +57,9 @@ function Verify-Link([string]$file){
  if(!(Test-Path -LiteralPath $file)){throw "Missing shortcut: $file"}
  $shell=New-Object -ComObject WScript.Shell
  try{
-  $link=$shell.CreateShortcut($file)
+  $link=$shell.CreateShortcut([IO.Path]::GetFullPath($file))
   try{
+   if([string]::IsNullOrWhiteSpace($link.TargetPath) -or [string]::IsNullOrWhiteSpace($link.WorkingDirectory)){throw "Empty shortcut field: target=[$($link.TargetPath)]; arguments=[$($link.Arguments)]; work=[$($link.WorkingDirectory)]"}
    $actualTarget=[IO.Path]::GetFullPath($link.TargetPath)
    $expectedTarget=[IO.Path]::GetFullPath($installed)
    $actualWork=[IO.Path]::GetFullPath($link.WorkingDirectory).TrimEnd('\','/')

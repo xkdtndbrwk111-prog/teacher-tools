@@ -6,7 +6,6 @@ using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -252,39 +251,68 @@ internal static class OnlineNativeStart {
  }
  // Stable link name, isolated from existing legacy shortcuts until field approval.
  const string LinkName="호자보드 WebView2.lnk";
- static object ComCall(object obj,string name,BindingFlags flags,params object[] args){
-  return obj.GetType().InvokeMember(name,flags,null,obj,args);
+ // Use the Windows Shell Link interface directly, avoiding late-bound WScript
+ // property setters. The file is loaded back before it becomes the live link.
+ [ComImport,Guid("00021401-0000-0000-C000-000000000046")] class ShellLink {}
+ [ComImport,Guid("000214F9-0000-0000-C000-000000000046"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+ interface IShellLinkW {
+  void GetPath([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder path,int count,IntPtr findData,uint flags);
+  void GetIDList(out IntPtr pidl);
+  void SetIDList(IntPtr pidl);
+  void GetDescription([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder name,int count);
+  void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+  void GetWorkingDirectory([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir,int count);
+  void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+  void GetArguments([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder args,int count);
+  void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+  void GetHotkey(out short key);
+  void SetHotkey(short key);
+  void GetShowCmd(out int cmd);
+  void SetShowCmd(int cmd);
+  void GetIconLocation([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder path,int count,out int index);
+  void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path,int index);
+  void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path,uint reserved);
+  void Resolve(IntPtr hwnd,uint flags);
+  void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
  }
- static void ReleaseCom(object obj){if(obj!=null&&Marshal.IsComObject(obj))Marshal.FinalReleaseComObject(obj);}
+ static bool SamePath(string a,string b){
+  return !String.IsNullOrWhiteSpace(a)&&Path.IsPathRooted(a)&&String.Equals(Path.GetFullPath(a).TrimEnd('\\','/'),Path.GetFullPath(b).TrimEnd('\\','/'),StringComparison.OrdinalIgnoreCase);
+ }
+ static void VerifyShortcut(string file,string exe,string root,bool verifyWork){
+  Plain(file);var obj=new ShellLink();
+  try{
+   var link=(IShellLinkW)obj;
+   ((System.Runtime.InteropServices.ComTypes.IPersistFile)obj).Load(Path.GetFullPath(file),0);
+   var path=new StringBuilder(32768);var args=new StringBuilder(4096);var work=new StringBuilder(32768);
+   link.GetPath(path,path.Capacity,IntPtr.Zero,4);
+   link.GetArguments(args,args.Capacity);link.GetWorkingDirectory(work,work.Capacity);
+   Require(SamePath(path.ToString(),exe)&&args.ToString()=="--start"&&(!verifyWork||SamePath(work.ToString(),root)),"Shortcut identity mismatch: "+path+" / "+args+" / "+work);
+  }finally{Marshal.FinalReleaseComObject(obj);}
+ }
  static void SetShortcut(string root,bool startup,bool enable,bool ci){
   string folder=ci?Path.Combine(root,"shortcut-test",startup?"startup":"desktop"):
    Environment.GetFolderPath(startup?Environment.SpecialFolder.Startup:Environment.SpecialFolder.DesktopDirectory);
   Require(!String.IsNullOrWhiteSpace(folder)&&Path.IsPathRooted(folder),"Shortcut folder missing");
   Dir(folder);
-  string link=Path.Combine(folder,LinkName),exe=Path.Combine(root,"Setup.exe"),icon=LocalPath(root,"local/TeacherToolsLocal/hoja.ico");
+  string file=Path.Combine(folder,LinkName),exe=Path.Combine(root,"Setup.exe"),icon=LocalPath(root,"local/TeacherToolsLocal/hoja.ico");
   Plain(exe);Plain(icon);
-  object shell=null,shortcut=null;string temp=null;
+  if(File.Exists(file)){
+   VerifyShortcut(file,exe,root,false);
+   if(!enable){File.Delete(file);return;}
+  }else if(!enable)return;
+  string temp=Path.Combine(folder,"hoja-"+Guid.NewGuid().ToString("N")+".lnk");
   try{
-   shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
-   if(File.Exists(link)){
-    Plain(link);shortcut=ComCall(shell,"CreateShortcut",BindingFlags.InvokeMethod,link);
-    string current=(string)ComCall(shortcut,"TargetPath",BindingFlags.GetProperty);
-    string arguments=(string)ComCall(shortcut,"Arguments",BindingFlags.GetProperty);
-    Require(!String.IsNullOrWhiteSpace(current)&&Path.IsPathRooted(current)&&String.Equals(Path.GetFullPath(current),Path.GetFullPath(exe),StringComparison.OrdinalIgnoreCase)&&arguments=="--start","Unrelated shortcut left untouched: "+LinkName);
-    ReleaseCom(shortcut);shortcut=null;
-    if(!enable){File.Delete(link);return;}
-   }else if(!enable)return;
-   temp=Path.Combine(folder,".hoja-"+Guid.NewGuid().ToString("N")+".lnk");
-   shortcut=ComCall(shell,"CreateShortcut",BindingFlags.InvokeMethod,temp);
-   ComCall(shortcut,"TargetPath",BindingFlags.SetProperty,exe);
-   ComCall(shortcut,"Arguments",BindingFlags.SetProperty,"--start");
-   ComCall(shortcut,"WorkingDirectory",BindingFlags.SetProperty,root);
-   ComCall(shortcut,"IconLocation",BindingFlags.SetProperty,icon+",0");
-   ComCall(shortcut,"Description",BindingFlags.SetProperty,"호자보드 WebView2");
-   ComCall(shortcut,"Save",BindingFlags.InvokeMethod);
-   ReleaseCom(shortcut);shortcut=null;Plain(temp);
-   if(File.Exists(link))File.Replace(temp,link,null);else File.Move(temp,link);
-  }finally{ReleaseCom(shortcut);ReleaseCom(shell);if(temp!=null&&File.Exists(temp))File.Delete(temp);}
+   var obj=new ShellLink();
+   try{
+    var link=(IShellLinkW)obj;
+    link.SetPath(exe);link.SetArguments("--start");link.SetWorkingDirectory(root);link.SetIconLocation(icon,0);
+    link.SetDescription("호자보드 WebView2");link.SetShowCmd(1);
+    ((System.Runtime.InteropServices.ComTypes.IPersistFile)obj).Save(temp,true);
+   }finally{Marshal.FinalReleaseComObject(obj);}
+   VerifyShortcut(temp,exe,root,true);
+   if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
+   VerifyShortcut(file,exe,root,true);
+  }finally{if(File.Exists(temp))File.Delete(temp);}
  }
  [STAThread] static int Main(string[] args){
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
