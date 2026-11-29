@@ -37,6 +37,10 @@ internal sealed class NativeUpdateKernel {
   }
   return Match(name,@"\Amuseum-[A-Za-z0-9-]+\.(webp|png)\z");
  }
+ // Fixed native executable layer. A signed ordinary update cannot change it.
+ internal static bool MutablePath(string path){
+  return ProgramPath(path)&&path.StartsWith("local/TeacherToolsLocal/",StringComparison.Ordinal)&&path!="local/TeacherToolsLocal/asset-book-reader-host.zip";
+ }
  static void Plain(string path){
   if(File.Exists(path)||Directory.Exists(path))Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Linked path rejected");
  }
@@ -108,7 +112,10 @@ internal sealed class NativeUpdateKernel {
    int length=(int)size;Require(length>=1&&length<=MaxFile,"Snapshot file limit");total+=length;Require(total<=MaxTotal,"Snapshot total limit");
    string before=FileHash(Local(root,path,false));
    if(installed)Require(before==sha&&new FileInfo(Local(root,path,false)).Length==length,"Installed signed file mismatch: "+path);
-   else if(before!=sha)result.Files.Add(new Item{Path=path,Before=before,After=sha,Bytes=length});
+   else if(before!=sha){
+    Require(MutablePath(path),"Fixed native file requires a new manual installer: "+path);
+    result.Files.Add(new Item{Path=path,Before=before,After=sha,Bytes=length});
+   }
   }
   Require(seen.Count==allowed.Count&&(installed||result.Files.Exists(f=>f.Path==ReleasePath)),"Incomplete snapshot or unchanged release");
   return result;
@@ -155,7 +162,7 @@ internal sealed class NativeUpdateKernel {
   var j=new Journal{Token=token,Version=version};var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   foreach(object raw in Seq(d,"files")){
    var f=Obj(raw);string name=Text(f,"path"),before=Text(f,"before"),after=Text(f,"after");object size=Val(f,"bytes");
-   Require(name!=null&&allowed.Contains(name)&&seen.Add(name)&&(before==""||HashValid(before))&&HashValid(after)&&size is int&&(int)size>=1&&(int)size<=MaxFile,"Invalid recovery entry");
+   Require(name!=null&&allowed.Contains(name)&&MutablePath(name)&&seen.Add(name)&&(before==""||HashValid(before))&&HashValid(after)&&size is int&&(int)size>=1&&(int)size<=MaxFile,"Invalid recovery entry");
    Local(root,name,false);
    if(before!="")Require(FileHash(Local(OldRoot,name,false))==before,"Rollback backup corrupted");
    j.Files.Add(new Item{Path=name,Before=before,After=after,Bytes=(int)size});
@@ -205,15 +212,19 @@ internal sealed class NativeUpdateKernel {
   string root=Path.Combine(Path.GetTempPath(),"hoja-native-update-test-"+Guid.NewGuid().ToString("N"));
   try{
    Dir(root);Dir(Path.Combine(root,"bin"));Dir(Path.Combine(root,"local"));Dir(Path.Combine(root,"local","TeacherToolsLocal"));
-   string program="bin/HOJA-Native-Server.exe",release=ReleasePath;
-   string p=Path.Combine(root,"bin","HOJA-Native-Server.exe"),r=Path.Combine(root,"local","TeacherToolsLocal","release.json"),data=Path.Combine(root,"local","TeacherToolsLocal","seating.json");
+   string program="local/TeacherToolsLocal/dashboard.html",release=ReleasePath,fixedExe="bin/HOJA-Native-Server.exe",fixedBook="local/TeacherToolsLocal/asset-book-reader-host.zip";
+   string p=Path.Combine(root,"local","TeacherToolsLocal","dashboard.html"),r=Path.Combine(root,"local","TeacherToolsLocal","release.json"),data=Path.Combine(root,"local","TeacherToolsLocal","seating.json");
+   string exe=Path.Combine(root,"bin","HOJA-Native-Server.exe"),book=Path.Combine(root,"local","TeacherToolsLocal","asset-book-reader-host.zip");
+   byte[] fixedBytes=Encoding.UTF8.GetBytes("immutable native baseline");
+   File.WriteAllBytes(exe,fixedBytes);File.WriteAllBytes(book,fixedBytes);
    byte[] oldProgram=Encoding.UTF8.GetBytes("old native bytes"),newProgram=Encoding.UTF8.GetBytes("new native bytes"),oldRelease=Encoding.UTF8.GetBytes("{\"version\":\"1.66.43\"}"),newRelease=Encoding.UTF8.GetBytes("{\"version\":\"1.66.44\"}");
    File.WriteAllBytes(p,oldProgram);File.WriteAllBytes(r,oldRelease);File.WriteAllText(data,"classroom-sentinel");
    using(var rsa=new RSACryptoServiceProvider(2048)){
     rsa.PersistKeyInCsp=false;
-    var k=new NativeUpdateKernel(root,new[]{program,release});
+    var k=new NativeUpdateKernel(root,new[]{program,release,fixedExe,fixedBook});
     Require(!ProgramPath(@"bin/LICENSE\seating.json")&&!ProgramPath("local/TeacherToolsLocal/seating.json"),"Unsafe program path accepted");
     var files=new List<object>{new Dictionary<string,object>{{"path",program},{"sha256",Hash(newProgram)},{"bytes",newProgram.Length}},new Dictionary<string,object>{{"path",release},{"sha256",Hash(newRelease)},{"bytes",newRelease.Length}}};
+    foreach(string name in new[]{fixedExe,fixedBook})files.Add(new Dictionary<string,object>{{"path",name},{"sha256",Hash(fixedBytes)},{"bytes",fixedBytes.Length}});
     var manifest=new Dictionary<string,object>{{"schema","TT-NATIVE-SNAPSHOT-1"},{"channel","online-pilot"},{"kernel",1},{"version","1.66.44"},{"bases",new[]{Hash(oldRelease)}},{"files",files}};
     Func<byte[]> signed=()=>{
      byte[] bytes=Encoding.UTF8.GetBytes(Json().Serialize(manifest));
@@ -223,6 +234,14 @@ internal sealed class NativeUpdateKernel {
     string key=rsa.ToXmlString(false);
     Action<Action> reject=action=>{bool denied=false;try{action();}catch(Exception){denied=true;}Require(denied,"Invalid update accepted");};
     byte[] good=signed();
+    foreach(int i in new[]{2,3}){
+     var fixedEntry=(Dictionary<string,object>)files[i];
+     fixedEntry["sha256"]=Hash(newProgram);fixedEntry["bytes"]=newProgram.Length;
+     reject(()=>k.Prepare(signed(),key,"1.66.43",fetch));
+     fixedEntry["sha256"]=Hash(fixedBytes);fixedEntry["bytes"]=fixedBytes.Length;
+    }
+    Require(!Directory.Exists(k.tx)&&FileHash(exe)==Hash(fixedBytes)&&FileHash(book)==Hash(fixedBytes),"Fixed executable or book bundle changed");
+    Console.WriteLine("PASS signed native binary and book bundle changes rejected");
     var bad=Json().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(good));byte[] sig=Convert.FromBase64String((string)bad["signature"]);sig[0]^=1;bad["signature"]=Convert.ToBase64String(sig);
     reject(()=>k.Prepare(Encoding.UTF8.GetBytes(Json().Serialize(bad)),key,"1.66.43",fetch));
     using(var wrong=new RSACryptoServiceProvider(2048)){wrong.PersistKeyInCsp=false;reject(()=>k.Prepare(good,wrong.ToXmlString(false),"1.66.43",fetch));}
@@ -249,7 +268,7 @@ internal sealed class NativeUpdateKernel {
     token=k.Prepare(good,key,"1.66.43",fetch);k.Apply(token);
     Atomic(k.CurrentEnvelope,Read(k.TargetEnvelope,MaxEnvelope));
     Require(!k.Recover()&&!Directory.Exists(k.tx)&&k.VerifyInstalledSnapshot(key)=="1.66.44","Post-commit crash recovery");
-    Require(File.ReadAllText(data)=="classroom-sentinel","Post-commit data preservation");
+    Require(File.ReadAllText(data)=="classroom-sentinel"&&FileHash(exe)==Hash(fixedBytes)&&FileHash(book)==Hash(fixedBytes),"Post-commit data and fixed native preservation");
     Console.WriteLine("PASS native RSA snapshot, wrong key/signature/base/downgrade/path/blob refusal, interrupted and unconfirmed rollback, committed update, signed installed receipt and post-commit recovery, data sentinel");
    }
    return 0;

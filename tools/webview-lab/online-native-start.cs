@@ -173,6 +173,8 @@ internal static class OnlineNativeStart {
      Require(!kernel.Recover(),"Confirmed update rolled back");
      Require(kernel.VerifyInstalledSnapshot(key.ToXmlString(false))==after,"Persisted signed snapshot");
      Verify(root,snapshot);Run(root,true,"wallpaper");
+     foreach(Entry e in original.Files)if(!NativeUpdateKernel.MutablePath(e.Path))Require(Hash(LocalPath(root,e.Path))==e.Hash,"Ordinary update changed native baseline");
+     File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS fixed native binaries and book bundle retained exactly\r\n");
      Require(File.ReadAllText(sentinel)=="classroom-sentinel","Update lost classroom data");
      File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS actual signed updated board readiness, window/wallpaper reopen, persistent WebView2 memo and classroom data\r\n");
     }
@@ -351,6 +353,11 @@ internal static class OnlineNativeStart {
     string installedManifest=Path.Combine(root,"manifest.json");
     Require(Hash(installedManifest)==Hash(manifest),"Another version is already installed. Use the installed launcher; existing data has been preserved.");
     var installedInventory=Load(installedManifest);
+    // Even a valid signed web snapshot must not supersede the initial native baseline.
+    foreach(Entry e in installedInventory.Files)if(!NativeUpdateKernel.MutablePath(e.Path)){
+     string fixedFile=LocalPath(root,e.Path);Plain(fixedFile);
+     Require(new FileInfo(fixedFile).Length==e.Size&&Hash(fixedFile)==e.Hash,"Fixed native baseline mismatch: "+e.Path);
+    }
     var paths=new List<string>();foreach(Entry e in installedInventory.Files)paths.Add(e.Path);
     var kernel=new NativeUpdateKernel(root,paths);
     if(kernel.Recover())File.WriteAllText(Path.Combine(root,"native-recovery.result"),"PASS incomplete update rolled back before startup");

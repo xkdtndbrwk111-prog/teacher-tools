@@ -207,7 +207,7 @@ jobs:
             ${{ runner.temp }}/HOJA-WebView2-NativeStart/payload/
             ${{ runner.temp }}/HOJA-WebView2-NativeStart/READ-ME.md
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
   phase7d-native-transaction:
     name: Phase 7D-1 native signed transaction research
     runs-on: windows-latest
