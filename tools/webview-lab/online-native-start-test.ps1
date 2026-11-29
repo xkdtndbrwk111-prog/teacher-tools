@@ -58,7 +58,15 @@ function Verify-Link([string]$file){
  $shell=New-Object -ComObject WScript.Shell
  try{
   $link=$shell.CreateShortcut($file)
-  try{if($link.TargetPath -ine $installed -or $link.Arguments -cne '--start' -or $link.WorkingDirectory -ine $root){throw 'Shortcut identity mismatch'}}
+  try{
+   $actualTarget=[IO.Path]::GetFullPath($link.TargetPath)
+   $expectedTarget=[IO.Path]::GetFullPath($installed)
+   $actualWork=[IO.Path]::GetFullPath($link.WorkingDirectory).TrimEnd('\','/')
+   $expectedWork=[IO.Path]::GetFullPath($root).TrimEnd('\','/')
+   if($actualTarget -ine $expectedTarget -or $link.Arguments -cne '--start' -or $actualWork -ine $expectedWork){
+    throw "Shortcut identity mismatch: target=[$actualTarget] expected=[$expectedTarget]; arguments=[$($link.Arguments)]; work=[$actualWork] expected=[$expectedWork]"
+   }
+  }
   finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link)}
  }finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)}
 }

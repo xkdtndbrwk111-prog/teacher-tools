@@ -270,7 +270,7 @@ internal static class OnlineNativeStart {
     Plain(link);shortcut=ComCall(shell,"CreateShortcut",BindingFlags.InvokeMethod,link);
     string current=(string)ComCall(shortcut,"TargetPath",BindingFlags.GetProperty);
     string arguments=(string)ComCall(shortcut,"Arguments",BindingFlags.GetProperty);
-    Require(String.Equals(current,exe,StringComparison.OrdinalIgnoreCase)&&arguments=="--start","Unrelated shortcut left untouched: "+LinkName);
+    Require(!String.IsNullOrWhiteSpace(current)&&Path.IsPathRooted(current)&&String.Equals(Path.GetFullPath(current),Path.GetFullPath(exe),StringComparison.OrdinalIgnoreCase)&&arguments=="--start","Unrelated shortcut left untouched: "+LinkName);
     ReleaseCom(shortcut);shortcut=null;
     if(!enable){File.Delete(link);return;}
    }else if(!enable)return;
