@@ -107,6 +107,9 @@ window.__labMenuPoint=()=>{const h=ST.hits.find(h=>h.key==='menu'),r=stCanvas.ge
 #endif
         if(method=="POST")return p=="/api/coins" || p=="/api/seating" || p=="/api/presentation/ack";
         if(method!="GET" && method!="HEAD")return false;
+        // Museum image endpoints have no filename extension. Allow only the exact
+        // read-only routes implemented by both the native and legacy servers.
+        if(method=="GET"&&System.Text.RegularExpressions.Regex.IsMatch(p,@"^/museum-clouds/(sky|far|near)$|^/museum-sway/base/(spring|summer|autumn|winter)$|^/museum-sway/sheet/(spring|summer|autumn)$|^/museum-sway/sheet/winter/(left|right)$"))return true;
         if(p.StartsWith("/api/",StringComparison.Ordinal))return p=="/api/coins"||p=="/api/seating"||p=="/api/board-status"||p=="/api/theme"||p=="/api/presentation/poll";
         if(p.StartsWith("/presentation/",StringComparison.Ordinal))return !p.Contains("..") && System.Text.RegularExpressions.Regex.IsMatch(p,@"^/presentation/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.(?:html|css|js|mjs|png|svg|txt)$");
         return p=="/"||p=="/index.html"||p=="/health"||
@@ -129,6 +132,10 @@ window.__labMenuPoint=()=>{const h=ST.hits.find(h=>h.key==='menu'),r=stCanvas.ge
     }
     async Task Run() {
         Require(!Local("http://127.0.0.1:17439/")&&!Allowed(Origin+"/api/update/apply","POST")&&!Allowed("https://example.com","GET"),"isolation rules");
+        foreach(string route in new[]{"/museum-clouds/sky","/museum-clouds/far","/museum-clouds/near","/museum-sway/base/spring","/museum-sway/base/summer","/museum-sway/base/autumn","/museum-sway/base/winter","/museum-sway/sheet/spring","/museum-sway/sheet/summer","/museum-sway/sheet/autumn","/museum-sway/sheet/winter/left","/museum-sway/sheet/winter/right"}){
+            Require(Allowed(Origin+route,"GET")&&!Allowed(Origin+route,"POST")&&!Allowed("https://example.com"+route,"GET"),"museum read-only local route "+route);
+        }
+        Require(!Allowed(Origin+"/museum-clouds/unknown","GET")&&!Allowed(Origin+"/museum-sway/base/winter/left","GET")&&!Allowed(Origin+"/museum-sway/sheet/winter","GET")&&!Allowed(Origin+"/museum-sway/sheet/spring/right","GET"),"invalid museum routes blocked");
         var env=await CoreWebView2Environment.CreateAsync(null,profile);
         await view.EnsureCoreWebView2Async(env);
         var core=view.CoreWebView2;
