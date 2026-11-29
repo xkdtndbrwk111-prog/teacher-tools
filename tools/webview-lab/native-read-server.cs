@@ -1258,6 +1258,14 @@ internal static class NativeReadServer {
   if(True(Val(state,"running"))){Json(s,"200 OK","{\"ok\":true}");return;}
   var owner=ShareOwner();
   if(owner==null){Json(s,"503 Service Unavailable","{\"error\":\"helper restart unavailable\"}");return;}
+  // An atomic heartbeat replacement can briefly look offline to a reader.
+  // Recheck before queueing; do not relax freshness or process ownership.
+  for(int i=0;i<4;i++){
+   System.Threading.Thread.Sleep(25);
+   if(True(Val(ShareHelperStatus(),"running"))){Json(s,"200 OK","{\"ok\":true}");return;}
+  }
+  owner=ShareOwner();
+  if(owner==null){Json(s,"503 Service Unavailable","{\"error\":\"helper restart unavailable\"}");return;}
   // The UI thread of the exact owner consumes this short-lived request. No process launch.
   owner["issuedTicks"]=DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
   try{AtomicWrite("share-input-restart.json",Utf8.GetBytes(Serializer().Serialize(owner)));}

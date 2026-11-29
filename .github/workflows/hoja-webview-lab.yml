@@ -183,7 +183,8 @@ jobs:
           retention-days: 14
   phase7b-native-start:
     name: Phase 7B/C native setup and start research gate
-    needs: [phase5-gate]
+    # Independent test runner: a legacy regression must not conceal setup failures.
+    # The final 7E gate still requires BOTH jobs to pass.
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
