@@ -55,21 +55,19 @@ $desktop=Join-Path $shortcutRoot "desktop/$linkName"
 $startup=Join-Path $shortcutRoot "startup/$linkName"
 function Verify-Link([string]$file){
  if(!(Test-Path -LiteralPath $file)){throw "Missing shortcut: $file"}
- $shell=New-Object -ComObject WScript.Shell
- try{
-  $link=$shell.CreateShortcut([IO.Path]::GetFullPath($file))
-  try{
-   if([string]::IsNullOrWhiteSpace($link.TargetPath) -or [string]::IsNullOrWhiteSpace($link.WorkingDirectory)){throw "Empty shortcut field: target=[$($link.TargetPath)]; arguments=[$($link.Arguments)]; work=[$($link.WorkingDirectory)]"}
-   $actualTarget=[IO.Path]::GetFullPath($link.TargetPath)
-   $expectedTarget=[IO.Path]::GetFullPath($installed)
-   $actualWork=[IO.Path]::GetFullPath($link.WorkingDirectory).TrimEnd('\','/')
-   $expectedWork=[IO.Path]::GetFullPath($root).TrimEnd('\','/')
-   if($actualTarget -ine $expectedTarget -or $link.Arguments -cne '--start' -or $actualWork -ine $expectedWork){
-    throw "Shortcut identity mismatch: target=[$actualTarget] expected=[$expectedTarget]; arguments=[$($link.Arguments)]; work=[$actualWork] expected=[$expectedWork]"
-   }
-  }
-  finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link)}
- }finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)}
+ # Verify independent file format and required flags, then ask a NEW installed
+ # process to read the actual link with the Windows Shell Link API.
+ $bytes=[IO.File]::ReadAllBytes([IO.Path]::GetFullPath($file))
+ if($bytes.Length -lt 80 -or [BitConverter]::ToUInt32($bytes,0) -ne 76){throw 'Invalid shell link header'}
+ $guid=[guid]::new([byte[]]($bytes[4..19]))
+ if($guid -ne [guid]'00021401-0000-0000-C000-000000000046'){throw 'Invalid shell link class'}
+ $flags=[BitConverter]::ToUInt32($bytes,20)
+ if(($flags -band 0x30) -ne 0x30){throw 'Shortcut missing work directory or arguments'}
+ $mode=if($file -eq $desktop){'verify-desktop'}elseif($file -eq $startup){'verify-startup'}else{throw 'Unexpected shortcut'}
+ $p=Start-Process -FilePath $installed -ArgumentList "--ci-shortcuts $mode" -PassThru
+ if(!$p.WaitForExit(30000)){$p.Kill();throw 'Shortcut verification timed out'}
+ if($p.ExitCode -ne 0){throw ('Native shortcut verification failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw))}
+ $p.Dispose()
 }
 function Toggle-Startup([string]$mode){
  $p=Start-Process -FilePath $installed -ArgumentList "--ci-shortcuts $mode" -PassThru

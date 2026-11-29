@@ -318,7 +318,7 @@ internal static class OnlineNativeStart {
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciInstalled=args.Length==2&&args[0]=="--ci-installed"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
-  bool ciShortcut=args.Length==2&&args[0]=="--ci-shortcuts"&&(args[1]=="on"||args[1]=="off")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+  bool ciShortcut=args.Length==2&&args[0]=="--ci-shortcuts"&&(args[1]=="on"||args[1]=="off"||args[1]=="verify-desktop"||args[1]=="verify-startup")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool shortcut=args.Length==1&&(args[0]=="--autostart-on"||args[0]=="--autostart-off");
   bool installed=ciInstalled||ciShortcut||shortcut||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&args.Length!=0)return 2;
@@ -367,7 +367,11 @@ internal static class OnlineNativeStart {
      File.WriteAllText(Path.Combine(root,"native-current-version.result"),verifiedVersion);
     }else Verify(root,installedInventory);
     if(ciShortcut||shortcut){
-     SetShortcut(root,true,ciShortcut?args[1]=="on":args[0]=="--autostart-on",ciShortcut);
+     if(ciShortcut&&(args[1]=="verify-desktop"||args[1]=="verify-startup")){
+      string folder=Path.Combine(root,"shortcut-test",args[1]=="verify-desktop"?"desktop":"startup");
+      Plain(folder);
+      VerifyShortcut(Path.Combine(folder,LinkName),Path.Combine(root,"Setup.exe"),root,true);
+     }else SetShortcut(root,true,ciShortcut?args[1]=="on":args[0]=="--autostart-on",ciShortcut);
      return 0;
     }
     if(fresh){
