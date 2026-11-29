@@ -1,0 +1,50 @@
+[
+  {
+    "old": "document.body.append(dialog);\nconst stage=$('ttMediaStage')",
+    "new": "document.body.append(dialog);\n// Field candidate: pause decorative work only while a media playback panel is open.\nwindow.ttMediaFocusActive=()=>dialog.open&&dialog.classList.contains('mm-playing');\nconst focusStyle=document.createElement('style');focusStyle.textContent=`\nbody:has(> #ttMediaDialog[open].mm-playing) #ttBackdrop,\nbody:has(> #ttMediaDialog[open].mm-playing) #ttBackdropParticles,\nbody:has(> #ttMediaDialog[open].mm-playing) #ttPhotoParticles{visibility:hidden!important}\nbody:has(> #ttMediaDialog[open].mm-playing) main.grid *{animation-play-state:paused!important}\n#ttMediaDialog[open].mm-playing{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}\n#ttMediaDialog[open].mm-playing::backdrop{background:#111!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}\n`;document.head.append(focusStyle);\nconst stage=$('ttMediaStage')"
+  },
+  {
+    "old": "if(!cloudVisible||document.hidden||calm.matches)return;",
+    "new": "if(!cloudVisible||document.hidden||calm.matches||window.ttMediaFocusActive?.())return;"
+  },
+  {
+    "old": "if(document.hidden||!S.enabled||!S.particles||calm.matches||failed){",
+    "new": "if(window.ttMediaFocusActive?.()){last=ts;return;}\n  if(document.hidden||!S.enabled||!S.particles||calm.matches||failed){"
+  },
+  {
+    "old": "requestAnimationFrame(tick);\n  if((devicePixelRatio||1)!==DPR)",
+    "new": "requestAnimationFrame(tick);\n  if(window.ttMediaFocusActive?.()){tick.last=now;return;}\n  if((devicePixelRatio||1)!==DPR)"
+  },
+  {
+    "old": "requestAnimationFrame(loop);\n  if(document.hidden)return;\n  const dt=Math.min(.1,(now-lastT)/1000);",
+    "new": "requestAnimationFrame(loop);\n  if(document.hidden||window.ttMediaFocusActive?.()){lastT=now;return;}\n  const dt=Math.min(.1,(now-lastT)/1000);"
+  },
+  {
+    "old": "const foregroundLoading=Object.create(null),foregroundFailed=Object.create(null);",
+    "new": "const foregroundLoading=Object.create(null),foregroundFailed=Object.create(null),foregroundRetries=Object.create(null);"
+  },
+  {
+    "old": "delete foregroundLoading[season];syncBackground();\n  }).catch(err=>{foregroundFailed[season]=err.message||'\uacc4\uc808 \ubc30\uacbd \ud30c\uc77c \uc624\ub958';delete foregroundLoading[season];syncBackground()});",
+    "new": "delete foregroundLoading[season];delete foregroundFailed[season];delete foregroundRetries[season];syncBackground();\n  }).catch(err=>{foregroundFailed[season]=err.message||'\uacc4\uc808 \ubc30\uacbd \ud30c\uc77c \uc624\ub958';delete foregroundLoading[season];syncBackground();const tries=(foregroundRetries[season]||0)+1;foregroundRetries[season]=tries;if(tries<=3)setTimeout(()=>{delete foregroundFailed[season];if(S.enabled&&activeSeason()===season)syncBackground()},[30000,120000,600000][tries-1])});"
+  },
+  {
+    "old": "for(const k of ['sky','far','near'])cloudAssets[k]=null;cloudAssets.foreground={};",
+    "new": "for(const k of ['sky','far','near'])cloudAssets[k]=null;"
+  },
+  {
+    "old": "if(!cloudsReady||!cloudVisible)return;\n  const season=activeSeason(),sc=sceneCtx,frame=windFrame();",
+    "new": "if(!cloudVisible)return;\n  const season=activeSeason(),sc=sceneCtx;\n  if(!cloudAssets.foreground[season])return;\n  if(!cloudsReady){sc.fillStyle='#182434';sc.fillRect(0,0,768,256);sc.drawImage(cloudAssets.foreground[season],0,0);return;}\n  const frame=windFrame();"
+  },
+  {
+    "old": "const shouldShow=!!(museum&&cloudsReady&&cloudAssets.foreground[season]);",
+    "new": "const shouldShow=!!(museum&&cloudAssets.foreground[season]);"
+  },
+  {
+    "old": "lastOpenError='Windows \uc7ac\uc0dd\uae30 \uc2dc\uc791 \uc2e4\ud328'+(data.reason?' ('+String(data.reason).slice(0,48)+')':'');",
+    "new": "lastOpenError='Windows \uc7ac\uc0dd\uae30 \uc2dc\uc791 \uc2e4\ud328'+(data.reason?' ('+String(data.reason).slice(0,48)+')':'')+(/^(WIN32_[0-9]+|HRESULT_[0-9A-F]{8})$/.test(data.diagnostic||'')?' ['+data.diagnostic+']':'');"
+  },
+  {
+    "old": "detail.textContent=(match?diagnoses[match[1]]+' ('+match[1]+')':errorCode);",
+    "new": "detail.textContent=(match?diagnoses[match[1]]+' ('+match[1]+')'+(errorCode.match(/\\[(?:WIN32_[0-9]+|HRESULT_[0-9A-F]{8})\\]/)?.[0]||''):errorCode);"
+  }
+]
