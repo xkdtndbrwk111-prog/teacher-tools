@@ -525,6 +525,56 @@ internal static class OnlineNativeStart {
   RestoreVerifiedLegacyServer(server,raw,source,LocalPath(root,"local/TeacherToolsLocal"));
   File.WriteAllText(Path.Combine(root,"native-legacy-server-restore.result"),"PASS five legacy server files exact restore and readback");
  }
+ // Source selection and storage-only staging for the eventual native exporter.
+ // Never start a browser against the original profile, or migrate login state.
+ static string SelectLegacyBrowser(string dir){
+  Plain(dir);
+  var candidates=new List<string>();
+  foreach(string name in new[]{"chrome","edge"}){
+   string profile=Path.Combine(dir,name=="chrome"?"ChromeProfile":"EdgeProfile");
+   if(!Directory.Exists(profile))continue;
+   Plain(profile);
+   string def=Path.Combine(profile,"Default");if(!Directory.Exists(def))continue;
+   Plain(def);
+   string local=Path.Combine(def,"Local Storage");
+   if(Directory.Exists(local)){Plain(local);candidates.Add(name);}
+  }
+  string pin=Path.Combine(dir,"browser.txt");
+  if(File.Exists(pin)){
+   Plain(pin);Require(new FileInfo(pin).Length<=32,"Legacy browser preference size");
+   string name=File.ReadAllText(pin).Trim();
+   Require(candidates.Contains(name),"Pinned legacy browser storage missing or invalid");
+   return name;
+  }
+  Require(candidates.Count==1,"Legacy browser storage missing or ambiguous");
+  return candidates[0];
+ }
+ static void RequireLegacyBrowserClosed(string dir){
+  foreach(var proc in LegacyProcesses(dir))Require(proc[0]!=2,"Legacy browser must be closed before copying");
+ }
+ static string PrepareLegacyBrowserStage(string dir,string parent){
+  RequireLegacyBrowserClosed(dir);
+  string selected=SelectLegacyBrowser(dir);
+  string profile=Path.Combine(dir,selected=="chrome"?"ChromeProfile":"EdgeProfile");
+  string source=Path.Combine(profile,"Default");
+  string stage=Path.Combine(parent,"m-"+Guid.NewGuid().ToString("N"));
+  Require(!Directory.Exists(stage)&&!File.Exists(stage),"Browser staging already exists");
+  Dir(stage);string target=Path.Combine(stage,"Default");Dir(target);
+  var skip=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  CopyBetaData(Path.Combine(source,"Local Storage"),Path.Combine(target,"Local Storage"),"Local Storage/",skip);
+  string idb=Path.Combine(source,"IndexedDB");
+  if(Directory.Exists(idb)){
+   Plain(idb);string dest=Path.Combine(target,"IndexedDB");Dir(dest);
+   foreach(string name in new[]{"http_127.0.0.1_17439.indexeddb.leveldb","http_127.0.0.1_17439.indexeddb.blob"}){
+    string folder=Path.Combine(idb,name);
+    if(Directory.Exists(folder)){Plain(folder);CopyBetaData(folder,Path.Combine(dest,name),"IndexedDB/"+name+"/",skip);}
+    else Require(!File.Exists(folder),"Unexpected IndexedDB file");
+   }
+  }
+  RequireLegacyBrowserClosed(dir);
+  File.WriteAllText(Path.Combine(stage,"source.txt"),selected,new UTF8Encoding(false));
+  return stage;
+ }
  static LegacyRetirement RetireLegacy(string dir,string parent,bool ci){
   Require(LegacyPresent(dir),"Legacy installation identity not verified");
   // Refuse an unrelated listener before moving links or terminating anything.
@@ -755,6 +805,8 @@ internal static class OnlineNativeStart {
      string ciExport=PrepareLegacyServerBackup(legacy,parent);
      legacyTx=RetireLegacy(legacy,parent,true);
      legacyTx.ServerExport=ciExport;
+     string browserStage=PrepareLegacyBrowserStage(legacyTx.Backup,parent);
+     File.WriteAllText(Path.Combine(parent,"ci-legacy-browser-stage.result"),Path.GetFileName(browserStage));
     }
     if(!shortcut&&!ciShortcut)PortFree();
     string betaBackup=Path.Combine(parent,"previous-beta-backup");
