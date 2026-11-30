@@ -271,6 +271,17 @@ $oldStartup=Join-Path $parent 'legacy-test-startup'
 New-Item -ItemType Directory -Path $legacy,$oldDesktop,$oldStartup,(Join-Path $legacy 'ChromeProfile') -Force|Out-Null
 foreach($name in @('runtime.ps1','dashboard.html','release.json','launch-hidden.vbs')){Set-Content -LiteralPath (Join-Path $legacy $name) 'disposable fixture'}
 Set-Content -LiteralPath (Join-Path $legacy 'ChromeProfile/teacher-data.txt') 'classroom-retained'
+# Both browser profiles exist; the saved browser selection is authoritative.
+Set-Content -LiteralPath (Join-Path $legacy 'browser.txt') 'chrome' -Encoding ASCII
+$selectedProfile=Join-Path $legacy 'ChromeProfile/Default'
+$otherProfile=Join-Path $legacy 'EdgeProfile/Default'
+foreach($folder in @('Local Storage/leveldb','IndexedDB/http_127.0.0.1_17439.indexeddb.leveldb','IndexedDB/http_127.0.0.1_17439.indexeddb.blob','IndexedDB/https_other.example_0.indexeddb.leveldb','Network')){
+ New-Item -ItemType Directory -Path (Join-Path $selectedProfile $folder) -Force|Out-Null
+ Set-Content -LiteralPath (Join-Path (Join-Path $selectedProfile $folder) 'fixture.txt') $folder -Encoding ASCII
+}
+New-Item -ItemType Directory -Path (Join-Path $otherProfile 'Local Storage') -Force|Out-Null
+Set-Content -LiteralPath (Join-Path $otherProfile 'Local Storage/other.txt') 'other-browser' -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $selectedProfile 'Cookies') 'must-not-copy' -Encoding ASCII
 # Disposable server-data migration fixture: all five allowlisted files.
 $legacyUtf8=[Text.UTF8Encoding]::new($false)
 $legacyFiles=@{
@@ -349,6 +360,19 @@ try{
   if($export.files.$name -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($src))){throw "Legacy HTTP export mismatch: $name"}
  }
  Write-Host 'PASS Phase 8B actual legacy PowerShell API export, five-file native restore and exact hashes preserved after board startup'
+ $stageName=(Get-Content -LiteralPath (Join-Path $parent 'ci-legacy-browser-stage.result') -Raw).Trim()
+ if($stageName -cnotmatch '^m-[a-f0-9]{32}$'){throw 'Invalid legacy browser stage marker'}
+ $stage=Join-Path $parent $stageName
+ if((Get-Content -LiteralPath (Join-Path $stage 'source.txt') -Raw).Trim() -cne 'chrome'){throw 'Pinned browser selection not preserved'}
+ foreach($relative in @('Local Storage/leveldb/fixture.txt','IndexedDB/http_127.0.0.1_17439.indexeddb.leveldb/fixture.txt','IndexedDB/http_127.0.0.1_17439.indexeddb.blob/fixture.txt')){
+  $src=Join-Path $retired[0].FullName ('TeacherToolsLocal/ChromeProfile/Default/'+$relative)
+  $dst=Join-Path $stage ('Default/'+$relative)
+  if(!(Test-Path -LiteralPath $dst) -or (Get-FileHash -LiteralPath $src).Hash -cne (Get-FileHash -LiteralPath $dst).Hash){throw "Browser stage byte mismatch: $relative"}
+ }
+ foreach($relative in @('Default/Network','Default/Cookies','Default/IndexedDB/https_other.example_0.indexeddb.leveldb','Default/Local Storage/other.txt')){
+  if(Test-Path -LiteralPath (Join-Path $stage $relative)){throw "Unexpected staged storage: $relative"}
+ }
+ Write-Host 'PASS Phase 8B native legacy browser staging: pinned source, exact storage bytes, cookies and unrelated IndexedDB excluded'
  Write-Host 'PASS no-argument legacy retirement, verified process ownership, unrelated listener refusal, shortcut and profile backup, media preserved and native startup'
 }finally{
  Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue
