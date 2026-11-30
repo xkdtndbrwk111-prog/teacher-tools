@@ -607,6 +607,8 @@ internal static class OnlineNativeStart {
  }
  static void Run(string root,bool ci,string mode,Action onReady=null,Action<Process> beforeBoard=null){
   PortFree();ClearFlags(root);
+  bool crashTest=ci&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_BROWSER_CRASH")=="true";
+  int firstBoardPid=0,serverPid=0;
   foreach(string name in new[]{"field-pilot.flag","field-online.flag","coin-write-fixture.flag","media-read-fixture.flag","media-write-fixture.flag"})WriteFlag(root,name);
   if(!ci)foreach(string name in new[]{"field-provider-live.flag","neis-live.flag","field-book-live.flag","field-audio-live.flag","field-system-live.flag","system-open-live.flag","photo-picker-live.flag","field-manager-live.flag","field-transfer-live.flag"})WriteFlag(root,name);
   // Live download remains off until the native media worker is implemented.
@@ -618,6 +620,7 @@ internal static class OnlineNativeStart {
    server=Start(root,"HOJA-Native-Server.exe","--lab-coin-server",job,true);
    string sr=Path.Combine(root,"native-read-server.ready");Ready(server,sr,30000);
    Require(File.ReadAllText(sr).Trim()==server.Id.ToString()&&ListenerPid()==server.Id,"Server ownership mismatch");
+   serverPid=server.Id;
    if(beforeBoard!=null)beforeBoard(server);
    string br=Path.Combine(root,"native-launch.ready"),stop=Path.Combine(root,"native-launch.stop");
    for(int attempt=0;attempt<2;attempt++){
@@ -625,10 +628,18 @@ internal static class OnlineNativeStart {
     Ready(board,br,60000);
     string[] ready=File.ReadAllText(br).Trim().Split(' ');
     Require(ready.Length==3&&ready[0]==mode&&ready[1]==board.Id.ToString(),"Board ownership mismatch");
-    if(attempt==0&&onReady!=null)onReady();
-    if(ci)File.WriteAllText(stop,"stop");
-    while(!board.WaitForExit(200))Require(!server.HasExited,"Owned server exited");
-    if(board.ExitCode==0)break;
+    if(attempt==0){firstBoardPid=board.Id;if(onReady!=null)onReady();}
+    if(crashTest&&attempt==1){
+     Require(board.Id!=firstBoardPid&&!server.HasExited&&ListenerPid()==serverPid,"Recovery did not retain owned server");
+     File.WriteAllText(Path.Combine(root,"native-browser-recovery-test.result"),"PASS restarted board "+firstBoardPid+" -> "+board.Id+"; same server "+serverPid);
+    }
+    if(ci&&(!crashTest||attempt==1))File.WriteAllText(stop,"stop");
+    var crashDeadline=Stopwatch.StartNew();
+    while(!board.WaitForExit(200)){
+     Require(!server.HasExited,"Owned server exited");
+     if(crashTest)Require(crashDeadline.ElapsedMilliseconds<45000,"Browser crash test timeout");
+    }
+    if(board.ExitCode==0){Require(!crashTest||attempt==1,"Expected browser crash was not observed");break;}
     // Only the explicit browser-crash exit is eligible, never a startup,
     // integrity or user-requested shutdown failure. Reuse the same owned server.
     Require(board.ExitCode==21&&attempt==0&&!server.HasExited&&!File.Exists(stop),"Board failed");
