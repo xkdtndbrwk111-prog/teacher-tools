@@ -189,6 +189,10 @@ internal static class OnlineNativeStart {
  }
  // Display choice is a user preference in the isolated native profile, not a
  // manifest payload file. Never read the legacy board's display setting.
+ static int DisplayNumber(Screen screen){
+  var m=Regex.Match(screen.DeviceName,@"DISPLAY(\d+)$",RegexOptions.IgnoreCase);
+  int n;return m.Success&&Int32.TryParse(m.Groups[1].Value,out n)&&n>0?n:Int32.MaxValue;
+ }
  static bool SelectDisplay(string root,bool ci,bool force){
   string file=LocalPath(root,"local/TeacherToolsLocal/display.txt");
   string saved="";
@@ -197,24 +201,40 @@ internal static class OnlineNativeStart {
   if(!force)foreach(Screen s in screens)if(s.DeviceName==saved)return true;
   Screen selected=Screen.PrimaryScreen??screens[0];
   if(!ci&&screens.Length>1){
-   using(var dlg=new Form()){
-    dlg.Text="호자보드 표시 모니터 선택";dlg.Width=480;dlg.Height=240;
-    dlg.StartPosition=FormStartPosition.CenterScreen;dlg.FormBorderStyle=FormBorderStyle.FixedDialog;
-    dlg.MaximizeBox=false;dlg.MinimizeBox=false;dlg.ShowInTaskbar=true;
-    var label=new Label(){Text="호자보드를 표시할 모니터를 선택하세요.",Left=16,Top=16,Width=430,Height=26};
-    var list=new ComboBox(){Left=16,Top=48,Width=430,DropDownStyle=ComboBoxStyle.DropDownList};
-    for(int i=0;i<screens.Length;i++){
-     Screen s=screens[i];list.Items.Add((i+1)+" · "+s.DeviceName+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" (주 모니터)":""));
-     if(s.DeviceName==(saved==""?selected.DeviceName:saved))list.SelectedIndex=i;
-    }
-    if(list.SelectedIndex<0)list.SelectedIndex=0;
-    var hint=new Label(){Text="Windows 설정 > 시스템 > 디스플레이에서 모니터를 확인할 수 있습니다.",Left=16,Top=82,Width=430,Height=44};
-    var ok=new Button(){Text="선택",Left=264,Top=135,Width=86,DialogResult=DialogResult.OK};
-    var cancel=new Button(){Text="취소",Left=360,Top=135,Width=86,DialogResult=DialogResult.Cancel};
-    dlg.Controls.AddRange(new Control[]{label,list,hint,ok,cancel});dlg.AcceptButton=ok;dlg.CancelButton=cancel;
-    if(dlg.ShowDialog()!=DialogResult.OK)return false;
-    selected=screens[list.SelectedIndex];
+   Array.Sort(screens,(a,b)=>{int n=DisplayNumber(a).CompareTo(DisplayNumber(b));return n!=0?n:StringComparer.OrdinalIgnoreCase.Compare(a.DeviceName,b.DeviceName);});
+   var numbers=new int[screens.Length];var used=new HashSet<int>();
+   for(int i=0;i<screens.Length;i++){
+    int n=DisplayNumber(screens[i]);if(n>0&&n<Int32.MaxValue&&used.Add(n))numbers[i]=n;
    }
+   for(int i=0;i<screens.Length;i++)if(numbers[i]==0){int n=1;while(!used.Add(n))n++;numbers[i]=n;}
+   var marks=new List<Form>();
+   try{
+    for(int i=0;i<screens.Length;i++){
+     var b=screens[i].Bounds;int size=Math.Min(260,Math.Min(b.Width,b.Height)-40);
+     var mark=new Form(){FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,BackColor=System.Drawing.Color.FromArgb(19,35,61),Bounds=new System.Drawing.Rectangle(b.X+20,b.Y+20,size,size)};
+     marks.Add(mark);
+     var big=new Label(){Dock=DockStyle.Fill,TextAlign=System.Drawing.ContentAlignment.MiddleCenter,ForeColor=System.Drawing.Color.White,Text=numbers[i].ToString()};
+     big.Font=new System.Drawing.Font("Malgun Gothic",Math.Min(110,size*.40f),System.Drawing.FontStyle.Bold,System.Drawing.GraphicsUnit.Pixel);
+     mark.Controls.Add(big);mark.Show();
+    }
+    using(var dlg=new Form()){
+     dlg.Text="호자보드 표시 모니터 선택";dlg.StartPosition=FormStartPosition.CenterScreen;dlg.FormBorderStyle=FormBorderStyle.FixedDialog;
+     dlg.MaximizeBox=false;dlg.MinimizeBox=false;dlg.TopMost=true;dlg.ShowInTaskbar=true;
+     dlg.ClientSize=new System.Drawing.Size(460,Math.Min(140+58*screens.Length,Screen.PrimaryScreen.WorkingArea.Height-80));
+     dlg.Font=new System.Drawing.Font("Malgun Gothic",11);
+     var title=new Label(){Text="호자보드를 표시할 모니터를 선택하세요.",Left=16,Top=12,Width=428,Height=28};
+     var hint=new Label(){Text="각 화면에 크게 표시된 번호를 보고 선택하세요.",Left=16,Top=44,Width=428,Height=26};
+     var panel=new Panel(){Left=16,Top=76,Width=428,Height=dlg.ClientSize.Height-124,AutoScroll=true};
+     for(int i=0;i<screens.Length;i++){
+      Screen s=screens[i];var btn=new Button(){Left=0,Top=i*58,Width=400,Height=48,Tag=i,Text=numbers[i]+"번 모니터  ·  "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" (주 모니터)":"")+(s.DeviceName==saved?" (현재 설정)":"")};
+      btn.Click+=(sender,e)=>{dlg.Tag=((Button)sender).Tag;dlg.DialogResult=DialogResult.OK;};panel.Controls.Add(btn);
+     }
+     var cancel=new Button(){Text="취소",Left=354,Top=dlg.ClientSize.Height-40,Width=90,Height=28,DialogResult=DialogResult.Cancel};
+     dlg.Controls.AddRange(new Control[]{title,hint,panel,cancel});dlg.CancelButton=cancel;
+     if(dlg.ShowDialog()!=DialogResult.OK||!(dlg.Tag is int))return false;
+     selected=screens[(int)dlg.Tag];
+    }
+   }finally{foreach(Form mark in marks){mark.Close();mark.Dispose();}}
   }
   string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
   try{File.WriteAllText(temp,selected.DeviceName,new UTF8Encoding(false));if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);}
