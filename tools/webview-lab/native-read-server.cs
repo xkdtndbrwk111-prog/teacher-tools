@@ -1462,7 +1462,7 @@ internal static class NativeReadServer {
  // 5A-2a: isolated session model. No real worker or external navigation is authorized here.
  sealed class BookLabSession{
   public string Token,OpenId,Url,OwnerStart;public long OwnerPid,OwnerWindow,Pages,Seq;
-  public DateTime Lease;public bool Closed;public Dictionary<string,object> Layout;
+  public DateTime Lease,OwnerMissingSince;public bool Closed;public Dictionary<string,object> Layout;
   public string StageDirectory,Failure;
   public Process Reader;public IntPtr ReaderJob;public bool ProcessFixture;
  }
@@ -1599,9 +1599,35 @@ internal static class NativeReadServer {
  static bool BookOwnerMatches(BookLabSession b,Dictionary<string,object> owner){
   return owner!=null&&LongVal(owner,"pid")==b.OwnerPid&&LongVal(owner,"window")==b.OwnerWindow&&TextVal(owner,"startTicks")==b.OwnerStart;
  }
+ // A transient heartbeat read failure must not terminate a valid book.
+ // Never allow a different process or dead/reused owner window to inherit it.
+ static bool BookOriginalOwnerAlive(BookLabSession b){
+  try{
+   uint pid;
+   if(GetWindowThreadProcessId(new IntPtr(b.OwnerWindow),out pid)==0||pid!=(uint)b.OwnerPid)return false;
+   using(var p=Process.GetProcessById((int)b.OwnerPid)){
+    if(p.HasExited||p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)!=b.OwnerStart)return false;
+    string exe=Path.GetFullPath(p.MainModule.FileName);
+    return exe.StartsWith(labRoot+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)&&String.Equals(Path.GetFileName(exe),"HOJA-Native-Launch-Lab.exe",StringComparison.OrdinalIgnoreCase);
+   }
+  }catch(Exception e){if(!(e is IOException||e is UnauthorizedAccessException||e is ArgumentException||e is InvalidOperationException||e is System.ComponentModel.Win32Exception))throw;return false;}
+ }
  static void BookExpire(){
-  if(bookLab!=null&&!bookLab.Closed&&bookLab.Reader!=null&&bookLab.Reader.HasExited)bookLab.Failure="READER_EXIT_"+bookLab.Reader.ExitCode.ToString(CultureInfo.InvariantCulture);
-  if(bookLab!=null&&!bookLab.Closed&&(!BookFixture()||(bookLab.ProcessFixture&&(!BookProcessEnabled()||bookLab.Reader==null||bookLab.Reader.HasExited))||(DateTime.UtcNow-bookLab.Lease).TotalSeconds>35||!BookOwnerMatches(bookLab,NativeBoardOwner(false))))CloseBookStage(bookLab);
+  var b=bookLab;if(b==null||b.Closed)return;
+  string reason=null;
+  if(!BookFixture()||(b.ProcessFixture&&!BookProcessEnabled()))reason="BOOK_DISABLED";
+  else if(b.ProcessFixture&&(b.Reader==null||b.Reader.HasExited))reason=b.Reader==null?"READER_MISSING":"READER_EXIT_"+b.Reader.ExitCode.ToString(CultureInfo.InvariantCulture);
+  else if((DateTime.UtcNow-b.Lease).TotalSeconds>35)reason="LEASE_EXPIRED";
+  else{
+   var owner=NativeBoardOwner(false);
+   if(BookOwnerMatches(b,owner))b.OwnerMissingSince=DateTime.MinValue;
+   else if(owner!=null||!BookOriginalOwnerAlive(b))reason="OWNER_LOST";
+   else{
+    if(b.OwnerMissingSince==DateTime.MinValue)b.OwnerMissingSince=DateTime.UtcNow;
+    if((DateTime.UtcNow-b.OwnerMissingSince).TotalSeconds>6)reason="OWNER_HEARTBEAT_LOST";
+   }
+  }
+  if(reason!=null){b.Failure=reason;Console.Error.WriteLine("Book session ended: "+reason);CloseBookStage(b);}
  }
  static Dictionary<string,object> BookCommand(object v,long pages,Dictionary<string,object> layout){
   var c=Obj(v);
