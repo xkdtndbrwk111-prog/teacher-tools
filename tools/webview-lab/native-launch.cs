@@ -42,6 +42,11 @@ internal sealed class NativeBoardLaunch : Form {
     readonly Timer heartbeat=new Timer();
     bool published,closing; int exitCode=1; long ownedWindow;
     Rectangle lastBounds;
+    bool webFullscreen;
+    Rectangle fullscreenRestoreBounds;
+    FormWindowState fullscreenRestoreState;
+    FormBorderStyle fullscreenRestoreBorder;
+    bool fullscreenRestoreTopMost;
     [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
     [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h,int index);
     [DllImport("user32.dll",EntryPoint="SetWindowLongW")] static extern int SetWindowLong(IntPtr h,int index,int value);
@@ -356,6 +361,25 @@ internal sealed class NativeBoardLaunch : Form {
         finally{try{File.Delete(claimed);}catch{}}
     }
 #endif
+    // WebView2's DOM fullscreen alone only fills its client area. Preserve the
+    // host's original window state and expand on the currently occupied monitor.
+    void SyncWebFullscreen(bool active){
+        if(mode!="window"||closing||IsDisposed||active==webFullscreen)return;
+        if(active){
+            Rectangle display=Screen.FromHandle(Handle).Bounds;
+            fullscreenRestoreState=WindowState;
+            fullscreenRestoreBounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+            fullscreenRestoreBorder=FormBorderStyle;fullscreenRestoreTopMost=TopMost;
+            webFullscreen=true;
+            WindowState=FormWindowState.Normal;FormBorderStyle=FormBorderStyle.None;
+            Bounds=display;TopMost=true;
+        }else{
+            webFullscreen=false;
+            WindowState=FormWindowState.Normal;FormBorderStyle=fullscreenRestoreBorder;
+            Bounds=fullscreenRestoreBounds;TopMost=fullscreenRestoreTopMost;
+            WindowState=fullscreenRestoreState;
+        }
+    }
     Screen TargetScreen(){
         string path=Path.Combine(runtime,"display.txt");
         string device=File.Exists(path)?File.ReadAllText(path).Trim():"";
@@ -692,6 +716,7 @@ internal sealed class NativeBoardLaunch : Form {
         };
 #endif
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
+        core.ContainsFullScreenElementChanged+=(s,e)=>SyncWebFullscreen(core.ContainsFullScreenElement);
         core.Settings.AreDevToolsEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;
         core.NavigationStarting+=(s,e)=>{if(!Lab.Local(e.Uri))e.Cancel=true;};
         core.FrameNavigationStarting+=(s,e)=>{
@@ -827,6 +852,26 @@ internal sealed class NativeBoardLaunch : Form {
             // the onboarding dialog or bypass the presentation busy protection.
             if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("HOJA_FIELD_MANAGER_SMOKE"))){
                 await FieldBoardWait("(()=>document.getElementById('schoolNow')?.textContent.startsWith('FIELD TEST SCHOOL ·')&&!document.getElementById('schoolSetup')?.open&&!document.querySelector('dialog[open]'))()","configured school and unobstructed board",100);
+            }
+            // Drive the actual toolbar button with a trusted browser input event.
+            // Test native border, monitor bounds and restoration, not DOM alone.
+            if(mode=="window"){
+                Rectangle before=Bounds;bool priorTopMost=TopMost;
+                string coord=await core.ExecuteScriptAsync(@"(()=>{const b=[...document.querySelectorAll('[data-tool-key]')].find(e=>e.dataset.toolKey==='fixed:\uC804\uCCB4\uD654\uBA74');if(!b)return null;b.scrollIntoView({block:'nearest',inline:'nearest'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+                Require(coord!="null","fullscreen toolbar button");
+                var position=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(coord);
+                foreach(string type in new[]{"mousePressed","mouseReleased"}){
+                    var payload=new System.Collections.Generic.Dictionary<string,object>{{"type",type},{"x",position["x"]},{"y",position["y"]},{"button","left"},{"clickCount",1}};
+                    await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(payload));
+                }
+                await FieldBoardWait("!!document.fullscreenElement","fullscreen DOM enters",30);
+                for(int i=0;i<30&&!webFullscreen;i++)await Task.Delay(100);
+                Require(webFullscreen&&FormBorderStyle==FormBorderStyle.None&&Bounds==Screen.FromHandle(Handle).Bounds&&TopMost,"fullscreen native monitor geometry");
+                await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
+                await FieldBoardWait("!document.fullscreenElement","fullscreen DOM exits",30);
+                for(int i=0;i<30&&webFullscreen;i++)await Task.Delay(100);
+                Require(!webFullscreen&&FormBorderStyle==FormBorderStyle.Sizable&&Bounds==before&&TopMost==priorTopMost,"fullscreen native window restored");
+                File.WriteAllText(Path.Combine(root,"field-fullscreen-smoke.result"),"PASS toolbar fullscreen monitor bounds and restored original window");
             }
             // Exercise the candidate overlay without contacting Canva or playing audio.
             await FieldBoardWait("(()=>{const c=document.getElementById('ttBackdropScene');return !!c&&!c.hidden&&c.getContext('2d').getImageData(384,128,1,1).data[3]===255})()","automatic seasonal backdrop",100);
