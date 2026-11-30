@@ -112,6 +112,35 @@ async function open(profile,channel){
   assert.equal(byteLength,source==='chrome'?250*1024*1024:4);assert.equal(byteLength,video.size);
   console.log('PASS '+source+' separate binary export, media bytes='+byteLength+', blob chunks='+video.chunks.length+', envelope chars='+actual.length);
   console.log('PASS '+source+' closed profile copy export matches original at old board origin, other origin excluded');
+  if(process.env.HOJA_CI_NATIVE_EXPORT){
+   assert.equal(process.env.GITHUB_ACTIONS,'true');
+   await copy.close();copy=null;
+   for(let i=0;i<25&&browserActive(stage);i++)await delay(200);
+   assert(!browserActive(stage),'staged browser remains active');
+   const portFile=path.join(stage,'DevToolsActivePort');
+   if(fs.existsSync(portFile)){assert(fs.lstatSync(portFile).isFile());fs.unlinkSync(portFile)}
+   const relative=source==='chrome'?['Google','Chrome','Application','chrome.exe']:['Microsoft','Edge','Application','msedge.exe'];
+   const exe=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean).map(p=>path.join(p,...relative)).find(p=>fs.existsSync(p));
+   assert(exe,'installed source browser missing');
+   const output=path.join(root,'native-export-'+source);
+   execFileSync(process.env.HOJA_CI_NATIVE_EXPORT,[source,exe,stage,output],{stdio:'inherit',timeout:240000});
+   assert(!browserActive(stage),'native exporter did not close staged browser');
+   const nativeFile=path.join(output,'snapshot.json'),nativeBlobs=path.join(output,'blobs'),oldBlobs=path.join(root,'migration-'+source+'-blobs');
+   assert.equal(fs.readFileSync(nativeFile,'utf16le'),fs.readFileSync(file,'utf16le'),'native logical export mismatch');
+   const hashes=fs.readdirSync(oldBlobs).sort();assert.deepEqual(fs.readdirSync(nativeBlobs).sort(),hashes);
+   for(const name of hashes){
+    assert(/^[a-f0-9]{64}\.bin$/.test(name));
+    const bytes=fs.readFileSync(path.join(nativeBlobs,name));
+    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),name.slice(0,-4));
+    assert.deepEqual(bytes,fs.readFileSync(path.join(oldBlobs,name)));
+   }
+   // Feed the verified native export into the existing restore test.
+   fs.renameSync(file,file+'.playwright-reference');
+   fs.renameSync(nativeFile,file);
+   fs.renameSync(oldBlobs,oldBlobs+'-playwright-reference');
+   fs.renameSync(nativeBlobs,oldBlobs);
+   console.log('PASS Phase 8B native CDP '+source+' export matches reference, '+hashes.length+' verified chunks');
+  }
  }finally{
   if(copy)await copy.close();
   fs.rmSync(stage,{recursive:true,force:true,maxRetries:5,retryDelay:200});
