@@ -244,18 +244,67 @@ internal static class OnlineNativeStart {
  }
  // Explicit offline beta baseline replacement, not a signed online update.
  // The old tree remains untouched until the complete new tree is verified.
+ // WebView2 cache paths can exceed MAX_PATH even on supported Windows.
+ // Use extended-length Win32 paths only for copying the existing data tree.
+ // No registry setting, symlink traversal, or deletion is necessary.
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ struct LongFindData{
+  public uint Attributes;
+  public System.Runtime.InteropServices.ComTypes.FILETIME Creation,Access,Write;
+  public uint SizeHigh,SizeLow,Reserved0,Reserved1;
+  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string Name;
+  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=14)] public string Alternate;
+ }
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr FindFirstFileW(string pattern,out LongFindData data);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool FindNextFileW(IntPtr handle,out LongFindData data);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool FindClose(IntPtr handle);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint GetFileAttributesW(string path);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateDirectoryW(string path,IntPtr security);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CopyFileW(string source,string destination,bool failIfExists);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string path,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
+ static string ExtendedPath(string path){
+  string full=Path.GetFullPath(path);
+  Require(full.Length>=3&&full[1]==':'&&full[2]=='\\',"Local drive required for beta data");
+  return @"\\?\"+full;
+ }
+ static void LongError(string operation,string relative,int error){throw new IOException(operation+" ("+error+"): "+relative,new System.ComponentModel.Win32Exception(error));}
+ static uint LongPlain(string path,string relative){
+  uint attrs=GetFileAttributesW(path);
+  if(attrs==0xffffffff)LongError("Data attributes",relative,Marshal.GetLastWin32Error());
+  Require((attrs&0x400)==0,"Linked data path rejected: "+relative);
+  return attrs;
+ }
+ static string LongHash(string path,string relative){
+  // OPEN_EXISTING, GENERIC_READ, FILE_SHARE_READ, no following reparse points.
+  using(var handle=CreateFileW(path,0x80000000,1,IntPtr.Zero,3,0x00200000|0x08000000,IntPtr.Zero)){
+   if(handle.IsInvalid)LongError("Data verification read",relative,Marshal.GetLastWin32Error());
+   using(var stream=new FileStream(handle,FileAccess.Read))using(var sha=SHA256.Create())
+    return Convert.ToBase64String(sha.ComputeHash(stream));
+  }
+ }
+ static void CopyBetaDataLong(string source,string dest,string relative,HashSet<string> skip){
+  Require((LongPlain(source,relative)&0x10)!=0,"Expected data directory");
+  if(!CreateDirectoryW(dest,IntPtr.Zero)){
+   int error=Marshal.GetLastWin32Error();if(error!=183)LongError("Data directory create",relative,error);
+  }
+  Require((LongPlain(dest,relative)&0x10)!=0,"Invalid staging directory");
+  LongFindData data;IntPtr search=FindFirstFileW(source+@"\*",out data);
+  if(search==new IntPtr(-1)){int error=Marshal.GetLastWin32Error();if(error==2)return;LongError("Data directory scan",relative,error);}
+  try{
+   do{
+    string name=data.Name;if(name=="."||name=="..")continue;
+    string rel=relative+name,s=source+@"\"+name,d=dest+@"\"+name;
+    uint attrs=LongPlain(s,rel);
+    if((attrs&0x10)!=0){CopyBetaDataLong(s,d,rel+"/",skip);continue;}
+    if(skip.Contains(rel))continue;
+    if(!CopyFileW(s,d,true))LongError("Data copy",rel,Marshal.GetLastWin32Error());
+    Require(LongHash(s,rel)==LongHash(d,rel),"Beta data copy mismatch: "+rel);
+   }while(FindNextFileW(search,out data));
+   int last=Marshal.GetLastWin32Error();if(last!=18)LongError("Data directory scan",relative,last);
+  }finally{FindClose(search);}
+ }
  static void CopyBetaData(string source,string dest,string relative,HashSet<string> skip){
-  Plain(source);Dir(dest);
-  foreach(string file in Directory.GetFiles(source)){
-   Plain(file);string rel=relative+Path.GetFileName(file);
-   if(skip.Contains(rel))continue;
-   string target=Path.Combine(dest,Path.GetFileName(file));File.Copy(file,target);
-   Require(new FileInfo(file).Length==new FileInfo(target).Length&&Hash(file)==Hash(target),"Beta data copy mismatch");
-  }
-  foreach(string dir in Directory.GetDirectories(source)){
-   Plain(dir);string name=Path.GetFileName(dir);
-   CopyBetaData(dir,Path.Combine(dest,name),relative+name+"/",skip);
-  }
+  CopyBetaDataLong(ExtendedPath(source),ExtendedPath(dest),relative,skip);
  }
  static void ReplaceBeta(string root,string package,string manifest,Manifest next,string backup){
   Plain(root);if(Directory.Exists(backup))Plain(backup);Require(!File.Exists(backup),"Invalid previous beta backup path.");
@@ -266,7 +315,7 @@ internal static class OnlineNativeStart {
   var skip=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"Setup.exe","manifest.json"};
   foreach(Entry e in old.Files)skip.Add(e.Path);
   foreach(Entry e in next.Files)skip.Add(e.Path);
-  string stage=Path.Combine(Path.GetDirectoryName(root),"replace-stage-"+Guid.NewGuid().ToString("N"));
+  string stage=Path.Combine(Path.GetDirectoryName(root),"r-"+Guid.NewGuid().ToString("N"));
   Dir(stage);
   try{
    CopyBetaData(root,stage,"",skip);
