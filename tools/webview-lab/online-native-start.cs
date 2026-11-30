@@ -794,6 +794,10 @@ internal static class OnlineNativeStart {
     string legacy=Path.Combine(local,"TeacherToolsLocal");
     bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
     if(migrateLegacy){
+     // Two populated installations are not a fresh migration. Do not stop,
+     // retire, export over or silently choose either version's classroom data.
+     string priorNative=Path.Combine(parent,"previous-beta-backup");
+     Require(!Directory.Exists(root)&&!File.Exists(root)&&!Directory.Exists(priorNative)&&!File.Exists(priorNative),"기존 WebView2 호자보드 또는 복구 백업이 있습니다. 두 버전의 자료를 보존하기 위해 자동 이전을 중단합니다.");
      Verify(Path.Combine(package,"payload"),m);
      if(!ciDoubleClick){
       if(MessageBox.Show("기존 호자보드의 서버 데이터 백업을 먼저 확인할까요?\n현재 단계에서는 기존판을 종료하거나 제거하지 않습니다.","호자보드 이전 준비",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
