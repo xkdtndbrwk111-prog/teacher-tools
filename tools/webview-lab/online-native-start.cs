@@ -341,7 +341,7 @@ internal static class OnlineNativeStart {
  // Legacy retirement is opt-in and reversible. Only the exact old install
  // and its dedicated processes/shortcuts are touched; media folders remain.
  sealed class LegacyRetirement{
-  public string Original,Backup;
+  public string Original,Backup,ServerExport;
   public bool Committed;
   public List<string[]> Links=new List<string[]>();
   public void Restore(){
@@ -516,18 +516,12 @@ internal static class OnlineNativeStart {
   foreach(var item in expected){byte[] bytes;Require(actual.TryGetValue(item.Key,out bytes)&&HashBytes(item.Value)==HashBytes(bytes),"Native restore readback mismatch: "+item.Key);}
   ValidateLegacyExport(raw,source);
  }
- static void CiLegacyServerRestore(Process server,string root,string source){
+ static void CiLegacyServerRestore(Process server,string root,string source,string export){
   Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI only restore fixture");
-  // The existing synthetic legacy listener has no HTTP export; construct the
-  // same envelope from its disposable files, not from a teacher's installation.
-  var files=new Dictionary<string,object>(StringComparer.Ordinal);
-  foreach(string name in LegacyServerFiles){
-   string path=Path.Combine(source,name);if(!File.Exists(path))continue;
-   Plain(path);Require(new FileInfo(path).Length<=16777216,"Fixture file limit");
-   files.Add(name,Convert.ToBase64String(File.ReadAllBytes(path)));
-  }
-  Require(files.Count==LegacyServerFiles.Length,"Five-file migration fixture required");
-  var raw=Encoding.UTF8.GetBytes(LegacyBackupSerializer().Serialize(new Dictionary<string,object>{{"format","teacher-tools-server-files"},{"version",1},{"files",files}}));
+  // CI runs the actual pinned PowerShell server on a disposable installation.
+  Plain(export);Require(new FileInfo(export).Length<=40*1024*1024,"Fixture export limit");
+  byte[] raw=File.ReadAllBytes(export);
+  Require(ValidateLegacyExport(raw,source).Count==LegacyServerFiles.Length,"Five-file migration fixture required");
   RestoreVerifiedLegacyServer(server,raw,source,LocalPath(root,"local/TeacherToolsLocal"));
   File.WriteAllText(Path.Combine(root,"native-legacy-server-restore.result"),"PASS five legacy server files exact restore and readback");
  }
@@ -746,8 +740,10 @@ internal static class OnlineNativeStart {
       MessageBox.Show("서버 데이터 백업 확인 완료. 기존 호자보드는 그대로 유지됩니다.\n브라우저 설정 이전 검증이 완료되기 전까지 전환하지 않습니다.\n"+backup,"호자보드 이전 준비",MessageBoxButtons.OK,MessageBoxIcon.Information);
       return 0;
      }
-     // Historical retirement-only test is restricted to the CI synthetic path.
+     // Actual PowerShell export, but exclusively from the disposable CI installation.
+     string ciExport=PrepareLegacyServerBackup(legacy,parent);
      legacyTx=RetireLegacy(legacy,parent,true);
+     legacyTx.ServerExport=ciExport;
     }
     if(!shortcut&&!ciShortcut)PortFree();
     string betaBackup=Path.Combine(parent,"previous-beta-backup");
@@ -811,7 +807,7 @@ internal static class OnlineNativeStart {
      }
     }
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
-    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window",()=>{if(legacyTx!=null)legacyTx.Committed=true;},legacyTx==null?(Action<Process>)null:(server)=>CiLegacyServerRestore(server,root,legacyTx.Backup));File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
+    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window",()=>{if(legacyTx!=null)legacyTx.Committed=true;},legacyTx==null?(Action<Process>)null:(server)=>CiLegacyServerRestore(server,root,legacyTx.Backup,legacyTx.ServerExport));File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
