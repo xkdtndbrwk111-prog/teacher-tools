@@ -122,7 +122,7 @@ if(!$OnlineCandidate){
 if($LASTEXITCODE -ne 0){throw 'Field static server build failed'}
 }
 
-& $csc /nologo /codepage:65001 "/define:$hostDefines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$bin\HOJA-Native-Launch-Lab.exe" "/reference:$bin\Microsoft.Web.WebView2.Core.dll" "/reference:$bin\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'host.cs') (Join-Path $PSScriptRoot 'native-launch.cs') (Join-Path $PSScriptRoot 'native-share-input.cs') (Join-Path $PSScriptRoot 'field-provider-policy.cs')
+& $csc /nologo /codepage:65001 "/define:$hostDefines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$bin\HOJA-Native-Launch-Lab.exe" "/win32icon:$(Join-Path $source 'hoja.ico')" "/reference:$bin\Microsoft.Web.WebView2.Core.dll" "/reference:$bin\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'host.cs') (Join-Path $PSScriptRoot 'native-launch.cs') (Join-Path $PSScriptRoot 'native-share-input.cs') (Join-Path $PSScriptRoot 'field-provider-policy.cs')
 if($LASTEXITCODE -ne 0){throw 'Field host build failed'}
 $policyTest=Join-Path $sdkRoot 'field-policy-test.exe'
 & $csc /nologo /codepage:65001 /define:FIELD_POLICY_TEST /target:exe "/out:$policyTest" (Join-Path $PSScriptRoot 'field-provider-policy.cs')
@@ -131,7 +131,7 @@ if($LASTEXITCODE -ne 0){throw 'Field policy compile failed'}
 if($LASTEXITCODE -ne 0){throw 'Field policy test failed'}
 
 if($OnlineCandidate){
- & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$Output\Setup.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /main:OnlineNativeStart /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'online-native-start.cs') (Join-Path $PSScriptRoot 'native-update-kernel.cs')
+ & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$Output\Setup.exe" "/win32icon:$(Join-Path $source 'hoja.ico')" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /main:OnlineNativeStart /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'online-native-start.cs') (Join-Path $PSScriptRoot 'native-update-kernel.cs')
  if($LASTEXITCODE -ne 0){throw 'Native setup build failed'}
 }
 $payload=Join-Path $Output 'payload'
