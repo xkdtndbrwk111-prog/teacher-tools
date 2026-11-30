@@ -191,6 +191,34 @@ try{
   if($shutdownText -cne 'PASS owned WebView2 browser exited'){throw ('Phase 8B browser shutdown: '+$shutdownText)}
   Write-Host ('Phase 8B: '+$shutdownText)
  }
+ if($Smoke -and !$online -and $Mode -eq 'window' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MANAGER_SMOKE){
+  # Same isolated WebView2 profile, actual dashboard memo, 20 writes followed by
+  # immediate normal exit and independent process restart. The 21st launch
+  # verifies the final write without changing it.
+  $probe=Join-Path $root 'field-shutdown-cycle.fixture'
+  $cycleResult=Join-Path $root 'field-shutdown-cycle.result'
+  $shutdownResult=Join-Path $root 'native-browser-shutdown.result'
+  $board.Dispose();$board=$null
+  Remove-Item -LiteralPath (Join-Path $root 'field-smoke.flag') -Force
+  try{
+   foreach($cycle in 1..21){
+    foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','field-shutdown-cycle.result')){
+     Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue
+    }
+    Set-Content -LiteralPath $probe $cycle -Encoding ASCII
+    $board=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Launch-Lab.exe') -ArgumentList '--lab-launch window' -PassThru
+    $null=$board.Handle
+    if(!$board.WaitForExit(45000)){throw "Shutdown cycle $cycle timeout"}
+    if($board.ExitCode -ne 0){throw "Shutdown cycle $cycle exit $($board.ExitCode): $(Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -ErrorAction SilentlyContinue)"}
+    if(!(Test-Path -LiteralPath $cycleResult -PathType Leaf) -or (Get-Content -LiteralPath $cycleResult -Raw -Encoding UTF8).Trim() -cne "PASS memo cycle $cycle"){throw "Shutdown cycle $cycle memo persistence evidence missing"}
+    if(!(Test-Path -LiteralPath $shutdownResult -PathType Leaf) -or (Get-Content -LiteralPath $shutdownResult -Raw -Encoding UTF8).Trim() -cne 'PASS owned WebView2 browser exited'){throw "Shutdown cycle $cycle browser exit unconfirmed"}
+    if($server.HasExited){throw 'Server exited during shutdown cycle'}
+    Write-Host "Phase 8B shutdown cycle $cycle PASS"
+    $board.Dispose();$board=$null
+   }
+   Write-Host 'PASS Phase 8B 20 immediate memo write/exit/relaunch cycles and final readback'
+  }finally{Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue}
+ }
  Write-Host 'PASS isolated field pilot dashboard launch and close'
 }finally{
  if($board -and !$board.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII;if(!$board.WaitForExit(15000)){$board.Kill();$board.WaitForExit()}}
