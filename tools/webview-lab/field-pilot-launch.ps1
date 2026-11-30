@@ -147,6 +147,40 @@ try{
    if($modeRecord.pid -ne $board.Id -or $modeRecord.mode -cne 'window'){throw 'Heartbeat ownership changed'}
    Write-Host 'PASS Phase 8B actual locked mode file, board/server survive and heartbeat recovers'
   }
+  if(!$online -and $Mode -eq 'wallpaper' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MANAGER_SMOKE){
+   # Isolated display preference: unavailable device, then a real sharing violation.
+   # This is not a physical multi-monitor hot-plug test.
+   $displayPath=Join-Path $root 'local/TeacherToolsLocal/display.txt'
+   $displayLog=Join-Path $root 'native-display.log'
+   $hadDisplay=Test-Path -LiteralPath $displayPath
+   $oldDisplay=if($hadDisplay){[IO.File]::ReadAllBytes($displayPath)}else{$null}
+   $missing='HOJA-CI-MISSING-DISPLAY'
+   try{
+    Remove-Item -LiteralPath $displayLog -Force -ErrorAction SilentlyContinue
+    [IO.File]::WriteAllText($displayPath,$missing)
+    Start-Sleep -Milliseconds 1500
+    if($board.HasExited -or $server.HasExited){throw 'Board/server exited with unavailable display'}
+    $locked=[IO.File]::Open($displayPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
+    try{
+     for($i=0;$i -lt 30;$i++){
+      if($board.HasExited -or $server.HasExited){throw 'Board/server exited during display file lock'}
+      if((Test-Path -LiteralPath $displayLog) -and (Get-Content -LiteralPath $displayLog -Raw) -match 'RETRY display refresh'){break}
+      Start-Sleep -Milliseconds 200
+     }
+     if(!(Test-Path -LiteralPath $displayLog) -or (Get-Content -LiteralPath $displayLog -Raw) -notmatch 'RETRY display refresh'){throw 'Display sharing violation not observed'}
+    }finally{$locked.Dispose()}
+    for($i=0;$i -lt 30;$i++){
+     if($board.HasExited -or $server.HasExited){throw 'Board/server exited after display unlock'}
+     if((Get-Content -LiteralPath $displayLog -Raw) -match 'RECOVERED display refresh'){break}
+     Start-Sleep -Milliseconds 200
+    }
+    if((Get-Content -LiteralPath $displayLog -Raw) -notmatch 'RECOVERED display refresh'){throw 'Display recovery not observed'}
+    if([IO.File]::ReadAllText($displayPath) -cne $missing){throw 'Display preference overwritten'}
+    Write-Host 'PASS Phase 8B unavailable display preference retained, locked display file recovery'
+   }finally{
+    if($hadDisplay){[IO.File]::WriteAllBytes($displayPath,$oldDisplay)}else{Remove-Item -LiteralPath $displayPath -Force -ErrorAction SilentlyContinue}
+   }
+  }
   $headers=@{'Sec-Fetch-Site'='same-origin';'Origin'=$boardOrigin}
   $health=Invoke-RestMethod -Uri ($boardOrigin+'/health') -TimeoutSec 3
   if($health.service -cne 'teacher-tools-local'){throw 'Field service identity'}
