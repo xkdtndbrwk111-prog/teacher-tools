@@ -131,7 +131,7 @@ if($LASTEXITCODE -ne 0){throw 'Field policy compile failed'}
 if($LASTEXITCODE -ne 0){throw 'Field policy test failed'}
 
 if($OnlineCandidate){
- & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$Output\Setup.exe" /reference:System.Windows.Forms.dll /main:OnlineNativeStart /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'online-native-start.cs') (Join-Path $PSScriptRoot 'native-update-kernel.cs')
+ & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$Output\Setup.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /main:OnlineNativeStart /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'online-native-start.cs') (Join-Path $PSScriptRoot 'native-update-kernel.cs')
  if($LASTEXITCODE -ne 0){throw 'Native setup build failed'}
 }
 $payload=Join-Path $Output 'payload'
