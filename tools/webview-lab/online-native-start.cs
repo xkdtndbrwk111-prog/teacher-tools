@@ -258,7 +258,7 @@ internal static class OnlineNativeStart {
   }
  }
  static void ReplaceBeta(string root,string package,string manifest,Manifest next,string backup){
-  Plain(root);Plain(backup);Require(!File.Exists(backup),"Invalid previous beta backup path.");
+  Plain(root);if(Directory.Exists(backup))Plain(backup);Require(!File.Exists(backup),"Invalid previous beta backup path.");
   Require(!File.Exists(Path.Combine(root,"native-current-signed.json"))&&!Directory.Exists(Path.Combine(root,"native-update-transaction")),"Signed or interrupted update requires separate recovery.");
   Require(!File.Exists(LocalPath(root,"local/TeacherToolsLocal/board-mode.json")),"Close the old beta normally before replacing.");
   var old=Load(Path.Combine(root,"manifest.json"));Verify(root,old);
@@ -623,8 +623,8 @@ internal static class OnlineNativeStart {
     }
     if(selectDisplay){SelectDisplay(root,false,true);return 0;}
     if(fresh){
-     SetShortcut(root,false,true,ci);
-     if(!ci){
+     SetShortcut(root,false,true,ci||ciDoubleClick);
+     if(!ci&&!ciDoubleClick){
       var choice=MessageBox.Show("Windows 로그인 시 호자보드를 자동으로 실행할까요?","호자보드 WebView2",MessageBoxButtons.YesNo,MessageBoxIcon.Question);
       SetShortcut(root,true,choice==DialogResult.Yes,false);
      }
