@@ -43,7 +43,7 @@ internal sealed partial class BookReader : Form {
   int actualPages;
  readonly Rectangle screenArea, workingArea;
  int saved,detected,previous,stable,waitingFor,steps,manualMode;
- bool ready,busy,closed,fixture;
+ bool ready,busy,closed,fixture,fixtureFailed;
  bool interactiveBookmarkValid,interactiveSeekFocused,interactiveSeekFailed;
  DateTime interactiveSeekAt=DateTime.MinValue; int interactiveSeekExpected,interactiveSeekKeys;
  bool interactiveFastDisabled,interactiveFastPending;int interactiveFastFrom,interactiveFastKeys;
@@ -242,7 +242,7 @@ internal sealed partial class BookReader : Form {
     if(fixture)core.NavigateToString("<!doctype html><div role=slider aria-valuemin=1 aria-valuemax="+fixtureTotal+" aria-valuenow=1>fixture</div><button aria-label='Previous page'>back</button><button aria-label='Next page'>next</button><script>let s=document.querySelector('[role=slider]');const step=n=>s.setAttribute('aria-valuenow',Math.max(1,Math.min("+fixtureTotal+",+s.getAttribute('aria-valuenow')+n)));for(let b of document.querySelectorAll('button'))b.onclick=()=>step(b.textContent==='next'?1:-1);document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});let reveal=0;let surface=document.createElement('div');surface.id='reveal-surface';surface.textContent='click';document.body.append(surface);for(let i=0;i<3;i++){let t=document.createElement('span');t.className='line';t.hidden=true;t.textContent='line '+i;surface.append(t)}surface.onclick=()=>{let lines=surface.querySelectorAll('.line');if(reveal<lines.length)lines[reveal++].hidden=false}</script>");
     else core.Navigate(url);
     timer.Start();
-  }catch{Publish("WebView2 시작 실패");Close();}
+  }catch(Exception ex){if(fixture){fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE INIT FAIL "+ex.GetType().Name+": "+ex.Message);}Publish("WebView2 시작 실패");Close();}
  }
  const string ImmersiveScript=@"(()=>{const on=MODE;if(location.origin!=='https://www.canva.com'&&location.protocol!=='about:')return {exit:false,clean:false};const key='__ttBookImmersiveV1';let q=window[key];if(!on){if(q){q.remove();delete window[key]}return {exit:false,clean:false}}if(!q){let hidden=null,prior='',ended=false,exit=false,navigated=false,timer=0,canStep=false;const overlay=document.createElement('div');overlay.setAttribute('aria-label','Book fullscreen navigation');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:transparent;touch-action:manipulation;outline:none';overlay.tabIndex=0;const hint=document.createElement('button');hint.type='button';hint.textContent='전체화면 해제 (Esc)';hint.style.cssText='position:absolute;top:12px;right:12px;padding:12px 18px;font:16px sans-serif;color:white;background:#222d;border:1px solid #fff8;border-radius:8px;display:none;cursor:pointer';overlay.append(hint);const reveal=()=>{hint.style.display='block';clearTimeout(timer);timer=setTimeout(()=>hint.style.display='none',2200)};const findButtons=label=>[...document.querySelectorAll('button,[role=button]')].filter(e=>e.getAttribute('aria-label')===label&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&e.getClientRects().length>0);const step=next=>{if(!canStep)return false;const a=findButtons(next?'Next page':'Previous page');if(a.length!==1)return false;navigated=true;a[0].click();return true};const keys=e=>{if(ended||e.altKey||e.ctrlKey||e.metaKey)return;if(!['ArrowLeft','ArrowRight',' ','PageDown','PageUp','Escape'].includes(e.key))return;if(e.key!=='Escape'&&!canStep)return;e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(e.key==='Escape'){exit=true;return}step(e.key!=='ArrowLeft'&&e.key!=='PageUp')};document.addEventListener('keydown',keys,true);overlay.addEventListener('click',e=>{e.stopPropagation();if(e.target===hint){exit=true;return}const x=e.clientX/innerWidth;if(x<.45)step(false);else if(x>.55)step(true);else reveal()});overlay.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.clientY<80)reveal()});document.body.append(overlay);overlay.focus({preventScroll:true});q=window[key]={get exit(){return exit},takeNavigation(){const n=navigated;navigated=false;return n},refresh(){canStep=findButtons('Previous page').length===1&&findButtons('Next page').length===1;overlay.style.pointerEvents=canStep?'auto':'none';hint.style.pointerEvents='auto';const a=[...document.querySelectorAll('[role=slider][aria-valuenow][aria-valuemin][aria-valuemax]')].filter(e=>e.getClientRects().length>0&&e.getAttribute('aria-valuemin')==='1');let bar=null;if(canStep&&a.length===1){for(let p=a[0];p&&p!==document.body;p=p.parentElement){const r=p.getBoundingClientRect();if(r.height>Math.min(240,innerHeight*.28))break;if(r.top>=innerHeight*.70&&r.bottom<=innerHeight+5&&p.querySelector('[aria-label=""Next page""]')&&p.querySelector('[aria-label=""Previous page""]'))bar=p;}}if(bar!==hidden){if(hidden)hidden.style.opacity=prior;hidden=bar;if(bar){prior=bar.style.opacity;bar.style.opacity='0'}}return !!bar},remove(){ended=true;clearTimeout(timer);document.removeEventListener('keydown',keys,true);if(hidden)hidden.style.opacity=prior;overlay.remove()}};reveal();}return {exit:q.exit,clean:q.refresh(),navigated:q.takeNavigation()}})()";
  async Task ApplyImmersive(){
@@ -509,7 +509,12 @@ internal sealed partial class BookReader : Form {
    if(saved!=p)saved=p;
    Publish("자동 저장됨");
    if(fixture&&saved==requested){if(requested==3){try{await VerifyImmersiveFixture();}catch(Exception ex){Console.Error.WriteLine(ex.Message);saved=0;Close();return;}}Console.WriteLine("HOST FIXTURE PASS "+saved);Close();}
-  }catch{Publish("페이지 판독 실패 · 기존 북마크 유지");}finally{busy=false;}
+  }catch(Exception ex){
+   // A fixture assertion may mutate its DOM before throwing. Do not retry a
+   // partially executed fixture or hide its first failure behind a watchdog.
+   if(fixture){fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE FAIL "+ex.GetType().Name+": "+ex.Message);Console.Error.WriteLine("HOST FIXTURE STATE "+State("fixture failure"));Close();}
+   else Publish("페이지 판독 실패 · 기존 북마크 유지");
+  }finally{busy=false;}
  }
  async Task VerifyImmersiveFixture(){
   var core=web.CoreWebView2;
@@ -540,7 +545,7 @@ internal sealed partial class BookReader : Form {
    if(args.Length!=2||args[0]!="--session"&&args[0]!="--self-test")return 2;
    bool lab=args[0]=="--self-test";string dir=Path.GetFullPath(args[1]);
    var d=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(dir,"request.json"),Encoding.UTF8));
-   using(var f=new BookReader(dir,d,lab)){if(lab){var watchdog=new Timer{Interval=25000};watchdog.Tick+=(s,e)=>{watchdog.Stop();f.Close();};watchdog.Start();Application.Run(f);watchdog.Dispose();return f.saved==f.requested&&f.detected==f.requested?0:1;}f.ShowForBoard();Application.Run(f);}
+   using(var f=new BookReader(dir,d,lab)){if(lab){var watchdog=new Timer{Interval=25000};watchdog.Tick+=(s,e)=>{watchdog.Stop();f.fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE WATCHDOG "+f.State("fixture timeout"));f.Close();};watchdog.Start();Application.Run(f);watchdog.Dispose();return !f.fixtureFailed&&f.saved==f.requested&&f.detected==f.requested?0:1;}f.ShowForBoard();Application.Run(f);}
    return 0;
   }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);return 1;}
  }
