@@ -45,6 +45,8 @@ internal sealed class NativeBoardLaunch : Form {
 #if NATIVE_FIELD_PILOT
     Process ownedBrowserProcess;
     int heartbeatPublishFailures;
+    bool rendererRecoveryActive;
+    DateTime lastRendererRecoveryUtc=DateTime.MinValue;
     NotifyIcon boardTray;
     ContextMenuStrip boardTrayMenu;
     ToolStripMenuItem boardTrayOpen,boardTrayExit;
@@ -904,7 +906,11 @@ internal sealed class NativeBoardLaunch : Form {
 #endif
             if(!allowed)e.Response=env.CreateWebResourceResponse(new MemoryStream(),403,"Lab blocked","Content-Type: text/plain");
         };
+#if NATIVE_FIELD_PILOT
+        core.ProcessFailed+=async(s,e)=>await RecoverRenderer(core,e.ProcessFailedKind);
+#else
         core.ProcessFailed+=(s,e)=>Finish(1,"FAIL renderer "+e.ProcessFailedKind);
+#endif
         if(mode=="wallpaper"){
             var screen=TargetScreen();var area=screen.Bounds;var work=screen.WorkingArea;
             int ex=GetWindowLong(Handle,-20);
@@ -1134,6 +1140,44 @@ internal sealed class NativeBoardLaunch : Form {
         published=true;
     }
     #if NATIVE_FIELD_PILOT
+    async Task RecoverRenderer(CoreWebView2 core,CoreWebView2ProcessFailedKind kind){
+        if(closing||IsDisposed)return;
+        ServerLog("native-renderer.log",DateTime.UtcNow.ToString("o")+" "+kind);
+        // Keep startup strict, and let WebView2 recover its own auxiliary
+        // processes. A crashed subframe must not kill the classroom board.
+        if(!published){Finish(1,"FAIL renderer during startup "+kind);return;}
+        switch(kind){
+            case CoreWebView2ProcessFailedKind.FrameRenderProcessExited:
+            case CoreWebView2ProcessFailedKind.GpuProcessExited:
+            case CoreWebView2ProcessFailedKind.UtilityProcessExited:
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                return;
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+                break;
+            default:
+                Finish(1,"FAIL renderer "+kind);return;
+        }
+        if(rendererRecoveryActive)return;
+        if(DateTime.UtcNow-lastRendererRecoveryUtc<TimeSpan.FromSeconds(60)){
+            Finish(1,"FAIL repeated board renderer crash");return;
+        }
+        rendererRecoveryActive=true;lastRendererRecoveryUtc=DateTime.UtcNow;
+        var loaded=new TaskCompletionSource<bool>();
+        EventHandler<CoreWebView2NavigationCompletedEventArgs> handler=(s,e)=>loaded.TrySetResult(e.IsSuccess);
+        try{
+            core.NavigationCompleted+=handler;
+            core.Reload();
+            Require(await Task.WhenAny(loaded.Task,Task.Delay(15000))==loaded.Task&&await loaded.Task,"renderer reload navigation");
+            if(closing||IsDisposed)return;
+            Require(await core.ExecuteScriptAsync("!!document.getElementById('openMiniGames')&&document.documentElement.outerHTML.includes('"+DisplayVersion+"')")=="true","renderer reload dashboard identity");
+            ServerLog("native-renderer.log","RECOVERED main renderer");
+        }catch(Exception ex){
+            if(!closing&&!IsDisposed){ServerLog("native-renderer.log","FAIL renderer recovery "+ex.GetType().Name);Finish(1,"FAIL renderer recovery");}
+        }finally{
+            try{core.NavigationCompleted-=handler;}catch{}
+            rendererRecoveryActive=false;
+        }
+    }
     void RefreshModeHeartbeat(){
         // Only refresh an already established ownership record. Initial publish
         // remains strict; a temporarily locked mode file must not close the board.
