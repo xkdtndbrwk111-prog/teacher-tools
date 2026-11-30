@@ -34,6 +34,24 @@ internal static class FieldProviderPolicy {
         if(method!="POST"&&(method!="OPTIONS"||preflightMethod!="POST"))return false;
         return Regex.IsMatch(u.AbsolutePath,@"\A/rest/v1/rpc/hof_(?:create_class|board|week|teacher_check|add_match|add_team_record|add_record|clear_seat|set_recording|recent|delete_record|delete_class)\z");
     }
+    internal static bool BoardDocument(string raw,string origin){
+        return raw==origin+"/"||raw==origin+"/index.html";
+    }
+    internal static bool ExternalLink(string raw){
+        Uri u;if(!Https(raw,out u))return false;
+        // Explicit public links from the board, not private or local destinations.
+        return u.Host=="canva.link"||u.Host=="www.canva.com"||u.Host=="canva.com"||
+            u.Host=="open-meteo.com"||u.Host=="api.met.no"||u.Host=="docs.api.met.no"||
+            u.Host=="creativecommons.org"||u.Host=="www.youtube.com"||u.Host=="youtu.be"||
+            u.Host=="docs.google.com"||u.Host=="xkdtndbrwk111-prog.github.io"||u.Host=="www.neis.go.kr"||u.Host=="neis.go.kr";
+    }
+    internal static string BoardSaveExtension(string uri,string suggested,string mime,string origin){
+        if(uri==null||!uri.StartsWith("blob:"+origin+"/",StringComparison.Ordinal)||!Regex.IsMatch(uri.Substring(("blob:"+origin+"/").Length),@"\A[0-9a-fA-F-]{36}\z"))return null;
+        string ext=System.IO.Path.GetExtension(suggested).ToLowerInvariant(),type=(mime??"").Split(';')[0].Trim().ToLowerInvariant();
+        if(ext==".ttbackup")return ext;
+        if(ext==".png"&&type=="image/png"||ext==".json"&&type=="application/json"||ext==".csv"&&type=="text/csv")return ext;
+        return null;
+    }
     internal static bool Backup(string uri,string suggested,string origin){
         return uri!=null&&uri.StartsWith("blob:"+origin+"/",StringComparison.Ordinal)&&Regex.IsMatch(uri.Substring(("blob:"+origin+"/").Length),@"\A[0-9a-fA-F-]{36}\z")&&String.Equals(System.IO.Path.GetExtension(suggested),".ttbackup",StringComparison.OrdinalIgnoreCase);
     }
@@ -56,6 +74,10 @@ internal static class FieldProviderPolicy {
         Expect(GameHof(hof,"POST",game,"",false)&&GameHof(hof,"OPTIONS",game,"POST",false),"HOF RPC and preflight");
         Expect(!GameHof(hof,"GET",game,"",false)&&!GameHof(hof,"POST",o,"",false)&&!GameHof(hof,"POST",game,"",true)&&!GameHof(hof,"OPTIONS",game,"DELETE",false),"HOF method and origin");
         Expect(!GameHof(hof.Replace("hof_board","other_rpc"),"POST",game,"",false)&&!GameHof(hof+"?x=1","POST",game,"",false)&&!GameHof(hof.Replace(".supabase.co",".supabase.co.evil.example"),"POST",game,"",false),"HOF exact host and RPC");
+        Expect(BoardDocument(o+"/",o)&&!BoardDocument(o+"/presentation/index.html",o),"board document scope");
+        Expect(ExternalLink("https://canva.link/test")&&!ExternalLink("https://canva.link.evil.example/test")&&!ExternalLink("file:///C:/Windows/notepad.exe")&&!ExternalLink("https://user@canva.link/test"),"external link scope");
+        Expect(BoardSaveExtension(b,"paint.png","image/png",o)==".png"&&BoardSaveExtension(b,"settings.json","application/json",o)==".json"&&BoardSaveExtension(b,"laps.csv","text/csv;charset=utf-8",o)==".csv","board exports");
+        Expect(BoardSaveExtension(b,"paint.exe","image/png",o)==null&&BoardSaveExtension(b,"paint.png","text/html",o)==null&&BoardSaveExtension(b.Replace("17451","17439"),"paint.png","image/png",o)==null,"export denial");
         Console.WriteLine("PASS field provider and backup capability policy");
         return 0;
     }
