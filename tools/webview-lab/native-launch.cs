@@ -485,8 +485,13 @@ internal sealed class NativeBoardLaunch : Form {
             for(int i=0;i<20;i++){
                 var frame=canvaBenchFrame;
                 if(frame!=null)try{
-                    lastState=await CanvaBenchEval(frame,@"(()=>({origin:location.origin,ready:document.readyState,visible:!document.hidden,canvas:document.querySelectorAll('canvas').length,images:document.querySelectorAll('svg image,[role=img],img').length,body:!!document.body,signIn:!!document.querySelector('input[type=password]'),resources:performance.getEntriesByType('resource').length}))()");
-                    if(await CanvaBenchEval(frame,"(()=>location.href.startsWith('https://www.canva.com/design/')&&document.readyState==='complete'&&!!document.querySelector('canvas,svg image, [role=img]')&&document.visibilityState==='visible')()")=="true"){ready=true;break;}
+                    // Canva can render a slide as ordinary decoded images, not only a canvas.
+                    // A sizeable, visible visual in the exact design frame is required;
+                    // small icons, unloaded images and login forms do not qualify.
+                    const string probe=@"(()=>{const vw=innerWidth,vh=innerHeight;const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>=Math.max(200,vw*.25)&&r.height>=Math.max(100,vh*.20)&&r.right>0&&r.bottom>0&&r.left<vw&&r.top<vh&&s.display!=='none'&&s.visibility==='visible'&&Number(s.opacity)>0};const images=[...document.images].filter(e=>e.complete&&e.naturalWidth>=200&&e.naturalHeight>=100&&visible(e));const surfaces=[...document.querySelectorAll('canvas,svg image,[role=img]')].filter(visible);const signIn=!!document.querySelector('input[type=password]');const ok=location.href.startsWith('https://www.canva.com/design/DAHbK9cH-I4/')&&document.readyState==='complete'&&!document.hidden&&!signIn&&(images.length+surfaces.length>0);return {ok,origin:location.origin,ready:document.readyState,visible:!document.hidden,viewport:[vw,vh],images:document.images.length,visuals:images.map(e=>[e.naturalWidth,e.naturalHeight,Math.round(e.clientWidth),Math.round(e.clientHeight)]).slice(0,8),surfaces:surfaces.length,signIn,resources:performance.getEntriesByType('resource').length}})()";
+                    lastState=await CanvaBenchEval(frame,probe);
+                    var state=new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(lastState) as System.Collections.Generic.Dictionary<string,object>;
+                    if(state!=null&&state.ContainsKey("ok")&&Object.Equals(state["ok"],true)){ready=true;break;}
                 }catch(System.Runtime.InteropServices.COMException){}
                 await Task.Delay(400);
             }
@@ -504,10 +509,10 @@ internal sealed class NativeBoardLaunch : Form {
                 await Task.Delay(2700);
                 string parent=await core.ExecuteScriptAsync("window.__hojaBenchSample");
                 string child=await CanvaBenchEval(frame,"window.__hojaBenchSample");
-                if(parent=="null"||child=="null"||child.Contains("\"visible\":false"))return "CANVA BENCH INCONCLUSIVE: incomplete or hidden frame sample";
+                if(parent=="null"||child=="null"||parent.Contains("\"visible\":false")||child.Contains("\"visible\":false"))return "CANVA BENCH INCONCLUSIVE: incomplete or hidden frame sample";
                 output.Add("{\"focus\":"+state+",\"board\":"+parent+",\"viewer\":"+child+"}");
             }
-            return "CANVA BENCH LIVE RAF (proxy, ABBA): ["+String.Join(",",output)+"]";
+            return "CANVA BENCH LIVE RAF (proxy, ABBA): ["+String.Join(",",output)+"]; visual readiness="+lastState;
         }catch(Exception e){return "CANVA BENCH INCONCLUSIVE: "+e.GetType().Name+" "+e.Message;}
         finally{
             canvaBenchActive=false;canvaBenchFrame=null;
