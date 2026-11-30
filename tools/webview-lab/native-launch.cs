@@ -43,6 +43,7 @@ internal sealed class NativeBoardLaunch : Form {
     bool published,closing; int exitCode=1; long ownedWindow;
     Rectangle lastBounds;
 #if NATIVE_FIELD_PILOT
+    Process ownedBrowserProcess;
     NotifyIcon boardTray;
     ContextMenuStrip boardTrayMenu;
     ToolStripMenuItem boardTrayOpen,boardTrayExit;
@@ -784,6 +785,10 @@ internal sealed class NativeBoardLaunch : Form {
         await browser.EnsureCoreWebView2Async(env);
         var core=browser.CoreWebView2;
 #if NATIVE_FIELD_PILOT
+        // Pin the process handle now, while the WebView2-owned PID is known.
+        // Never search by executable name or terminate an unrelated browser.
+        ownedBrowserProcess=Process.GetProcessById(checked((int)core.BrowserProcessId));
+        var browserProcessHandle=ownedBrowserProcess.Handle;
         if(File.Exists(Path.Combine(root,"field-smoke.flag"))){
             await core.AddScriptToExecuteOnDocumentCreatedAsync(@"(()=>{
               if(location.origin!=='"+Origin+@"'||window.parent!==window)return;
@@ -1120,6 +1125,21 @@ internal sealed class NativeBoardLaunch : Form {
             }
         }catch{}
     }
+    #if NATIVE_FIELD_PILOT
+    void WaitForBrowserShutdown(){
+        try{
+            // The message loop has ended; explicitly release the WebView before
+            // the parent is allowed to close its kill-on-close job handle.
+            if(!browser.IsDisposed)browser.Dispose();
+            bool exited=ownedBrowserProcess!=null&&ownedBrowserProcess.WaitForExit(10000);
+            if(!exited&&exitCode==0)exitCode=1;
+            File.WriteAllText(Path.Combine(root,"native-browser-shutdown.result"),exited?"PASS owned WebView2 browser exited":"FAIL owned WebView2 browser exit unconfirmed");
+        }catch(Exception ex){
+            if(exitCode==0)exitCode=1;
+            try{File.WriteAllText(Path.Combine(root,"native-browser-shutdown.result"),"FAIL WebView2 shutdown "+ex.GetType().Name);}catch{}
+        }finally{if(ownedBrowserProcess!=null){ownedBrowserProcess.Dispose();ownedBrowserProcess=null;}}
+    }
+    #endif
     void Finish(int code,string message){if(closing)return;closing=true;exitCode=code;heartbeat.Stop();NativeShareInput.Stop();RemoveOwnedMode();File.WriteAllText(resultFile,message);Close();}
     // Caller holds exclusive launcher lock. Never terminate processes on stale metadata.
     static bool RecoverStaleMode(string runtime){
@@ -1174,8 +1194,15 @@ internal sealed class NativeBoardLaunch : Form {
             try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch(EntryPointNotFoundException){}
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             using(var form=new NativeBoardLaunch(root,runtime,args[1],args[0]=="--lab-launch-owned"||update,migrate?args[2]:null,update?args[2]:null)){
-                try{Application.Run(form);return form.exitCode;}
-                finally{form.StopOwnedServer();}
+                try{Application.Run(form);}
+                finally{
+                    try{
+#if NATIVE_FIELD_PILOT
+                        form.WaitForBrowserShutdown();
+#endif
+                    }finally{form.StopOwnedServer();}
+                }
+                return form.exitCode;
             }
         }
     }
