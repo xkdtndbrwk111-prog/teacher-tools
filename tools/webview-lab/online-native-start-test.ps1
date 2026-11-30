@@ -179,3 +179,67 @@ Verify-Link $startup
 Toggle-Startup off
 if(Test-Path -LiteralPath $startup){throw 'Updated autostart removal failed'}
 Write-Host 'PASS desktop/startup shortcut stable across signed update'
+
+
+# Actual no-argument fresh migration, with disposable legacy installation.
+$env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('native-retire-'+[guid]::NewGuid().ToString('N'))
+$parent=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative'
+$legacy=Join-Path $env:LOCALAPPDATA 'TeacherToolsLocal'
+$root=Join-Path $parent 'hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+$oldDesktop=Join-Path $parent 'legacy-test-desktop'
+$oldStartup=Join-Path $parent 'legacy-test-startup'
+New-Item -ItemType Directory -Path $legacy,$oldDesktop,$oldStartup,(Join-Path $legacy 'ChromeProfile') -Force|Out-Null
+foreach($name in @('runtime.ps1','dashboard.html','release.json','launch-hidden.vbs')){Set-Content -LiteralPath (Join-Path $legacy $name) 'disposable fixture'}
+Set-Content -LiteralPath (Join-Path $legacy 'ChromeProfile/teacher-data.txt') 'classroom-retained'
+$media=Join-Path $env:LOCALAPPDATA 'TeacherToolsMedia'
+New-Item -ItemType Directory -Path $media|Out-Null
+Set-Content -LiteralPath (Join-Path $media 'video.keep') 'media-retained'
+$serverScript=Join-Path $legacy 'server.ps1'
+$watchScript=Join-Path $legacy 'board-heartbeat.ps1'
+$otherScript=Join-Path $env:LOCALAPPDATA 'unrelated.ps1'
+Set-Content -LiteralPath $serverScript '$l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,17439);$l.Start();while($true){Start-Sleep -Milliseconds 200}'
+Set-Content -LiteralPath $watchScript 'while($true){Start-Sleep -Milliseconds 200}'
+Copy-Item -LiteralPath $watchScript -Destination $otherScript
+$shell=New-Object -ComObject WScript.Shell
+foreach($folder in @($oldDesktop,$oldStartup)){
+ $link=$shell.CreateShortcut((Join-Path $folder 'old-hoja.lnk'))
+ $link.TargetPath=Join-Path $env:SystemRoot 'System32/wscript.exe'
+ $link.Arguments='"'+(Join-Path $legacy 'launch-hidden.vbs')+'"'
+ $link.Save()
+}
+$link=$shell.CreateShortcut((Join-Path $oldDesktop 'unrelated.lnk'))
+$link.TargetPath=Join-Path $env:SystemRoot 'System32/notepad.exe';$link.Save()
+$ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+$server=$null;$watcher=$null;$unrelated=$null
+$env:HOJA_CI_SETUP_DOUBLECLICK='true'
+try{
+ # First reject an unrelated listener without moving any legacy files.
+ $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,17439);$listener.Start()
+ try{
+  $p=Start-Process -FilePath $setup -PassThru
+  if(!$p.WaitForExit(30000)){$p.Kill();throw 'Unrelated port rejection timed out'}
+  if($p.ExitCode -ne 1 -or !(Test-Path $legacy) -or !(Test-Path (Join-Path $oldStartup 'old-hoja.lnk'))){throw 'Unsafe unrelated listener handling'}
+ }finally{$listener.Stop()}
+ $server=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$serverScript+'"') -PassThru
+ $watcher=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$watchScript+'"') -PassThru
+ $unrelated=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$otherScript+'"') -PassThru
+ foreach($proc in @($server,$watcher,$unrelated)){$null=$proc.Handle}
+ for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){Start-Sleep -Milliseconds 200}
+ if(!(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue)){throw 'Legacy fixture listener missing'}
+ $p=Start-Process -FilePath $setup -PassThru
+ if(!$p.WaitForExit(120000)){$p.Kill();throw 'Legacy migration timed out'}
+ if($p.ExitCode -ne 0){throw ('Legacy migration failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue))}
+ if(!$server.HasExited -or !$watcher.HasExited -or $unrelated.HasExited){throw 'Wrong legacy process termination'}
+ if(Test-Path $legacy){throw 'Legacy executable directory remains active'}
+ $retired=@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*')
+ if($retired.Count -ne 1){throw 'Legacy backup missing or ambiguous'}
+ if((Get-Content -LiteralPath (Join-Path $retired[0].FullName 'TeacherToolsLocal/ChromeProfile/teacher-data.txt') -Raw).Trim() -cne 'classroom-retained'){throw 'Legacy profile data lost'}
+ if((Get-Content -LiteralPath (Join-Path $media 'video.keep') -Raw).Trim() -cne 'media-retained'){throw 'Media changed'}
+ if((Test-Path (Join-Path $oldStartup 'old-hoja.lnk')) -or (Test-Path (Join-Path $oldDesktop 'old-hoja.lnk')) -or !(Test-Path (Join-Path $oldDesktop 'unrelated.lnk'))){throw 'Incorrect legacy shortcut retirement'}
+ if(!(Test-Path (Join-Path $retired[0].FullName 'shortcuts-1/old-hoja.lnk'))){throw 'Legacy startup link not recoverable'}
+ if(!(Test-Path (Join-Path $root 'native-replace-smoke.result'))){throw 'Native startup not confirmed'}
+ Write-Host 'PASS no-argument legacy retirement, verified process ownership, unrelated listener refusal, shortcut and profile backup, media preserved and native startup'
+}finally{
+ Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue
+ foreach($proc in @($server,$watcher,$unrelated)){if($proc){if(!$proc.HasExited){$proc.Kill();$proc.WaitForExit()};$proc.Dispose()}}
+}
