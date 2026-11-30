@@ -934,6 +934,44 @@ try{
  foreach($file in @('coins.log','seating.json','notice.log')){if((Get-FileHash (Join-Path $crashStore $file)).Hash -cne (Hash-Bytes $albumBefore[$file])){throw 'Photo album altered ledger'}}
  [IO.Directory]::Delete($junction)
  Write-Host 'PASS native private photo album nested list, exact image bytes, MIME, HEIC/size cap, picker cancel, junction/external denial and restart'
+ # Live chooser grant simulation: only the persisted native chooser result is
+ # supplied here; no interactive Windows dialog or real user folder is accessed.
+ $grant=Join-Path $crashStore 'photo-live-folder.txt'
+ $liveFlag=Join-Path $crashRoot 'photo-picker-live.flag'
+ $fixtureBytes=[IO.File]::ReadAllBytes($pickFile)
+ $externalLink=Join-Path $outside 'other-album'
+ New-Item -ItemType Junction -Path $externalLink -Target $album|Out-Null
+ try{
+  [IO.File]::WriteAllText($grant,$outside,$utf8)
+  $list=School-Doc '/api/photos'
+  if($list.folder -cne $album){throw 'External grant used without live flag'}
+  Set-Content -LiteralPath $liveFlag 'interactive' -Encoding ASCII
+  $list=School-Doc '/api/photos'
+  if($list.folder -cne $album){throw 'External grant used with fixture enabled'}
+  Remove-Item -LiteralPath $pickFile -Force
+  $list=School-Doc '/api/photos'
+  if($list.folder -cne $outside -or $list.count -ne 1 -or $list.missing){throw 'Explicit external folder grant not applied'}
+  $r=Raw-Request 17451 '/photo?i=0' GET '' 'same-origin'
+  Assert-P $r 200
+  if($r.hash -cne (Hash-Bytes $png)){throw 'Granted external image bytes'}
+  Assert-P (Raw-Request 17451 '/photo?i=1' GET '' 'same-origin') 404
+  Assert-P (Raw-Request 17451 '/photo?i=0&path=secret.txt' GET '' 'same-origin') 404
+  Assert-P (Raw-Request 17451 '/photo?i=0' GET '' 'cross-site' 'https://evil.invalid') 403
+  Assert-P (Raw-Request 17451 '/api/photos/pick?path=outside' GET '' 'same-origin') 400
+  Set-Content -LiteralPath $stopFile 'stop' -Encoding ASCII
+  if(!$native.WaitForExit(10000) -or $native.ExitCode -ne 0){throw 'Live photo restart stop'}
+  $native=Start-CrashServer
+  $list=School-Doc '/api/photos'
+  if($list.folder -cne $outside -or $list.count -ne 1){throw 'Live grant lost after restart'}
+  Write-Host 'PASS explicit live photo folder grant, restart, local image scope and fixture separation (chooser result simulated)'
+ }finally{
+  Remove-Item -LiteralPath $grant,$liveFlag -Force -ErrorAction SilentlyContinue
+  [IO.File]::WriteAllBytes($pickFile,$fixtureBytes)
+  [IO.Directory]::Delete($externalLink)
+ }
+ if((Get-FileHash $albumSetting).Hash -cne $albumHash){throw 'Live grant modified fixture selection'}
+ $list=School-Doc '/api/photos'
+ if($list.folder -cne $album -or $list.count -ne 2){throw 'Fixture selection not restored'}
  # 4D-5b: actual WebView2 decoder on native photo service, no legacy listener.
  Assert-P (Raw-Request 17451 '/api/photos/pick?path=outside' GET '' 'same-origin') 400
  $interactiveFlag=Join-Path $crashRoot 'photo-picker-live.flag'
