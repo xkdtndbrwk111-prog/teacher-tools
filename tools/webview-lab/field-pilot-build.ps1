@@ -133,9 +133,12 @@ if($env:GITHUB_ACTIONS -eq 'true'){
  [IO.File]::WriteAllText((Join-Path $fixture 'request.json'),(ConvertTo-Json -Compress @{url='https://canva.link/9qxk3zuhh93ts2s';title='Almond';interactive=1;pages=410;start=25;saved=25}),$utf8)
  $stdout=Join-Path $fixture 'stdout.txt';$stderr=Join-Path $fixture 'stderr.txt'
  $probe=Start-Process -FilePath (Join-Path $fixture 'BookReader.exe') -ArgumentList ('--self-test "'+$fixture+'"') -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+ $null=$probe.Handle
  if(!$probe.WaitForExit(45000)){try{$probe.Kill();$probe.WaitForExit()}catch{};throw 'Field reader presentation fixture timed out'}
  $report=Get-Content -LiteralPath $stdout -Raw;Write-Host $report
- if($probe.ExitCode -ne 0 -or $report -notmatch 'HOST PRESENTATION MENU FULLSCREEN FIXTURE PASS'){Get-Content -LiteralPath $stderr;throw 'Field reader presentation fixture failed'}
+ $exit=$probe.ExitCode;Write-Host "Candidate reader exit=$exit"
+ if(Test-Path (Join-Path $fixture 'state.json')){Get-Content -LiteralPath (Join-Path $fixture 'state.json') -Raw}
+ if($exit -ne 0 -or $report -notmatch 'HOST PRESENTATION MENU FULLSCREEN FIXTURE PASS'){Get-Content -LiteralPath $stderr;throw "Field reader presentation fixture failed: exit=$exit"}
  $state=Get-Content -LiteralPath (Join-Path $fixture 'state.json') -Raw|ConvertFrom-Json
  if(!$state.bookmarkValid -or $state.saved -ne 25){throw 'Field reader bookmark regression'}
  Write-Host 'PASS candidate reader automatic presentation and bookmark fixture'
