@@ -47,6 +47,9 @@ internal sealed class NativeBoardLaunch : Form {
     ContextMenuStrip boardTrayMenu;
     ToolStripMenuItem boardTrayOpen,boardTrayExit;
     System.Drawing.Icon boardBrandIcon;
+    bool desktopLayerActive;
+    [StructLayout(LayoutKind.Sequential)] struct DesktopWindowPos{public IntPtr hwnd,after;public int x,y,cx,cy;public uint flags;}
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint cmd);
 #endif
     bool webFullscreen;
     Rectangle fullscreenRestoreBounds;
@@ -392,11 +395,30 @@ internal sealed class NativeBoardLaunch : Form {
         // A visible icon is published only once the actual board has been shown.
         Shown+=(s,e)=>{if(!closing)boardTray.Visible=true;};
     }
+    // This remains a normal, interactive top-level desktop board, not a
+    // WorkerW child. Keep its Z-order below ordinary application windows.
+    protected override void WndProc(ref Message m){
+        if(desktopLayerActive&&mode=="wallpaper"&&m.Msg==0x0046&&m.LParam!=IntPtr.Zero){
+            var p=(DesktopWindowPos)Marshal.PtrToStructure(m.LParam,typeof(DesktopWindowPos));
+            if((p.flags&0x0004)==0){p.after=new IntPtr(1);Marshal.StructureToPtr(p,m.LParam,false);}
+        }
+        base.WndProc(ref m);
+    }
+    void KeepDesktopLayer(){
+        if(mode!="wallpaper"||!IsHandleCreated)return;
+        TopMost=false;
+        Require(SetWindowPos(Handle,new IntPtr(1),0,0,0,0,0x0013),"desktop bottom layer");
+    }
+    bool WindowAboveBoard(IntPtr other){
+        for(IntPtr p=GetWindow(Handle,3);p!=IntPtr.Zero;p=GetWindow(p,3))if(p==other)return true;
+        return false;
+    }
     void RestoreBoardFromTray(){
         if(closing||IsDisposed)return;
         if(!Visible)Show();
         if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
         Activate();
+        if(mode=="wallpaper")KeepDesktopLayer();
     }
     void DisposeBoardTray(){
         if(boardTray!=null){boardTray.Visible=false;boardTray.Dispose();boardTray=null;}
@@ -415,7 +437,12 @@ internal sealed class NativeBoardLaunch : Form {
             fullscreenRestoreBorder=FormBorderStyle;fullscreenRestoreTopMost=TopMost;
             webFullscreen=true;
             WindowState=FormWindowState.Normal;FormBorderStyle=FormBorderStyle.None;
-            Bounds=display;TopMost=true;
+            Bounds=display;
+#if NATIVE_FIELD_PILOT
+            TopMost=false;
+#else
+            TopMost=true;
+#endif
         }else{
             webFullscreen=false;
             WindowState=FormWindowState.Normal;FormBorderStyle=fullscreenRestoreBorder;
@@ -832,6 +859,9 @@ internal sealed class NativeBoardLaunch : Form {
             SetWindowLong(Handle,-20,(ex|0x00000080)&~0x00040000);
             Require(SetWindowPos(Handle,new IntPtr(1),area.X,area.Y,area.Width,area.Height,0x0070),"wallpaper position");
             lastBounds=area;
+#if NATIVE_FIELD_PILOT
+            desktopLayerActive=true;KeepDesktopLayer();
+#endif
         }
         if(migrationSource!=null){
             string transfer=Path.Combine(root,"migration-"+migrationSource+".json");
@@ -907,6 +937,21 @@ internal sealed class NativeBoardLaunch : Form {
                 Require(Visible&&WindowState!=FormWindowState.Minimized&&!ShowInTaskbar&&boardTray.Visible,"tray restore without taskbar button");
                 File.WriteAllText(Path.Combine(root,"field-tray-smoke.result"),"PASS Hoja tray icon and menu restore");
             }
+            if(mode=="wallpaper"){
+                using(var foreground=new Form()){
+                    foreground.Text="Independent application layer fixture";
+                    foreground.StartPosition=FormStartPosition.Manual;
+                    foreground.Bounds=new Rectangle(Bounds.X+40,Bounds.Y+40,280,160);
+                    foreground.Show();foreground.Activate();
+                    await Task.Delay(150);
+                    Require(!TopMost&&WindowAboveBoard(foreground.Handle),"ordinary application above desktop board");
+                    RestoreBoardFromTray();
+                    await Task.Delay(150);
+                    Require(!TopMost&&WindowAboveBoard(foreground.Handle),"tray restore must not cover ordinary application");
+                    foreground.Close();
+                }
+                File.WriteAllText(Path.Combine(root,"field-desktop-layer.result"),"PASS normal application stays above desktop board and tray restore");
+            }
             // Drive the actual toolbar button with a trusted browser input event.
             // Test native border, monitor bounds and restoration, not DOM alone.
             if(mode=="window"){
@@ -920,7 +965,7 @@ internal sealed class NativeBoardLaunch : Form {
                 }
                 await FieldBoardWait("!!document.fullscreenElement","fullscreen DOM enters",30);
                 for(int i=0;i<30&&!webFullscreen;i++)await Task.Delay(100);
-                Require(webFullscreen&&FormBorderStyle==FormBorderStyle.None&&Bounds==Screen.FromHandle(Handle).Bounds&&TopMost,"fullscreen native monitor geometry");
+                Require(webFullscreen&&FormBorderStyle==FormBorderStyle.None&&Bounds==Screen.FromHandle(Handle).Bounds&&!TopMost,"fullscreen native monitor geometry without topmost");
                 await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
                 await FieldBoardWait("!document.fullscreenElement","fullscreen DOM exits",30);
                 for(int i=0;i<30&&webFullscreen;i++)await Task.Delay(100);
