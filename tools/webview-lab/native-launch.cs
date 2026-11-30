@@ -42,6 +42,12 @@ internal sealed class NativeBoardLaunch : Form {
     readonly Timer heartbeat=new Timer();
     bool published,closing; int exitCode=1; long ownedWindow;
     Rectangle lastBounds;
+#if NATIVE_FIELD_PILOT
+    NotifyIcon boardTray;
+    ContextMenuStrip boardTrayMenu;
+    ToolStripMenuItem boardTrayOpen,boardTrayExit;
+    System.Drawing.Icon boardBrandIcon;
+#endif
     bool webFullscreen;
     Rectangle fullscreenRestoreBounds;
     FormWindowState fullscreenRestoreState;
@@ -96,6 +102,10 @@ internal sealed class NativeBoardLaunch : Form {
         Screen screen=TargetScreen();
         Bounds=mode=="wallpaper"?screen.Bounds:new Rectangle(screen.WorkingArea.X+40,screen.WorkingArea.Y+40,Math.Min(1000,screen.WorkingArea.Width-80),Math.Min(700,screen.WorkingArea.Height-80));
         if(mode=="wallpaper"){FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;}
+#if NATIVE_FIELD_PILOT
+        ShowInTaskbar=false;
+        ConfigureBoardTray();
+#endif
         browser.Dock=DockStyle.Fill;Controls.Add(browser);
         Shown+=async(s,e)=>{try{await StartBoard();}catch(Exception ex){Finish(1,"FAIL "+ex.Message);}};
         FormClosing+=(s,e)=>{NativeShareInput.Stop();
@@ -103,7 +113,11 @@ internal sealed class NativeBoardLaunch : Form {
             if(!closing&&published)exitCode=0;
 #endif
         };
-        FormClosed+=(s,e)=>{heartbeat.Stop();RemoveOwnedMode();};
+        FormClosed+=(s,e)=>{heartbeat.Stop();RemoveOwnedMode();
+#if NATIVE_FIELD_PILOT
+            DisposeBoardTray();
+#endif
+        };
         heartbeat.Interval=1000;heartbeat.Tick+=(s,e)=>{try{
             if(File.Exists(stopFile)){Finish(0,"PASS native close "+mode);return;}
             if(startOwned&&ownedServer!=null&&ownedServer.HasExited){Finish(1,"FAIL owned server exited");return;}
@@ -359,6 +373,35 @@ internal sealed class NativeBoardLaunch : Form {
             if(!NativeShareInput.IsActive)NativeShareInput.Start(Handle,Path.Combine(runtime,"share-input.json"),Release);
         }catch(Exception ex){ServerLog("share-restart.log","Rejected restart: "+ex.GetType().Name);}
         finally{try{File.Delete(claimed);}catch{}}
+    }
+#endif
+#if NATIVE_FIELD_PILOT
+    void ConfigureBoardTray(){
+        boardBrandIcon=new System.Drawing.Icon(Path.Combine(runtime,"hoja.ico"));
+        Icon=boardBrandIcon;
+        boardTrayOpen=new ToolStripMenuItem("호자보드 열기");
+        boardTrayExit=new ToolStripMenuItem("호자보드 완전 종료");
+        boardTrayMenu=new ContextMenuStrip();
+        boardTrayMenu.Items.Add(boardTrayOpen);
+        boardTrayMenu.Items.Add(new ToolStripSeparator());
+        boardTrayMenu.Items.Add(boardTrayExit);
+        boardTray=new NotifyIcon(){Icon=boardBrandIcon,Text="호자보드 WebView2 (베타)",ContextMenuStrip=boardTrayMenu};
+        boardTrayOpen.Click+=(s,e)=>RestoreBoardFromTray();
+        boardTrayExit.Click+=(s,e)=>Finish(0,"PASS native tray exit");
+        boardTray.DoubleClick+=(s,e)=>RestoreBoardFromTray();
+        // A visible icon is published only once the actual board has been shown.
+        Shown+=(s,e)=>{if(!closing)boardTray.Visible=true;};
+    }
+    void RestoreBoardFromTray(){
+        if(closing||IsDisposed)return;
+        if(!Visible)Show();
+        if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+        Activate();
+    }
+    void DisposeBoardTray(){
+        if(boardTray!=null){boardTray.Visible=false;boardTray.Dispose();boardTray=null;}
+        if(boardTrayMenu!=null){boardTrayMenu.Dispose();boardTrayMenu=null;}
+        if(boardBrandIcon!=null){boardBrandIcon.Dispose();boardBrandIcon=null;}
     }
 #endif
     // WebView2's DOM fullscreen alone only fills its client area. Preserve the
@@ -833,7 +876,12 @@ internal sealed class NativeBoardLaunch : Form {
             }
         }
         if(mode=="wallpaper")Require(FormBorderStyle==FormBorderStyle.None&&Bounds==TargetScreen().Bounds&&!ShowInTaskbar,"wallpaper geometry/frame");
+#if NATIVE_FIELD_PILOT
+        else Require(FormBorderStyle==FormBorderStyle.Sizable&&!ShowInTaskbar,"windowed tray-only geometry/frame");
+        Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==3,"Hoja tray available");
+#else
         else Require(FormBorderStyle==FormBorderStyle.Sizable&&ShowInTaskbar,"windowed geometry/frame");
+#endif
         if(mode=="wallpaper")NativeShareInput.Start(Handle,Path.Combine(runtime,"share-input.json"),Release);
         if(migrationSource!=null&&migrationFirst){
             // Commit only after exact readback and actual dashboard UI validation, never overwrite a completed choice.
@@ -852,6 +900,12 @@ internal sealed class NativeBoardLaunch : Form {
             // the onboarding dialog or bypass the presentation busy protection.
             if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("HOJA_FIELD_MANAGER_SMOKE"))){
                 await FieldBoardWait("(()=>document.getElementById('schoolNow')?.textContent.startsWith('FIELD TEST SCHOOL ·')&&!document.getElementById('schoolSetup')?.open&&!document.querySelector('dialog[open]'))()","configured school and unobstructed board",100);
+            }
+            if(mode=="window"){
+                WindowState=FormWindowState.Minimized;
+                boardTrayOpen.PerformClick();
+                Require(Visible&&WindowState!=FormWindowState.Minimized&&!ShowInTaskbar&&boardTray.Visible,"tray restore without taskbar button");
+                File.WriteAllText(Path.Combine(root,"field-tray-smoke.result"),"PASS Hoja tray icon and menu restore");
             }
             // Drive the actual toolbar button with a trusted browser input event.
             // Test native border, monitor bounds and restoration, not DOM alone.
