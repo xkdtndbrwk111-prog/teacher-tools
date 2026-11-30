@@ -170,6 +170,8 @@ jobs:
           New-Item -ItemType Directory -Path $legacy -Force|Out-Null
           Set-Content (Join-Path $legacy 'keep.txt') 'untouched'
           $package=Join-Path $env:RUNNER_TEMP 'HOJA-WebView2-OnlinePilot'
+          $env:HOJA_FIELD_MIGRATION_TEST_HOST=Join-Path ($package+'-migration-test') 'HOJA-Migration-Test.exe'
+          if(!(Test-Path -LiteralPath $env:HOJA_FIELD_MIGRATION_TEST_HOST)){throw 'Migration test host missing'}
           & (Join-Path $package 'Start-Pilot.ps1') -Smoke
           if((Get-Content (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched' -or @(Get-ChildItem $legacy -Force).Count -ne 1){throw 'Existing installation changed'}
           foreach($port in @(17439,4188,4189)){if(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue){throw "Online pilot listener $port survived close"}}
