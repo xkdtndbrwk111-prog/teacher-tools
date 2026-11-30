@@ -296,7 +296,15 @@ try{
     $board=Start-Process -FilePath $migrationHost -ArgumentList "--lab-launch-migrate window $source" -PassThru
     $null=$board.Handle
     for($i=0;$i -lt 720 -and !(Test-Path -LiteralPath $boardReady);$i++){
-     if($board.HasExited -or $server.HasExited){throw "Online migration $source round $round exited before readiness"}
+     if($board.HasExited -or $server.HasExited){
+      foreach($name in @('native-launch.result','native-browser-shutdown.result','native-renderer.log',"migration-$source.attempt","migration-$source.chunks","migration-$source.binary-count","migration-$source.result")){
+       $diagnostic=Join-Path $root $name
+       if(Test-Path -LiteralPath $diagnostic -PathType Leaf){Write-Host ("MIGRATION TRACE "+$name+": "+(Get-Content -LiteralPath $diagnostic -Raw -Encoding UTF8))}
+      }
+      $boardExit=if($board.HasExited){$board.ExitCode}else{'running'}
+      $serverExit=if($server.HasExited){$server.ExitCode}else{'running'}
+      throw "Online migration $source round $round exited before readiness (board=$boardExit server=$serverExit)"
+     }
      Start-Sleep -Milliseconds 250
     }
     if(!(Test-Path -LiteralPath $boardReady) -or !(Test-Path -LiteralPath $marker)){throw "Online migration $source round $round not committed"}
