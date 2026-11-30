@@ -815,18 +815,38 @@ internal sealed class NativeBoardLaunch : Form {
 #endif
             if(!allowed)e.Cancel=true;
         };
-        core.NewWindowRequested+=(s,e)=>{e.Handled=true;};
-        core.PermissionRequested+=(s,e)=>{e.State=CoreWebView2PermissionState.Deny;};
-        core.DownloadStarting+=(s,e)=>{
-            e.Cancel=true;
+        core.NewWindowRequested+=(s,e)=>{
+            e.Handled=true;
 #if NATIVE_FIELD_PILOT
-            if(File.Exists(Path.Combine(root,"field-transfer-live.flag"))&&FieldProviderPolicy.Backup(e.DownloadOperation.Uri,e.ResultFilePath,Origin)){
-                // Explicit user save dialog, limited to original local backup downloads.
+            if(File.Exists(Path.Combine(root,"system-open-live.flag"))&&e.IsUserInitiated&&e.OriginalSourceFrameInfo!=null&&FieldProviderPolicy.BoardDocument(e.OriginalSourceFrameInfo.Source,Origin)&&FieldProviderPolicy.BoardDocument(core.Source,Origin)&&FieldProviderPolicy.ExternalLink(e.Uri)){
+                try{using(var p=Process.Start(new ProcessStartInfo{FileName=e.Uri,UseShellExecute=true})){}}
+                catch(System.ComponentModel.Win32Exception){MessageBox.Show(this,"브라우저를 열지 못했어요.","호자보드",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            }
+#endif
+        };
+#if NATIVE_FIELD_PILOT
+        // Frame permission events are handled here before the main permission event.
+        core.FrameCreated+=(s,e)=>{e.Frame.PermissionRequested+=(x,y)=>{y.SavesInProfile=false;y.State=CoreWebView2PermissionState.Deny;y.Handled=true;};};
+#endif
+        core.PermissionRequested+=(s,e)=>{
+            e.SavesInProfile=false;e.State=CoreWebView2PermissionState.Deny;
+#if NATIVE_FIELD_PILOT
+            if(File.Exists(Path.Combine(root,"field-system-live.flag"))&&e.PermissionKind==CoreWebView2PermissionKind.Microphone&&e.IsUserInitiated&&FieldProviderPolicy.BoardDocument(core.Source,Origin)&&(e.Uri==Origin||FieldProviderPolicy.BoardDocument(e.Uri,Origin))){
+                if(MessageBox.Show(this,"수업 알림 음성 녹음을 위해 마이크를 이번에만 허용할까요?","호자보드 마이크",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)e.State=CoreWebView2PermissionState.Allow;
+            }
+#endif
+        };
+        core.DownloadStarting+=(s,e)=>{
+            e.Cancel=true;e.Handled=true;
+#if NATIVE_FIELD_PILOT
+            string ext=FieldProviderPolicy.BoardSaveExtension(e.DownloadOperation.Uri,e.ResultFilePath,e.DownloadOperation.MimeType,Origin);
+            if(File.Exists(Path.Combine(root,"field-transfer-live.flag"))&&FieldProviderPolicy.BoardDocument(core.Source,Origin)&&ext!=null){
+                // Same-origin blob only; exact extension and MIME; explicit save path.
                 using(var picker=new SaveFileDialog()){
-                    picker.Filter="HOJA backup (*.ttbackup)|*.ttbackup";picker.DefaultExt="ttbackup";picker.AddExtension=true;picker.OverwritePrompt=true;
+                    picker.Filter="호자보드 파일 (*"+ext+")|*"+ext;picker.DefaultExt=ext.Substring(1);picker.AddExtension=true;picker.OverwritePrompt=true;
                     picker.FileName=Path.GetFileName(e.ResultFilePath);
-                    if(picker.ShowDialog(this)==DialogResult.OK&&String.Equals(Path.GetExtension(picker.FileName),".ttbackup",StringComparison.OrdinalIgnoreCase)){
-                        e.ResultFilePath=picker.FileName;e.Cancel=false;e.Handled=true;
+                    if(picker.ShowDialog(this)==DialogResult.OK&&String.Equals(Path.GetExtension(picker.FileName),ext,StringComparison.OrdinalIgnoreCase)){
+                        e.ResultFilePath=picker.FileName;e.Cancel=false;
                     }
                 }
             }
