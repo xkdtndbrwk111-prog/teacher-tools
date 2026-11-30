@@ -333,6 +333,34 @@ try{
  if(!(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue)){throw 'Legacy fixture listener missing'}
  $legacyHealth=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
  if($legacyHealth.service -cne 'teacher-tools-local'){throw 'Actual legacy health identity mismatch'}
+ # A populated native installation or recovery backup must not be overwritten.
+ $legacyHashes=@{}
+ foreach($name in $legacyFiles.Keys){$legacyHashes[$name]=(Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash}
+ foreach($conflict in @($root,(Join-Path $parent 'previous-beta-backup'))){
+  New-Item -ItemType Directory -Path $conflict|Out-Null
+  $sentinel=Join-Path $conflict 'native-classroom.keep'
+  [IO.File]::WriteAllText($sentinel,'native-classroom-retained',$legacyUtf8)
+  $sentinelHash=(Get-FileHash -LiteralPath $sentinel).Hash
+  try{
+   $p=Start-Process -FilePath $setup -PassThru
+   if(!$p.WaitForExit(30000)){$p.Kill();throw 'Migration conflict rejection timeout'}
+   if($p.ExitCode -ne 1){throw 'Native installation conflict accepted'}
+   if($server.HasExited -or $watcher.HasExited -or $unrelated.HasExited){throw 'Migration conflict stopped existing processes'}
+   if((Get-FileHash -LiteralPath $sentinel).Hash -cne $sentinelHash){throw 'Native classroom conflict data changed'}
+   foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash -cne $legacyHashes[$name]){throw "Legacy conflict data changed: $name"}}
+   if(!(Test-Path -LiteralPath (Join-Path $oldStartup 'old-hoja.lnk')) -or !(Test-Path -LiteralPath (Join-Path $oldDesktop 'old-hoja.lnk'))){throw 'Migration conflict retired existing shortcuts'}
+   if(@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*').Count -ne 0 -or @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*').Count -ne 0){throw 'Migration conflict moved or exported old installation'}
+   Write-Host ('PASS Phase 8B migration conflict refuses existing '+(Split-Path $conflict -Leaf)+' without altering either installation')
+  }finally{
+   if($p){$p.Dispose();$p=$null}
+   Remove-Item -LiteralPath $sentinel -Force
+   # Setup may emit its diagnostic receipt in the disposable native fixture.
+   $diagnostic=Join-Path $conflict 'native-start-smoke.result'
+   if(Test-Path -LiteralPath $diagnostic){Remove-Item -LiteralPath $diagnostic -Force}
+   if(@(Get-ChildItem -LiteralPath $conflict -Force).Count -ne 0){throw 'Unexpected files in migration conflict fixture'}
+   [IO.Directory]::Delete($conflict)
+  }
+ }
  $p=Start-Process -FilePath $setup -PassThru
  if(!$p.WaitForExit(120000)){$p.Kill();throw 'Legacy migration timed out'}
  if($p.ExitCode -ne 0){throw ('Legacy migration failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue))}
