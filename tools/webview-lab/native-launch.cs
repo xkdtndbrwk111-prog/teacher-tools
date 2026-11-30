@@ -771,7 +771,11 @@ internal sealed class NativeBoardLaunch : Form {
     async Task StartBoard(){
         if(updateToken!=null)updateJournal=ValidateUpdateJournal();
 #if NATIVE_SHARE_LAB
+#if NATIVE_FIELD_MIGRATION_TEST
+        Require(!startOwned&&migrationSource!=null&&updateToken==null&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","isolated field migration test only");
+#else
         Require(!startOwned&&migrationSource==null&&updateToken==null,"native share lab external server only");
+#endif
 #endif
         if(startOwned)await StartOwnedServer();
         string health=await Task.Run(()=>Health());
@@ -1283,7 +1287,11 @@ internal sealed class NativeBoardLaunch : Form {
         string runtime=Path.Combine(local,"TeacherToolsLocal");
         if(!File.Exists(Path.Combine(runtime,"dashboard.html")))return 2;
 #if NATIVE_FIELD_PILOT
+#if NATIVE_FIELD_MIGRATION_TEST
+        if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||!migrate||update||Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")return 2;
+#else
         if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||args[0]!="--lab-launch"||migrate||update)return 2;
+#endif
 #if NATIVE_ONLINE_PILOT
          if(!File.Exists(Path.Combine(root,"field-online.flag")))return 2;
          // The native installer verifies the program inventory before launching.
