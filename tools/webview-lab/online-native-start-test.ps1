@@ -60,7 +60,7 @@ try{
  $boardPid=[int]$ready[1]
  $serverPid=[int](Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw)
  $profile=Join-Path $root 'native-profile'
- $escaped=[regex]::Escape($profile)
+ $escaped='(?:'+[regex]::Escape($profile)+'|'+[regex]::Escape((Join-Path $profile 'EBWebView'))+')'
  $browserFilter="Name='msedgewebview2.exe' AND ParentProcessId=$boardPid"
  $matches=@()
  for($i=0;$i -lt 30;$i++){
