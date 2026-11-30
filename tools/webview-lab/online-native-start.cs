@@ -187,6 +187,40 @@ internal static class OnlineNativeStart {
   File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS automatic startup update path and offline fallback\r\n");
   File.Delete(probe);
  }
+ // Display choice is a user preference in the isolated native profile, not a
+ // manifest payload file. Never read the legacy board's display setting.
+ static bool SelectDisplay(string root,bool ci,bool force){
+  string file=LocalPath(root,"local/TeacherToolsLocal/display.txt");
+  string saved="";
+  if(File.Exists(file)){Plain(file);Require(new FileInfo(file).Length<=256,"Invalid monitor setting");saved=File.ReadAllText(file).Trim();}
+  Screen[] screens=Screen.AllScreens;Require(screens.Length>0,"No display");
+  if(!force)foreach(Screen s in screens)if(s.DeviceName==saved)return true;
+  Screen selected=Screen.PrimaryScreen??screens[0];
+  if(!ci&&screens.Length>1){
+   using(var dlg=new Form()){
+    dlg.Text="호자보드 표시 모니터 선택";dlg.Width=480;dlg.Height=240;
+    dlg.StartPosition=FormStartPosition.CenterScreen;dlg.FormBorderStyle=FormBorderStyle.FixedDialog;
+    dlg.MaximizeBox=false;dlg.MinimizeBox=false;dlg.ShowInTaskbar=true;
+    var label=new Label(){Text="호자보드를 표시할 모니터를 선택하세요.",Left=16,Top=16,Width=430,Height=26};
+    var list=new ComboBox(){Left=16,Top=48,Width=430,DropDownStyle=ComboBoxStyle.DropDownList};
+    for(int i=0;i<screens.Length;i++){
+     Screen s=screens[i];list.Items.Add((i+1)+" · "+s.DeviceName+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" (주 모니터)":""));
+     if(s.DeviceName==(saved==""?selected.DeviceName:saved))list.SelectedIndex=i;
+    }
+    if(list.SelectedIndex<0)list.SelectedIndex=0;
+    var hint=new Label(){Text="Windows 설정 > 시스템 > 디스플레이에서 모니터를 확인할 수 있습니다.",Left=16,Top=82,Width=430,Height=44};
+    var ok=new Button(){Text="선택",Left=264,Top=135,Width=86,DialogResult=DialogResult.OK};
+    var cancel=new Button(){Text="취소",Left=360,Top=135,Width=86,DialogResult=DialogResult.Cancel};
+    dlg.Controls.AddRange(new Control[]{label,list,hint,ok,cancel});dlg.AcceptButton=ok;dlg.CancelButton=cancel;
+    if(dlg.ShowDialog()!=DialogResult.OK)return false;
+    selected=screens[list.SelectedIndex];
+   }
+  }
+  string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{File.WriteAllText(temp,selected.DeviceName,new UTF8Encoding(false));if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);}
+  finally{if(File.Exists(temp))File.Delete(temp);}
+  return true;
+ }
  static void PortFree(){foreach(var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())Require(ep.Port!=Port,"Port 17439 already in use. No existing process was stopped.");}
  static int ListenerPid(){
   using(var p=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"netstat.exe"),"-ano -p TCP"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true})){
@@ -322,7 +356,8 @@ internal static class OnlineNativeStart {
   bool ciInstalled=args.Length==2&&args[0]=="--ci-installed"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciShortcut=args.Length==2&&args[0]=="--ci-shortcuts"&&(args[1]=="on"||args[1]=="off"||args[1]=="verify-desktop"||args[1]=="verify-startup")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool shortcut=args.Length==1&&(args[0]=="--autostart-on"||args[0]=="--autostart-off");
-  bool installed=ciInstalled||ciShortcut||shortcut||(args.Length==1&&args[0]=="--start");
+  bool selectDisplay=args.Length==1&&args[0]=="--select-display";
+  bool installed=ciInstalled||ciShortcut||shortcut||selectDisplay||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&args.Length!=0)return 2;
   string root=null;
   try{
@@ -381,6 +416,7 @@ internal static class OnlineNativeStart {
      }else SetShortcut(root,true,ciShortcut?args[1]=="on":args[0]=="--autostart-on",ciShortcut);
      return 0;
     }
+    if(selectDisplay){SelectDisplay(root,false,true);return 0;}
     if(fresh){
      SetShortcut(root,false,true,ci);
      if(!ci){
@@ -388,6 +424,7 @@ internal static class OnlineNativeStart {
       SetShortcut(root,true,choice==DialogResult.Yes,false);
      }
     }
+    if(!SelectDisplay(root,ci||ciInstalled||ciUpdate,false))return 0;
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"window",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
