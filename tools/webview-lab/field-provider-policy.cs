@@ -78,6 +78,23 @@ internal static class FieldProviderPolicy {
         Expect(ExternalLink("https://canva.link/test")&&!ExternalLink("https://canva.link.evil.example/test")&&!ExternalLink("file:///C:/Windows/notepad.exe")&&!ExternalLink("https://user@canva.link/test"),"external link scope");
         Expect(BoardSaveExtension(b,"paint.png","image/png",o)==".png"&&BoardSaveExtension(b,"settings.json","application/json",o)==".json"&&BoardSaveExtension(b,"laps.csv","text/csv;charset=utf-8",o)==".csv","board exports");
         Expect(BoardSaveExtension(b,"paint.exe","image/png",o)==null&&BoardSaveExtension(b,"paint.png","text/html",o)==null&&BoardSaveExtension(b.Replace("17451","17439"),"paint.png","image/png",o)==null,"export denial");
+        // Phase 8A: exhaustive positive RPC contract and negative cross-origin/method matrix.
+        string rpcBase="https://aolfbqfchzipyevtdhdy.supabase.co/rest/v1/rpc/";
+        foreach(string name in new[]{"create_class","board","week","teacher_check","add_match","add_team_record","add_record","clear_seat","set_recording","recent","delete_record","delete_class"}){
+            string rpc=rpcBase+"hof_"+name;
+            Expect(GameHof(rpc,"POST",game,"",false),"HOF POST "+name);
+            Expect(GameHof(rpc,"OPTIONS",game,"POST",false),"HOF preflight "+name);
+            foreach(string verb in new[]{"GET","HEAD","PUT","PATCH","DELETE"})Expect(!GameHof(rpc,verb,game,"",false),"HOF denied method "+verb+" "+name);
+            Expect(!GameHof(rpc,"POST","", "",false)&&!GameHof(rpc,"POST","null","",false)&&!GameHof(rpc,"POST",o,"",false),"HOF denied origin "+name);
+            Expect(!GameHof(rpc,"POST",game,"",true)&&!GameHof(rpc+"/","POST",game,"",false)&&!GameHof(rpc+"#fragment","POST",game,"",false),"HOF document/path scope "+name);
+        }
+        Expect(BoardSaveExtension(b,"backup.ttbackup","application/octet-stream",o)==".ttbackup","Existing backup compatibility");
+        Expect(BoardSaveExtension(b,"PAINT.PNG","image/png",o)==".png","Case-insensitive export extension");
+        foreach(string badUri in new[]{"data:image/png;base64,AAAA",o+"/paint.png","blob:https://example.com/00000000-0000-0000-0000-000000000000",b+"?x=1",b+"#x"})
+            Expect(BoardSaveExtension(badUri,"paint.png","image/png",o)==null,"Export denied URI "+badUri);
+        Expect(BoardSaveExtension(b,"settings.json","text/html",o)==null&&BoardSaveExtension(b,"laps.csv","application/json",o)==null&&BoardSaveExtension(b,"file.html","text/html",o)==null,"Export extension/MIME mismatch");
+        Expect(!BoardDocument(o+"/?x=1",o)&&!BoardDocument(o+"/index.html#x",o)&&!BoardDocument("http://127.0.0.1:17439/",o),"Exact board document");
+        Expect(!ExternalLink("http://www.canva.com/")&&!ExternalLink("https://www.canva.com:444/")&&!ExternalLink("https://127.0.0.1/"),"External protocol/port/host restrictions");
         Console.WriteLine("PASS field provider and backup capability policy");
         return 0;
     }
