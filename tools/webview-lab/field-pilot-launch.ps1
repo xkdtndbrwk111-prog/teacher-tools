@@ -310,7 +310,7 @@ try{
    $snapshotHash=(Get-FileHash -LiteralPath $snapshot).Hash
    $marker=Join-Path $root "migration-$source.done"
    $chosen=$null
-   foreach($round in 1..2){
+   foreach($round in 1..3){
     foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','native-migration-trace.log',"migration-$source.result")){
      Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue
     }
@@ -342,6 +342,42 @@ try{
     if($server.HasExited){throw 'Server exited during migration'}
     $board.Dispose();$board=$null
     Write-Host "PASS Phase 8B online browser migration $source round $round"
+    if($round -eq 2){
+     # Disposable CI only. Preserve the normal profile and never overwrite it.
+     $normal=Join-Path $root 'native-profile'
+     $staged=Join-Path $root $chosen
+     $saved=Join-Path $root ('p-'+[guid]::NewGuid().ToString('N'))
+     Plain $normal;Plain $staged
+     if(!(Test-Path -LiteralPath $normal -PathType Container) -or !(Test-Path -LiteralPath $staged -PathType Container) -or (Test-Path -LiteralPath $saved)){throw 'Promotion path precondition'}
+     $probe=Join-Path $root 'field-promoted-profile.verify'
+     $receipt=Join-Path $root 'field-promoted-profile.result'
+     foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','field-promoted-profile.verify','field-promoted-profile.result')){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
+     [IO.Directory]::Move($normal,$saved)
+     $promoted=$false;$closed=$true
+     try{
+      [IO.Directory]::Move($staged,$normal);$promoted=$true
+      Set-Content -LiteralPath $probe $source -Encoding ASCII
+      $board=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Launch-Lab.exe') -ArgumentList '--lab-launch window' -PassThru
+      $closed=$false;$null=$board.Handle
+      for($i=0;$i -lt 240 -and !(Test-Path -LiteralPath $boardReady);$i++){if($board.HasExited -or $server.HasExited){break};Start-Sleep -Milliseconds 250}
+      if($board.HasExited -or !(Test-Path -LiteralPath $boardReady) -or !(Test-Path -LiteralPath $receipt)){throw "Promoted profile startup failed: $source"}
+      if((Get-Content -LiteralPath $receipt -Raw).Trim() -cne "PASS ordinary board reads promoted $source profile"){throw 'Ordinary board profile readback mismatch'}
+      Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII
+      if(!$board.WaitForExit(15000) -or $board.ExitCode -ne 0){throw 'Promoted profile close failed'}
+      if((Get-Content -LiteralPath (Join-Path $root 'native-browser-shutdown.result') -Raw).Trim() -cne 'PASS owned WebView2 browser exited'){throw 'Promoted browser exit unconfirmed'}
+      $closed=$true;$board.Dispose();$board=$null
+      Write-Host "PASS Phase 8B ordinary board uses promoted $source profile"
+     }finally{
+      Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+      if($closed){
+       if($promoted){[IO.Directory]::Move($normal,$staged)}
+       [IO.Directory]::Move($saved,$normal)
+      }
+      # On uncertain shutdown leave both profiles untouched for diagnosis.
+     }
+     # Round 3 reopens staged data and rechecks every IndexedDB record/blob
+     # after the ordinary launcher has used that profile.
+    }
    }
   }
  }
