@@ -418,7 +418,7 @@ internal sealed class NativeBoardLaunch : Form {
         if(!Visible)Show();
         if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
         Activate();
-        if(mode=="wallpaper")KeepDesktopLayer();
+        if(mode=="wallpaper"&&!webFullscreen)KeepDesktopLayer();
     }
     void DisposeBoardTray(){
         if(boardTray!=null){boardTray.Visible=false;boardTray.Dispose();boardTray=null;}
@@ -429,7 +429,24 @@ internal sealed class NativeBoardLaunch : Form {
     // WebView2's DOM fullscreen alone only fills its client area. Preserve the
     // host's original window state and expand on the currently occupied monitor.
     void SyncWebFullscreen(bool active){
-        if(mode!="window"||closing||IsDisposed||active==webFullscreen)return;
+        if(closing||IsDisposed||active==webFullscreen)return;
+#if NATIVE_FIELD_PILOT
+        if(mode=="wallpaper"){
+            // Normal desktop board stays at the bottom. A deliberate browser
+            // fullscreen action temporarily makes it a regular foreground
+            // fullscreen window, without making it globally always-on-top.
+            webFullscreen=active;
+            desktopLayerActive=!active;
+            if(active){
+                var area=TargetScreen().Bounds;
+                TopMost=false;
+                Require(SetWindowPos(Handle,IntPtr.Zero,area.X,area.Y,area.Width,area.Height,0x0040),"wallpaper fullscreen foreground");
+                Activate();
+            }else KeepDesktopLayer();
+            return;
+        }
+#endif
+        if(mode!="window")return;
         if(active){
             Rectangle display=Screen.FromHandle(Handle).Bounds;
             fullscreenRestoreState=WindowState;
@@ -954,8 +971,8 @@ internal sealed class NativeBoardLaunch : Form {
             }
             // Drive the actual toolbar button with a trusted browser input event.
             // Test native border, monitor bounds and restoration, not DOM alone.
-            if(mode=="window"){
-                Rectangle before=Bounds;bool priorTopMost=TopMost;
+            if(mode=="window"||mode=="wallpaper"){
+                Rectangle before=Bounds;bool priorTopMost=TopMost;long beforeHwnd=Handle.ToInt64();
                 string coord=await core.ExecuteScriptAsync(@"(()=>{const b=[...document.querySelectorAll('[data-tool-key]')].find(e=>e.dataset.toolKey==='fixed:\uC804\uCCB4\uD654\uBA74');if(!b)return null;b.scrollIntoView({block:'nearest',inline:'nearest'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
                 Require(coord!="null","fullscreen toolbar button");
                 var position=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(coord);
@@ -966,12 +983,20 @@ internal sealed class NativeBoardLaunch : Form {
                 await FieldBoardWait("!!document.fullscreenElement","fullscreen DOM enters",30);
                 for(int i=0;i<30&&!webFullscreen;i++)await Task.Delay(100);
                 Require(webFullscreen&&FormBorderStyle==FormBorderStyle.None&&Bounds==Screen.FromHandle(Handle).Bounds&&!TopMost,"fullscreen native monitor geometry without topmost");
+                if(mode=="wallpaper")Require(!desktopLayerActive&&Handle.ToInt64()==beforeHwnd,"wallpaper explicit fullscreen temporarily releases bottom lock without recreating HWND");
                 await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
                 await FieldBoardWait("!document.fullscreenElement","fullscreen DOM exits",30);
                 for(int i=0;i<30&&webFullscreen;i++)await Task.Delay(100);
-                Require(!webFullscreen&&FormBorderStyle==FormBorderStyle.Sizable&&Bounds==before&&TopMost==priorTopMost,"fullscreen native window restored");
+                Require(!webFullscreen&&FormBorderStyle==(mode=="wallpaper"?FormBorderStyle.None:FormBorderStyle.Sizable)&&Bounds==before&&TopMost==priorTopMost,"fullscreen native window restored");
+                if(mode=="wallpaper")Require(desktopLayerActive&&Handle.ToInt64()==beforeHwnd,"wallpaper bottom lock restored without recreating HWND");
                 File.WriteAllText(Path.Combine(root,"field-fullscreen-smoke.result"),"PASS toolbar fullscreen monitor bounds and restored original window");
             }
+            // Actual browser layout: regular tiles are square even in a short
+            // horizontal widget; the speaker retains its two-column footprint.
+            string square=await core.ExecuteScriptAsync(@"(()=>{const c=document.querySelector('.grid>.card[data-widget=tools]'),a=c?.querySelector('.tools');if(!a||innerWidth<=900||c.dataset.toolsDirection==='vertical')return 'skip';const b=[...a.querySelectorAll(':scope>button:not([hidden])')].map(x=>x.getBoundingClientRect()).filter(x=>x.width>0&&x.height>0);return b.length>0&&b.every(r=>Math.abs(r.width-r.height)<=1)?'ok':'bad'})()");
+            Require(square=="\"ok\""||square=="\"skip\"","horizontal square teaching tools");
+            Require(await core.ExecuteScriptAsync(@"(()=>{const box=document.getElementById('weatherBox'),f=document.createElement('div');f.className='wx-now';f.style.width='110px';f.innerHTML='<div><span class=wx-word>구름 조금</span></div>';box.append(f);const label=f.querySelector('.wx-word');const ok=getComputedStyle(label).whiteSpace==='nowrap'&&getComputedStyle(label).wordBreak==='keep-all';f.remove();return ok})()")=="true","weather word does not split");
+            File.WriteAllText(Path.Combine(root,"field-compact-ui.result"),"PASS square horizontal tools and nonwrapping weather words");
             // Exercise the candidate overlay without contacting Canva or playing audio.
             await FieldBoardWait("(()=>{const c=document.getElementById('ttBackdropScene');return !!c&&!c.hidden&&c.getContext('2d').getImageData(384,128,1,1).data[3]===255})()","automatic seasonal backdrop",100);
             Require(await core.ExecuteScriptAsync("(()=>{const d=document.getElementById('ttMediaDialog');if(!d||d.open||typeof window.ttMediaFocusActive!=='function')return false;d.classList.add('mm-playing');d.showModal();const ok=window.ttMediaFocusActive()&&getComputedStyle(document.getElementById('ttBackdrop')).visibility==='hidden'&&getComputedStyle(d).backdropFilter==='none';d.close();d.classList.remove('mm-playing');return ok&&!window.ttMediaFocusActive()&&getComputedStyle(document.getElementById('ttBackdrop')).visibility!=='hidden'})()")=="true","media focus active and restored");
