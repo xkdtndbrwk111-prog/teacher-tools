@@ -186,7 +186,7 @@ try{
  if($board.ExitCode -ne 0){throw "Pilot launcher exit: $($board.ExitCode)"}
  Write-Host 'PASS isolated field pilot dashboard launch and close'
 }finally{
- if($board -and !$board.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII;if(!$board.WaitForExit(5000)){$board.Kill();$board.WaitForExit()}}
+ if($board -and !$board.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII;if(!$board.WaitForExit(15000)){$board.Kill();$board.WaitForExit()}}
  if($server -and !$server.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-read-server.stop') 'stop' -Encoding ASCII;if(!$server.WaitForExit(15000)){$server.Kill();$server.WaitForExit()}}
  foreach($kind in $static.Keys){$proc=$static[$kind];if(!$proc.HasExited){Set-Content -LiteralPath (Join-Path $root "$kind.static.stop") 'stop' -Encoding ASCII;if(!$proc.WaitForExit(5000)){$proc.Kill();$proc.WaitForExit()}};$proc.Dispose()}
  if($board){$board.Dispose()};if($server){$server.Dispose()}
