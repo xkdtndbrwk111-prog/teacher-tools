@@ -810,6 +810,8 @@ internal static class OnlineNativeStart {
    if(args.Length==0&&String.Equals(package,root,StringComparison.OrdinalIgnoreCase))installed=true;
    Require(!installed||String.Equals(package,root,StringComparison.OrdinalIgnoreCase),"Wrong installed start location");
    using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+    bool fresh=false;
+    try{
     string legacy=Path.Combine(local,"TeacherToolsLocal");
     bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
     if(migrateLegacy){
@@ -834,7 +836,6 @@ internal static class OnlineNativeStart {
     if(!shortcut&&!ciShortcut)PortFree();
     string betaBackup=Path.Combine(parent,"previous-beta-backup");
     if(!Directory.Exists(root)&&Directory.Exists(betaBackup)){Plain(betaBackup);Directory.Move(betaBackup,root);}
-    bool fresh=false;
     if(!installed){
      string payload=Path.Combine(package,"payload");Verify(payload,m);
      if(Directory.Exists(root)&&Hash(Path.Combine(root,"manifest.json"))!=Hash(manifest)&&(args.Length==0||replaceBeta||ciReplace)){
@@ -885,7 +886,7 @@ internal static class OnlineNativeStart {
      return 0;
     }
     if(selectDisplay){SelectDisplay(root,false,true);return 0;}
-    if(fresh){
+    if(fresh&&legacyTx==null){
      SetShortcut(root,false,true,ci||ciDoubleClick);
      if(!ci&&!ciDoubleClick){
       var choice=MessageBox.Show("Windows 로그인 시 호자보드를 자동으로 실행할까요?","호자보드 WebView2",MessageBoxButtons.YesNo,MessageBoxIcon.Question);
@@ -893,12 +894,42 @@ internal static class OnlineNativeStart {
      }
     }
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
-    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window",()=>{if(legacyTx!=null)legacyTx.Committed=true;},legacyTx==null?(Action<Process>)null:(server)=>CiLegacyServerRestore(server,root,legacyTx.Backup,legacyTx.ServerExport));File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
+    if(ciReplace||ciDoubleClick){
+     Run(root,true,ciDoubleClick?"wallpaper":"window",null,legacyTx==null?(Action<Process>)null:(server)=>{
+      CiLegacyServerRestore(server,root,legacyTx.Backup,legacyTx.ServerExport);
+      if(ciDoubleClick&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="after-server-restore")throw new IOException("CI injected failure after verified server restore");
+     });
+     File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");
+     if(legacyTx!=null){
+      // No new shortcut is published before the candidate has closed safely.
+      SetShortcut(root,false,true,true);
+      legacyTx.Committed=true;
+     }
+     return 0;
+    }
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
     else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper",()=>{if(legacyTx!=null)legacyTx.Committed=true;});
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
+    }finally{
+     // Restore while holding the installer lock. Preserve, never delete, a
+     // freshly created candidate if migration did not commit.
+     if(legacyTx!=null&&!legacyTx.Committed){
+      string failed=null;
+      try{
+       if(fresh&&Directory.Exists(root)){
+        PortFree();Plain(root);
+        failed=Path.Combine(parent,"failed-migration-"+Guid.NewGuid().ToString("N"));
+        Directory.Move(root,failed);
+       }
+      }finally{legacyTx.Restore();}
+      Require(Directory.Exists(legacyTx.Original)&&!Directory.Exists(legacyTx.Backup),"Legacy rollback directory verification");
+      foreach(var pair in legacyTx.Links)Require(File.Exists(pair[0])&&!File.Exists(pair[1]),"Legacy rollback shortcut verification");
+      if(ciDoubleClick&&failed!=null)File.WriteAllText(Path.Combine(parent,"ci-legacy-rollback.result"),Path.GetFileName(failed),new UTF8Encoding(false));
+      legacyTx=null;
+     }
+    }
    }
    return 0;
   }catch(Exception e){
