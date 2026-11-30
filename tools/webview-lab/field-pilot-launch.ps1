@@ -277,6 +277,44 @@ try{
    Write-Host 'PASS Phase 8B 20 immediate memo write/exit/relaunch cycles and final readback'
   }finally{Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue}
  }
+ if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MIGRATION_TEST_HOST){
+  $migrationHost=$env:HOJA_FIELD_MIGRATION_TEST_HOST
+  Plain $migrationHost
+  $board.Dispose();$board=$null
+  Remove-Item -LiteralPath (Join-Path $root 'field-smoke.flag') -Force
+  foreach($source in @('chrome','edge')){
+   & node (Join-Path $env:GITHUB_WORKSPACE 'tools/webview-lab/migration-source.cjs') $root $source
+   if($LASTEXITCODE -ne 0){throw "Browser migration export failed: $source"}
+   $snapshot=Join-Path $root "migration-$source.json"
+   $snapshotHash=(Get-FileHash -LiteralPath $snapshot).Hash
+   $marker=Join-Path $root "migration-$source.done"
+   $chosen=$null
+   foreach($round in 1..2){
+    foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result',"migration-$source.result")){
+     Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue
+    }
+    $board=Start-Process -FilePath $migrationHost -ArgumentList "--lab-launch-migrate window $source" -PassThru
+    $null=$board.Handle
+    for($i=0;$i -lt 720 -and !(Test-Path -LiteralPath $boardReady);$i++){
+     if($board.HasExited -or $server.HasExited){throw "Online migration $source round $round exited before readiness"}
+     Start-Sleep -Milliseconds 250
+    }
+    if(!(Test-Path -LiteralPath $boardReady) -or !(Test-Path -LiteralPath $marker)){throw "Online migration $source round $round not committed"}
+    $profileName=(Get-Content -LiteralPath $marker -Raw).Trim()
+    if($profileName -cnotmatch "^native-migration-$source-[a-f0-9]{32}$"){throw 'Invalid migration profile marker'}
+    if($round -eq 1){$chosen=$profileName}else{if($profileName -cne $chosen){throw 'Migration changed committed profile'}}
+    $expected=if($round -eq 1){'PASS exact import and readback'}else{'PASS repeated launch preserves user edit and IndexedDB blobs'}
+    if((Get-Content -LiteralPath (Join-Path $root "migration-$source.result") -Raw).Trim() -cne $expected){throw "Online migration result mismatch: $source $round"}
+    Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII
+    if(!$board.WaitForExit(15000) -or $board.ExitCode -ne 0){throw "Online migration $source close failed"}
+    if((Get-Content -LiteralPath (Join-Path $root 'native-browser-shutdown.result') -Raw).Trim() -cne 'PASS owned WebView2 browser exited'){throw 'Migration browser shutdown unconfirmed'}
+    if((Get-FileHash -LiteralPath $snapshot).Hash -cne $snapshotHash){throw 'Migration export changed'}
+    if($server.HasExited){throw 'Server exited during migration'}
+    $board.Dispose();$board=$null
+    Write-Host "PASS Phase 8B online browser migration $source round $round"
+   }
+  }
+ }
  Write-Host 'PASS isolated field pilot dashboard launch and close'
 }finally{
  if($board -and !$board.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII;if(!$board.WaitForExit(15000)){$board.Kill();$board.WaitForExit()}}
