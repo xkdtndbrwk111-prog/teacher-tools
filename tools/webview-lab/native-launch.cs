@@ -44,6 +44,7 @@ internal sealed class NativeBoardLaunch : Form {
     Rectangle lastBounds;
 #if NATIVE_FIELD_PILOT
     Process ownedBrowserProcess;
+    int heartbeatPublishFailures;
     NotifyIcon boardTray;
     ContextMenuStrip boardTrayMenu;
     ToolStripMenuItem boardTrayOpen,boardTrayExit;
@@ -129,7 +130,11 @@ internal sealed class NativeBoardLaunch : Form {
                 Rectangle next=TargetScreen().Bounds;
                 if(next!=lastBounds){if(!SetWindowPos(Handle,IntPtr.Zero,next.X,next.Y,next.Width,next.Height,0x0014))throw new IOException("display resize");lastBounds=next;}
             }
+            #if NATIVE_FIELD_PILOT
+            RefreshModeHeartbeat();
+            #else
             Publish();
+            #endif
 #if NATIVE_SHARE_LAB
 #if !NATIVE_FIELD_PILOT
             string bookProbe=Path.Combine(root,"book-ui-test.fixture");
@@ -1128,6 +1133,23 @@ internal sealed class NativeBoardLaunch : Form {
         if(File.Exists(modeFile))File.Replace(tmp,modeFile,null);else File.Move(tmp,modeFile);
         published=true;
     }
+    #if NATIVE_FIELD_PILOT
+    void RefreshModeHeartbeat(){
+        // Only refresh an already established ownership record. Initial publish
+        // remains strict; a temporarily locked mode file must not close the board.
+        Require(published,"heartbeat before initial mode publish");
+        try{
+            Publish();
+            if(heartbeatPublishFailures>0)ServerLog("native-heartbeat.log","RECOVERED mode publish after "+heartbeatPublishFailures+" failures");
+            heartbeatPublishFailures=0;
+        }catch(IOException ex){RecordModeHeartbeatFailure(ex);}
+        catch(UnauthorizedAccessException ex){RecordModeHeartbeatFailure(ex);}
+    }
+    void RecordModeHeartbeatFailure(Exception ex){
+        if(heartbeatPublishFailures<Int32.MaxValue)heartbeatPublishFailures++;
+        if(heartbeatPublishFailures==1||heartbeatPublishFailures%60==0)ServerLog("native-heartbeat.log","RETRY mode publish "+ex.GetType().Name+" failures="+heartbeatPublishFailures);
+    }
+    #endif
     void RemoveOwnedMode(){
         if(!published)return;
         try{
