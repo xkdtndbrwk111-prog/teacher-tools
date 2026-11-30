@@ -769,7 +769,26 @@ internal static class OnlineNativeStart {
    VerifyShortcut(file,exe,root,true);
   }finally{if(File.Exists(temp))File.Delete(temp);}
  }
+ // Use the actual installer staging implementation with a real browser-created
+ // fixture profile, rather than merely synthetic storage files.
+ static int CiStageBrowser(){
+  try{
+   string lab=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"));
+   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+   Require(lab.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(lab).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable staging lab");
+   Require(SamePath(Environment.GetEnvironmentVariable("LOCALAPPDATA"),Path.Combine(lab,"local")),"Disposable local profile");
+   Plain(lab);
+   string source=Path.Combine(lab,"migration-legacy");
+   Plain(source);
+   string parent=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(lab)),ParentName);Dir(parent);
+   string stage=PrepareLegacyBrowserStage(source,parent);
+   Console.WriteLine(stage);
+   File.WriteAllText(Path.Combine(lab,"ci-real-browser-stage.result"),stage,new UTF8Encoding(false));
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("CI staging failed: "+e.GetType().Name+": "+e.Message);return 1;}
+ }
  [STAThread] static int Main(string[] args){
+  if(args.Length==1&&args[0]=="--ci-stage-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiStageBrowser();
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciInstalled=args.Length==2&&args[0]=="--ci-installed"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
