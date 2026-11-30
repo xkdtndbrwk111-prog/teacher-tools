@@ -24,8 +24,8 @@
     "new": "const foregroundLoading=Object.create(null),foregroundFailed=Object.create(null),foregroundRetries=Object.create(null);"
   },
   {
-    "old": "delete foregroundLoading[season];syncBackground();\n  }).catch(err=>{foregroundFailed[season]=err.message||'\uacc4\uc808 \ubc30\uacbd \ud30c\uc77c \uc624\ub958';delete foregroundLoading[season];syncBackground()});",
-    "new": "delete foregroundLoading[season];delete foregroundFailed[season];delete foregroundRetries[season];syncBackground();\n  }).catch(err=>{foregroundFailed[season]=err.message||'\uacc4\uc808 \ubc30\uacbd \ud30c\uc77c \uc624\ub958';delete foregroundLoading[season];syncBackground();const tries=(foregroundRetries[season]||0)+1;foregroundRetries[season]=tries;if(tries<=3)setTimeout(()=>{delete foregroundFailed[season];if(S.enabled&&activeSeason()===season)syncBackground()},[30000,120000,600000][tries-1])});"
+    "old": "delete foregroundLoading[season];syncBackground();\n  }).catch(err=>{foregroundFailed[season]=err.message||'계절 배경 파일 오류';delete foregroundLoading[season];syncBackground()});",
+    "new": "delete foregroundLoading[season];delete foregroundFailed[season];delete foregroundRetries[season];syncBackground();\n  }).catch(err=>{foregroundFailed[season]=err.message||'계절 배경 파일 오류';delete foregroundLoading[season];syncBackground();const tries=(foregroundRetries[season]||0)+1;foregroundRetries[season]=tries;if(tries<=3)setTimeout(()=>{delete foregroundFailed[season];if(S.enabled&&activeSeason()===season)syncBackground()},[30000,120000,600000][tries-1])});"
   },
   {
     "old": "for(const k of ['sky','far','near'])cloudAssets[k]=null;cloudAssets.foreground={};",
@@ -40,11 +40,15 @@
     "new": "const shouldShow=!!(museum&&cloudAssets.foreground[season]);"
   },
   {
-    "old": "lastOpenError='Windows \uc7ac\uc0dd\uae30 \uc2dc\uc791 \uc2e4\ud328'+(data.reason?' ('+String(data.reason).slice(0,48)+')':'');",
-    "new": "lastOpenError='Windows \uc7ac\uc0dd\uae30 \uc2dc\uc791 \uc2e4\ud328'+(data.reason?' ('+String(data.reason).slice(0,48)+')':'')+(/^(WIN32_[0-9]+|HRESULT_[0-9A-F]{8})$/.test(data.diagnostic||'')?' ['+data.diagnostic+']':'');"
+    "old": "lastOpenError='Windows 재생기 시작 실패'+(data.reason?' ('+String(data.reason).slice(0,48)+')':'');",
+    "new": "lastOpenError='Windows 재생기 시작 실패'+(data.reason?' ('+String(data.reason).slice(0,48)+')':'')+(/^(WIN32_[0-9]+|HRESULT_[0-9A-F]{8})$/.test(data.diagnostic||'')?' ['+data.diagnostic+']':'');"
   },
   {
     "old": "detail.textContent=(match?diagnoses[match[1]]+' ('+match[1]+')':errorCode);",
     "new": "detail.textContent=(match?diagnoses[match[1]]+' ('+match[1]+')'+(errorCode.match(/\\[(?:WIN32_[0-9]+|HRESULT_[0-9A-F]{8})\\]/)?.[0]||''):errorCode);"
+  },
+  {
+    "old": "if(x.ready||wasReady){books();return}",
+    "new": "if(x.ready||wasReady){fallback('Windows 재생기 연결 종료 · '+String(x.status||'원인 미확인').slice(0,100));return}"
   }
 ]
