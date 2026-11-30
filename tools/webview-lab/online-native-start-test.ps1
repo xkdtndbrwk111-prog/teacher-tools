@@ -227,6 +227,16 @@ $oldStartup=Join-Path $parent 'legacy-test-startup'
 New-Item -ItemType Directory -Path $legacy,$oldDesktop,$oldStartup,(Join-Path $legacy 'ChromeProfile') -Force|Out-Null
 foreach($name in @('runtime.ps1','dashboard.html','release.json','launch-hidden.vbs')){Set-Content -LiteralPath (Join-Path $legacy $name) 'disposable fixture'}
 Set-Content -LiteralPath (Join-Path $legacy 'ChromeProfile/teacher-data.txt') 'classroom-retained'
+# Disposable server-data migration fixture: all five allowlisted files.
+$legacyUtf8=[Text.UTF8Encoding]::new($false)
+$legacyFiles=@{
+ 'school.json'='{"office":"B10","code":"1234567","name":"LAB SCHOOL","kind":"초등학교","address":"","grade":"","cls":"","sheet":""}'
+ 'weather-place.json'='{"name":"서울","lat":37.5665,"lon":126.9780}'
+ 'seating.json'='{"classId":"LAB_CLASS","className":"LAB_CLASS","students":[{"id":"lab1","name":"LAB_STUDENT"}],"assignments":[{"studentId":"lab1","seatId":"s1"}],"layout":{"rows":1,"cols":1}}'
+ 'coins.log'='{"type":"grant","id":"lab1","amount":10,"op":"legacy-fixture"}'
+ 'notice.log'='{"id":"legacy-notice","text":"LAB migration notice"}'
+}
+foreach($name in $legacyFiles.Keys){[IO.File]::WriteAllText((Join-Path $legacy $name),$legacyFiles[$name],$legacyUtf8)}
 $media=Join-Path $env:LOCALAPPDATA 'TeacherToolsMedia'
 New-Item -ItemType Directory -Path $media|Out-Null
 Set-Content -LiteralPath (Join-Path $media 'video.keep') 'media-retained'
@@ -274,6 +284,14 @@ try{
  if((Test-Path (Join-Path $oldStartup 'old-hoja.lnk')) -or (Test-Path (Join-Path $oldDesktop 'old-hoja.lnk')) -or !(Test-Path (Join-Path $oldDesktop 'unrelated.lnk'))){throw 'Incorrect legacy shortcut retirement'}
  if(!(Test-Path (Join-Path $retired[0].FullName 'shortcuts-1/old-hoja.lnk'))){throw 'Legacy startup link not recoverable'}
  if(!(Test-Path (Join-Path $root 'native-replace-smoke.result'))){throw 'Native startup not confirmed'}
+ $restoreResult=Join-Path $root 'native-legacy-server-restore.result'
+ if(!(Test-Path -LiteralPath $restoreResult) -or (Get-Content -LiteralPath $restoreResult -Raw).Trim() -cne 'PASS five legacy server files exact restore and readback'){throw 'Legacy server restore evidence missing'}
+ foreach($name in $legacyFiles.Keys){
+  $src=Join-Path $retired[0].FullName ('TeacherToolsLocal/'+$name)
+  $dst=Join-Path $root ('local/TeacherToolsLocal/'+$name)
+  if(!(Test-Path -LiteralPath $dst) -or (Get-FileHash -LiteralPath $src).Hash -cne (Get-FileHash -LiteralPath $dst).Hash){throw "Legacy server file mismatch: $name"}
+ }
+ Write-Host 'PASS Phase 8B five synthetic legacy server files restored and exact hashes preserved after board startup'
  Write-Host 'PASS no-argument legacy retirement, verified process ownership, unrelated listener refusal, shortcut and profile backup, media preserved and native startup'
 }finally{
  Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue
