@@ -478,6 +478,59 @@ internal static class OnlineNativeStart {
   Require(Hash(path)==HashBytes(raw),"Legacy backup readback mismatch");
   return path;
  }
+ // Restore only through the exact owned native server, then independently
+ // compare both the exported bytes and the actual destination files.
+ static byte[] NativeBackupRequest(Process owner,string path,string method,byte[] body=null,string token=null){
+  Require(path=="/api/backup/token"||path=="/api/backup/restore"||path=="/api/backup/export","Backup endpoint");
+  Require(!owner.HasExited&&ListenerPid()==owner.Id,"Native backup server ownership");
+  string origin="http://127.0.0.1:"+Port;
+  var req=(HttpWebRequest)WebRequest.Create(origin+path);
+  req.Method=method;req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=10000;req.ReadWriteTimeout=10000;
+  req.Headers["Sec-Fetch-Site"]="same-origin";req.Headers["Origin"]=origin;
+  if(token!=null)req.Headers["X-TT-Backup-Token"]=token;
+  if(body!=null){req.ContentType="application/json";req.ContentLength=body.Length;using(var output=req.GetRequestStream())output.Write(body,0,body.Length);}
+  byte[] raw;
+  using(var res=(HttpWebResponse)req.GetResponse()){
+   Require(res.StatusCode==HttpStatusCode.OK&&res.ContentLength<=40*1024*1024,"Native backup response");
+   using(var input=res.GetResponseStream())using(var output=new MemoryStream()){
+    var buf=new byte[8192];int n;var timer=Stopwatch.StartNew();
+    while((n=input.Read(buf,0,buf.Length))>0){Require(output.Length+n<=40*1024*1024&&timer.ElapsedMilliseconds<30000,"Native backup limit");output.Write(buf,0,n);}
+    raw=output.ToArray();
+   }
+  }
+  Require(!owner.HasExited&&ListenerPid()==owner.Id,"Native backup server changed");
+  return raw;
+ }
+ static void RestoreVerifiedLegacyServer(Process server,byte[] raw,string source,string destination){
+  var expected=ValidateLegacyExport(raw,source);
+  var serializer=LegacyBackupSerializer();
+  var tokenDoc=serializer.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(NativeBackupRequest(server,"/api/backup/token","GET")));
+  string token=Text(tokenDoc,"token");Require(token!=null&&Regex.IsMatch(token,@"\A[a-f0-9]{32}\z"),"Native backup token");
+  var envelope=serializer.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(raw).TrimStart('\uFEFF'));
+  envelope.Add("mode","with-students");
+  byte[] body=Encoding.UTF8.GetBytes(serializer.Serialize(envelope));
+  var response=serializer.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(NativeBackupRequest(server,"/api/backup/restore","POST",body,token)));
+  Require(response!=null&&response.ContainsKey("ok")&&Object.Equals(response["ok"],true),"Native backup restore");
+  var actual=ValidateLegacyExport(NativeBackupRequest(server,"/api/backup/export","GET"),destination);
+  Require(expected.Count==actual.Count,"Native backup count mismatch");
+  foreach(var item in expected){byte[] bytes;Require(actual.TryGetValue(item.Key,out bytes)&&HashBytes(item.Value)==HashBytes(bytes),"Native restore readback mismatch: "+item.Key);}
+  ValidateLegacyExport(raw,source);
+ }
+ static void CiLegacyServerRestore(Process server,string root,string source){
+  Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI only restore fixture");
+  // The existing synthetic legacy listener has no HTTP export; construct the
+  // same envelope from its disposable files, not from a teacher's installation.
+  var files=new Dictionary<string,object>(StringComparer.Ordinal);
+  foreach(string name in LegacyServerFiles){
+   string path=Path.Combine(source,name);if(!File.Exists(path))continue;
+   Plain(path);Require(new FileInfo(path).Length<=16777216,"Fixture file limit");
+   files.Add(name,Convert.ToBase64String(File.ReadAllBytes(path)));
+  }
+  Require(files.Count==LegacyServerFiles.Length,"Five-file migration fixture required");
+  var raw=Encoding.UTF8.GetBytes(LegacyBackupSerializer().Serialize(new Dictionary<string,object>{{"format","teacher-tools-server-files"},{"version",1},{"files",files}}));
+  RestoreVerifiedLegacyServer(server,raw,source,LocalPath(root,"local/TeacherToolsLocal"));
+  File.WriteAllText(Path.Combine(root,"native-legacy-server-restore.result"),"PASS five legacy server files exact restore and readback");
+ }
  static LegacyRetirement RetireLegacy(string dir,string parent,bool ci){
   Require(LegacyPresent(dir),"Legacy installation identity not verified");
   // Refuse an unrelated listener before moving links or terminating anything.
@@ -558,7 +611,7 @@ internal static class OnlineNativeStart {
    string file=Path.Combine(root,name);if(File.Exists(file)){Plain(file);File.Delete(file);}
   }
  }
- static void Run(string root,bool ci,string mode,Action onReady=null){
+ static void Run(string root,bool ci,string mode,Action onReady=null,Action<Process> beforeBoard=null){
   PortFree();ClearFlags(root);
   foreach(string name in new[]{"field-pilot.flag","field-online.flag","coin-write-fixture.flag","media-read-fixture.flag","media-write-fixture.flag"})WriteFlag(root,name);
   if(!ci)foreach(string name in new[]{"field-provider-live.flag","neis-live.flag","field-book-live.flag","field-audio-live.flag","field-system-live.flag","system-open-live.flag","photo-picker-live.flag","field-manager-live.flag","field-transfer-live.flag"})WriteFlag(root,name);
@@ -571,6 +624,7 @@ internal static class OnlineNativeStart {
    server=Start(root,"HOJA-Native-Server.exe","--lab-coin-server",job,true);
    string sr=Path.Combine(root,"native-read-server.ready");Ready(server,sr,30000);
    Require(File.ReadAllText(sr).Trim()==server.Id.ToString()&&ListenerPid()==server.Id,"Server ownership mismatch");
+   if(beforeBoard!=null)beforeBoard(server);
    string br=Path.Combine(root,"native-launch.ready"),stop=Path.Combine(root,"native-launch.stop");
    for(int attempt=0;attempt<2;attempt++){
     board=Start(root,"HOJA-Native-Launch-Lab.exe","--lab-launch "+mode,job,false);
@@ -757,7 +811,7 @@ internal static class OnlineNativeStart {
      }
     }
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
-    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window",()=>{if(legacyTx!=null)legacyTx.Committed=true;});File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
+    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window",()=>{if(legacyTx!=null)legacyTx.Committed=true;},legacyTx==null?(Action<Process>)null:(server)=>CiLegacyServerRestore(server,root,legacyTx.Backup));File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
