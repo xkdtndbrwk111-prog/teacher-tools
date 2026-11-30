@@ -257,7 +257,7 @@ internal static class OnlineNativeStart {
   }
  }
  static void ReplaceBeta(string root,string package,string manifest,Manifest next,string backup){
-  Plain(root);Require(!Directory.Exists(backup)&&!File.Exists(backup),"Previous beta backup exists; preserve it before another replacement.");
+  Plain(root);Plain(backup);Require(!File.Exists(backup),"Invalid previous beta backup path.");
   Require(!File.Exists(Path.Combine(root,"native-current-signed.json"))&&!Directory.Exists(Path.Combine(root,"native-update-transaction")),"Signed or interrupted update requires separate recovery.");
   Require(!File.Exists(LocalPath(root,"local/TeacherToolsLocal/board-mode.json")),"Close the old beta normally before replacing.");
   var old=Load(Path.Combine(root,"manifest.json"));Verify(root,old);
@@ -275,7 +275,13 @@ internal static class OnlineNativeStart {
    File.Copy(manifest,Path.Combine(stage,"manifest.json"));
    File.Copy(Application.ExecutablePath,Path.Combine(stage,"Setup.exe"));
    Verify(stage,next);
-   PortFree();Directory.Move(root,backup);
+   PortFree();
+   // Keep older recovery copies rather than blocking the second beta update.
+   if(Directory.Exists(backup)){
+    string archive=Path.Combine(Path.GetDirectoryName(root),"previous-beta-backup-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
+    Directory.Move(backup,archive);
+   }
+   Directory.Move(root,backup);
    try{Directory.Move(stage,root);}catch{Directory.Move(backup,root);throw;}
   }finally{
    // A failed stage is intentionally retained; never recursively delete a
@@ -420,6 +426,7 @@ internal static class OnlineNativeStart {
   bool selectDisplay=args.Length==1&&args[0]=="--select-display";
   bool ciReplace=args.Length==1&&args[0]=="--ci-replace-beta"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool replaceBeta=args.Length==1&&args[0]=="--replace-beta";
+  bool ciDoubleClick=args.Length==0&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_SETUP_DOUBLECLICK")=="true";
   bool installed=ciInstalled||ciShortcut||shortcut||selectDisplay||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&!ciReplace&&!replaceBeta&&args.Length!=0)return 2;
   string root=null;
@@ -438,8 +445,8 @@ internal static class OnlineNativeStart {
     bool fresh=false;
     if(!installed){
      string payload=Path.Combine(package,"payload");Verify(payload,m);
-     if(Directory.Exists(root)&&Hash(Path.Combine(root,"manifest.json"))!=Hash(manifest)&&(replaceBeta||ciReplace)){
-      if(!ciReplace&&MessageBox.Show("기존 WebView2 베타 데이터를 복사하고 이전 설치 전체를 백업한 뒤 새 프로그램으로 교체할까요? 기존 일반 호자보드는 변경하지 않습니다.","호자보드 베타 교체",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+     if(Directory.Exists(root)&&Hash(Path.Combine(root,"manifest.json"))!=Hash(manifest)&&(args.Length==0||replaceBeta||ciReplace)){
+      if(!ciReplace&&!ciDoubleClick&&MessageBox.Show("기존 WebView2 베타판이 설치되어 있습니다.\n기존 설정과 데이터를 보존하고 새 버전으로 업데이트할까요?\n이전 설치는 별도 백업하며 일반 호자보드는 변경하지 않습니다.","호자보드 업데이트",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
       ReplaceBeta(root,package,manifest,m,betaBackup);
      }
      if(!Directory.Exists(root)){
@@ -455,7 +462,7 @@ internal static class OnlineNativeStart {
     // installation. Future signed updates use the installed inventory, not the
     // extracted Setup directory. Only explicit offline beta replacement may change it.
     string installedManifest=Path.Combine(root,"manifest.json");
-    Require(Hash(installedManifest)==Hash(manifest),"Another version is already installed. Existing data preserved. Use Setup.exe --replace-beta for an explicit beta replacement.");
+    Require(Hash(installedManifest)==Hash(manifest),"Another version is already installed. Existing data preserved. Open the new Setup.exe and confirm the update.");
     var installedInventory=Load(installedManifest);
     // Even a valid signed web snapshot must not supersede the initial native baseline.
     foreach(Entry e in installedInventory.Files)if(!NativeUpdateKernel.MutablePath(e.Path)){
@@ -493,8 +500,8 @@ internal static class OnlineNativeStart {
       SetShortcut(root,true,choice==DialogResult.Yes,false);
      }
     }
-    if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace,false))return 0;
-    if(ciReplace){Run(root,true,"window");File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),"PASS explicit replacement startup");return 0;}
+    if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
+    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window");File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
@@ -503,7 +510,7 @@ internal static class OnlineNativeStart {
    }
    return 0;
   }catch(Exception e){
-   if(ci||ciUpdate||ciInstalled||ciShortcut||ciReplace){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
+   if(ci||ciUpdate||ciInstalled||ciShortcut||ciReplace||ciDoubleClick){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
    else MessageBox.Show(e.Message,"HOJA WebView2 online pilot",MessageBoxButtons.OK,MessageBoxIcon.Error);
    return 1;
   }
