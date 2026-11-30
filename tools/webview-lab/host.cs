@@ -89,6 +89,11 @@ window.__labMenuPoint=()=>{const h=ST.hits.find(h=>h.key==='menu'),r=stCanvas.ge
         if(p=="/api/youtube/start"||p=="/api/youtube/cancel"||p=="/api/youtube/play-start"||p=="/api/youtube/play-status"||p=="/api/youtube/play-stop"||p=="/api/youtube/open-library"||p=="/api/youtube/rename")return method=="POST";
 #endif
 #if NATIVE_AUDIO_LAB
+        // BUG-001: restore only the server-implemented system routes, with exact methods.
+#if NATIVE_FIELD_PILOT
+        if(p=="/api/fonts")return method=="GET";
+        if(p=="/api/open-web")return method=="POST";
+#endif
         if(p=="/api/speakers")return method=="GET";
         if(p=="/api/speakers/set"||p=="/api/open-sound-settings")return method=="POST";
         if(p=="/api/volume")return method=="GET"||method=="POST";
