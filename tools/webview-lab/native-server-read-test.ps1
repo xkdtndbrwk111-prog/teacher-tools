@@ -1694,6 +1694,24 @@ try{
   $null=Book-Doc (Book-Status $readerSession.session POST $sync)
   if((Get-Content -LiteralPath (Join-Path $readerDir 'command.json') -Raw|ConvertFrom-Json).page -ne 4){throw 'Duplicate command changed reader command file'}
 
+  # A steady reader slot must not be rewritten by every heartbeat.
+  $layoutFile=Join-Path $readerDir 'layout.json'
+  $layoutHash=(Get-FileHash -LiteralPath $layoutFile).Hash
+  $layoutStamp=[IO.File]::GetLastWriteTimeUtc($layoutFile).Ticks
+  foreach($attempt in 1..6){
+   Start-Sleep -Milliseconds 150
+   $still=Book-Doc (Book-Status $readerSession.session POST $sync)
+   if($still.closed -or $still.fixturePid -ne $readerProc.Id){throw 'Stable layout poll ended reader'}
+   if([IO.File]::GetLastWriteTimeUtc($layoutFile).Ticks -ne $layoutStamp -or (Get-FileHash -LiteralPath $layoutFile).Hash -cne $layoutHash){throw 'Unchanged reader layout rewritten'}
+  }
+  $changed=@{};foreach($k in $bookLayout.Keys){$changed[$k]=$bookLayout[$k]}
+  $changed.immersive=1-[int]$bookLayout.immersive
+  $null=Book-Doc (Book-Status $readerSession.session POST @{layout=$changed;command=$null})
+  if((Get-Content -LiteralPath $layoutFile -Raw|ConvertFrom-Json).immersive -ne $changed.immersive){throw 'Changed reader layout not applied'}
+  $null=Book-Doc (Book-Status $readerSession.session POST @{layout=$bookLayout;command=$null})
+  if((Get-FileHash -LiteralPath $layoutFile).Hash -cne $layoutHash){throw 'Original reader layout not restored'}
+  Write-Host 'PASS steady reader layout not rewritten; changed slot applied and restored'
+
   # 5A-3a: status adapter reads exact legacy state.json fields, never an inferred bookmark.
   $stateFlag=Join-Path $crashRoot 'book-state-fixture.flag'
   $statePath=Join-Path $crashRoot 'book-state-fixture.json'
