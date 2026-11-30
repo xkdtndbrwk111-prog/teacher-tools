@@ -44,7 +44,7 @@ internal sealed class NativeBoardLaunch : Form {
     Rectangle lastBounds;
 #if NATIVE_FIELD_PILOT
     Process ownedBrowserProcess;
-    int heartbeatPublishFailures;
+    int heartbeatPublishFailures,displayRefreshFailures;
     bool rendererRecoveryActive;
     DateTime lastRendererRecoveryUtc=DateTime.MinValue;
     NotifyIcon boardTray;
@@ -128,10 +128,14 @@ internal sealed class NativeBoardLaunch : Form {
         heartbeat.Interval=1000;heartbeat.Tick+=(s,e)=>{try{
             if(File.Exists(stopFile)){Finish(0,"PASS native close "+mode);return;}
             if(startOwned&&ownedServer!=null&&ownedServer.HasExited){Finish(1,"FAIL owned server exited");return;}
+#if NATIVE_FIELD_PILOT
+            if(mode=="wallpaper"&&!IsIconic(Handle))RefreshDisplayBounds();
+#else
             if(mode=="wallpaper"&&!IsIconic(Handle)){
                 Rectangle next=TargetScreen().Bounds;
                 if(next!=lastBounds){if(!SetWindowPos(Handle,IntPtr.Zero,next.X,next.Y,next.Width,next.Height,0x0014))throw new IOException("display resize");lastBounds=next;}
             }
+#endif
             #if NATIVE_FIELD_PILOT
             RefreshModeHeartbeat();
             #else
@@ -1181,6 +1185,27 @@ internal sealed class NativeBoardLaunch : Form {
             try{core.NavigationCompleted-=handler;}catch{}
             rendererRecoveryActive=false;
         }
+    }
+    void RefreshDisplayBounds(){
+        try{
+            // TargetScreen falls back to the primary display without rewriting
+            // the user's preference. Retry transient topology and file errors.
+            Screen target=TargetScreen();
+            if(target==null||target.Bounds.Width<=0||target.Bounds.Height<=0)throw new IOException("display temporarily unavailable");
+            Rectangle next=target.Bounds;
+            if(next!=lastBounds){
+                if(!SetWindowPos(Handle,IntPtr.Zero,next.X,next.Y,next.Width,next.Height,0x0014))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"display resize");
+                lastBounds=next;
+            }
+            if(displayRefreshFailures>0)ServerLog("native-display.log","RECOVERED display refresh after "+displayRefreshFailures+" failures");
+            displayRefreshFailures=0;
+        }catch(IOException ex){RecordDisplayFailure(ex);}
+        catch(UnauthorizedAccessException ex){RecordDisplayFailure(ex);}
+        catch(System.ComponentModel.Win32Exception ex){RecordDisplayFailure(ex);}
+    }
+    void RecordDisplayFailure(Exception ex){
+        if(displayRefreshFailures<Int32.MaxValue)displayRefreshFailures++;
+        if(displayRefreshFailures==1||displayRefreshFailures%60==0)ServerLog("native-display.log","RETRY display refresh "+ex.GetType().Name+" failures="+displayRefreshFailures);
     }
     void RefreshModeHeartbeat(){
         // Only refresh an already established ownership record. Initial publish
