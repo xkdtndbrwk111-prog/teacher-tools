@@ -270,7 +270,7 @@ internal sealed partial class BookReader : Form {
  // without moving the teacher's physical pointer or injecting a click overlay.
  // Never click the public view's generic fullscreen control: it is not proof
  // of interactive sentence animation, and never click consent/login/edit UI.
- const string PresentProbe=@"(()=>{const lab=LAB;if(!lab&&(location.origin!=='https://www.canva.com'||!location.pathname.startsWith('/design/DAHbOZ_XOJI/')||!location.pathname.endsWith('/edit')))return {allowed:false};if(document.fullscreenElement)return {allowed:true,full:true};const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};if([...document.querySelectorAll('[role=dialog],[aria-modal=true]')].some(visible))return {allowed:false,dialog:true};const labels=/^(present|present full screen|present fullscreen|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션|발표|프레젠테이션)$/i;const a=[...document.querySelectorAll('button,[role=button]')].filter(e=>visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&e.getAttribute('aria-expanded')!=='true'&&[e.getAttribute('aria-label'),e.getAttribute('title'),e.innerText].some(t=>labels.test((t||'').trim()))).map(e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,h=document.elementFromPoint(x,y);return {e,x,y,hit:!!h&&(e===h||e.contains(h))}}).filter(c=>c.hit);const unique=a.filter(c=>!a.some(d=>d!==c&&c.e.contains(d.e)));if(unique.length!==1)return {allowed:true};return {allowed:true,hit:true,x:unique[0].x,y:unique[0].y}})()";
+ const string PresentProbe=@"(()=>{const lab=LAB;if(!lab&&(location.origin!=='https://www.canva.com'||!location.pathname.startsWith('/design/DAHbOZ_XOJI/')||!location.pathname.endsWith('/edit')))return {allowed:false};if(document.fullscreenElement)return {allowed:true,full:true};const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight};const dialogs=[...document.querySelectorAll('[role=dialog],[aria-modal=true]')].filter(visible);const menus=[...document.querySelectorAll('[role=menu],[role=listbox]')].filter(visible);const blocked=/(로그인|회원가입|쿠키|이용 약관|개인정보|sign in|log in|sign up|cookies|terms of use|privacy policy)/i;if(dialogs.some(e=>blocked.test(e.innerText||'')))return {allowed:false,dialog:true};const labels=/^(present|present full screen|present fullscreen|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션|발표|프레젠테이션)$/i;const fullLabels=/^(full screen|fullscreen|present full screen|present fullscreen|전체 화면|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션)$/i;const presentationPanel=e=>/프레젠테이션|발표|present/i.test([e.getAttribute('aria-label'),e.innerText].join(' '))&&!blocked.test(e.innerText||'');const panels=[...dialogs,...menus].filter(presentationPanel);const match=(e,rx)=>[e.getAttribute('aria-label'),e.getAttribute('title'),e.innerText].some(t=>rx.test((t||'').trim()));const candidates=[...document.querySelectorAll('button,[role=button],[role=menuitem],[role=option]')].filter(e=>visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');const hits=a=>{const h=a.map(e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,p=document.elementFromPoint(x,y);return {e,x,y,hit:!!p&&(e===p||e.contains(p))}}).filter(c=>c.hit);return h.filter(c=>!h.some(d=>d!==c&&c.e.contains(d.e)))};let a=hits(candidates.filter(e=>panels.some(p=>p.contains(e))&&match(e,fullLabels)));if(a.length===1)return {allowed:true,hit:true,x:a[0].x,y:a[0].y};if(dialogs.length||panels.length)return {allowed:false,dialog:true};a=hits(candidates.filter(e=>e.getAttribute('aria-expanded')!=='true'&&match(e,labels)));if(a.length!==1)return {allowed:true};return {allowed:true,hit:true,x:a[0].x,y:a[0].y}})()";
  static bool Flag(Dictionary<string,object> d,string k){return d!=null&&d.ContainsKey(k)&&d[k] is bool&&(bool)d[k];}
  async Task<bool> PresentInput(bool lab){
   var core=web.CoreWebView2;
@@ -287,10 +287,10 @@ internal sealed partial class BookReader : Form {
   if(fixture||presentationConfirmed||closed||!slotVisible)return;
   var core=web.CoreWebView2;
   if(await core.ExecuteScriptAsync("!!document.fullscreenElement")=="true"){presentationConfirmed=true;return;}
-  if(presentAttempts>=2||DateTime.UtcNow<presentRetry)return;
+  if(presentAttempts>=6||DateTime.UtcNow<presentRetry)return;
   // Wait for a rendered, hit-tested official control. Blocked or absent
   // controls leave the teacher's native interaction untouched.
-  if(await PresentInput(false)){presentAttempts++;presentRetry=DateTime.UtcNow.AddSeconds(4);}
+  if(await PresentInput(false)){presentAttempts++;presentRetry=DateTime.UtcNow.AddSeconds(3);}
  }
  async Task VerifyPresentInputFixture(){
   var core=web.CoreWebView2;
@@ -321,6 +321,15 @@ internal sealed partial class BookReader : Form {
   await Task.Delay(300);
   if(await core.ExecuteScriptAsync("document.body.dataset.presented==='yes'&&!document.body.dataset.wrong&&!!document.fullscreenElement")!="true")throw new InvalidOperationException("editor primary Present not entered");
   await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
+  // The primary button may open a presentation menu rather than fullscreen.
+  await core.ExecuteScriptAsync(@"(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.innerText==='프레젠테이션'&&e.getBoundingClientRect().left>=0);b.onclick=()=>{const menu=document.createElement('div');menu.setAttribute('role','menu');menu.setAttribute('aria-label','프레젠테이션');menu.style.cssText='position:fixed;left:280px;top:80px;width:200px;height:100px;background:white;z-index:999';const item=document.createElement('button');item.setAttribute('role','menuitem');item.textContent='전체 화면';item.style.cssText='width:180px;height:60px';item.onclick=()=>{menu.remove();document.documentElement.requestFullscreen().catch(()=>{})};menu.append(item);document.body.append(menu)};return true})()");
+  if(!await PresentInput(true))throw new InvalidOperationException("presentation menu open");
+  await Task.Delay(300);
+  if(!await PresentInput(true))throw new InvalidOperationException("presentation menu fullscreen item");
+  await Task.Delay(300);
+  if(await core.ExecuteScriptAsync("!!document.fullscreenElement")!="true")throw new InvalidOperationException("presentation menu fullscreen not entered");
+  await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
+  Console.WriteLine("HOST PRESENTATION MENU FULLSCREEN FIXTURE PASS");
   Console.WriteLine("HOST EDITOR SPLIT PRESENT AND DIALOG GUARD FIXTURE PASS");
   Console.WriteLine("HOST OFFICIAL PRESENT INPUT FIXTURE PASS");
  }
