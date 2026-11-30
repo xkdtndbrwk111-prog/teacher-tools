@@ -59,7 +59,7 @@ try{
  if((Get-Content -LiteralPath (Join-Path $root 'field-pilot.flag') -Raw) -cne '1.66.43-field-a1'){throw 'Pilot identity mismatch'}
  Verify-Payload $root
  $env:HOJA_LAB_ROOT=$root;$env:LOCALAPPDATA=Join-Path $root 'local'
- foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-read-server.ready','native-read-server.stop','field-book-live.flag','media-download-live.flag','field-provider-live.flag','field-audio-live.flag','field-system-live.flag','system-open-live.flag','field-transfer-live.flag','photo-picker-live.flag','neis-live.flag','field-manager-live.flag','manager.static.ready','manager.static.stop','game.static.ready','game.static.stop','field-smoke.flag','field-game-smoke.result','field-coin-smoke.trigger','field-coin-smoke.result','field-manager-roster.pass','field-presentation-smoke.trigger','field-presentation-smoke.result')){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
+ foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-read-server.ready','native-read-server.stop','field-book-live.flag','media-download-live.flag','field-provider-live.flag','field-audio-live.flag','field-system-live.flag','system-open-live.flag','field-transfer-live.flag','photo-picker-live.flag','neis-live.flag','field-manager-live.flag','manager.static.ready','manager.static.stop','game.static.ready','game.static.stop','field-smoke.flag','field-game-smoke.result','field-8a-api.result','field-coin-smoke.trigger','field-coin-smoke.result','field-manager-roster.pass','field-presentation-smoke.trigger','field-presentation-smoke.result')){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
  if($online){Set-Content -LiteralPath (Join-Path $root 'field-online.flag') 'explicit-online-pilot' -Encoding ASCII}
  foreach($name in @('coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag')){Set-Content -LiteralPath (Join-Path $root $name) 'isolated-field-data' -Encoding ASCII}
  if($LiveBook){Set-Content -LiteralPath (Join-Path $root 'field-book-live.flag') 'explicit' -Encoding ASCII}
@@ -134,6 +134,12 @@ try{
   }catch{if(!$_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 409){throw}}
   if((Get-Content -LiteralPath (Join-Path $root 'field-game-smoke.result') -Raw) -notmatch $(if($online){'^PASS real online mini-game'}else{'^PASS real packaged mini-game'})){throw 'Field game handshake not verified'}
   Write-Host (Get-Content -LiteralPath (Join-Path $root 'field-game-smoke.result') -Raw)
+  # Phase 8A: require a fresh result from the real WebView2 request path.
+  $api8A=Join-Path $root 'field-8a-api.result'
+  if(!(Test-Path -LiteralPath $api8A -PathType Leaf)){throw 'Phase 8A actual WebView2 API evidence missing'}
+  $api8AText=(Get-Content -LiteralPath $api8A -Raw -Encoding UTF8).Trim()
+  if($api8AText -cne 'PASS actual WebView fonts, server URL rejection, wrong method rejection'){throw 'Phase 8A actual WebView2 API evidence invalid'}
+  Write-Host ('Phase 8A: '+$api8AText)
   if(!$online){
   $managerPage=Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:4188/seating/' -TimeoutSec 3
   $link=Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:4188/classroom/host/dashboard-link.js' -TimeoutSec 3
