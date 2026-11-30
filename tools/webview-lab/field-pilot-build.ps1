@@ -166,7 +166,9 @@ if($OnlineCandidate -and $env:GITHUB_ACTIONS -eq 'true'){
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'migration-transfer.js') -Destination $migrationTest
  & $csc /nologo /codepage:65001 "/define:$hostDefines,NATIVE_FIELD_MIGRATION_TEST" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$migrationTest\HOJA-Migration-Test.exe" "/reference:$migrationTest\Microsoft.Web.WebView2.Core.dll" "/reference:$migrationTest\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'host.cs') (Join-Path $PSScriptRoot 'native-launch.cs') (Join-Path $PSScriptRoot 'native-share-input.cs') (Join-Path $PSScriptRoot 'field-provider-policy.cs')
  if($LASTEXITCODE -ne 0){throw 'Online migration test host build failed'}
- Write-Host 'PASS isolated migration test host compiled outside package'
+ & $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$migrationTest\HOJA-Legacy-Export-Test.exe" /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'legacy-browser-export.cs')
+ if($LASTEXITCODE -ne 0){throw 'Native legacy export test build failed'}
+ Write-Host 'PASS isolated native export and migration test hosts compiled outside package'
 }
 $policyTest=Join-Path $sdkRoot 'field-policy-test.exe'
 & $csc /nologo /codepage:65001 /define:FIELD_POLICY_TEST /target:exe "/out:$policyTest" (Join-Path $PSScriptRoot 'field-provider-policy.cs')
