@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -288,6 +289,127 @@ internal static class OnlineNativeStart {
    // copied profile that might contain user data. The original remains intact.
   }
  }
+ // Legacy retirement is opt-in and reversible. Only the exact old install
+ // and its dedicated processes/shortcuts are touched; media folders remain.
+ sealed class LegacyRetirement{
+  public string Original,Backup;
+  public bool Committed;
+  public List<string[]> Links=new List<string[]>();
+  public void Restore(){
+   if(Committed)return;
+   if(Directory.Exists(Backup)&&!Directory.Exists(Original))Directory.Move(Backup,Original);
+   foreach(var pair in Links)if(File.Exists(pair[1])&&!File.Exists(pair[0]))File.Move(pair[1],pair[0]);
+  }
+ }
+ static bool LegacyPresent(string dir){
+  if(!Directory.Exists(dir))return false;
+  Plain(dir);
+  return File.Exists(Path.Combine(dir,"server.ps1"))&&File.Exists(Path.Combine(dir,"runtime.ps1"))&&File.Exists(Path.Combine(dir,"dashboard.html"))&&File.Exists(Path.Combine(dir,"release.json"));
+ }
+ [DllImport("shell32.dll",SetLastError=true)] static extern IntPtr CommandLineToArgvW([MarshalAs(UnmanagedType.LPWStr)] string command,out int count);
+ [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+ static string[] SplitCommand(string command){
+  if(String.IsNullOrWhiteSpace(command))return new string[0];
+  int count;IntPtr p=CommandLineToArgvW(command,out count);
+  if(p==IntPtr.Zero)return new string[0];
+  try{var a=new string[count];for(int i=0;i<count;i++)a[i]=Marshal.PtrToStringUni(Marshal.ReadIntPtr(p,i*IntPtr.Size));return a;}
+  finally{LocalFree(p);}
+ }
+ static bool LegacyScript(string value,string dir,string extension){
+  try{
+   if(!Path.IsPathRooted(value))return false;
+   string path=Path.GetFullPath(value);
+   if(!String.Equals(Path.GetDirectoryName(path),dir,StringComparison.OrdinalIgnoreCase)||!String.Equals(Path.GetExtension(path),extension,StringComparison.OrdinalIgnoreCase)||!File.Exists(path))return false;
+   Plain(path);return true;
+  }catch(ArgumentException){return false;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+ }
+ static int LegacyProcessKind(string name,string command,string dir){
+  string[] a=SplitCommand(command);
+  if(name.Equals("powershell.exe",StringComparison.OrdinalIgnoreCase)||name.Equals("pwsh.exe",StringComparison.OrdinalIgnoreCase)){
+   for(int i=1;i+1<a.Length;i++)if(a[i].Equals("-File",StringComparison.OrdinalIgnoreCase)&&LegacyScript(a[i+1],dir,".ps1"))
+    return SamePath(a[i+1],Path.Combine(dir,"server.ps1"))?3:1;
+  }
+  if(name.Equals("wscript.exe",StringComparison.OrdinalIgnoreCase)||name.Equals("cscript.exe",StringComparison.OrdinalIgnoreCase)){
+   for(int i=1;i<a.Length;i++)if(LegacyScript(a[i],dir,".vbs"))return 1;
+  }
+  if(name.Equals("chrome.exe",StringComparison.OrdinalIgnoreCase)||name.Equals("msedge.exe",StringComparison.OrdinalIgnoreCase)){
+   for(int i=1;i<a.Length;i++){
+    string v=a[i],profile=null;
+    if(v.StartsWith("--user-data-dir=",StringComparison.OrdinalIgnoreCase))profile=v.Substring(16);
+    else if(v.Equals("--user-data-dir",StringComparison.OrdinalIgnoreCase)&&i+1<a.Length)profile=a[i+1];
+    if(profile!=null&&(SamePath(profile,Path.Combine(dir,"ChromeProfile"))||SamePath(profile,Path.Combine(dir,"EdgeProfile"))))return 2;
+   }
+  }
+  return 0;
+ }
+ static int LegacyKind(int pid,string dir){
+  using(var query=new ManagementObjectSearcher("SELECT Name,CommandLine FROM Win32_Process WHERE ProcessId="+pid))
+  using(var rows=query.Get())foreach(ManagementObject row in rows)using(row)
+   return LegacyProcessKind(Convert.ToString(row["Name"]),Convert.ToString(row["CommandLine"]),dir);
+  return 0;
+ }
+ static List<int[]> LegacyProcesses(string dir){
+  var result=new List<int[]>();
+  using(var query=new ManagementObjectSearcher("SELECT ProcessId,Name,CommandLine FROM Win32_Process WHERE Name='powershell.exe' OR Name='pwsh.exe' OR Name='wscript.exe' OR Name='cscript.exe' OR Name='chrome.exe' OR Name='msedge.exe'"))
+  using(var rows=query.Get())foreach(ManagementObject row in rows)using(row){
+   int kind=LegacyProcessKind(Convert.ToString(row["Name"]),Convert.ToString(row["CommandLine"]),dir);
+   if(kind!=0)result.Add(new[]{kind,Convert.ToInt32(row["ProcessId"])});
+  }
+  result.Sort((a,b)=>a[0].CompareTo(b[0]));return result;
+ }
+ static bool LegacyLink(string file,string dir){
+  Plain(file);var obj=new ShellLink();
+  try{
+   var link=(IShellLinkW)obj;
+   ((System.Runtime.InteropServices.ComTypes.IPersistFile)obj).Load(file,0);
+   var target=new StringBuilder(32768);var args=new StringBuilder(4096);var work=new StringBuilder(32768);
+   link.GetPath(target,target.Capacity,IntPtr.Zero,4);link.GetArguments(args,args.Capacity);link.GetWorkingDirectory(work,work.Capacity);
+   string exe=Path.GetFileName(target.ToString());
+   return LegacyProcessKind(exe,"\""+target+"\" "+args,dir)!=0||LegacyScript(target.ToString(),dir,".cmd")||LegacyScript(target.ToString(),dir,".vbs");
+  }finally{Marshal.FinalReleaseComObject(obj);}
+ }
+ static LegacyRetirement RetireLegacy(string dir,string parent,bool ci){
+  Require(LegacyPresent(dir),"Legacy installation identity not verified");
+  // Refuse an unrelated listener before moving links or terminating anything.
+  bool busy=false;foreach(var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())if(ep.Port==Port)busy=true;
+  if(busy)Require(LegacyKind(ListenerPid(),dir)==3,"Port occupied by a different service; no changes made.");
+  string baseBackup=Path.Combine(parent,"legacy-retired-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
+  Dir(baseBackup);
+  var tx=new LegacyRetirement{Original=dir,Backup=Path.Combine(baseBackup,"TeacherToolsLocal")};
+  try{
+   string[] folders=ci?new[]{Path.Combine(parent,"legacy-test-desktop"),Path.Combine(parent,"legacy-test-startup")}:
+    new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.Startup)};
+   for(int i=0;i<folders.Length;i++){
+    string folder=folders[i];if(String.IsNullOrEmpty(folder)||!Directory.Exists(folder))continue;
+    Plain(folder);string saved=Path.Combine(baseBackup,"shortcuts-"+i);Dir(saved);
+    foreach(string file in Directory.GetFiles(folder,"*.lnk")){
+     if(!LegacyLink(file,dir))continue;
+     string dest=Path.Combine(saved,Path.GetFileName(file));File.Move(file,dest);tx.Links.Add(new[]{file,dest});
+    }
+   }
+   // Launchers first, then dedicated browser, then exact local server.
+   for(int attempt=0;attempt<5;attempt++){
+    var processes=LegacyProcesses(dir);if(processes.Count==0)break;
+    foreach(var item in processes){
+     try{using(var p=Process.GetProcessById(item[1])){
+      IntPtr handle=p.Handle; // pin identity before rechecking the command line
+      if(p.HasExited||LegacyKind(p.Id,dir)!=item[0])continue;
+      if(item[0]==2&&p.CloseMainWindow()&&p.WaitForExit(1500))continue;
+      if(!p.HasExited)p.Kill();
+      Require(p.WaitForExit(10000),"Legacy process did not exit");
+     }}catch(ArgumentException){}
+    }
+    Thread.Sleep(300);
+   }
+   Require(LegacyProcesses(dir).Count==0,"Legacy background process still active");
+   PortFree();
+   Directory.Move(dir,tx.Backup);
+   // The original directory is no longer executable from legacy shortcuts.
+   // Never remove a teacher's original photos, videos or general browser data.
+   File.WriteAllText(Path.Combine(baseBackup,"RESTORE.txt"),"Legacy HOJA was retired. After closing the native board, restore TeacherToolsLocal to "+dir+" and restore the saved shortcuts to their original folders if needed.",new UTF8Encoding(false));
+   return tx;
+  }catch{tx.Restore();throw;}
+ }
  static void PortFree(){foreach(var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())Require(ep.Port!=Port,"Port 17439 already in use. No existing process was stopped.");}
  static int ListenerPid(){
   using(var p=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"netstat.exe"),"-ano -p TCP"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true})){
@@ -429,7 +551,7 @@ internal static class OnlineNativeStart {
   bool ciDoubleClick=args.Length==0&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_SETUP_DOUBLECLICK")=="true";
   bool installed=ciInstalled||ciShortcut||shortcut||selectDisplay||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&!ciReplace&&!replaceBeta&&args.Length!=0)return 2;
-  string root=null;
+  string root=null;LegacyRetirement legacyTx=null;
   try{
    string package=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
    string manifest=Path.Combine(package,"manifest.json");Plain(package);var m=Load(manifest);
@@ -439,6 +561,13 @@ internal static class OnlineNativeStart {
    if(args.Length==0&&String.Equals(package,root,StringComparison.OrdinalIgnoreCase))installed=true;
    Require(!installed||String.Equals(package,root,StringComparison.OrdinalIgnoreCase),"Wrong installed start location");
    using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+    string legacy=Path.Combine(local,"TeacherToolsLocal");
+    bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
+    if(migrateLegacy){
+     Verify(Path.Combine(package,"payload"),m);
+     if(!ciDoubleClick&&MessageBox.Show("기존 PowerShell 호자보드를 종료하고 WebView2로 전환할까요?\n기존 설치와 설정은 복구용으로 보관하며 일반 브라우저와 사진·영상은 변경하지 않습니다.\n기존 데이터는 백업 불러오기로 이전할 수 있습니다.","호자보드 전환",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+     legacyTx=RetireLegacy(legacy,parent,ciDoubleClick);
+    }
     if(!shortcut&&!ciShortcut)PortFree();
     string betaBackup=Path.Combine(parent,"previous-beta-backup");
     if(!Directory.Exists(root)&&Directory.Exists(betaBackup)){Plain(betaBackup);Directory.Move(betaBackup,root);}
@@ -501,11 +630,11 @@ internal static class OnlineNativeStart {
      }
     }
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
-    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window");File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
+    if(ciReplace||ciDoubleClick){Run(root,true,ciDoubleClick?"wallpaper":"window",()=>{if(legacyTx!=null)legacyTx.Committed=true;});File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");return 0;}
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
-    else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper");
+    else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper",()=>{if(legacyTx!=null)legacyTx.Committed=true;});
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
    }
    return 0;
@@ -513,6 +642,6 @@ internal static class OnlineNativeStart {
    if(ci||ciUpdate||ciInstalled||ciShortcut||ciReplace||ciDoubleClick){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
    else MessageBox.Show(e.Message,"HOJA WebView2 online pilot",MessageBoxButtons.OK,MessageBoxIcon.Error);
    return 1;
-  }
+  }finally{if(legacyTx!=null&&!legacyTx.Committed)try{legacyTx.Restore();}catch(Exception restore){if(!ciDoubleClick)MessageBox.Show("기존 호자보드 복구를 확인하세요: "+restore.Message,"호자보드",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
  }
 }
