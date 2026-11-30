@@ -1463,7 +1463,7 @@ internal static class NativeReadServer {
  sealed class BookLabSession{
   public string Token,OpenId,Url,OwnerStart;public long OwnerPid,OwnerWindow,Pages,Seq;
   public DateTime Lease,OwnerMissingSince;public bool Closed;public Dictionary<string,object> Layout;
-  public string StageDirectory,Failure;
+  public string StageDirectory,Failure,LastLayoutJson;
   public Process Reader;public IntPtr ReaderJob;public bool ProcessFixture;
  }
  static BookLabSession bookLab;
@@ -1511,6 +1511,7 @@ internal static class NativeReadServer {
   if(live&&File.Exists(Path.Combine(labRoot,"book-state-fixture.flag")))throw new IOException("Synthetic reader forbidden in field mode");
   BookSessionWrite(b,"request.json",new Dictionary<string,object>{{"url",b.Url},{"title",TextVal(request,"title")},{"pages",b.Pages},{"start",Val(request,"start")},{"saved",Val(request,"saved")},{"interactive",True(Val(request,"interactive"))?1:0},{"owner",b.OwnerWindow},{"ownerPid",b.OwnerPid}});
   BookSessionWrite(b,"layout.json",b.Layout);
+  b.LastLayoutJson=Serializer().Serialize(b.Layout);
   File.WriteAllText(Path.Combine(b.StageDirectory,"lease"),"1",Utf8);
   b.ReaderJob=CreateJobObject(IntPtr.Zero,null);
   if(b.ReaderJob==IntPtr.Zero)throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"book job");
@@ -1647,7 +1648,13 @@ internal static class NativeReadServer {
    string file=synthetic?Path.Combine(labRoot,"book-state-fixture.json"):Path.Combine(b.StageDirectory,"state.json");
    if(!File.Exists(file)||(File.GetAttributes(file)&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0)return result;
    var info=new FileInfo(file);if(info.Length==0||info.Length>8192)return result;
-   byte[] bytes=File.ReadAllBytes(file);if(bytes.Length>8192)return result;
+   byte[] bytes;
+   using(var input=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete)){
+    if(input.Length<=0||input.Length>8192)return result;
+    bytes=new byte[(int)input.Length];int offset=0,nread;
+    while(offset<bytes.Length&&(nread=input.Read(bytes,offset,bytes.Length-offset))>0)offset+=nread;
+    if(offset!=bytes.Length||input.ReadByte()!=-1)return result;
+   }
    var x=Obj(Serializer().DeserializeObject(Utf8.GetString(bytes).TrimStart('\uFEFF')));if(x==null)return result;
    object total=Val(x,"total");if(!IntValue(total,1,4095))return result;
    long n=LongVal(x,"total");
@@ -1938,7 +1945,11 @@ internal static class NativeReadServer {
      if(v!=null){var c=BookCommand(v,bookLab.Pages,layout);newCommand=LongVal(c,"seq")>bookLab.Seq;if(newCommand)bookLab.Seq=LongVal(c,"seq");}
      bookLab.Layout=layout;
      if(bookLab.ProcessFixture){
-      BookSessionWrite(bookLab,"layout.json",layout);
+      // A stable slot needs no disk replacement on every 300ms poll.
+      // The pinned reader checks this file every 120ms; redundant replacement
+      // can briefly hide its window on a sharing/read failure.
+      string layoutJson=Serializer().Serialize(layout);
+      if(layoutJson!=bookLab.LastLayoutJson){BookSessionWrite(bookLab,"layout.json",layout);bookLab.LastLayoutJson=layoutJson;}
       if(newCommand)BookSessionWrite(bookLab,"command.json",Obj(v));
      }
     }
