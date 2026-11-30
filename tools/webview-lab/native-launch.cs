@@ -1147,6 +1147,10 @@ internal sealed class NativeBoardLaunch : Form {
         // processes. A crashed subframe must not kill the classroom board.
         if(!published){Finish(1,"FAIL renderer during startup "+kind);return;}
         switch(kind){
+            case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                // The parent may replace this board once while retaining its
+                // already-owned server. Startup and other errors stay fatal.
+                Finish(21,"FAIL browser process exited; restart eligible");return;
             case CoreWebView2ProcessFailedKind.FrameRenderProcessExited:
             case CoreWebView2ProcessFailedKind.GpuProcessExited:
             case CoreWebView2ProcessFailedKind.UtilityProcessExited:
