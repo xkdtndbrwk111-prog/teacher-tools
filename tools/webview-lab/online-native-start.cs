@@ -496,9 +496,9 @@ internal static class OnlineNativeStart {
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace,false))return 0;
     if(ciReplace){Run(root,true,"window");File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),"PASS explicit replacement startup");return 0;}
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
-    else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"window",
+    else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
-    else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"window");
+    else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper");
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
    }
    return 0;
