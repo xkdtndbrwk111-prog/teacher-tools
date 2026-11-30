@@ -417,6 +417,67 @@ internal static class OnlineNativeStart {
    return LegacyProcessKind(exe,"\""+target+"\" "+args,dir)!=0||LegacyScript(target.ToString(),dir,".cmd")||LegacyScript(target.ToString(),dir,".vbs");
   }finally{Marshal.FinalReleaseComObject(obj);}
  }
+ // BUG-005 first gate: read only from the verified legacy server and compare
+ // the export against the exact five legacy files. This is not a browser
+ // profile migration. Do not retire the real installation at this stage.
+ static readonly string[] LegacyServerFiles={"school.json","weather-place.json","seating.json","coins.log","notice.log"};
+ static JavaScriptSerializer LegacyBackupSerializer(){return new JavaScriptSerializer(){MaxJsonLength=40*1024*1024,RecursionLimit=100};}
+ static Dictionary<string,byte[]> ValidateLegacyExport(byte[] raw,string dir){
+  Require(raw!=null&&raw.Length>0&&raw.Length<=40*1024*1024,"Legacy backup size");
+  var serializer=LegacyBackupSerializer();
+  var doc=serializer.Deserialize<Dictionary<string,object>>(new UTF8Encoding(false,true).GetString(raw).TrimStart('\uFEFF'));
+  Require(doc!=null&&doc.Count==3&&Text(doc,"format")=="teacher-tools-server-files"&&doc.ContainsKey("version")&&doc["version"] is int&&(int)doc["version"]==1,"Legacy backup envelope");
+  object value;Require(doc.TryGetValue("files",out value),"Legacy backup files missing");
+  var files=value as Dictionary<string,object>;
+  Require(files!=null&&files.Count<=LegacyServerFiles.Length,"Legacy backup files");
+  var decoded=new Dictionary<string,byte[]>(StringComparer.Ordinal);long total=0;
+  foreach(var pair in files){
+   Require(Array.IndexOf(LegacyServerFiles,pair.Key)>=0&&pair.Value is string,"Legacy backup contains unknown file");
+   byte[] bytes=Convert.FromBase64String((string)pair.Value);total+=bytes.LongLength;
+   Require(bytes.Length<=16777216&&total<=25165824,"Legacy backup decoded size");
+   string body=new UTF8Encoding(false,true).GetString(bytes).TrimStart('\uFEFF');
+   if(pair.Key.EndsWith(".json",StringComparison.Ordinal))Require(serializer.DeserializeObject(body) is Dictionary<string,object>,"Legacy backup JSON object");
+   else foreach(string line in body.Split('\n'))if(!String.IsNullOrWhiteSpace(line))Require(serializer.DeserializeObject(line.TrimStart('\uFEFF')) is Dictionary<string,object>,"Legacy backup log object");
+   decoded.Add(pair.Key,bytes);
+  }
+  Plain(dir);
+  foreach(string name in LegacyServerFiles){
+   string path=Path.Combine(dir,name);byte[] bytes;
+   bool exported=decoded.TryGetValue(name,out bytes);
+   FileAttributes attr;
+   try{attr=File.GetAttributes(path);}catch(FileNotFoundException){Require(!exported,"Legacy backup file disappeared: "+name);continue;}
+   Require(exported&&(attr&(FileAttributes.Directory|FileAttributes.ReparsePoint))==0,"Legacy backup file mismatch: "+name);
+   Require(new FileInfo(path).Length==bytes.LongLength&&Hash(path)==HashBytes(bytes),"Legacy data changed during backup: "+name);
+  }
+  return decoded;
+ }
+ static string PrepareLegacyServerBackup(string dir,string parent){
+  int pid=ListenerPid();Require(LegacyKind(pid,dir)==3,"Legacy server ownership not verified");
+  byte[] raw;
+  using(var owner=Process.GetProcessById(pid)){
+   IntPtr handle=owner.Handle;
+   Require(!owner.HasExited&&LegacyKind(pid,dir)==3,"Legacy server exited");
+   string origin="http://127.0.0.1:"+Port;
+   var request=(HttpWebRequest)WebRequest.Create(origin+"/api/backup/export");
+   request.Method="GET";request.Proxy=null;request.AllowAutoRedirect=false;request.Timeout=10000;request.ReadWriteTimeout=10000;
+   request.Headers["Sec-Fetch-Site"]="same-origin";request.Headers["Origin"]=origin;
+   using(var response=(HttpWebResponse)request.GetResponse()){
+    Require(response.StatusCode==HttpStatusCode.OK&&response.ContentLength<=40*1024*1024,"Legacy backup response");
+    using(var input=response.GetResponseStream())using(var output=new MemoryStream()){
+     var buf=new byte[8192];int n;var timer=Stopwatch.StartNew();
+     while((n=input.Read(buf,0,buf.Length))>0){Require(output.Length+n<=40*1024*1024&&timer.ElapsedMilliseconds<30000,"Legacy backup limit");output.Write(buf,0,n);}
+     raw=output.ToArray();
+    }
+   }
+   Require(!owner.HasExited&&ListenerPid()==pid&&LegacyKind(pid,dir)==3,"Legacy server changed during backup");
+   ValidateLegacyExport(raw,dir);
+  }
+  string folder=Path.Combine(parent,"legacy-preflight-"+Guid.NewGuid().ToString("N"));Dir(folder);
+  string path=Path.Combine(folder,"server-files.json");
+  using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(raw,0,raw.Length);stream.Flush(true);}
+  Require(Hash(path)==HashBytes(raw),"Legacy backup readback mismatch");
+  return path;
+ }
  static LegacyRetirement RetireLegacy(string dir,string parent,bool ci){
   Require(LegacyPresent(dir),"Legacy installation identity not verified");
   // Refuse an unrelated listener before moving links or terminating anything.
@@ -625,8 +686,14 @@ internal static class OnlineNativeStart {
     bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
     if(migrateLegacy){
      Verify(Path.Combine(package,"payload"),m);
-     if(!ciDoubleClick&&MessageBox.Show("기존 PowerShell 호자보드를 종료하고 WebView2로 전환할까요?\n기존 설치와 설정은 복구용으로 보관하며 일반 브라우저와 사진·영상은 변경하지 않습니다.\n기존 데이터는 백업 불러오기로 이전할 수 있습니다.","호자보드 전환",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
-     legacyTx=RetireLegacy(legacy,parent,ciDoubleClick);
+     if(!ciDoubleClick){
+      if(MessageBox.Show("기존 호자보드의 서버 데이터 백업을 먼저 확인할까요?\n현재 단계에서는 기존판을 종료하거나 제거하지 않습니다.","호자보드 이전 준비",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+      string backup=PrepareLegacyServerBackup(legacy,parent);
+      MessageBox.Show("서버 데이터 백업 확인 완료. 기존 호자보드는 그대로 유지됩니다.\n브라우저 설정 이전 검증이 완료되기 전까지 전환하지 않습니다.\n"+backup,"호자보드 이전 준비",MessageBoxButtons.OK,MessageBoxIcon.Information);
+      return 0;
+     }
+     // Historical retirement-only test is restricted to the CI synthetic path.
+     legacyTx=RetireLegacy(legacy,parent,true);
     }
     if(!shortcut&&!ciShortcut)PortFree();
     string betaBackup=Path.Combine(parent,"previous-beta-backup");
