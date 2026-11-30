@@ -24,10 +24,17 @@ $bytes=[IO.File]::ReadAllBytes($asset)
 try{[IO.File]::WriteAllText($asset,'tampered');Invoke-Setup window 1;if(Test-Path $root){throw 'Tampered installation created'}}finally{[IO.File]::WriteAllBytes($asset,$bytes)}
 Invoke-Setup window 0
 Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result')
+Add-Type -AssemblyName System.Windows.Forms
+$displayFile=Join-Path $root 'local/TeacherToolsLocal/display.txt'
+$display=(Get-Content -LiteralPath $displayFile -Raw).Trim()
+if($display -cne [Windows.Forms.Screen]::PrimaryScreen.DeviceName){throw 'Initial CI display choice incorrect'}
+$displayHash=(Get-FileHash -LiteralPath $displayFile -Algorithm SHA256).Hash
 $keep=Join-Path $root 'local/TeacherToolsLocal/native-test-data.keep'
 Set-Content -LiteralPath $keep 'preserve'
 Invoke-Setup wallpaper 0
 Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result')
+if((Get-FileHash -LiteralPath $displayFile -Algorithm SHA256).Hash -cne $displayHash){throw 'Saved monitor changed on restart'}
+Write-Host 'PASS initial monitor preference and restart persistence (single CI display)'
 if((Get-Content -LiteralPath $keep -Raw).Trim() -cne 'preserve'){throw 'Native data lost'}
 if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched' -or @(Get-ChildItem -LiteralPath $legacy -Force).Count -ne 1){throw 'Legacy data changed'}
 foreach($port in @(17439,4188,4189)){if(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue){throw 'Listener survived'}}
