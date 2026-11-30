@@ -27,6 +27,13 @@ internal static class FieldProviderPolicy {
         if(method=="GET"||method=="HEAD")return provider||cdn||u.Host=="canva.link";
         return method=="POST"&&provider&&(u.Host.EndsWith("canva.com",StringComparison.Ordinal)||u.AbsolutePath.StartsWith("/youtubei/v1/",StringComparison.Ordinal));
     }
+    // BUG-010: only the public game's published RPC contract; no arbitrary REST or storage access.
+    internal static bool GameHof(string raw,string method,string requestOrigin,string preflightMethod,bool document){
+        Uri u;
+        if(document||requestOrigin!="https://xkdtndbrwk111-prog.github.io"||!Https(raw,out u)||u.Host!="aolfbqfchzipyevtdhdy.supabase.co"||u.Query!=""||u.Fragment!="")return false;
+        if(method!="POST"&&(method!="OPTIONS"||preflightMethod!="POST"))return false;
+        return Regex.IsMatch(u.AbsolutePath,@"\A/rest/v1/rpc/hof_(?:create_class|board|week|teacher_check|add_match|add_team_record|add_record|clear_seat|set_recording|recent|delete_record|delete_class)\z");
+    }
     internal static bool Backup(string uri,string suggested,string origin){
         return uri!=null&&uri.StartsWith("blob:"+origin+"/",StringComparison.Ordinal)&&Regex.IsMatch(uri.Substring(("blob:"+origin+"/").Length),@"\A[0-9a-fA-F-]{36}\z")&&String.Equals(System.IO.Path.GetExtension(suggested),".ttbackup",StringComparison.OrdinalIgnoreCase);
     }
@@ -45,6 +52,10 @@ internal static class FieldProviderPolicy {
         string o="http://127.0.0.1:17451",b="blob:"+o+"/00000000-0000-0000-0000-000000000000";
         Expect(Backup(b,"board.ttbackup",o),"Backup");
         Expect(!Backup(b,"board.exe",o)&&!Backup(b.Replace("17451","17439"),"board.ttbackup",o),"Backup scope");
+        string hof="https://aolfbqfchzipyevtdhdy.supabase.co/rest/v1/rpc/hof_board",game="https://xkdtndbrwk111-prog.github.io";
+        Expect(GameHof(hof,"POST",game,"",false)&&GameHof(hof,"OPTIONS",game,"POST",false),"HOF RPC and preflight");
+        Expect(!GameHof(hof,"GET",game,"",false)&&!GameHof(hof,"POST",o,"",false)&&!GameHof(hof,"POST",game,"",true)&&!GameHof(hof,"OPTIONS",game,"DELETE",false),"HOF method and origin");
+        Expect(!GameHof(hof.Replace("hof_board","other_rpc"),"POST",game,"",false)&&!GameHof(hof+"?x=1","POST",game,"",false)&&!GameHof(hof.Replace(".supabase.co",".supabase.co.evil.example"),"POST",game,"",false),"HOF exact host and RPC");
         Console.WriteLine("PASS field provider and backup capability policy");
         return 0;
     }
