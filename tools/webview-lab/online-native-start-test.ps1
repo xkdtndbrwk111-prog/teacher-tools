@@ -56,6 +56,31 @@ try{
  if((Get-Content -LiteralPath $keep -Raw).Trim() -cne 'preserve'){throw 'Other installer changed data'}
  if((Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw|ConvertFrom-Json).source -cne $manifest.source){throw 'Other installer changed installed identity'}
 }finally{[IO.File]::WriteAllBytes($manifestFile,$originalManifest)}
+# Explicit replacement of a different, verified baseline, preserving local data
+# and the old installation. Simulate an older build with a changed dashboard.
+$oldManifestPath=Join-Path $root 'manifest.json'
+$oldDashboard=Join-Path $root 'local/TeacherToolsLocal/dashboard.html'
+$prior=Get-Content -LiteralPath $oldManifestPath -Raw|ConvertFrom-Json
+$prior.source=if($manifest.source -eq ('a'*40)){'b'*40}else{'a'*40}
+[IO.File]::AppendAllText($oldDashboard,'<!-- previous beta fixture -->',[Text.UTF8Encoding]::new($false))
+$entry=$prior.files|Where-Object {$_.path -ceq 'local/TeacherToolsLocal/dashboard.html'}
+$entry.sha256=(Get-FileHash -LiteralPath $oldDashboard -Algorithm SHA256).Hash.ToLowerInvariant()
+$entry.bytes=(Get-Item -LiteralPath $oldDashboard).Length
+[IO.File]::WriteAllText($oldManifestPath,($prior|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+$oldHash=$entry.sha256
+$sentinelHash=(Get-FileHash -LiteralPath $keep).Hash
+$p=Start-Process -FilePath $setup -ArgumentList '--ci-replace-beta' -PassThru
+if(!$p.WaitForExit(120000)){$p.Kill();throw 'Beta replacement timed out'}
+if($p.ExitCode -ne 0){throw ('Beta replacement failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue))}
+$p.Dispose()
+$backup=Join-Path (Split-Path $root -Parent) 'previous-beta-backup'
+if(!(Test-Path -LiteralPath (Join-Path $root 'native-replace-smoke.result'))){throw 'Replacement startup not verified'}
+if((Get-FileHash -LiteralPath (Join-Path $backup 'local/TeacherToolsLocal/dashboard.html')).Hash.ToLowerInvariant() -cne $oldHash){throw 'Previous baseline not retained'}
+if((Get-FileHash -LiteralPath $oldDashboard).Hash -cne (Get-FileHash -LiteralPath (Join-Path $Package 'payload/local/TeacherToolsLocal/dashboard.html')).Hash){throw 'New baseline not installed'}
+foreach($p in @($keep,(Join-Path $backup 'local/TeacherToolsLocal/native-test-data.keep'))){if((Get-FileHash -LiteralPath $p).Hash -cne $sentinelHash){throw 'Beta data not preserved'}}
+if((Get-FileHash -LiteralPath $displayFile).Hash -cne $displayHash){throw 'Display lost in replacement'}
+if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched'){throw 'Legacy data changed in replacement'}
+Write-Host 'PASS explicit native beta replacement, old baseline backup, user data and monitor retained'
 $shortcutRoot=Join-Path $root 'shortcut-test'
 $linkName=([string][char]0xD638)+([string][char]0xC790)+([string][char]0xBCF4)+([string][char]0xB4DC)+' WebView2.lnk'
 $desktop=Join-Path $shortcutRoot "desktop/$linkName"
