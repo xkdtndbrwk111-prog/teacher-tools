@@ -1538,7 +1538,9 @@ internal static class NativeReadServer {
    try{
     if(!b.Reader.HasExited){
      File.WriteAllText(Path.Combine(b.StageDirectory,"stop"),"1",Utf8);
-     if(!b.Reader.WaitForExit(1500)){b.Reader.Kill();if(!b.Reader.WaitForExit(3000))throw new IOException("Reader stop timeout");}
+     // Give the reader time to publish its final bookmark and close WebView2 normally.
+     // Retain the bounded force-stop fallback for an unresponsive owned reader.
+     if(!b.Reader.WaitForExit(6000)){b.Reader.Kill();if(!b.Reader.WaitForExit(3000))throw new IOException("Reader stop timeout");}
     }
    }finally{
     if(b.ReaderJob!=IntPtr.Zero){CloseHandle(b.ReaderJob);b.ReaderJob=IntPtr.Zero;}
