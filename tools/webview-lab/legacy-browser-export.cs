@@ -122,7 +122,7 @@ internal static class LegacyBrowserExport {
    bool loaded=false;for(int i=0;i<100;i++){if(Object.Equals(session.Eval("location.href==='"+Origin+"/__lab_migration'&&document.readyState==='complete'"),true)){loaded=true;break;}Thread.Sleep(100);}
    Need(loaded,"Neutral origin navigation");
    session.Eval(script);
-   string exported=session.Eval("JSON.stringify(await ttMigration.snapshot(async(sha,b64)=>__ttExportChunk(JSON.stringify({sha,b64}))))") as string;
+   string exported=session.Eval("(async()=>JSON.stringify(await ttMigration.snapshot(async(sha,b64)=>__ttExportChunk(JSON.stringify({sha,b64})))))()") as string;
    Need(!String.IsNullOrEmpty(exported)&&exported.Length<=16*1024*1024,"Export metadata");
    var doc=Obj(Json.DeserializeObject(exported));Need(Str(doc,"format")=="hoja-lab-browser-transfer"&&Convert.ToInt32(doc["version"])==2,"Export format");
    File.WriteAllText(Path.Combine(output,"snapshot.json"),exported,new UnicodeEncoding(false,false));
