@@ -856,7 +856,12 @@ internal sealed class NativeBoardLaunch : Form {
 #if NATIVE_FIELD_PILOT
             if(!allowed&&e.Request.Method=="GET"&&FieldGame(e.Request.Uri)&&e.ResourceContext==CoreWebView2WebResourceContext.Document)allowed=true;
             #if NATIVE_ONLINE_PILOT
-             // Passive assets within the exact public game path, never remote API writes.
+             // Browser-generated CORS origin, exact RPC and method only. Never allow other Supabase routes.
+             if(!allowed&&File.Exists(Path.Combine(root,"field-online.flag"))){
+                 var headers=e.Request.Headers;
+                 allowed=FieldProviderPolicy.GameHof(e.Request.Uri,e.Request.Method,headers.Contains("Origin")?headers.GetHeader("Origin"):"",headers.Contains("Access-Control-Request-Method")?headers.GetHeader("Access-Control-Request-Method"):"",e.ResourceContext==CoreWebView2WebResourceContext.Document);
+             }
+             // Passive assets within the exact public game path; other remote writes remain blocked.
              if(!allowed&&e.Request.Method=="GET"&&e.ResourceContext!=CoreWebView2WebResourceContext.Document){
                  Uri asset;
                  if(Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out asset)&&asset.GetLeftPart(UriPartial.Authority)==FieldGameOrigin&&asset.UserInfo==""&&asset.AbsolutePath.StartsWith("/hoja-minigames/",StringComparison.Ordinal)&&System.Text.RegularExpressions.Regex.IsMatch(asset.AbsolutePath,@"\.(js|mjs|css|png|webp|jpg|jpeg|svg|mp3|wav|ogg|woff|woff2|json|ico)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase))allowed=true;
