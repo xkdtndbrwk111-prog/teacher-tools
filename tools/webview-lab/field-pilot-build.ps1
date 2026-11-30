@@ -109,9 +109,40 @@ if(!$loader -or !(Test-Path -LiteralPath $win)){throw 'SDK dependencies missing'
 Copy-Item -LiteralPath $core.FullName,$win,$loader.FullName -Destination $bin
 foreach($license in @(Get-ChildItem (Join-Path $sdkRoot 'sdk') -File|Where-Object {$_.Name -match '^(LICENSE|ThirdPartyNotices)'})){Copy-Item -LiteralPath $license.FullName -Destination $bin}
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+# Build the corrected reader only for this field candidate. The archived
+# production reader and lab gate remain unchanged. Pin the generated bundle
+# in the corresponding server executable rather than disabling hash checks.
+$readerBundle=Join-Path $runtime 'asset-book-reader-host.zip'
+$readerStage=Join-Path $sdkRoot 'field-reader'
+[IO.Compression.ZipFile]::ExtractToDirectory($readerBundle,$readerStage)
+$readerExe=Join-Path $readerStage 'BookReader.exe'
+& $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$readerExe" "/reference:$readerStage\Microsoft.Web.WebView2.Core.dll" "/reference:$readerStage\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $repo 'tools/multimedia/book-reader-host.cs')
+if($LASTEXITCODE -ne 0){throw 'Field reader build failed'}
+Remove-Item -LiteralPath $readerBundle -Force
+[IO.Compression.ZipFile]::CreateFromDirectory($readerStage,$readerBundle)
+$readerHash=(Get-FileHash -LiteralPath $readerBundle -Algorithm SHA256).Hash.ToLowerInvariant()
+$serverSource=Join-Path $sdkRoot 'native-read-server.field.cs'
+$serverCode=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'native-read-server.cs'))
+$oldHash='20666e7d2c9fc7e28c89f4827258dbcd145f0f39176ea5d16335db8f4b473f6c'
+if(([regex]::Matches($serverCode,$oldHash)).Count -ne 1){throw 'Field reader hash anchor mismatch'}
+[IO.File]::WriteAllText($serverSource,$serverCode.Replace($oldHash,$readerHash),$utf8)
+Write-Host "PASS field-only reader bundle pinned SHA256 $readerHash"
+if($env:GITHUB_ACTIONS -eq 'true'){
+ $fixture=Join-Path $sdkRoot 'field-reader-menu-fixture'
+ [IO.Compression.ZipFile]::ExtractToDirectory($readerBundle,$fixture)
+ [IO.File]::WriteAllText((Join-Path $fixture 'request.json'),(ConvertTo-Json -Compress @{url='https://canva.link/9qxk3zuhh93ts2s';title='Almond';interactive=1;pages=410;start=25;saved=25}),$utf8)
+ $stdout=Join-Path $fixture 'stdout.txt';$stderr=Join-Path $fixture 'stderr.txt'
+ $probe=Start-Process -FilePath (Join-Path $fixture 'BookReader.exe') -ArgumentList ('--self-test "'+$fixture+'"') -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+ if(!$probe.WaitForExit(45000)){try{$probe.Kill();$probe.WaitForExit()}catch{};throw 'Field reader presentation fixture timed out'}
+ $report=Get-Content -LiteralPath $stdout -Raw;Write-Host $report
+ if($probe.ExitCode -ne 0 -or $report -notmatch 'HOST PRESENTATION MENU FULLSCREEN FIXTURE PASS'){Get-Content -LiteralPath $stderr;throw 'Field reader presentation fixture failed'}
+ $state=Get-Content -LiteralPath (Join-Path $fixture 'state.json') -Raw|ConvertFrom-Json
+ if(!$state.bookmarkValid -or $state.saved -ne 25){throw 'Field reader bookmark regression'}
+ Write-Host 'PASS candidate reader automatic presentation and bookmark fixture'
+}
 $serverDefines='NATIVE_FIELD_PILOT';$hostDefines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB'
 if($OnlineCandidate){$serverDefines+=',NATIVE_ONLINE_PILOT';$hostDefines+=',NATIVE_ONLINE_PILOT'}
-& $csc /nologo /codepage:65001 "/define:$serverDefines" /target:exe /platform:x64 "/out:$bin\HOJA-Native-Server.exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'native-read-server.cs')
+& $csc /nologo /codepage:65001 "/define:$serverDefines" /target:exe /platform:x64 "/out:$bin\HOJA-Native-Server.exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll $serverSource
 if($LASTEXITCODE -ne 0){throw 'Field server build failed'}
 if($OnlineCandidate -and $env:GITHUB_ACTIONS -eq 'true'){
  & (Join-Path $bin 'HOJA-Native-Server.exe') --lab-media-native-selftest
