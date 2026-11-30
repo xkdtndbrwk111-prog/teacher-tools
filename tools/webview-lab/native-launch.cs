@@ -1013,6 +1013,14 @@ internal sealed class NativeBoardLaunch : Form {
         }
         Publish();heartbeat.Start();
 #if NATIVE_FIELD_PILOT
+        string promotedProbe=Path.Combine(root,"field-promoted-profile.verify");
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&migrationSource==null&&File.Exists(promotedProbe)){
+            string source=File.ReadAllText(promotedProbe).Trim();
+            Require(source=="chrome"||source=="edge","invalid promoted profile fixture");
+            string verify="(()=>{const r=window.ttGridDebug?.().items.memo;return document.body.dataset.theme==='pink'&&document.getElementById('classHeading').textContent==='LAB "+source+" 교실'&&document.getElementById('notes').value==='LAB updated after migration'&&r&&r.x===31&&r.y===20&&r.w===12&&r.h===5&&!r.off&&r.z===4})()";
+            Require(await core.ExecuteScriptAsync(verify)=="true","promoted profile dashboard readback");
+            File.WriteAllText(Path.Combine(root,"field-promoted-profile.result"),"PASS ordinary board reads promoted "+source+" profile");
+        }
         string shutdownProbe=Path.Combine(root,"field-shutdown-cycle.fixture");
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(shutdownProbe)){
             int cycle;
