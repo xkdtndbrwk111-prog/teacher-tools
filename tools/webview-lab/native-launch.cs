@@ -971,6 +971,22 @@ internal sealed class NativeBoardLaunch : Form {
         }
         Publish();heartbeat.Start();
 #if NATIVE_FIELD_PILOT
+        string shutdownProbe=Path.Combine(root,"field-shutdown-cycle.fixture");
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(shutdownProbe)){
+            int cycle;
+            Require(Int32.TryParse(File.ReadAllText(shutdownProbe).Trim(),out cycle)&&cycle>=1&&cycle<=21,"invalid shutdown cycle");
+            if(cycle>1){
+                string expected="LAB shutdown memo "+(cycle-1);
+                Require(await core.ExecuteScriptAsync("document.getElementById('notes').value==='"+expected+"'&&localStorage.getItem('teacher-note')==='"+expected+"'")=="true","shutdown memo readback cycle "+cycle);
+            }
+            if(cycle<=20){
+                string next="LAB shutdown memo "+cycle;
+                Require(await core.ExecuteScriptAsync("(()=>{const el=document.getElementById('notes');el.value='"+next+"';el.dispatchEvent(new Event('input',{bubbles:true}));return localStorage.getItem('teacher-note')===el.value})()")=="true","shutdown memo write cycle "+cycle);
+            }
+            File.WriteAllText(Path.Combine(root,"field-shutdown-cycle.result"),"PASS memo cycle "+cycle);
+            Finish(0,"PASS immediate shutdown cycle "+cycle);
+            return;
+        }
         if(File.Exists(Path.Combine(root,"field-smoke.flag"))){
             // CI first prepares an isolated school through the real server API.
             // Wait for the original school.js to finish initializing; do not dismiss
