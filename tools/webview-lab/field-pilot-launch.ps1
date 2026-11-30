@@ -238,6 +238,27 @@ try{
    }
    if($managerFailed){throw 'Packaged manager browser smoke failed'}
   }
+  if(!$online -and $Mode -eq 'window' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MANAGER_SMOKE){
+   $trigger=Join-Path $root 'field-renderer-crash.trigger'
+   $verify=Join-Path $root 'field-renderer-crash.verify'
+   $result=Join-Path $root 'field-renderer-crash.result'
+   $log=Join-Path $root 'native-renderer.log'
+   Remove-Item -LiteralPath $trigger,$verify,$result,$log -Force -ErrorAction SilentlyContinue
+   $beforeBoard=$board.Id;$beforeServer=$server.Id
+   try{
+    Set-Content -LiteralPath $verify 'verify' -Encoding ASCII
+    Set-Content -LiteralPath $trigger 'crash' -Encoding ASCII
+    for($i=0;$i -lt 200 -and !(Test-Path -LiteralPath $result);$i++){
+     if($board.HasExited -or $server.HasExited){break}
+     Start-Sleep -Milliseconds 200
+    }
+    if(Test-Path -LiteralPath $log){Write-Host (Get-Content -LiteralPath $log -Raw -Encoding UTF8)}
+    if($board.HasExited -or $server.HasExited -or $board.Id -ne $beforeBoard -or $server.Id -ne $beforeServer){throw 'Renderer recovery lost board or server'}
+    if(!(Test-Path -LiteralPath $result) -or (Get-Content -LiteralPath $result -Raw).Trim() -cne 'PASS real renderer crash, dashboard reload and memo readback'){throw 'Actual renderer recovery not verified'}
+    if((Get-Content -LiteralPath $log -Raw) -notmatch 'RenderProcessExited'){throw 'Actual renderer exit event missing'}
+    Write-Host 'PASS Phase 8B actual renderer crash, same board/server, dashboard and memo restored'
+   }finally{Remove-Item -LiteralPath $trigger,$verify -Force -ErrorAction SilentlyContinue}
+  }
   Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII
  }
  while(!$board.WaitForExit(500)){if($server.HasExited){throw 'Pilot server exited'};foreach($proc in $static.Values){if($proc.HasExited){throw 'Static pilot server exited'}}}
