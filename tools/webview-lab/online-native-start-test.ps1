@@ -406,3 +406,55 @@ try{
  Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue
  foreach($proc in @($server,$watcher,$unrelated)){if($proc){if(!$proc.HasExited){$proc.Kill();$proc.WaitForExit()};$proc.Dispose()}}
 }
+
+
+# Independent failed migration: do not modify the successful test's backup.
+$sourceLegacy=Join-Path $retired[0].FullName 'TeacherToolsLocal'
+$env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('native-rollback-'+[guid]::NewGuid().ToString('N'))
+$parent=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative'
+$root=Join-Path $parent 'hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+$legacy=Join-Path $env:LOCALAPPDATA 'TeacherToolsLocal'
+$oldDesktop=Join-Path $parent 'legacy-test-desktop'
+$oldStartup=Join-Path $parent 'legacy-test-startup'
+New-Item -ItemType Directory -Path $env:LOCALAPPDATA,$oldDesktop,$oldStartup -Force|Out-Null
+Copy-Item -LiteralPath $sourceLegacy -Destination $legacy -Recurse
+$hashes=@{}
+foreach($name in $legacyFiles.Keys){$hashes[$name]=(Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash}
+$profileKeep=Join-Path $legacy 'ChromeProfile/teacher-data.txt'
+$profileHash=(Get-FileHash -LiteralPath $profileKeep).Hash
+foreach($folder in @($oldDesktop,$oldStartup)){
+ $link=$shell.CreateShortcut((Join-Path $folder 'old-hoja.lnk'))
+ $link.TargetPath=Join-Path $env:SystemRoot 'System32/wscript.exe'
+ $link.Arguments='"'+(Join-Path $legacy 'launch-hidden.vbs')+'"'
+ $link.Save()
+}
+$server=$null;$p=$null
+$env:HOJA_CI_SETUP_DOUBLECLICK='true'
+$env:HOJA_CI_MIGRATION_FAIL='after-server-restore'
+try{
+ $server=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+(Join-Path $legacy 'server.ps1')+'"') -PassThru
+ $null=$server.Handle
+ for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){if($server.HasExited){throw 'Rollback source server exited'};Start-Sleep -Milliseconds 200}
+ $health=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
+ if($health.service -cne 'teacher-tools-local'){throw 'Rollback source server identity'}
+ $p=Start-Process -FilePath $setup -PassThru
+ if(!$p.WaitForExit(120000)){$p.Kill();throw 'Migration rollback timeout'}
+ if($p.ExitCode -ne 1){throw 'Injected migration failure not rejected'}
+ if(Test-Path -LiteralPath $root){throw 'Failed candidate still occupies install path'}
+ if(!(Test-Path -LiteralPath $legacy -PathType Container)){throw 'Legacy path not restored'}
+ foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash -cne $hashes[$name]){throw "Rollback legacy data changed: $name"}}
+ if((Get-FileHash -LiteralPath $profileKeep).Hash -cne $profileHash){throw 'Rollback browser profile changed'}
+ foreach($folder in @($oldDesktop,$oldStartup)){if(!(Test-Path -LiteralPath (Join-Path $folder 'old-hoja.lnk'))){throw 'Legacy shortcut not restored'}}
+ $archiveName=(Get-Content -LiteralPath (Join-Path $parent 'ci-legacy-rollback.result') -Raw).Trim()
+ if($archiveName -cnotmatch '^failed-migration-[a-f0-9]{32}$'){throw 'Invalid failed migration receipt'}
+ $archive=Join-Path $parent $archiveName
+ if((Get-Content -LiteralPath (Join-Path $archive 'native-legacy-server-restore.result') -Raw).Trim() -cne 'PASS five legacy server files exact restore and readback'){throw 'Failure injection did not reach verified restore'}
+ foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $archive ('local/TeacherToolsLocal/'+$name))).Hash -cne $hashes[$name]){throw "Archived candidate data mismatch: $name"}}
+ if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'Migration rollback left listener active'}
+ if(Test-Path -LiteralPath (Join-Path $archive 'shortcut-test/desktop/호자보드 WebView2.lnk')){throw 'Failed candidate published shortcut'}
+ Write-Host 'PASS Phase 8B failure after server restore: old directory and shortcuts restored, native candidate archived, both data copies preserved'
+}finally{
+ Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK,Env:HOJA_CI_MIGRATION_FAIL -ErrorAction SilentlyContinue
+ if($p){$p.Dispose()}
+ if($server){if(!$server.HasExited){$server.Kill();$server.WaitForExit()};$server.Dispose()}
+}
