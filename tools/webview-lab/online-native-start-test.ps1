@@ -81,6 +81,31 @@ foreach($p in @($keep,(Join-Path $backup 'local/TeacherToolsLocal/native-test-da
 if((Get-FileHash -LiteralPath $displayFile).Hash -cne $displayHash){throw 'Display lost in replacement'}
 if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched'){throw 'Legacy data changed in replacement'}
 Write-Host 'PASS explicit native beta replacement, old baseline backup, user data and monitor retained'
+# Repeat with the actual no-argument entry point used by double-click.
+# CI substitutes only the affirmative dialog response and exits after readiness.
+$firstBackupHash=(Get-FileHash -LiteralPath (Join-Path $backup 'manifest.json')).Hash
+$prior=Get-Content -LiteralPath $oldManifestPath -Raw|ConvertFrom-Json
+$prior.source=if($manifest.source -eq ('c'*40)){'d'*40}else{'c'*40}
+[IO.File]::AppendAllText($oldDashboard,'<!-- second previous beta fixture -->',[Text.UTF8Encoding]::new($false))
+$entry=$prior.files|Where-Object {$_.path -ceq 'local/TeacherToolsLocal/dashboard.html'}
+$entry.sha256=(Get-FileHash -LiteralPath $oldDashboard -Algorithm SHA256).Hash.ToLowerInvariant()
+$entry.bytes=(Get-Item -LiteralPath $oldDashboard).Length
+[IO.File]::WriteAllText($oldManifestPath,($prior|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+$secondBackupHash=(Get-FileHash -LiteralPath $oldManifestPath).Hash
+$env:HOJA_CI_SETUP_DOUBLECLICK='true'
+try{
+ $p=Start-Process -FilePath $setup -PassThru
+ if(!$p.WaitForExit(120000)){$p.Kill();throw 'Double-click replacement timed out'}
+ if($p.ExitCode -ne 0){throw ('Double-click replacement failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue))}
+ $p.Dispose()
+}finally{Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue}
+if((Get-Content -LiteralPath (Join-Path $root 'native-replace-smoke.result') -Raw) -cne 'PASS double-click replacement startup'){throw 'No-argument replacement not exercised'}
+$archives=@(Get-ChildItem -LiteralPath (Split-Path $root -Parent) -Directory -Filter 'previous-beta-backup-*')
+if($archives.Count -ne 1 -or (Get-FileHash -LiteralPath (Join-Path $archives[0].FullName 'manifest.json')).Hash -cne $firstBackupHash){throw 'First backup not retained'}
+if((Get-FileHash -LiteralPath (Join-Path $backup 'manifest.json')).Hash -cne $secondBackupHash){throw 'Second backup not retained'}
+if((Get-FileHash -LiteralPath $keep).Hash -cne $sentinelHash -or (Get-FileHash -LiteralPath $displayFile).Hash -cne $displayHash){throw 'Double-click update lost data'}
+Write-Host 'PASS no-argument beta replacement with simulated consent, repeated backups and wallpaper startup'
+
 $shortcutRoot=Join-Path $root 'shortcut-test'
 $linkName=([string][char]0xD638)+([string][char]0xC790)+([string][char]0xBCF4)+([string][char]0xB4DC)+' WebView2.lnk'
 $desktop=Join-Path $shortcutRoot "desktop/$linkName"
