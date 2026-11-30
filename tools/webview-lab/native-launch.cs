@@ -791,7 +791,14 @@ internal sealed class NativeBoardLaunch : Form {
         if(migrationSource!=null){
             migrationMarker=Path.Combine(root,"migration-"+migrationSource+".done");
             migrationFirst=!File.Exists(migrationMarker);
+#if NATIVE_FIELD_MIGRATION_TEST
+            // The packaged CI root is much deeper than the original research
+            // root. Keep staging names short while preserving random identity
+            // and source-specific validation. IndexedDB creates deeper paths.
+            string prefix=migrationSource=="chrome"?"mc-":"me-";
+#else
             string prefix="native-migration-"+migrationSource+"-";
+#endif
             if(migrationFirst){
                 migrationProfile=prefix+Guid.NewGuid().ToString("N");
                 Require(!Directory.Exists(Path.Combine(root,migrationProfile)),"staging exists");
@@ -803,7 +810,7 @@ internal sealed class NativeBoardLaunch : Form {
             File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".attempt"),migrationProfile);
         }
 #if NATIVE_FIELD_MIGRATION_TEST
-        ServerLog("native-migration-trace.log","create isolated WebView2 profile");
+        ServerLog("native-migration-trace.log","create isolated WebView2 profile; pathChars="+profile.Length+"; indexedDBBaseChars="+Path.Combine(profile,"EBWebView","Default","IndexedDB","http_127.0.0.1_17439.indexeddb.leveldb").Length);
 #endif
         var env=await CoreWebView2Environment.CreateAsync(null,profile);
         await browser.EnsureCoreWebView2Async(env);
