@@ -50,5 +50,9 @@
   {
     "old": "if(x.ready||wasReady){books();return}",
     "new": "if(x.ready||wasReady){fallback('Windows 재생기 연결 종료 · '+String(x.status||'원인 미확인').slice(0,100));return}"
+  },
+  {
+    "old": "     if(x.ready){wasReady=true;w.textContent=x.visible?'':'재생 영역을 맞추는 중…';}\n     else if(book.interactive){\n      w.textContent='Canva 발표 화면을 준비하고 있어요.';\n      // Explicit first-use consent/setup is user-paced, not a network failure.\n      if(x.navigationMode==='consent'||x.navigationMode==='setup'){readySince=performance.now();}\n      else if(!x.closed&&performance.now()>Math.max(startupDeadline,readySince+75000)){fallback('Canva 발표 화면 준비 시간이 초과되었습니다.');return}\n     }",
+    "new": "     // FIELD_BOOK_WAIT_POLICY_BEGIN\n     const now=performance.now();\n     const keepWaiting=book.interactive&&!x.closed&&(x.ready||(x.owned&&(x.visible||x.navigationMode==='consent'||x.navigationMode==='setup'))||!layout().visible);\n     if(keepWaiting)readySince=now;\n     const expired=book.interactive&&!x.closed&&!keepWaiting&&now>Math.max(startupDeadline,readySince+75000);\n     // FIELD_BOOK_WAIT_POLICY_END\n     if(x.ready){wasReady=true;w.textContent=x.visible?'':'재생 영역을 맞추는 중…';}\n     else if(book.interactive){\n      w.textContent=x.owned&&x.visible?'':(wasReady?'Canva 재생 상태를 다시 확인하고 있어요.':'Canva 발표 화면을 준비하고 있어요.');\n      if(expired){fallback((wasReady?'Canva 재생 상태 확인 시간이 초과되었습니다.':'Canva 발표 화면 준비 시간이 초과되었습니다.')+' · '+String(x.status||'상태 미확인').slice(0,70));return}\n     }"
   }
 ]
