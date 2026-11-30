@@ -144,6 +144,13 @@ internal sealed class NativeBoardLaunch : Form {
 #endif
             #if NATIVE_FIELD_PILOT
             RefreshModeHeartbeat();
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"field-smoke.flag"))){
+                string crashProbe=Path.Combine(root,"field-renderer-crash.trigger");
+                if(File.Exists(crashProbe)){
+                    File.Delete(crashProbe);
+                    InjectRendererCrash();
+                }
+            }
             #else
             Publish();
             #endif
@@ -1173,6 +1180,18 @@ internal sealed class NativeBoardLaunch : Form {
         published=true;
     }
     #if NATIVE_FIELD_PILOT
+    async void InjectRendererCrash(){
+        // CI only: use the board's own DevTools target, never a global process kill.
+        try{
+            var core=browser.CoreWebView2;
+            Require(published&&!closing&&core!=null,"renderer crash fixture readiness");
+            Require(await core.ExecuteScriptAsync("(()=>{const el=document.getElementById('notes');el.value='LAB renderer recovery memo';el.dispatchEvent(new Event('input',{bubbles:true}));return localStorage.getItem('teacher-note')===el.value})()")=="true","renderer fixture memo write");
+            ServerLog("native-renderer.log","CI Page.crash requested");
+            var crash=core.CallDevToolsProtocolMethodAsync("Page.crash","{}");
+            // Page.crash may destroy the target before the RPC acknowledges.
+            if(await Task.WhenAny(crash,Task.Delay(3000))==crash)await crash;
+        }catch(Exception ex){ServerLog("native-renderer.log","CI Page.crash response "+ex.GetType().Name);}
+    }
     async Task RecoverRenderer(CoreWebView2 core,CoreWebView2ProcessFailedKind kind){
         if(closing||IsDisposed)return;
         ServerLog("native-renderer.log",DateTime.UtcNow.ToString("o")+" "+kind);
@@ -1206,7 +1225,13 @@ internal sealed class NativeBoardLaunch : Form {
             core.Reload();
             Require(await Task.WhenAny(loaded.Task,Task.Delay(15000))==loaded.Task&&await loaded.Task,"renderer reload navigation");
             if(closing||IsDisposed)return;
-            Require(await core.ExecuteScriptAsync("!!document.getElementById('openMiniGames')&&document.documentElement.outerHTML.includes('"+DisplayVersion+"')")=="true","renderer reload dashboard identity");
+            var identity=core.ExecuteScriptAsync("!!document.getElementById('openMiniGames')&&document.documentElement.outerHTML.includes('"+DisplayVersion+"')");
+            Require(await Task.WhenAny(identity,Task.Delay(10000))==identity&&await identity=="true","renderer reload dashboard identity");
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"field-smoke.flag"))&&File.Exists(Path.Combine(root,"field-renderer-crash.verify"))){
+                var memo=core.ExecuteScriptAsync("document.getElementById('notes').value==='LAB renderer recovery memo'&&localStorage.getItem('teacher-note')==='LAB renderer recovery memo'");
+                Require(await Task.WhenAny(memo,Task.Delay(10000))==memo&&await memo=="true","renderer recovery memo");
+                File.WriteAllText(Path.Combine(root,"field-renderer-crash.result"),"PASS real renderer crash, dashboard reload and memo readback");
+            }
             ServerLog("native-renderer.log","RECOVERED main renderer");
         }catch(Exception ex){
             if(!closing&&!IsDisposed){ServerLog("native-renderer.log","FAIL renderer recovery "+ex.GetType().Name);Finish(1,"FAIL renderer recovery");}
