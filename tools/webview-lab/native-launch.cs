@@ -991,6 +991,10 @@ internal sealed class NativeBoardLaunch : Form {
                 if(mode=="wallpaper")Require(desktopLayerActive&&Handle.ToInt64()==beforeHwnd,"wallpaper bottom lock restored without recreating HWND");
                 File.WriteAllText(Path.Combine(root,"field-fullscreen-smoke.result"),"PASS toolbar fullscreen monitor bounds and restored original window");
             }
+            // Phase 8A: actual WebView2 request path, not direct HTTP from PowerShell.
+            // Invalid URL must reach the real server's validation, never open an app.
+            await FieldBoardWait(@"(async()=>{const f=await fetch('/api/fonts'),j=await f.json();const b=await fetch('/api/open-web',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'file:///C:/Windows/notepad.exe'})});const bad=await b.json();const m=await fetch('/api/open-web');const w=await fetch('/api/fonts',{method:'POST'});return f.ok&&Array.isArray(j.list)&&j.list.length>0&&b.status===400&&bad.error==='url'&&m.status===403&&w.status===403})()","Phase 8A actual WebView fonts, open-web server URL validation and method guards",20);
+            File.WriteAllText(Path.Combine(root,"field-8a-api.result"),"PASS actual WebView fonts, server URL rejection, wrong method rejection");
             // Actual browser layout: regular tiles are square even in a short
             // horizontal widget; the speaker retains its two-column footprint.
             string square=await core.ExecuteScriptAsync(@"(()=>{const c=document.querySelector('.grid>.card[data-widget=tools]'),a=c?.querySelector('.tools');if(!a||innerWidth<=900||c.dataset.toolsDirection==='vertical')return 'skip';const b=[...a.querySelectorAll(':scope>button:not([hidden])')].map(x=>x.getBoundingClientRect()).filter(x=>x.width>0&&x.height>0);return b.length>0&&b.every(r=>Math.abs(r.width-r.height)<=1)?'ok':'bad'})()");
