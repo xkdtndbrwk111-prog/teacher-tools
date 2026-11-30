@@ -69,6 +69,40 @@ $entry.bytes=(Get-Item -LiteralPath $oldDashboard).Length
 [IO.File]::WriteAllText($oldManifestPath,($prior|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
 $oldHash=$entry.sha256
 $sentinelHash=(Get-FileHash -LiteralPath $keep).Hash
+# Construct an actual >260-character browser-like data path without relying
+# on PowerShell 5.1 or machine-wide LongPathsEnabled.
+Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class LongBetaFixture {
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+ static extern bool CreateDirectoryW(string name,IntPtr security);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+ static extern SafeFileHandle CreateFileW(string name,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
+ public static string Make(string root) {
+  string rel="long-profile-fixture",p=@"\\?\"+root+@"\"+rel;
+  Create(p);
+  for(int i=0;i<5;i++){string n=new string((char)('a'+i),48);rel+=@"\"+n;p+=@"\"+n;Create(p);}
+  rel+=@"\data.bin";p+=@"\data.bin";
+  using(var h=CreateFileW(p,0x40000000,0,IntPtr.Zero,1,0,IntPtr.Zero)){
+   if(h.IsInvalid)throw new System.ComponentModel.Win32Exception();
+   using(var s=new FileStream(h,FileAccess.Write)){s.WriteByte(17);s.WriteByte(246);}
+  }
+  return rel;
+ }
+ static void Create(string path){if(!CreateDirectoryW(path,IntPtr.Zero))throw new System.ComponentModel.Win32Exception();}
+ public static bool Check(string root,string rel){
+  using(var h=CreateFileW(@"\\?\"+root+@"\"+rel,0x80000000,1,IntPtr.Zero,3,0,IntPtr.Zero)){
+   if(h.IsInvalid)return false;
+   using(var s=new FileStream(h,FileAccess.Read)){return s.ReadByte()==17&&s.ReadByte()==246&&s.ReadByte()==-1;}
+  }
+ }
+}
+'@
+$longRelative=[LongBetaFixture]::Make($root)
+if(($root+'\'+$longRelative).Length -le 260){throw 'Long path fixture not long enough'}
 $p=Start-Process -FilePath $setup -ArgumentList '--ci-replace-beta' -PassThru
 if(!$p.WaitForExit(120000)){$p.Kill();throw 'Beta replacement timed out'}
 if($p.ExitCode -ne 0){throw ('Beta replacement failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue))}
@@ -80,7 +114,8 @@ if((Get-FileHash -LiteralPath $oldDashboard).Hash -cne (Get-FileHash -LiteralPat
 foreach($p in @($keep,(Join-Path $backup 'local/TeacherToolsLocal/native-test-data.keep'))){if((Get-FileHash -LiteralPath $p).Hash -cne $sentinelHash){throw 'Beta data not preserved'}}
 if((Get-FileHash -LiteralPath $displayFile).Hash -cne $displayHash){throw 'Display lost in replacement'}
 if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched'){throw 'Legacy data changed in replacement'}
-Write-Host 'PASS explicit native beta replacement, old baseline backup, user data and monitor retained'
+if(![LongBetaFixture]::Check($root,$longRelative) -or ![LongBetaFixture]::Check($backup,$longRelative)){throw 'Long profile data lost in first replacement'}
+Write-Host 'PASS explicit native beta replacement, old baseline backup, user data and monitor retained, extended-length profile data'
 # Repeat with the actual no-argument entry point used by double-click.
 # CI substitutes only the affirmative dialog response and exits after readiness.
 $firstBackupHash=(Get-FileHash -LiteralPath (Join-Path $backup 'manifest.json')).Hash
@@ -104,7 +139,8 @@ $archives=@(Get-ChildItem -LiteralPath (Split-Path $root -Parent) -Directory -Fi
 if($archives.Count -ne 1 -or (Get-FileHash -LiteralPath (Join-Path $archives[0].FullName 'manifest.json')).Hash -cne $firstBackupHash){throw 'First backup not retained'}
 if((Get-FileHash -LiteralPath (Join-Path $backup 'manifest.json')).Hash -cne $secondBackupHash){throw 'Second backup not retained'}
 if((Get-FileHash -LiteralPath $keep).Hash -cne $sentinelHash -or (Get-FileHash -LiteralPath $displayFile).Hash -cne $displayHash){throw 'Double-click update lost data'}
-Write-Host 'PASS no-argument beta replacement with simulated consent, repeated backups and wallpaper startup'
+if(![LongBetaFixture]::Check($root,$longRelative) -or ![LongBetaFixture]::Check($backup,$longRelative) -or ![LongBetaFixture]::Check($archives[0].FullName,$longRelative)){throw 'Long profile data lost in repeated replacement'}
+Write-Host 'PASS no-argument beta replacement with simulated consent, repeated backups, extended-length profile data and wallpaper startup'
 
 $shortcutRoot=Join-Path $root 'shortcut-test'
 $linkName=([string][char]0xD638)+([string][char]0xC790)+([string][char]0xBCF4)+([string][char]0xB4DC)+' WebView2.lnk'
