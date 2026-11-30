@@ -99,8 +99,17 @@ internal static class LegacyBrowserExport {
    Need(source=="chrome"||source=="edge","Browser identity");
    Need(Path.GetFileName(exe).Equals(source=="chrome"?"chrome.exe":"msedge.exe",StringComparison.OrdinalIgnoreCase),"Executable identity");
    Plain(exe);Plain(stage);Plain(Path.GetDirectoryName(stage));
-   Need(Path.GetFileName(stage)=="migration-copy-"+source&&Path.GetFileName(Path.GetDirectoryName(stage)).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable profile identity");
-   Need(Path.GetDirectoryName(output)==Path.GetDirectoryName(stage)&&Path.GetFileName(output)=="native-export-"+source&&!Directory.Exists(output)&&!File.Exists(output),"Output identity");
+   string parent=Path.GetDirectoryName(stage),name=Path.GetFileName(stage);
+   bool fixture=name=="migration-copy-"+source&&Path.GetFileName(parent).StartsWith("hoja-webview-lab-",StringComparison.Ordinal);
+   bool nativeStage=Regex.IsMatch(name,@"\Am-[a-f0-9]{32}\z")&&Path.GetFileName(parent)=="TeacherToolsWebView2OnlinePilotNative";
+   Need(fixture||nativeStage,"Disposable profile identity");
+   if(nativeStage){
+    string pin=Path.Combine(stage,"source.txt");Plain(pin);
+    Need(new FileInfo(pin).Length<=32&&File.ReadAllText(pin).Trim()==source,"Staged browser identity");
+    Plain(Path.Combine(stage,"Default"));Plain(Path.Combine(stage,"Default","Local Storage"));
+   }
+   string expectedOutput=fixture?"native-export-"+source:"e-"+name.Substring(2);
+   Need(Path.GetDirectoryName(output)==parent&&Path.GetFileName(output)==expectedOutput&&!Directory.Exists(output)&&!File.Exists(output),"Output identity");
    string portFile=Path.Combine(stage,"DevToolsActivePort");Need(!File.Exists(portFile),"Stale debug port");
    Directory.CreateDirectory(output);string chunks=Path.Combine(output,"blobs");Directory.CreateDirectory(chunks);
    string script=File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"migration-transfer.js"));
