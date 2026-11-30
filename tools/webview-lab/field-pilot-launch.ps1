@@ -310,31 +310,7 @@ try{
     if(!(Test-Path -LiteralPath $boardReady) -or !(Test-Path -LiteralPath $marker)){throw "Online migration $source round $round not committed"}
     $profileName=(Get-Content -LiteralPath $marker -Raw).Trim()
     $prefix=if($source -eq 'chrome'){'mc-'}else{'me-'}
-    if($profileName -cnotmatch ('^'+$prefix+'[a-f0-9]{32}
-    if($round -eq 1){$chosen=$profileName}else{if($profileName -cne $chosen){throw 'Migration changed committed profile'}}
-    $expected=if($round -eq 1){'PASS exact import and readback'}else{'PASS repeated launch preserves user edit and IndexedDB blobs'}
-    if((Get-Content -LiteralPath (Join-Path $root "migration-$source.result") -Raw).Trim() -cne $expected){throw "Online migration result mismatch: $source $round"}
-    Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII
-    if(!$board.WaitForExit(15000) -or $board.ExitCode -ne 0){throw "Online migration $source close failed"}
-    if((Get-Content -LiteralPath (Join-Path $root 'native-browser-shutdown.result') -Raw).Trim() -cne 'PASS owned WebView2 browser exited'){throw 'Migration browser shutdown unconfirmed'}
-    if((Get-FileHash -LiteralPath $snapshot).Hash -cne $snapshotHash){throw 'Migration export changed'}
-    if($server.HasExited){throw 'Server exited during migration'}
-    $board.Dispose();$board=$null
-    Write-Host "PASS Phase 8B online browser migration $source round $round"
-   }
-  }
- }
- Write-Host 'PASS isolated field pilot dashboard launch and close'
-}finally{
- if($board -and !$board.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII;if(!$board.WaitForExit(15000)){$board.Kill();$board.WaitForExit()}}
- if($server -and !$server.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-read-server.stop') 'stop' -Encoding ASCII;if(!$server.WaitForExit(15000)){$server.Kill();$server.WaitForExit()}}
- foreach($kind in $static.Keys){$proc=$static[$kind];if(!$proc.HasExited){Set-Content -LiteralPath (Join-Path $root "$kind.static.stop") 'stop' -Encoding ASCII;if(!$proc.WaitForExit(5000)){$proc.Kill();$proc.WaitForExit()}};$proc.Dispose()}
- if($board){$board.Dispose()};if($server){$server.Dispose()}
- Remove-Item -LiteralPath (Join-Path $root 'field-smoke.flag') -Force -ErrorAction SilentlyContinue
- $env:LOCALAPPDATA=$realLocal;$env:HOJA_LAB_ROOT=$oldLab
- $lock.Dispose()
-}
-)){throw 'Invalid migration profile marker'}
+    if($profileName -cnotmatch ('^'+$prefix+'[a-f0-9]{32}$')){throw 'Invalid migration profile marker'}
     if($round -eq 1){$chosen=$profileName}else{if($profileName -cne $chosen){throw 'Migration changed committed profile'}}
     $expected=if($round -eq 1){'PASS exact import and readback'}else{'PASS repeated launch preserves user edit and IndexedDB blobs'}
     if((Get-Content -LiteralPath (Join-Path $root "migration-$source.result") -Raw).Trim() -cne $expected){throw "Online migration result mismatch: $source $round"}
