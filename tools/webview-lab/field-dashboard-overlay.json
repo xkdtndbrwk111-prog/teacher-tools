@@ -58,5 +58,17 @@
   {
     "old": "</style>\n</body></html>",
     "new": "</style>\n<style id=\"tt-field-square-tools-weather\">\n/* Horizontal tiles follow the available vertical size, never expand to fill width. */\n@media(min-width:901px){\n.grid>.card[data-widget=\"tools\"]:not([data-tools-direction=\"vertical\"])>.tools{\n --tt-square-tool:clamp(0px,calc(100cqh - 9px),90px);\n grid-auto-columns:var(--tt-square-tool)!important;\n grid-template-rows:minmax(0,1fr)!important;\n justify-content:start!important;\n}\n.grid>.card[data-widget=\"tools\"]:not([data-tools-direction=\"vertical\"]) .tools>button,\n.grid>.card[data-widget=\"tools\"]:not([data-tools-direction=\"vertical\"]) .tools>.spk-split{\n height:var(--tt-square-tool)!important;min-height:0!important;max-height:100%!important;\n}\n.grid>.card[data-widget=\"tools\"]:not([data-tools-direction=\"vertical\"]) .tools>button{\n width:var(--tt-square-tool)!important;aspect-ratio:1/1!important;min-width:0!important;overflow:hidden;\n}\n}\n#weatherBox .wx-now{width:100%;gap:clamp(3px,.7vw,12px)}\n#weatherBox .wx-now>div{min-width:0;flex:1;container-type:inline-size}\n#weatherBox .wx-word{display:block;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-size:clamp(8px,min(1.1vw,21cqw),22px)}\n</style>\n</body></html>"
+  },
+  {
+    "old": "a.href=canvas.toDataURL('image/png');a.download='그림판.png';a.click()",
+    "new": "canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob);a.href=url;a.download='그림판.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)},'image/png')"
+  },
+  {
+    "old": "a.href=$('#ckQrCanvas').toDataURL('image/png');a.download='수업_링크_QR.png';a.click()",
+    "new": "$('#ckQrCanvas').toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob);a.href=url;a.download='수업_링크_QR.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)},'image/png')"
+  },
+  {
+    "old": "a.href=cv.toDataURL('image/png');a.click()",
+    "new": "cv.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob);a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)},'image/png')"
   }
 ]
