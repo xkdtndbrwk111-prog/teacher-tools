@@ -510,14 +510,25 @@ internal static class OnlineNativeStart {
    server=Start(root,"HOJA-Native-Server.exe","--lab-coin-server",job,true);
    string sr=Path.Combine(root,"native-read-server.ready");Ready(server,sr,30000);
    Require(File.ReadAllText(sr).Trim()==server.Id.ToString()&&ListenerPid()==server.Id,"Server ownership mismatch");
-   board=Start(root,"HOJA-Native-Launch-Lab.exe","--lab-launch "+mode,job,false);
-   string br=Path.Combine(root,"native-launch.ready");Ready(board,br,60000);
-   string[] ready=File.ReadAllText(br).Trim().Split(' ');
-   Require(ready.Length==3&&ready[0]==mode&&ready[1]==board.Id.ToString(),"Board ownership mismatch");
-   if(onReady!=null)onReady();
-   if(ci)File.WriteAllText(Path.Combine(root,"native-launch.stop"),"stop");
-   while(!board.WaitForExit(200))Require(!server.HasExited,"Owned server exited");
-   Require(board.ExitCode==0,"Board failed");
+   string br=Path.Combine(root,"native-launch.ready"),stop=Path.Combine(root,"native-launch.stop");
+   for(int attempt=0;attempt<2;attempt++){
+    board=Start(root,"HOJA-Native-Launch-Lab.exe","--lab-launch "+mode,job,false);
+    Ready(board,br,60000);
+    string[] ready=File.ReadAllText(br).Trim().Split(' ');
+    Require(ready.Length==3&&ready[0]==mode&&ready[1]==board.Id.ToString(),"Board ownership mismatch");
+    if(attempt==0&&onReady!=null)onReady();
+    if(ci)File.WriteAllText(stop,"stop");
+    while(!board.WaitForExit(200))Require(!server.HasExited,"Owned server exited");
+    if(board.ExitCode==0)break;
+    // Only the explicit browser-crash exit is eligible, never a startup,
+    // integrity or user-requested shutdown failure. Reuse the same owned server.
+    Require(board.ExitCode==21&&attempt==0&&!server.HasExited&&!File.Exists(stop),"Board failed");
+    board.Dispose();board=null;
+    foreach(string name in new[]{"native-launch.ready","native-launch.result","native-browser-shutdown.result"}){
+     string file=Path.Combine(root,name);if(File.Exists(file)){Plain(file);File.Delete(file);}
+    }
+    try{File.AppendAllText(Path.Combine(root,"native-recovery.log"),DateTime.UtcNow.ToString("o")+" restarting board after browser crash"+Environment.NewLine);}catch(IOException){}catch(UnauthorizedAccessException){}
+   }
   }finally{
    try{Stop(board,Path.Combine(root,"native-launch.stop"),15000);}
    finally{try{Stop(server,Path.Combine(root,"native-read-server.stop"),15000);}finally{CloseHandle(job);}}
