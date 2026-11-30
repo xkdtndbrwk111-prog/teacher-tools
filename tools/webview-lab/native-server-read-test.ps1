@@ -1713,6 +1713,23 @@ try{
    if($unowned.ready -or $unowned.visible -or $unowned.owned -or $unowned.bookmarkValid -or $unowned.saved -ne 0 -or $unowned.page -ne 0){throw 'Unowned reader claimed ready or bookmark'}
   }finally{Remove-Item -LiteralPath $stateFlag,$statePath -Force -ErrorAction SilentlyContinue}
   Write-Host 'PASS original reader state page/bookmark/ack/fullscreen/visibility and fail-closed malformed/unowned state'
+  # Brief loss of owner metadata while the exact original HWND/process survives.
+  # No replacement owner and no production profile are involved.
+  $ownerProof=Join-Path $crashStore 'native-mode-owner.json'
+  $heldProof=Join-Path $crashStore 'native-mode-owner.test-held'
+  if(!(Test-Path -LiteralPath $ownerProof)){throw 'Missing book owner proof'}
+  [IO.File]::Move($ownerProof,$heldProof)
+  try{
+   foreach($attempt in 1..3){
+    $during=Book-Doc (Book-Status $readerSession.session)
+    if($during.closed -or $during.fixturePid -ne $readerProc.Id -or $readerProc.HasExited){throw 'Transient owner proof loss closed reader'}
+    Start-Sleep -Milliseconds 200
+   }
+  }finally{[IO.File]::Move($heldProof,$ownerProof)}
+  $after=Book-Doc (Book-Status $readerSession.session)
+  if($after.closed -or $after.fixturePid -ne $readerProc.Id){throw 'Reader did not recover original owner proof'}
+  Write-Host 'PASS actual reader survives transient owner proof loss and recovers same owner'
+
   Assert-P (Raw-Request 17451 ('/api/book-reader/close?session='+$readerSession.session) POST '' 'same-origin') 200
   if(!$readerProc.WaitForExit(8000)){throw 'Explicit close left actual reader running'}
   Write-Host 'Original reader explicit close confirmed; opening second independently owned session'
