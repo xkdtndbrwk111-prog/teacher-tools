@@ -61,7 +61,7 @@ internal static class NativeReadServer {
  }
  static void ClearAbandonedWrites(){
   // Called only after successfully binding the isolated exclusive listener.
-  foreach(string name in new[]{"coins.log","seating.json","notice.log","school.json","weather-place.json","weather-cache.json","photos.txt","audio-lab.json","share-input.json","share-input-restart.json",BackupJournal}){
+  foreach(string name in new[]{"coins.log","seating.json","notice.log","school.json","weather-place.json","weather-cache.json","photos.txt","photo-live-folder.txt","audio-lab.json","share-input.json","share-input-restart.json",BackupJournal}){
    foreach(string file in Directory.GetFiles(root,name+".native-*.tmp",SearchOption.TopDirectoryOnly)){
     if(!Regex.IsMatch(Path.GetFileName(file),"^"+Regex.Escape(name)+@"\.native-[a-f0-9]{32}\.tmp$"))continue;
     if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked staging file");
@@ -1049,21 +1049,43 @@ internal static class NativeReadServer {
  static readonly Dictionary<string,string> PhotoTypes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){{".jpg","image/jpeg"},{".jpeg","image/jpeg"},{".png","image/png"},{".webp","image/webp"},{".gif","image/gif"},{".bmp","image/bmp"}};
  static string photoFolder="";
  static List<string> photoFiles=new List<string>();
- static bool SafePhotoPath(string path,bool directory){
+ // Only the trusted native chooser may grant an external local folder.
+ // Fixture mode still has the original isolated album boundary.
+ static bool LivePhotoEnabled(){
+  string flag=Path.Combine(labRoot,"photo-picker-live.flag");
+  return File.Exists(flag)&&(File.GetAttributes(flag)&FileAttributes.ReparsePoint)==0&&!File.Exists(Path.Combine(labRoot,"photo-picker-result.txt"));
+ }
+ static string LivePhotoFolder(){
+  if(!LivePhotoEnabled())return "";
+  byte[] raw=Read("photo-live-folder.txt");return raw==null||raw.Length>32768?"":Utf8.GetString(raw).TrimStart('\uFEFF').Trim();
+ }
+ static bool SafeLocalPhotoPath(string path,bool directory){
   try{
-   string full=Path.GetFullPath(path),allowed=Path.GetFullPath(Path.Combine(labRoot,"photo-album")).TrimEnd(Path.DirectorySeparatorChar);
-   // Lab isolation is stricter than production: never inspect arbitrary host folders.
-   if(!full.Equals(allowed,StringComparison.OrdinalIgnoreCase)&&!full.StartsWith(allowed+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))return false;
+   if(String.IsNullOrWhiteSpace(path)||!Regex.IsMatch(path,@"\A[A-Za-z]:\\")||path.IndexOf(':',2)>=0)return false;
+   string full=Path.GetFullPath(path),driveRoot=Path.GetPathRoot(full);
+   if(String.IsNullOrEmpty(driveRoot)||full.Equals(driveRoot,StringComparison.OrdinalIgnoreCase))return false;
+   var drive=new DriveInfo(driveRoot);
+   if(drive.DriveType!=DriveType.Fixed&&drive.DriveType!=DriveType.Removable)return false;
    string cursor=full;
    while(true){
     var attr=File.GetAttributes(cursor);if((attr&FileAttributes.ReparsePoint)!=0)return false;
     if(cursor==full&&directory!=((attr&FileAttributes.Directory)!=0))return false;
-    if(cursor.Equals(allowed,StringComparison.OrdinalIgnoreCase))break;
+    if(cursor.Equals(driveRoot,StringComparison.OrdinalIgnoreCase))return true;
     cursor=Path.GetDirectoryName(cursor);if(String.IsNullOrEmpty(cursor))return false;
-   }return true;
+   }
+  }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}catch(ArgumentException){return false;}catch(NotSupportedException){return false;}
+ }
+ static bool SafePhotoPath(string path,bool directory){
+  try{
+   if(!SafeLocalPhotoPath(path,directory))return false;
+   string full=Path.GetFullPath(path);
+   string grant=LivePhotoFolder();
+   string allowed=Path.GetFullPath(grant!=""?grant:Path.Combine(labRoot,"photo-album")).TrimEnd(Path.DirectorySeparatorChar);
+   return full.TrimEnd(Path.DirectorySeparatorChar).Equals(allowed,StringComparison.OrdinalIgnoreCase)||full.StartsWith(allowed+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
   }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}catch(ArgumentException){return false;}
  }
  static string SelectedPhotoFolder(){
+  string live=LivePhotoFolder();if(live!="")return live;
   byte[] raw=Read("photos.txt");return raw==null?"":Utf8.GetString(raw).TrimStart('\uFEFF').Trim();
  }
  static Dictionary<string,object> RefreshPhotos(){
@@ -1105,7 +1127,7 @@ internal static class NativeReadServer {
      dialog.Description="대시보드 사진첩에 표시할 사진 폴더를 고르세요. 하위 폴더의 사진도 함께 표시됩니다.";
      dialog.ShowNewFolderButton=false;
      string old=SelectedPhotoFolder();
-     dialog.SelectedPath=SafePhotoPath(old,true)?old:Path.Combine(labRoot,"photo-album");
+     dialog.SelectedPath=SafePhotoPath(old,true)?old:Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
      owner.Show();owner.Activate();
      if(dialog.ShowDialog(owner)==System.Windows.Forms.DialogResult.OK)selected=dialog.SelectedPath;
      owner.Close();
@@ -1130,8 +1152,8 @@ internal static class NativeReadServer {
      if(hasFixture==hasInteractive||(hasFixture&&(File.GetAttributes(fixture)&FileAttributes.ReparsePoint)!=0)||(hasInteractive&&(File.GetAttributes(interactive)&FileAttributes.ReparsePoint)!=0)){Json(s,"503 Service Unavailable","{\"error\":\"picker unavailable\"}");return;}
      string folder=hasFixture?File.ReadAllText(fixture).Trim():NativePhotoPicker();
      if(!String.IsNullOrEmpty(folder)){
-      if(!SafePhotoPath(folder,true)){Json(s,"400 Bad Request","{\"error\":\"invalid folder\"}");return;}
-      AtomicWrite("photos.txt",Utf8.GetBytes(Path.GetFullPath(folder)));
+      if(!(hasFixture?SafePhotoPath(folder,true):SafeLocalPhotoPath(folder,true))){Json(s,"400 Bad Request","{\"error\":\"invalid folder\"}");return;}
+      AtomicWrite(hasFixture?"photos.txt":"photo-live-folder.txt",Utf8.GetBytes(Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar)));
      }
      Json(s,"200 OK",Serializer().Serialize(RefreshPhotos()));return;
     }
