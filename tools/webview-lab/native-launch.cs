@@ -114,7 +114,13 @@ internal sealed class NativeBoardLaunch : Form {
         ConfigureBoardTray();
 #endif
         browser.Dock=DockStyle.Fill;Controls.Add(browser);
-        Shown+=async(s,e)=>{try{await StartBoard();}catch(Exception ex){Finish(1,"FAIL "+ex.Message);}};
+        Shown+=async(s,e)=>{try{await StartBoard();}catch(Exception ex){
+#if NATIVE_FIELD_MIGRATION_TEST
+            // Record exception type and phase for the disposable fixture only.
+            ServerLog("native-migration-trace.log","FAIL "+ex.GetType().Name+": "+ex.Message);
+#endif
+            Finish(1,"FAIL "+ex.Message);
+        }};
         FormClosing+=(s,e)=>{NativeShareInput.Stop();
 #if NATIVE_FIELD_PILOT
             if(!closing&&published)exitCode=0;
@@ -796,6 +802,9 @@ internal sealed class NativeBoardLaunch : Form {
             profile=Path.Combine(root,migrationProfile);
             File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".attempt"),migrationProfile);
         }
+#if NATIVE_FIELD_MIGRATION_TEST
+        ServerLog("native-migration-trace.log","create isolated WebView2 profile");
+#endif
         var env=await CoreWebView2Environment.CreateAsync(null,profile);
         await browser.EnsureCoreWebView2Async(env);
         var core=browser.CoreWebView2;
@@ -1095,6 +1104,9 @@ internal sealed class NativeBoardLaunch : Form {
         File.WriteAllText(Path.Combine(root,"native-launch.ready"),mode+" "+Process.GetCurrentProcess().Id+" "+Handle.ToInt64());
     }
     async Task VerifyMigration(CoreWebView2 core){
+#if NATIVE_FIELD_MIGRATION_TEST
+        ServerLog("native-migration-trace.log","open transfer envelope");
+#endif
         string input=Path.Combine(root,"migration-"+migrationSource+".json");
         Require(new FileInfo(input).Length<=192L*1024*1024,"transfer too large");
         string data=File.ReadAllText(input,Encoding.Unicode);
@@ -1105,6 +1117,9 @@ internal sealed class NativeBoardLaunch : Form {
         core.NavigationCompleted+=handler;core.Navigate(Origin+"/__lab_migration");
         Require(await Task.WhenAny(loaded.Task,Task.Delay(10000))==loaded.Task&&await loaded.Task,"migration neutral page");
         core.NavigationCompleted-=handler;
+#if NATIVE_FIELD_MIGRATION_TEST
+        ServerLog("native-migration-trace.log","neutral origin loaded; initialize transfer script");
+#endif
         await core.ExecuteScriptAsync(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"migration-transfer.js")));
         Require(await core.ExecuteScriptAsync("globalThis.__migrationParts=[];true")=="true","chunk initialization");
         int chunks=0;
@@ -1129,6 +1144,9 @@ internal sealed class NativeBoardLaunch : Form {
         for(int i=0;i<1200;i++){title=await core.ExecuteScriptAsync("document.title");if(title.Contains("migration-ok"))break;if(title.Contains("migration-fail"))throw new IOException(title);await Task.Delay(100);}
         migrationServing=false;
         Require(title.Contains("migration-ok"),"migration timeout");
+#if NATIVE_FIELD_MIGRATION_TEST
+        ServerLog("native-migration-trace.log","storage readback passed");
+#endif
         File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".binary-count"),migrationBinaryRequests.ToString());
         File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".result"),first?"PASS exact import and readback":"PASS repeated launch preserves user edit and IndexedDB blobs");
     }
