@@ -59,7 +59,7 @@ try{
  if((Get-Content -LiteralPath (Join-Path $root 'field-pilot.flag') -Raw) -cne '1.66.43-field-a1'){throw 'Pilot identity mismatch'}
  Verify-Payload $root
  $env:HOJA_LAB_ROOT=$root;$env:LOCALAPPDATA=Join-Path $root 'local'
- foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-read-server.ready','native-read-server.stop','field-book-live.flag','media-download-live.flag','field-provider-live.flag','field-audio-live.flag','field-system-live.flag','system-open-live.flag','field-transfer-live.flag','photo-picker-live.flag','neis-live.flag','field-manager-live.flag','manager.static.ready','manager.static.stop','game.static.ready','game.static.stop','field-smoke.flag','field-game-smoke.result','field-8a-api.result','field-coin-smoke.trigger','field-coin-smoke.result','field-manager-roster.pass','field-presentation-smoke.trigger','field-presentation-smoke.result')){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
+ foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','native-read-server.ready','native-read-server.stop','field-book-live.flag','media-download-live.flag','field-provider-live.flag','field-audio-live.flag','field-system-live.flag','system-open-live.flag','field-transfer-live.flag','photo-picker-live.flag','neis-live.flag','field-manager-live.flag','manager.static.ready','manager.static.stop','game.static.ready','game.static.stop','field-smoke.flag','field-game-smoke.result','field-8a-api.result','field-coin-smoke.trigger','field-coin-smoke.result','field-manager-roster.pass','field-presentation-smoke.trigger','field-presentation-smoke.result')){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
  if($online){Set-Content -LiteralPath (Join-Path $root 'field-online.flag') 'explicit-online-pilot' -Encoding ASCII}
  foreach($name in @('coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag')){Set-Content -LiteralPath (Join-Path $root $name) 'isolated-field-data' -Encoding ASCII}
  if($LiveBook){Set-Content -LiteralPath (Join-Path $root 'field-book-live.flag') 'explicit' -Encoding ASCII}
@@ -184,6 +184,13 @@ try{
  }
  while(!$board.WaitForExit(500)){if($server.HasExited){throw 'Pilot server exited'};foreach($proc in $static.Values){if($proc.HasExited){throw 'Static pilot server exited'}}}
  if($board.ExitCode -ne 0){throw "Pilot launcher exit: $($board.ExitCode)"}
+ if($Smoke){
+  $shutdownResult=Join-Path $root 'native-browser-shutdown.result'
+  if(!(Test-Path -LiteralPath $shutdownResult -PathType Leaf)){throw 'Phase 8B browser shutdown evidence missing'}
+  $shutdownText=(Get-Content -LiteralPath $shutdownResult -Raw -Encoding UTF8).Trim()
+  if($shutdownText -cne 'PASS owned WebView2 browser exited'){throw ('Phase 8B browser shutdown: '+$shutdownText)}
+  Write-Host ('Phase 8B: '+$shutdownText)
+ }
  Write-Host 'PASS isolated field pilot dashboard launch and close'
 }finally{
  if($board -and !$board.HasExited){Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII;if(!$board.WaitForExit(15000)){$board.Kill();$board.WaitForExit()}}
