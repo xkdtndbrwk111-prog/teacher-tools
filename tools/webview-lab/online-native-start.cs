@@ -519,7 +519,7 @@ internal static class OnlineNativeStart {
    while(!board.WaitForExit(200))Require(!server.HasExited,"Owned server exited");
    Require(board.ExitCode==0,"Board failed");
   }finally{
-   try{Stop(board,Path.Combine(root,"native-launch.stop"),5000);}
+   try{Stop(board,Path.Combine(root,"native-launch.stop"),15000);}
    finally{try{Stop(server,Path.Combine(root,"native-read-server.stop"),15000);}finally{CloseHandle(job);}}
   }
  }
