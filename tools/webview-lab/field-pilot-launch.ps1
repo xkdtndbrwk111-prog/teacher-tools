@@ -123,6 +123,30 @@ try{
   foreach($name in @('field-book-live.flag','media-download-live.flag','field-provider-live.flag','field-audio-live.flag','field-system-live.flag','system-open-live.flag','field-transfer-live.flag','neis-live.flag','book-state-fixture.flag','media-download-fixture.flag','audio-fixture.flag')){
    if(Test-Path -LiteralPath (Join-Path $root $name)){throw ('Unexpected field activation: '+$name)}
   }
+  if(!$online -and $Mode -eq 'window' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MANAGER_SMOKE){
+   # Actual Windows sharing violation: lock only the isolated board mode file.
+   $modePath=Join-Path $root 'local/TeacherToolsLocal/board-mode.json'
+   $heartbeatLog=Join-Path $root 'native-heartbeat.log'
+   Remove-Item -LiteralPath $heartbeatLog -Force -ErrorAction SilentlyContinue
+   $locked=[IO.File]::Open($modePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
+   try{
+    for($i=0;$i -lt 30;$i++){
+     if($board.HasExited -or $server.HasExited){throw 'Board/server exited during heartbeat lock'}
+     if((Test-Path -LiteralPath $heartbeatLog) -and (Get-Content -LiteralPath $heartbeatLog -Raw) -match 'RETRY mode publish'){break}
+     Start-Sleep -Milliseconds 200
+    }
+    if(!(Test-Path -LiteralPath $heartbeatLog) -or (Get-Content -LiteralPath $heartbeatLog -Raw) -notmatch 'RETRY mode publish'){throw 'Heartbeat sharing violation not observed'}
+   }finally{$locked.Dispose()}
+   for($i=0;$i -lt 30;$i++){
+    if($board.HasExited -or $server.HasExited){throw 'Board/server exited after heartbeat unlock'}
+    if((Get-Content -LiteralPath $heartbeatLog -Raw) -match 'RECOVERED mode publish'){break}
+    Start-Sleep -Milliseconds 200
+   }
+   if((Get-Content -LiteralPath $heartbeatLog -Raw) -notmatch 'RECOVERED mode publish'){throw 'Heartbeat recovery not observed'}
+   $modeRecord=Get-Content -LiteralPath $modePath -Raw|ConvertFrom-Json
+   if($modeRecord.pid -ne $board.Id -or $modeRecord.mode -cne 'window'){throw 'Heartbeat ownership changed'}
+   Write-Host 'PASS Phase 8B actual locked mode file, board/server survive and heartbeat recovers'
+  }
   $headers=@{'Sec-Fetch-Site'='same-origin';'Origin'=$boardOrigin}
   $health=Invoke-RestMethod -Uri ($boardOrigin+'/health') -TimeoutSec 3
   if($health.service -cne 'teacher-tools-local'){throw 'Field service identity'}
