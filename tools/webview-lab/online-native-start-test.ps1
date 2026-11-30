@@ -243,7 +243,11 @@ Set-Content -LiteralPath (Join-Path $media 'video.keep') 'media-retained'
 $serverScript=Join-Path $legacy 'server.ps1'
 $watchScript=Join-Path $legacy 'board-heartbeat.ps1'
 $otherScript=Join-Path $env:LOCALAPPDATA 'unrelated.ps1'
-Set-Content -LiteralPath $serverScript '$l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,17439);$l.Start();while($true){Start-Sleep -Milliseconds 200}'
+# Real pinned PowerShell server in a disposable profile; no real user data.
+$legacyRuntime=Join-Path $PSScriptRoot '../../runtime-src/system'
+foreach($name in @('server.ps1','runtime.ps1','presentation-server.ps1','speaker.ps1','release.json','dashboard.html')){
+ Copy-Item -LiteralPath (Join-Path $legacyRuntime $name) -Destination (Join-Path $legacy $name) -Force
+}
 Set-Content -LiteralPath $watchScript 'while($true){Start-Sleep -Milliseconds 200}'
 Copy-Item -LiteralPath $watchScript -Destination $otherScript
 $shell=New-Object -ComObject WScript.Shell
@@ -272,6 +276,8 @@ try{
  foreach($proc in @($server,$watcher,$unrelated)){$null=$proc.Handle}
  for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){Start-Sleep -Milliseconds 200}
  if(!(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue)){throw 'Legacy fixture listener missing'}
+ $legacyHealth=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
+ if($legacyHealth.service -cne 'teacher-tools-local'){throw 'Actual legacy health identity mismatch'}
  $p=Start-Process -FilePath $setup -PassThru
  if(!$p.WaitForExit(120000)){$p.Kill();throw 'Legacy migration timed out'}
  if($p.ExitCode -ne 0){throw ('Legacy migration failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue))}
@@ -291,7 +297,14 @@ try{
   $dst=Join-Path $root ('local/TeacherToolsLocal/'+$name)
   if(!(Test-Path -LiteralPath $dst) -or (Get-FileHash -LiteralPath $src).Hash -cne (Get-FileHash -LiteralPath $dst).Hash){throw "Legacy server file mismatch: $name"}
  }
- Write-Host 'PASS Phase 8B five synthetic legacy server files restored and exact hashes preserved after board startup'
+ $exports=@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*')
+ if($exports.Count -ne 1){throw 'Legacy API export evidence missing or ambiguous'}
+ $export=Get-Content -LiteralPath (Join-Path $exports[0].FullName 'server-files.json') -Raw -Encoding UTF8|ConvertFrom-Json
+ foreach($name in $legacyFiles.Keys){
+  $src=Join-Path $retired[0].FullName ('TeacherToolsLocal/'+$name)
+  if($export.files.$name -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($src))){throw "Legacy HTTP export mismatch: $name"}
+ }
+ Write-Host 'PASS Phase 8B actual legacy PowerShell API export, five-file native restore and exact hashes preserved after board startup'
  Write-Host 'PASS no-argument legacy retirement, verified process ownership, unrelated listener refusal, shortcut and profile backup, media preserved and native startup'
 }finally{
  Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue
