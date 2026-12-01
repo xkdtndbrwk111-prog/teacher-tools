@@ -49,7 +49,22 @@ try{
   if(!$set.ok){throw 'Manual region rejected'}
   Write-Host 'PASS native public-region setting'
   $forecast=LocalGet '/api/weather?fresh=1'
-  if(!$forecast.weather -or $forecast.source -cne 'Open-Meteo' -or $forecast.stale){$errors.Add('native live forecast');Write-Host 'FAIL native live forecast'}
+  if(!$forecast.weather -or $forecast.source -cne 'Open-Meteo' -or $forecast.stale){
+   $errors.Add('native live forecast');Write-Host 'FAIL native live forecast'
+   # Diagnostic only: identical public region and forecast fields, independent
+   # PowerShell HTTP client. Never convert a native failure into a PASS.
+   $clock=[Diagnostics.Stopwatch]::StartNew()
+   try{
+    $forecastUri='https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current=temperature_2m,weather_code,wind_speed_10m,precipitation&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=5'
+    $directForecast=Invoke-RestMethod -Uri $forecastUri -TimeoutSec 15 -UserAgent 'HOJA-Board-CI-diagnostic'
+    if(!$directForecast.current -or !$directForecast.hourly -or !$directForecast.daily){throw 'Direct forecast schema incomplete'}
+    Write-Host ('DIAGNOSTIC direct Open-Meteo forecast reachable; native failure remains; elapsedMs='+$clock.ElapsedMilliseconds)
+   }catch{
+    $httpStatus='none'
+    if($_.Exception.Response){try{$httpStatus=[string][int]$_.Exception.Response.StatusCode}catch{}}
+    Write-Host ('DIAGNOSTIC direct Open-Meteo forecast unavailable; errorType='+$_.Exception.GetType().Name+' http='+$httpStatus+' elapsedMs='+$clock.ElapsedMilliseconds)
+   }finally{$clock.Stop()}
+  }
   else{Write-Host 'PASS packaged native actual HTTPS forecast'}
   if(!$forecast.air -or $forecast.airStale){$errors.Add('native live air quality');Write-Host 'FAIL native live air quality'}
   else{Write-Host 'PASS packaged native actual HTTPS air quality'}
