@@ -1109,9 +1109,16 @@ internal static class OnlineNativeStart {
        string output=ExportStagedBrowser(root,fullBrowserStage,fullBrowserSource);
        AttachBrowserExport(root,fullBrowserSource,output);
        ImportAndPromote(root,fullBrowserSource);
+       File.WriteAllText(Path.Combine(root,"field-promoted-profile.verify"),fullBrowserSource+"-original",new UTF8Encoding(false));
       }
       if(ciDoubleClick&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="after-server-restore")throw new IOException("CI injected failure after verified server restore");
      });
+     if(fullBrowserStage!=null){
+      string probe=Path.Combine(root,"field-promoted-profile.verify"),receipt=Path.Combine(root,"field-promoted-profile.result");
+      Plain(receipt);Require(File.ReadAllText(receipt).Trim()=="PASS ordinary board reads promoted "+fullBrowserSource+" profile","Migrated dashboard readback");
+      string shutdown=Path.Combine(root,"native-browser-shutdown.result");Plain(shutdown);Require(File.ReadAllText(shutdown).Trim()=="PASS owned WebView2 browser exited","Migrated board graceful exit");
+      Plain(probe);File.Delete(probe);
+     }
      File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");
      if(legacyTx!=null){
       // No new shortcut is published before the candidate has closed safely.
