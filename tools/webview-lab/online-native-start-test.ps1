@@ -323,6 +323,22 @@ if((Get-FileHash -LiteralPath $receipt).Hash -cne $beforeReceipt -or (Get-Conten
 if((Get-Content -LiteralPath (Join-Path $root 'native-privacy-reset.result') -Raw) -cne 'PASS scoped active-profile reset; signed inventory preserved'){throw 'Reset receipt missing'}
 Write-Host 'PASS Phase 8B scoped privacy reset with junction refusal, exact signed inventory and external media preserved'
 
+# Reopen the actual installed board after reset, using the same signed inventory.
+$probe=Join-Path $root 'update-profile-probe'
+$reopen=Join-Path $root 'native-privacy-reopen.result'
+Remove-Item -LiteralPath $reopen -Force -ErrorAction SilentlyContinue
+[IO.File]::WriteAllText($probe,'empty',[Text.UTF8Encoding]::new($false))
+try{
+ $p=Start-Process -FilePath $installed -ArgumentList '--ci-installed window' -PassThru
+ try{if(!$p.WaitForExit(120000)){$p.Kill();throw 'Post-reset reopen timeout'};if($p.ExitCode -ne 0){throw ('Post-reset reopen failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -Raw -ErrorAction SilentlyContinue))}}finally{$p.Dispose()}
+ if((Get-Content -LiteralPath $reopen -Raw) -cne 'PASS real dashboard fresh memo and first-run school setup'){throw 'Post-reset dashboard evidence'}
+ if((Get-Content -LiteralPath (Join-Path $root 'native-current-version.result') -Raw).Trim() -cne '1.66.44'){throw 'Reset reopen changed verified release'}
+ if((Get-FileHash -LiteralPath $receipt).Hash -cne $beforeReceipt){throw 'Reset reopen changed signed receipt'}
+ foreach($name in @('school.json','seating.json','coins.log','notice.log')){if(Test-Path -LiteralPath (Join-Path $runtime $name)){throw 'Previous classroom data reappeared'}}
+ if(!(Test-Path -LiteralPath (Join-Path $root 'native-profile') -PathType Container)){throw 'Fresh browser profile missing'}
+ Write-Host 'PASS Phase 8B post-reset actual signed board reopen, clean memo and school onboarding'
+}finally{Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue}
+
 
 # Actual no-argument fresh migration, with disposable legacy installation.
 $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('native-retire-'+[guid]::NewGuid().ToString('N'))

@@ -1044,11 +1044,21 @@ internal sealed class NativeBoardLaunch : Form {
         string profileProbe=Path.Combine(root,"update-profile-probe");
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(profileProbe)){
             string probe=File.ReadAllText(profileProbe).Trim();
-            Require(probe=="seed"||probe=="verify","invalid update profile probe");
+            Require(probe=="seed"||probe=="verify"||probe=="empty","invalid update profile probe");
             if(probe=="seed")
                 Require(await core.ExecuteScriptAsync("(()=>{const el=document.getElementById('notes');el.value='LAB update memo';el.dispatchEvent(new Event('input',{bubbles:true}));return localStorage.getItem('teacher-note')===el.value})()")=="true","seed update profile memo");
-            else
+            else if(probe=="verify")
                 Require(await core.ExecuteScriptAsync("document.getElementById('notes').value==='LAB update memo'&&localStorage.getItem('teacher-note')==='LAB update memo'")=="true","preserved update profile memo");
+            else{
+                // Real post-reset board, no mutation of storage or onboarding.
+                bool fresh=false;
+                for(int poll=0;poll<80&&!fresh;poll++){
+                    fresh=await core.ExecuteScriptAsync("(()=>{const n=document.getElementById('notes'),v=localStorage.getItem('teacher-note');return !!n&&n.value!=='LAB update memo'&&(v===null||v==='')&&document.getElementById('schoolSetup')?.open===true})()")=="true";
+                    if(!fresh)await Task.Delay(150);
+                }
+                Require(fresh,"fresh profile memo and school onboarding");
+                File.WriteAllText(Path.Combine(root,"native-privacy-reopen.result"),"PASS real dashboard fresh memo and first-run school setup");
+            }
         }
         if(migrationSource!=null){
             string note=migrationFirst?"LAB 메모":"LAB updated after migration";
