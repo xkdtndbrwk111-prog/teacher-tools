@@ -147,7 +147,7 @@ internal sealed class NativeBoardLaunch : Form {
             #if NATIVE_FIELD_PILOT
             RefreshModeHeartbeat();
             ConsumeOpenExisting();
-            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"field-smoke.flag"))){
+            if(FieldSmokeAllowed()){
                 string crashProbe=Path.Combine(root,"field-renderer-crash.trigger");
                 if(File.Exists(crashProbe)){
                     File.Delete(crashProbe);
@@ -176,11 +176,11 @@ internal sealed class NativeBoardLaunch : Form {
 #else
             if(mode=="wallpaper")ConsumeShareRestart();
             string presentProbe=Path.Combine(root,"field-presentation-smoke.trigger");
-            if(File.Exists(Path.Combine(root,"field-smoke.flag"))&&File.Exists(presentProbe)){
+            if(FieldSmokeAllowed()&&File.Exists(presentProbe)){
                 File.Delete(presentProbe);DumpFieldPresentation();
             }
             string coinProbe=Path.Combine(root,"field-coin-smoke.trigger");
-            if(File.Exists(Path.Combine(root,"field-smoke.flag"))&&File.Exists(coinProbe)){File.Delete(coinProbe);VerifyFieldCoins();}
+            if(FieldSmokeAllowed()&&File.Exists(coinProbe)){File.Delete(coinProbe);VerifyFieldCoins();}
 #endif
 #endif
         }catch(Exception ex){Finish(1,"FAIL heartbeat "+ex.Message);}};
@@ -540,6 +540,11 @@ internal sealed class NativeBoardLaunch : Form {
             return matches.Count==0?0:Int32.Parse(matches[0].Groups[1].Value);
         }
     }
+    bool FieldSmokeAllowed(){
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"||!File.Exists(Path.Combine(root,"field-smoke.flag")))return false;
+        string temp=Environment.GetEnvironmentVariable("RUNNER_TEMP");
+        return !String.IsNullOrEmpty(temp)&&root.StartsWith(Path.GetFullPath(temp).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
+    }
     void ServerLog(string filename,string line){
         if(line==null)return;
         lock(logLock){try{File.AppendAllText(Path.Combine(root,filename),line+Environment.NewLine,new UTF8Encoding(false));}catch{}}
@@ -853,7 +858,7 @@ internal sealed class NativeBoardLaunch : Form {
         // Never search by executable name or terminate an unrelated browser.
         ownedBrowserProcess=Process.GetProcessById(checked((int)core.BrowserProcessId));
         var browserProcessHandle=ownedBrowserProcess.Handle;
-        if(File.Exists(Path.Combine(root,"field-smoke.flag"))){
+        if(FieldSmokeAllowed()){
             await core.AddScriptToExecuteOnDocumentCreatedAsync(@"(()=>{
               if(location.origin!=='"+Origin+@"'||window.parent!==window)return;
               const log=[];window.__fieldPresentationTraceLog=log;
@@ -864,7 +869,7 @@ internal sealed class NativeBoardLaunch : Form {
               addEventListener('message',e=>{if(e.origin===location.origin&&e.source===document.getElementById('ttPresentationFrame')?.contentWindow&&['tt-present-ready','tt-present-rendered','tt-present-error'].includes(e.data?.type))window.__fieldPresentationTrace(e.data.type)});
             })()");
         }
-        if(File.Exists(Path.Combine(root,"field-smoke.flag")))core.FrameCreated+=(s,e)=>{
+        if(FieldSmokeAllowed())core.FrameCreated+=(s,e)=>{
             var f=e.Frame;
             f.NavigationStarting+=(x,y)=>{if(FieldGame(y.Uri))fieldGameFrame=f;if(CanvaBenchDocument(y.Uri)){canvaBenchFrame=f;canvaBenchNavigation="started";}};
             f.NavigationCompleted+=(x,y)=>{if(Object.ReferenceEquals(canvaBenchFrame,f))canvaBenchNavigation=y.IsSuccess?"success":y.WebErrorStatus.ToString();};
@@ -1015,7 +1020,7 @@ internal sealed class NativeBoardLaunch : Form {
         Require(await core.ExecuteScriptAsync("!!document.getElementById('openMiniGames')&&document.documentElement.outerHTML.includes('"+DisplayVersion+"')")=="true","real dashboard identity");
         // Explicit isolated update fixture: exercise actual dashboard memo persistence.
         string profileProbe=Path.Combine(root,"update-profile-probe");
-        if(File.Exists(profileProbe)){
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(profileProbe)){
             string probe=File.ReadAllText(profileProbe).Trim();
             Require(probe=="seed"||probe=="verify","invalid update profile probe");
             if(probe=="seed")
@@ -1078,7 +1083,7 @@ internal sealed class NativeBoardLaunch : Form {
             Finish(0,"PASS immediate shutdown cycle "+cycle);
             return;
         }
-        if(File.Exists(Path.Combine(root,"field-smoke.flag"))){
+        if(FieldSmokeAllowed()){
             // CI first prepares an isolated school through the real server API.
             // Wait for the original school.js to finish initializing; do not dismiss
             // the onboarding dialog or bypass the presentation busy protection.
@@ -1280,7 +1285,7 @@ internal sealed class NativeBoardLaunch : Form {
             if(closing||IsDisposed)return;
             var identity=core.ExecuteScriptAsync("!!document.getElementById('openMiniGames')&&document.documentElement.outerHTML.includes('"+DisplayVersion+"')");
             Require(await Task.WhenAny(identity,Task.Delay(10000))==identity&&await identity=="true","renderer reload dashboard identity");
-            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"field-smoke.flag"))&&File.Exists(Path.Combine(root,"field-renderer-crash.verify"))){
+            if(FieldSmokeAllowed()&&File.Exists(Path.Combine(root,"field-renderer-crash.verify"))){
                 var memo=core.ExecuteScriptAsync("document.getElementById('notes').value==='LAB renderer recovery memo'&&localStorage.getItem('teacher-note')==='LAB renderer recovery memo'");
                 Require(await Task.WhenAny(memo,Task.Delay(10000))==memo&&await memo=="true","renderer recovery memo");
                 File.WriteAllText(Path.Combine(root,"field-renderer-crash.result"),"PASS real renderer crash, dashboard reload and memo readback");
@@ -1314,12 +1319,14 @@ internal sealed class NativeBoardLaunch : Form {
         if(displayRefreshFailures<Int32.MaxValue)displayRefreshFailures++;
         if(displayRefreshFailures==1||displayRefreshFailures%60==0)ServerLog("native-display.log","RETRY display refresh "+ex.GetType().Name+" failures="+displayRefreshFailures);
     }
+    DateTime lastModeHeartbeatUtc=DateTime.MinValue;
     void RefreshModeHeartbeat(){
         // Only refresh an already established ownership record. Initial publish
         // remains strict; a temporarily locked mode file must not close the board.
         Require(published,"heartbeat before initial mode publish");
+        if(heartbeatPublishFailures==0&&(DateTime.UtcNow-lastModeHeartbeatUtc).TotalMilliseconds<1900)return;
         try{
-            Publish();
+            Publish();lastModeHeartbeatUtc=DateTime.UtcNow;
             if(heartbeatPublishFailures>0)ServerLog("native-heartbeat.log","RECOVERED mode publish after "+heartbeatPublishFailures+" failures");
             heartbeatPublishFailures=0;
         }catch(IOException ex){RecordModeHeartbeatFailure(ex);}

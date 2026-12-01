@@ -1,4 +1,4 @@
-param([string]$Output=(Join-Path $env:RUNNER_TEMP 'HOJA-WebView2-FieldPilot-A1'),[switch]$OnlineCandidate)
+﻿param([string]$Output=(Join-Path $env:RUNNER_TEMP 'HOJA-WebView2-FieldPilot-A1'),[switch]$OnlineCandidate)
 $ErrorActionPreference='Stop'
 if(Test-Path -LiteralPath $Output){throw 'Output already exists'}
 $repo=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent

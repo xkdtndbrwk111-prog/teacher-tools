@@ -1569,6 +1569,11 @@ internal static class NativeReadServer {
   }else if(b.ReaderJob!=IntPtr.Zero){CloseHandle(b.ReaderJob);b.ReaderJob=IntPtr.Zero;}
  }
  static bool BookStageEnabled(){return FieldBookLive()||File.Exists(Path.Combine(labRoot,"book-bundle-fixture.flag"));}
+ static void ValidateClosedBookTree(string path){
+  if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked book stage");
+  foreach(string file in Directory.GetFiles(path))if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked book stage file");
+  foreach(string dir in Directory.GetDirectories(path))ValidateClosedBookTree(dir);
+ }
  static void DeleteClosedBookTree(string path){
   if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked book stage");
   foreach(string file in Directory.GetFiles(path)){if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked book stage file");File.Delete(file);}
@@ -1584,7 +1589,7 @@ internal static class NativeReadServer {
    closed.Add(dir);
   }
   closed.Sort((a,b)=>File.GetLastWriteTimeUtc(Path.Combine(b.FullName,"native-closed.marker")).CompareTo(File.GetLastWriteTimeUtc(Path.Combine(a.FullName,"native-closed.marker"))));
-  for(int i=2;i<closed.Count;i++)try{DeleteClosedBookTree(closed[i].FullName);}catch(IOException){}catch(UnauthorizedAccessException){}
+  for(int i=2;i<closed.Count;i++)try{ValidateClosedBookTree(closed[i].FullName);DeleteClosedBookTree(closed[i].FullName);}catch(IOException){}catch(UnauthorizedAccessException){}
  }
  static string StageBookBundle(string token){
   byte[] bundle=Read("asset-book-reader-host.zip");
@@ -1592,7 +1597,7 @@ internal static class NativeReadServer {
   string sessions=Path.Combine(root,"book-reader-sessions");
   if(File.Exists(sessions)||(Directory.Exists(sessions)&&(File.GetAttributes(sessions)&FileAttributes.ReparsePoint)!=0))throw new IOException("Linked reader sessions");
   Directory.CreateDirectory(sessions);
-  if(FieldBookLive())PruneClosedBookStages(sessions);
+  if(FieldBookLive())try{PruneClosedBookStages(sessions);}catch(IOException){}catch(UnauthorizedAccessException){}
   string dir=Path.Combine(sessions,token);
   if(Directory.Exists(dir)||File.Exists(dir))throw new IOException("Stage collision");
   Directory.CreateDirectory(dir);

@@ -732,7 +732,9 @@ internal static class OnlineNativeStart {
   int firstBoardPid=0,serverPid=0;
   foreach(string name in new[]{"field-pilot.flag","field-online.flag","coin-write-fixture.flag","media-read-fixture.flag","media-write-fixture.flag"})WriteFlag(root,name);
   if(!ci)foreach(string name in new[]{"field-provider-live.flag","neis-live.flag","field-book-live.flag","field-audio-live.flag","field-system-live.flag","system-open-live.flag","photo-picker-live.flag","field-manager-live.flag","field-transfer-live.flag"})WriteFlag(root,name);
-  // Live download remains off until the native media worker is implemented.
+  // Normal installed candidate only: native worker still requires the
+  // existing same-origin token and explicit user authorization.
+  if(!ci)WriteFlag(root,"media-download-live.flag");
   IntPtr job=CreateJobObject(IntPtr.Zero,null);Require(job!=IntPtr.Zero,"Create owned job failed");
   Process server=null,board=null;
   try{

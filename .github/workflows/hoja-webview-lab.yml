@@ -64,7 +64,7 @@ jobs:
           Write-Host 'FIELD GATES REMAIN: actual Canva/account, actual external video download, physical display/input/audio and installed production candidate'
   field-pilot:
     name: Phase 6A isolated installable field pilot
-    needs: [phase5-gate]
+    # Independent runner; final 6E/7E still require the original 5D gate.
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -141,7 +141,7 @@ jobs:
           Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'Automated candidate ready. Production release remains blocked pending Phase 6B/6C/6D field acceptance and signed update approval.'
   phase7a-online:
     name: Phase 7A actual online candidate (not production)
-    needs: [phase5-gate]
+    # Independent runner; final 7E still requires the original 5D gate.
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
