@@ -855,6 +855,12 @@ internal static class OnlineNativeStart {
    string package=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);Plain(package);
    var manifest=Load(Path.Combine(package,"manifest.json"));
    Verify(lab,manifest);
+   ImportAndPromote(lab,source);
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("CI import failed: "+e.GetType().Name+": "+e.Message);return 1;}
+ }
+ static void ImportAndPromote(string lab,string source){
+   Require(source=="chrome"||source=="edge","Browser source");
    string host=Path.Combine(lab,"bin","HOJA-Migration.exe");Plain(host);
    string snapshot=Path.Combine(lab,"migration-"+source+".json"),marker=Path.Combine(lab,"migration-"+source+".done");
    string result=Path.Combine(lab,"native-launch.result"),shutdown=Path.Combine(lab,"native-browser-shutdown.result");
@@ -869,7 +875,9 @@ internal static class OnlineNativeStart {
    try{
     var info=new Extended();info.Basic.Flags=0x2000;
     Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Import job limits");
-    child=Process.Start(new ProcessStartInfo(host,"--lab-launch-import window "+source){UseShellExecute=false,WorkingDirectory=lab});
+    var start=new ProcessStartInfo(host,"--lab-launch-import window "+source){UseShellExecute=false,WorkingDirectory=lab};
+    start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
+    child=Process.Start(start);
     Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Import child ownership");
     Require(child.WaitForExit(180000)&&child.ExitCode==0,"Generic import child failed");
     Plain(marker);Plain(result);Plain(shutdown);
@@ -885,7 +893,9 @@ internal static class OnlineNativeStart {
     child.Dispose();child=null;
     Directory.Move(staged,normal);
     foreach(string receipt in new[]{result,shutdown}){Plain(receipt);File.Delete(receipt);}
-    child=Process.Start(new ProcessStartInfo(host,"--lab-launch-verify-promoted window "+source){UseShellExecute=false,WorkingDirectory=lab});
+    start=new ProcessStartInfo(host,"--lab-launch-verify-promoted window "+source){UseShellExecute=false,WorkingDirectory=lab};
+    start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
+    child=Process.Start(start);
     Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Promoted verification child ownership");
     Require(child.WaitForExit(180000)&&child.ExitCode==0,"Promoted profile verification failed");
     Plain(result);Plain(shutdown);
@@ -896,8 +906,6 @@ internal static class OnlineNativeStart {
     if(child!=null){try{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}finally{child.Dispose();}}
     CloseHandle(job);
    }
-   return 0;
-  }catch(Exception e){Console.Error.WriteLine("CI import failed: "+e.GetType().Name+": "+e.Message);return 1;}
  }
  // CI gate for the actual package-contained exporter, with no browser or
  // executable path supplied by the caller. Keep source and output isolated.
@@ -928,6 +936,15 @@ internal static class OnlineNativeStart {
    Require(SamePath(Path.GetDirectoryName(stage),parent)&&Regex.IsMatch(Path.GetFileName(stage),@"\Am-[a-f0-9]{32}\z"),"Staged browser path");
    Plain(parent);Plain(stage);
    string pin=Path.Combine(stage,"source.txt");Plain(pin);Require(new FileInfo(pin).Length<=32&&File.ReadAllText(pin).Trim()==source,"Staged browser identity");
+   ExportStagedBrowser(lab,stage,source);
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("CI export failed: "+e.GetType().Name+": "+e.Message);return 1;}
+ }
+ static string ExportStagedBrowser(string lab,string stage,string source){
+   Require(source=="chrome"||source=="edge","Browser source");
+   string parent=Path.GetDirectoryName(stage);Plain(parent);Plain(stage);
+   Require(Path.GetFileName(parent)==ParentName&&Regex.IsMatch(Path.GetFileName(stage),@"\Am-[a-f0-9]{32}\z"),"Staged export identity");
+   string pin=Path.Combine(stage,"source.txt");Plain(pin);Require(new FileInfo(pin).Length<=32&&File.ReadAllText(pin).Trim()==source,"Staged export pin");
    string output=Path.Combine(parent,"e-"+Path.GetFileName(stage).Substring(2));
    Require(!Directory.Exists(output)&&!File.Exists(output),"Export output already exists");
    string exe=FindLegacyBrowser(source);
@@ -955,8 +972,18 @@ internal static class OnlineNativeStart {
     if(child!=null){try{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}finally{child.Dispose();}}
     CloseHandle(job);
    }
-   return 0;
-  }catch(Exception e){Console.Error.WriteLine("CI export failed: "+e.GetType().Name+": "+e.Message);return 1;}
+   return output;
+ }
+ static void AttachBrowserExport(string root,string source,string output){
+  string snapshot=Path.Combine(output,"snapshot.json"),chunks=Path.Combine(output,"blobs");Plain(snapshot);Plain(chunks);
+  string target=Path.Combine(root,"migration-"+source+".json"),targetChunks=Path.Combine(root,"migration-"+source+"-blobs");
+  Require(!File.Exists(target)&&!Directory.Exists(target)&&!File.Exists(targetChunks)&&!Directory.Exists(targetChunks),"Existing migration export");
+  File.Copy(snapshot,target);Require(Hash(snapshot)==Hash(target),"Snapshot copy mismatch");
+  Dir(targetChunks);
+  foreach(string file in Directory.GetFiles(chunks)){
+   Plain(file);string name=Path.GetFileName(file);Require(Regex.IsMatch(name,@"\A[a-f0-9]{64}\.bin\z"),"Export chunk filename");
+   string dest=Path.Combine(targetChunks,name);File.Copy(file,dest);Require(Hash(dest)==Path.GetFileNameWithoutExtension(name),"Export chunk copy mismatch");
+  }
  }
  [STAThread] static int Main(string[] args){
   if(args.Length==2&&args[0]=="--ci-export-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiExportBrowser(args[1]);
@@ -984,6 +1011,7 @@ internal static class OnlineNativeStart {
    Require(!installed||String.Equals(package,root,StringComparison.OrdinalIgnoreCase),"Wrong installed start location");
    using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
     bool fresh=false;
+    string fullBrowserStage=null,fullBrowserSource=null;
     try{
     string legacy=Path.Combine(local,"TeacherToolsLocal");
     if(RecoverLegacyJournal(parent,legacy,root,ciDoubleClick||ci||ciInstalled||ciShortcut||ciReplace)){
@@ -1009,6 +1037,9 @@ internal static class OnlineNativeStart {
      legacyTx.ServerExport=ciExport;
      string browserStage=PrepareLegacyBrowserStage(legacyTx.Backup,parent);
      File.WriteAllText(Path.Combine(parent,"ci-legacy-browser-stage.result"),Path.GetFileName(browserStage));
+     if(Environment.GetEnvironmentVariable("HOJA_CI_FULL_MIGRATION")=="true"){
+      fullBrowserStage=browserStage;fullBrowserSource=SelectLegacyBrowser(legacyTx.Backup);
+     }
     }
     if(!shortcut&&!ciShortcut)PortFree();
     string betaBackup=Path.Combine(parent,"previous-beta-backup");
@@ -1074,6 +1105,11 @@ internal static class OnlineNativeStart {
     if(ciReplace||ciDoubleClick){
      Run(root,true,ciDoubleClick?"wallpaper":"window",null,legacyTx==null?(Action<Process>)null:(server)=>{
       CiLegacyServerRestore(server,root,legacyTx.Backup,legacyTx.ServerExport);
+      if(fullBrowserStage!=null){
+       string output=ExportStagedBrowser(root,fullBrowserStage,fullBrowserSource);
+       AttachBrowserExport(root,fullBrowserSource,output);
+       ImportAndPromote(root,fullBrowserSource);
+      }
       if(ciDoubleClick&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="after-server-restore")throw new IOException("CI injected failure after verified server restore");
      });
      File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");
