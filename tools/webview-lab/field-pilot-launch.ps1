@@ -24,7 +24,7 @@ function Verify-Payload([string]$base){
   if((Get-Item -LiteralPath $p).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256){throw "Package file mismatch: $rel"}
  }
  $requiredFiles=@('bin/HOJA-Native-Launch-Lab.exe','bin/HOJA-Native-Server.exe','local/TeacherToolsLocal/dashboard.html','local/TeacherToolsLocal/asset-book-reader-host.zip')
- if(!$online){$requiredFiles+='local/TeacherToolsLocal/server.ps1'}
+ if($online){$requiredFiles+=@('bin/HOJA-Migration.exe','bin/HOJA-Legacy-Export.exe','bin/migration-transfer.js')}else{$requiredFiles+='local/TeacherToolsLocal/server.ps1'}
  $staticFiles=@('bin/HOJA-Field-Static.exe','bin/field-manager.zip','bin/field-game.zip')
  if($online){foreach($p in $staticFiles){if($seen.ContainsKey($p) -or (Test-Path -LiteralPath (Join-Path $base $p))){throw 'Online package includes static service'}}}else{$requiredFiles+=$staticFiles}
  foreach($required in $requiredFiles){if(!$seen.ContainsKey($required)){throw 'Package incomplete'}}
@@ -301,6 +301,10 @@ try{
  if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MIGRATION_TEST_HOST){
   $migrationHost=$env:HOJA_FIELD_MIGRATION_TEST_HOST
   Plain $migrationHost
+  # The reference migration host remains independent, while the real native
+  # export and generic importer come from the verified installed inventory.
+  $env:HOJA_CI_NATIVE_EXPORT=Join-Path $root 'bin/HOJA-Legacy-Export.exe'
+  Plain $env:HOJA_CI_NATIVE_EXPORT
   $board.Dispose();$board=$null
   Remove-Item -LiteralPath (Join-Path $root 'field-smoke.flag') -Force
   foreach($source in @('chrome','edge')){
