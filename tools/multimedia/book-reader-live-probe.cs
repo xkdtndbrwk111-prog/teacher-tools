@@ -63,8 +63,20 @@ internal sealed partial class BookReader {
   await Pause(4500);var ui=await InspectPublicUi();
   ProbeLog("WINDOWS_UI",new{phase,ui});
   // Fresh, disposable CI profile only. Reject optional cookies via exact UI.
-  if(Int(ui,"dialogs")>0&&await ClickControl(ui,"manage")){await Pause(850);ui=await InspectPublicUi();ProbeLog("WINDOWS_COOKIE_OPTIONS",new{phase,ui});}
-  if(Int(ui,"dialogs")>0&&await ClickControl(ui,"reject")){
+  // The provider sometimes takes several seconds to mount its preferences
+  // dialog. Observe real controls, not an assumed delay or synthetic success.
+  for(int attempt=0;attempt<2&&Int(ui,"dialogs")>0&&!Flag(ui,"loginDialog")&&!Flag(ui,"legalDialog")&&Str(ui,"route")!="auth"&&ui["reject"]==null;attempt++){
+   if(!await ClickControl(ui,"manage"))break;
+   for(int poll=0;poll<20;poll++){
+    await Pause(300);ui=await InspectPublicUi();
+    if(Int(ui,"dialogs")==0||Flag(ui,"loginDialog")||Flag(ui,"legalDialog")||Str(ui,"route")=="auth"||ui["reject"]!=null||ui["saveCookie"]!=null)break;
+   }
+   ProbeLog("WINDOWS_COOKIE_OPTIONS",new{phase,attempt,ui});
+   // Only retry if the exact original control is still hit-testable;
+   // never accept all cookies, terms, authentication or an unknown control.
+   if(ui["saveCookie"]!=null)break;
+  }
+  if(Int(ui,"dialogs")>0&&!Flag(ui,"loginDialog")&&!Flag(ui,"legalDialog")&&Str(ui,"route")!="auth"&&await ClickControl(ui,"reject")){
    await Pause(2200);ui=await InspectPublicUi();ProbeLog("WINDOWS_REJECT_OPTIONAL",new{phase,ui});
    // The cookie manager can remain open after reject-all until preferences
    // are saved. Only an exact cookie settings save control is allowed here,
