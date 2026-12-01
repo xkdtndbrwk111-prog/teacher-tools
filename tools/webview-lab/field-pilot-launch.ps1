@@ -59,7 +59,7 @@ try{
  if((Get-Content -LiteralPath (Join-Path $root 'field-pilot.flag') -Raw) -cne '1.66.43-field-a1'){throw 'Pilot identity mismatch'}
  Verify-Payload $root
  $env:HOJA_LAB_ROOT=$root;$env:LOCALAPPDATA=Join-Path $root 'local'
- foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','native-read-server.ready','native-read-server.stop','field-book-live.flag','media-download-live.flag','field-provider-live.flag','field-audio-live.flag','field-system-live.flag','system-open-live.flag','field-transfer-live.flag','photo-picker-live.flag','neis-live.flag','field-manager-live.flag','manager.static.ready','manager.static.stop','game.static.ready','game.static.stop','field-smoke.flag','field-game-smoke.result','field-8a-api.result','field-coin-smoke.trigger','field-coin-smoke.result','field-manager-roster.pass','field-presentation-smoke.trigger','field-presentation-smoke.result')){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
+ foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','native-read-server.ready','native-read-server.stop','field-book-live.flag','media-download-live.flag','field-provider-live.flag','field-audio-live.flag','field-system-live.flag','system-open-live.flag','field-transfer-live.flag','photo-picker-live.flag','neis-live.flag','field-manager-live.flag','manager.static.ready','manager.static.stop','game.static.ready','game.static.stop','field-smoke.flag','field-game-smoke.result','field-background-timer.result','field-8a-api.result','field-coin-smoke.trigger','field-coin-smoke.result','field-manager-roster.pass','field-presentation-smoke.trigger','field-presentation-smoke.result')){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
  if($online){Set-Content -LiteralPath (Join-Path $root 'field-online.flag') 'explicit-online-pilot' -Encoding ASCII}
  foreach($name in @('coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag')){Set-Content -LiteralPath (Join-Path $root $name) 'isolated-field-data' -Encoding ASCII}
  if($LiveBook){Set-Content -LiteralPath (Join-Path $root 'field-book-live.flag') 'explicit' -Encoding ASCII}
@@ -228,7 +228,7 @@ try{
    }
    if($Mode -eq 'window' -and (Test-Path -LiteralPath (Join-Path $root 'field-manager-roster.pass'))){
     $coinTrigger=Join-Path $root 'field-coin-smoke.trigger';$coinResult=Join-Path $root 'field-coin-smoke.result'
-    Remove-Item -LiteralPath $coinResult,(Join-Path $root 'field-background-timer.result') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $coinResult -Force -ErrorAction SilentlyContinue
     Set-Content -LiteralPath $coinTrigger 'offline-only' -Encoding ASCII
     for($i=0;$i -lt 400 -and !(Test-Path -LiteralPath $coinResult);$i++){if($board.HasExited){throw 'Field coin board exited'};Start-Sleep -Milliseconds 200}
     if(!(Test-Path -LiteralPath $coinResult)){throw 'Field coin test timeout'}
@@ -236,7 +236,7 @@ try{
     Write-Host $coinText
     if(!$coinText.StartsWith('PASS ')){throw 'Field coin regression failed'}
    $timerReceipt=Join-Path $root 'field-background-timer.result'
-   if((Get-Content -LiteralPath $timerReceipt -Raw).Trim() -cne 'PASS minimized WebView2 alarm timer within five seconds'){throw 'Minimized timer verification missing'}
+   if(!(Test-Path -LiteralPath $timerReceipt -PathType Leaf) -or (Get-Content -LiteralPath $timerReceipt -Raw).Trim() -cne 'PASS minimized WebView2 alarm timer within five seconds'){throw 'Minimized timer verification missing'}
    Write-Host (Get-Content -LiteralPath $timerReceipt -Raw)
    }
    if($managerFailed){throw 'Packaged manager browser smoke failed'}
