@@ -346,10 +346,10 @@ internal static class OnlineNativeStart {
  static void CopyBetaData(string source,string dest,string relative,HashSet<string> skip){
   CopyBetaDataLong(ExtendedPath(source),ExtendedPath(dest),relative,skip);
  }
- // Phase 8B: first validate the destructive reset core only against disposable
- // installed CI profiles. Explicitly NOT a complete teacher-handover reset:
- // previous migration/recovery copies, downloaded media and external files
- // require a separate retention decision before a user-facing action exists.
+ // Phase 8B scoped active-data reset. Explicitly NOT a complete handover:
+ // migration/recovery backups, downloaded media and external files remain.
+ // The pending marker contains no caller-supplied paths and is written only
+ // after complete preflight and consent; interruption resumes idempotently.
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool DeleteFileW(string path);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool RemoveDirectoryW(string path);
  sealed class ResetEntry{public string Path;public bool Directory;}
@@ -375,17 +375,31 @@ internal static class OnlineNativeStart {
   }
   entries.Add(new ResetEntry{Path=path,Directory=directory});
  }
- static void CiPrivacyReset(string root,Manifest inventory,NativeUpdateKernel kernel,string verificationKey){
-  Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI privacy reset only");
-  string temp=Environment.GetEnvironmentVariable("RUNNER_TEMP"),local=Environment.GetEnvironmentVariable("LOCALAPPDATA");
-  Require(!String.IsNullOrEmpty(temp)&&!String.IsNullOrEmpty(local)&&SamePath(Path.GetDirectoryName(local),temp)&&Regex.IsMatch(Path.GetFileName(local),@"\Anative-start-[a-f0-9]{32}\z"),"Disposable reset root required");
+ const string ResetPending="native-privacy-reset.pending";
+ const string ResetSchema="HOJA scoped active reset v1";
+ static bool ResetPendingExists(string root){
+  string pending=Path.Combine(root,ResetPending);
+  Require(!Directory.Exists(pending),"Invalid reset pending marker");
+  if(!File.Exists(pending))return false;
+  Plain(pending);Require(new FileInfo(pending).Length==Encoding.ASCII.GetByteCount(ResetSchema)&&File.ReadAllText(pending)==ResetSchema,"Invalid reset pending marker");
+  return true;
+ }
+ static void PrivacyReset(string root,Manifest inventory,NativeUpdateKernel kernel,string verificationKey,bool ci){
+  if(ci){
+   Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI privacy reset only");
+   string temp=Environment.GetEnvironmentVariable("RUNNER_TEMP"),local=Environment.GetEnvironmentVariable("LOCALAPPDATA");
+   Require(!String.IsNullOrEmpty(temp)&&!String.IsNullOrEmpty(local)&&SamePath(Path.GetDirectoryName(local),temp)&&Regex.IsMatch(Path.GetFileName(local),@"\Anative-start-[a-f0-9]{32}\z"),"Disposable reset root required");
+  }
   PortFree();Plain(root);Plain(LocalPath(root,"local"));Plain(LocalPath(root,"local/TeacherToolsLocal"));
+  bool resume=ResetPendingExists(root);
+  string pending=Path.Combine(root,ResetPending);
+  Require(!File.Exists(LocalPath(root,"local/TeacherToolsLocal/backup-restore-journal.json")),"백업 복구 작업이 남아 있습니다. 먼저 기존 복구를 완료하세요.");
   var protectedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   foreach(Entry e in inventory.Files)protectedPaths.Add(e.Path);
   var entries=new List<ResetEntry>();
   string[] dirs={"native-profile","local/TeacherToolsLocal/book-reader-profile","local/TeacherToolsLocal/book-reader-sessions","migration-chrome-blobs","migration-edge-blobs"};
-  string[] names={"school.json","weather-place.json","weather-cache.json","seating.json","coins.log","notice.log","photos.txt","photo-live-folder.txt","display.txt","board-mode.json","board-window.json","native-mode-owner.json","native-open-existing.json","share-input.json","share-input-status.json","share-input-restart.json","share-input.log","share-input-error.log","audio-lab.json","backup-restore-journal.json"};
-  var files=new List<string>{"native-auto-update.txt","native-manual-update.once","migration-chrome.json","migration-edge.json"};
+  string[] names={"school.json","weather-place.json","weather-cache.json","seating.json","coins.log","notice.log","photos.txt","photo-live-folder.txt","photo-picker-result.txt","display.txt","board-mode.json","board-window.json","native-mode-owner.json","native-open-existing.json","share-input.json","share-input-status.json","share-input-restart.json","share-input.log","share-input-error.log","audio-lab.json","neis-today.txt","weather-clock.txt","system-open.log"};
+  var files=new List<string>{"native-auto-update.txt","native-manual-update.once","migration-chrome.json","migration-edge.json","migration-chrome.done","migration-edge.done","migration-chrome.attempt","migration-edge.attempt"};
   foreach(string name in names){
    string rel="local/TeacherToolsLocal/"+name;
    files.Add(rel);files.Add(rel+".tmp");files.Add(rel+".bak");files.Add(rel+".native-tmp");
@@ -400,15 +414,25 @@ internal static class OnlineNativeStart {
    Require(!protectedPaths.Contains(rel),"Reset overlaps package inventory");
    PlanReset(ExtendedPath(LocalPath(root,rel)),false,entries,0);
   }
+  if(!resume){
+   // Flush the fixed marker before any removal. A crash never causes a
+   // partially reset board to start normally.
+   using(var f=new FileStream(pending,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+    byte[] raw=Encoding.ASCII.GetBytes(ResetSchema);f.Write(raw,0,raw.Length);f.Flush(true);
+   }
+  }
+  int deleted=0;
   foreach(ResetEntry entry in entries){
    uint attrs=LongPlain(entry.Path,"reset target");
    Require(((attrs&0x10)!=0)==entry.Directory,"Reset target type changed");
    if(!(entry.Directory?RemoveDirectoryW(entry.Path):DeleteFileW(entry.Path)))LongError("Reset delete","reset target",Marshal.GetLastWin32Error());
+   if(ci&&++deleted==1&&Environment.GetEnvironmentVariable("HOJA_CI_RESET_FAIL")=="kill-after-first-delete")Process.GetCurrentProcess().Kill();
   }
   foreach(string rel in dirs)Require(!Directory.Exists(LocalPath(root,rel))&&!File.Exists(LocalPath(root,rel)),"Reset directory remains");
   foreach(string rel in files)Require(!Directory.Exists(LocalPath(root,rel))&&!File.Exists(LocalPath(root,rel)),"Reset file remains");
   if(kernel.HasInstalledSnapshot)kernel.VerifyInstalledSnapshot(verificationKey);else Verify(root,inventory);
   File.WriteAllText(Path.Combine(root,"native-privacy-reset.result"),"PASS scoped active-profile reset; signed inventory preserved");
+  Plain(pending);File.Delete(pending);
  }
  static void ReplaceBeta(string root,string package,string manifest,Manifest next,string backup){
   Plain(root);if(Directory.Exists(backup))Plain(backup);Require(!File.Exists(backup),"Invalid previous beta backup path.");
@@ -1185,6 +1209,7 @@ internal static class OnlineNativeStart {
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciReset=args.Length==1&&args[0]=="--ci-privacy-reset"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+  bool userReset=args.Length==1&&args[0]=="--privacy-reset";
   bool ciInstalled=args.Length==2&&args[0]=="--ci-installed"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciShortcut=args.Length==2&&args[0]=="--ci-shortcuts"&&(args[1]=="on"||args[1]=="off"||args[1]=="verify-desktop"||args[1]=="verify-startup")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool shortcut=args.Length==1&&(args[0]=="--autostart-on"||args[0]=="--autostart-off");
@@ -1195,7 +1220,7 @@ internal static class OnlineNativeStart {
   // Explicit installed-only manual update, using the same signed feed and
   // transaction as automatic startup. It never updates a running board.
   bool manualUpdate=args.Length==1&&args[0]=="--manual-update";
-  bool installed=ciInstalled||ciShortcut||ciReset||shortcut||selectDisplay||manualUpdate||(args.Length==1&&args[0]=="--start");
+  bool installed=ciInstalled||ciShortcut||ciReset||userReset||shortcut||selectDisplay||manualUpdate||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&!ciReplace&&!replaceBeta&&args.Length!=0)return 2;
   string root=null;LegacyRetirement legacyTx=null;
   try{
@@ -1211,7 +1236,7 @@ internal static class OnlineNativeStart {
    catch(IOException e){
     int win32=Marshal.GetHRForException(e)&0xffff;
     if(win32!=32&&win32!=33)throw;
-    if(installed&&!ciReset&&!manualUpdate&&!shortcut&&!selectDisplay&&!ciShortcut&&!ciInstalled&&SignalExistingBoard(root))return 0;
+    if(installed&&!ciReset&&!userReset&&!manualUpdate&&!shortcut&&!selectDisplay&&!ciShortcut&&!ciInstalled&&SignalExistingBoard(root))return 0;
     throw new IOException("호자보드가 이미 실행 중이거나 설치·업데이트 중입니다. 실행 중인 작업을 완료한 후 다시 시도하세요.");
    }
    using(guard){
@@ -1293,7 +1318,13 @@ internal static class OnlineNativeStart {
      string verifiedVersion=kernel.VerifyInstalledSnapshot(verificationKey);
      File.WriteAllText(Path.Combine(root,"native-current-version.result"),verifiedVersion);
     }else Verify(root,installedInventory);
-    if(ciReset){CiPrivacyReset(root,installedInventory,kernel,verificationKey);return 0;}
+    bool resetResume=ResetPendingExists(root);
+    if(ciReset||userReset||resetResume){
+     if(!ciReset&&!resetResume&&MessageBox.Show("현재 호자보드의 학생·학교·좌석·코인·메모와 전용 브라우저 설정을 삭제하고 새 교실 상태로 초기화할까요?\n복구용 이전 설치·백업, 다운로드 영상 및 외부 파일은 삭제하지 않습니다. 완전한 개인정보 인계용 삭제가 아닙니다.\n삭제한 현재 자료는 되돌릴 수 없습니다.","호자보드 현재 교실 초기화",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 0;
+     PrivacyReset(root,installedInventory,kernel,verificationKey,ciReset||ciInstalled);
+     if(!ciReset&&!ciInstalled)MessageBox.Show("현재 교실 초기화 완료. 이전 백업과 외부 파일은 보존되었습니다. 호자보드를 다시 실행하면 새 교실 설정을 시작할 수 있습니다.","호자보드 초기화",MessageBoxButtons.OK,MessageBoxIcon.Information);
+     if(ciReset||userReset||!ciInstalled)return 0;
+    }
     if(ciShortcut||shortcut){
      if(ciShortcut&&(args[1]=="verify-desktop"||args[1]=="verify-startup")){
       string folder=Path.Combine(root,"shortcut-test",args[1]=="verify-desktop"?"desktop":"startup");

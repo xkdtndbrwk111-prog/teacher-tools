@@ -313,10 +313,21 @@ try{
  $p=Start-Process -FilePath $installed -ArgumentList '--ci-privacy-reset' -PassThru
  try{if(!$p.WaitForExit(60000)){$p.Kill();throw 'Reset junction rejection timeout'};if($p.ExitCode -ne 1){throw 'Reset accepted linked directory'}}finally{$p.Dispose()}
  foreach($name in $resetFiles){if((Get-Content -LiteralPath (Join-Path $runtime $name) -Raw) -cne 'synthetic reset marker'){throw 'Reset preflight modified data'}}
+ if(Test-Path -LiteralPath (Join-Path $root 'native-privacy-reset.pending')){throw 'Failed preflight created reset marker'}
  if((Get-Content -LiteralPath $legacyKeep -Raw).Trim() -cne 'untouched'){throw 'Reset touched outside directory'}
 }finally{cmd.exe /d /c rmdir "$junction";if($LASTEXITCODE -ne 0){throw 'Cannot remove disposable junction'}}
+# Actual abrupt termination after first successful deletion; the fixed
+# pending marker must survive and the next installed launch must resume.
+$env:HOJA_CI_RESET_FAIL='kill-after-first-delete'
+try{
+ $p=Start-Process -FilePath $installed -ArgumentList '--ci-privacy-reset' -PassThru
+ try{if(!$p.WaitForExit(120000)){$p.Kill();throw 'Interrupted reset timeout'};if($p.ExitCode -eq 0){throw 'Reset fault not reached'}}finally{$p.Dispose()}
+}finally{Remove-Item Env:HOJA_CI_RESET_FAIL -ErrorAction SilentlyContinue}
+if((Get-Content -LiteralPath (Join-Path $root 'native-privacy-reset.pending') -Raw) -cne 'HOJA scoped active reset v1'){throw 'Durable reset marker missing'}
 $p=Start-Process -FilePath $installed -ArgumentList '--ci-privacy-reset' -PassThru
-try{if(!$p.WaitForExit(120000)){$p.Kill();throw 'Scoped reset timeout'};if($p.ExitCode -ne 0){throw ('Scoped reset failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw))}}finally{$p.Dispose()}
+try{if(!$p.WaitForExit(120000)){$p.Kill();throw 'Scoped reset resume timeout'};if($p.ExitCode -ne 0){throw ('Scoped reset resume failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw))}}finally{$p.Dispose()}
+if(Test-Path -LiteralPath (Join-Path $root 'native-privacy-reset.pending')){throw 'Completed reset marker remains'}
+Write-Host 'PASS Phase 8B interrupted reset resumes using durable fixed marker'
 foreach($name in $resetFiles){if(Test-Path -LiteralPath (Join-Path $runtime $name)){throw 'Reset data remains'}}
 foreach($dir in @($book,(Join-Path $root 'native-profile'))){if(Test-Path -LiteralPath $dir){throw 'Reset profile remains'}}
 if((Get-FileHash -LiteralPath $receipt).Hash -cne $beforeReceipt -or (Get-Content -LiteralPath (Join-Path $media 'keep.mp4') -Raw) -cne 'synthetic preserved media' -or (Get-Content -LiteralPath $legacyKeep -Raw).Trim() -cne 'untouched'){throw 'Scoped reset altered protected data'}
