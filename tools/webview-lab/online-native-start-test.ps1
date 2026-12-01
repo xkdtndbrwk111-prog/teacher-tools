@@ -426,6 +426,18 @@ try{
    Write-Host "PASS Phase 8B $case browser preflight refuses without stopping legacy"
   }
  }finally{[IO.File]::WriteAllBytes($pin,$pinBytes)}
+ # Read-only storage preflight must reject a linked selected browser folder
+ # before exporting server data or stopping even the dedicated legacy process.
+ $migrationLink=Join-Path $selectedProfile 'Local Storage/linked-outside'
+ New-Item -ItemType Junction -Path $migrationLink -Target $media|Out-Null
+ try{
+  $p=Start-Process -FilePath $setup -PassThru
+  try{if(!$p.WaitForExit(30000)){$p.Kill();throw 'Linked storage preflight timeout'};if($p.ExitCode -ne 1){throw 'Linked storage accepted'}}finally{$p.Dispose();$p=$null}
+  if($server.HasExited -or $watcher.HasExited -or $unrelated.HasExited -or !(Test-Path -LiteralPath $legacy) -or !(Test-Path -LiteralPath (Join-Path $oldStartup 'old-hoja.lnk')) -or (Test-Path -LiteralPath $root)){throw 'Storage preflight touched legacy installation'}
+  if(@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*').Count -ne 0 -or @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*').Count -ne 0){throw 'Storage preflight created migration artifacts'}
+  if((Get-Content -LiteralPath (Join-Path $media 'video.keep') -Raw).Trim() -cne 'media-retained'){throw 'Linked storage touched external media'}
+  Write-Host 'PASS Phase 8B linked browser storage refused before retirement'
+ }finally{cmd.exe /d /c rmdir "$migrationLink";if($LASTEXITCODE -ne 0){throw 'Cannot remove disposable migration junction'}}
  # A populated native installation or recovery backup must not be overwritten.
  $legacyHashes=@{}
  foreach($name in $legacyFiles.Keys){$legacyHashes[$name]=(Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash}

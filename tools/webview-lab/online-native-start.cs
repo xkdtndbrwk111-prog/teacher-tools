@@ -706,6 +706,50 @@ internal static class OnlineNativeStart {
   Require(candidates.Count==1,"Legacy browser storage missing or ambiguous");
   return candidates[0];
  }
+ // Read-only staging feasibility: reject linked storage and over-budget
+ // profiles before taking an old board offline. Recheck the closed copy later.
+ static long EstimateMigrationStorage(string path,int depth,ref int count){
+  Require(depth<=128&&++count<=200000,"Migration storage traversal limit");
+  uint attrs=LongPlain(path,"migration storage");
+  if((attrs&0x10)==0){
+   LongFindData data;IntPtr file=FindFirstFileW(path,out data);
+   if(file==new IntPtr(-1))LongError("Migration storage size","file",Marshal.GetLastWin32Error());
+   try{return ((long)data.SizeHigh<<32)|data.SizeLow;}finally{FindClose(file);}
+  }
+  LongFindData entry;IntPtr search=FindFirstFileW(path+@"\*",out entry);
+  if(search==new IntPtr(-1)){
+   int error=Marshal.GetLastWin32Error();if(error==2)return 0;LongError("Migration storage scan","directory",error);
+  }
+  long size=0;
+  try{
+   do{
+    if(entry.Name=="."||entry.Name=="..")continue;
+    size=checked(size+EstimateMigrationStorage(path+@"\"+entry.Name,depth+1,ref count));
+    Require(size<=4L*1024*1024*1024,"Migration storage exceeds staging safety limit");
+   }while(FindNextFileW(search,out entry));
+   int last=Marshal.GetLastWin32Error();if(last!=18)LongError("Migration storage scan","directory",last);
+  }finally{FindClose(search);}
+  return size;
+ }
+ static long PreflightMigrationStorage(string dir,string parent,string selected){
+  string profile=Path.Combine(dir,selected=="chrome"?"ChromeProfile":"EdgeProfile","Default");Plain(profile);
+  int count=0;long bytes=EstimateMigrationStorage(ExtendedPath(Path.Combine(profile,"Local Storage")),0,ref count);
+  string idb=Path.Combine(profile,"IndexedDB");
+  if(Directory.Exists(idb)){
+   Plain(idb);
+   foreach(string name in new[]{"http_127.0.0.1_17439.indexeddb.leveldb","http_127.0.0.1_17439.indexeddb.blob"}){
+    string folder=Path.Combine(idb,name);
+    if(Directory.Exists(folder))bytes=checked(bytes+EstimateMigrationStorage(ExtendedPath(folder),0,ref count));
+    else Require(!File.Exists(folder),"Unexpected IndexedDB file");
+   }
+  }else Require(!File.Exists(idb),"Unexpected IndexedDB path");
+  Require(bytes<=4L*1024*1024*1024,"Migration storage exceeds staging safety limit");
+  // Raw staging + export + attached copy + imported profile, with free
+  // reserve for program/temporary files. A conservative preflight, not a quota.
+  long reserve=checked(bytes*5+512L*1024*1024);
+  Require(new DriveInfo(Path.GetPathRoot(parent)).AvailableFreeSpace>=reserve,"기존 호자보드 자료 이전에 필요한 디스크 여유 공간이 부족합니다. 기존 자료는 변경하지 않았습니다.");
+  return bytes;
+ }
  static void RequireLegacyBrowserClosed(string dir){
   foreach(var proc in LegacyProcesses(dir))Require(proc[0]!=2,"Legacy browser must be closed before copying");
  }
@@ -1170,6 +1214,7 @@ internal static class OnlineNativeStart {
      // Resolve the exact browser before any server export, shortcut retirement
      // or process shutdown. Recheck after retirement, never silently switch.
      string selectedBrowser=SelectLegacyBrowser(legacy);
+     PreflightMigrationStorage(legacy,parent,selectedBrowser);
      if(!ciDoubleClick){
       if(MessageBox.Show("기존 호자보드의 서버 데이터 백업을 먼저 확인할까요?\n현재 단계에서는 기존판을 종료하거나 제거하지 않습니다.","호자보드 이전 준비",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
       FindLegacyBrowser(selectedBrowser);
@@ -1182,6 +1227,7 @@ internal static class OnlineNativeStart {
      legacyTx=RetireLegacy(legacy,parent,true);
      legacyTx.ServerExport=ciExport;
      Require(SelectLegacyBrowser(legacyTx.Backup)==selectedBrowser,"Legacy browser changed during migration; original preserved");
+     PreflightMigrationStorage(legacyTx.Backup,parent,selectedBrowser);
      string browserStage=PrepareLegacyBrowserStage(legacyTx.Backup,parent);
      File.WriteAllText(Path.Combine(parent,"ci-legacy-browser-stage.result"),Path.GetFileName(browserStage));
      if(Environment.GetEnvironmentVariable("HOJA_CI_FULL_MIGRATION")=="true"){
