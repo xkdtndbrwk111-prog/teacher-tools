@@ -492,6 +492,8 @@ if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_CI_NAT
   if((Get-FileHash -LiteralPath $reference).Hash -cne (Get-FileHash -LiteralPath (Join-Path $fullRoot "migration-$migrationSource.json")).Hash){throw 'Full migration browser export differs from independent reference'}
   if((Get-Content -LiteralPath (Join-Path $fullRoot "ci-installer-import-$migrationSource.result") -Raw).Trim() -cne "PASS installer-controlled import and promotion $migrationSource"){throw 'Full migration promotion receipt missing'}
   if(!(Test-Path -LiteralPath (Join-Path $fullRoot 'native-profile') -PathType Container) -or !(Test-Path -LiteralPath (Join-Path $fullRoot 'native-replace-smoke.result'))){throw 'Full migration ordinary board startup missing'}
+  if((Get-Content -LiteralPath (Join-Path $fullRoot 'field-promoted-profile.result') -Raw).Trim() -cne "PASS ordinary board reads promoted $migrationSource profile"){throw 'Full migration ordinary dashboard values mismatch'}
+  if(Test-Path -LiteralPath (Join-Path $fullRoot 'field-promoted-profile.verify')){throw 'Full migration test probe remains active'}
   Write-Host "PASS Phase 8B actual double-click Setup full server and $migrationSource browser migration, exact source hashes, ordinary board startup and commit"
  }finally{
   if($migrationSetup){if(!$migrationSetup.HasExited){$migrationSetup.Kill();$migrationSetup.WaitForExit()};$migrationSetup.Dispose()}
