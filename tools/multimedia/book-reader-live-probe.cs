@@ -266,12 +266,15 @@ internal sealed partial class BookReader {
     else{await Pause(2500);ui=await InspectPublicUi();}
    }
   }
-  if(!Convert.ToBoolean(ui["fullscreen"])&&Int(ui,"dialogs")==0&&await ClickControl(ui,"present")){
-   await Pause(3000);ui=await InspectPublicUi();ProbeLog("WINDOWS_AFTER_PRESENT",new{phase="registered-short-link",ui});
-   if(!Convert.ToBoolean(ui["fullscreen"])&&Int(ui,"slider")==0&&ui["manage"]==null&&ui["reject"]==null&&ui["saveCookie"]==null&&await ClickControl(ui,"present")){
-    await Pause(3000);ui=await InspectPublicUi();ProbeLog("WINDOWS_AFTER_PRESENT_CONFIRM",new{phase="registered-short-link",ui});
-   }
+  // The live gate must observe production auto-Present, not compensate
+  // with a probe-only Present click. Cookie preference setup remains separate.
+  var autoDeadline=DateTime.UtcNow.AddSeconds(35);
+  while(!closed&&!Flag(ui,"fullscreen")&&!Flag(ui,"loginDialog")&&!Flag(ui,"legalDialog")&&Str(ui,"route")!="auth"&&DateTime.UtcNow<autoDeadline){
+   await Pause(1000);ui=await InspectPublicUi();
+   ProbeLog("WINDOWS_AUTO_PRESENT_STATE",new{presentAttempts,startupCoverActive,fullscreen=Flag(ui,"fullscreen"),dialogs=Int(ui,"dialogs"),route=Str(ui,"route")});
   }
+  if(!Flag(ui,"fullscreen")||presentAttempts<1){ProbeLog("AUTO_PRESENT_FAIL",new{presentAttempts,ui,controls=await InspectLocalizedControls(),ax=await InspectLocalizedAxControls()});return 2;}
+  ProbeLog("AUTO_PRESENT_PASS",new{presentAttempts,fullscreen=true});
   // The registered link has entered fullscreen even when its navigation
   // slider is absent. Do not assume this is the public viewer. Inspect the
   // actual fullscreen surface and test its safe, non-editable slide region.
