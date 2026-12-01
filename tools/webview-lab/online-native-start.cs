@@ -1009,7 +1009,7 @@ internal static class OnlineNativeStart {
    return 0;
   }catch(Exception e){Console.Error.WriteLine("CI import failed: "+e.GetType().Name+": "+e.Message);return 1;}
  }
- static void ImportAndPromote(string lab,string source){
+ static void ImportAndPromote(string lab,string source,string transaction=null){
    Require(source=="chrome"||source=="edge","Browser source");
    string host=Path.Combine(lab,"bin","HOJA-Migration.exe");Plain(host);
    string snapshot=Path.Combine(lab,"migration-"+source+".json"),marker=Path.Combine(lab,"migration-"+source+".done");
@@ -1027,6 +1027,7 @@ internal static class OnlineNativeStart {
     Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Import job limits");
     var start=new ProcessStartInfo(host,"--lab-launch-import window "+source){UseShellExecute=false,WorkingDirectory=lab};
     start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
+    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null)start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;
     child=Process.Start(start);
     Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Import child ownership");
     Require(child.WaitForExit(180000)&&child.ExitCode==0,"Generic import child failed");
@@ -1045,6 +1046,7 @@ internal static class OnlineNativeStart {
     foreach(string receipt in new[]{result,shutdown}){Plain(receipt);File.Delete(receipt);}
     start=new ProcessStartInfo(host,"--lab-launch-verify-promoted window "+source){UseShellExecute=false,WorkingDirectory=lab};
     start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
+    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null)start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;
     child=Process.Start(start);
     Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Promoted verification child ownership");
     Require(child.WaitForExit(180000)&&child.ExitCode==0,"Promoted profile verification failed");
@@ -1090,7 +1092,7 @@ internal static class OnlineNativeStart {
    return 0;
   }catch(Exception e){Console.Error.WriteLine("CI export failed: "+e.GetType().Name+": "+e.Message);return 1;}
  }
- static string ExportStagedBrowser(string lab,string stage,string source){
+ static string ExportStagedBrowser(string lab,string stage,string source,string transaction=null){
    Require(source=="chrome"||source=="edge","Browser source");
    string parent=Path.GetDirectoryName(stage);Plain(parent);Plain(stage);
    Require(Path.GetFileName(parent)==ParentName&&Regex.IsMatch(Path.GetFileName(stage),@"\Am-[a-f0-9]{32}\z"),"Staged export identity");
@@ -1108,6 +1110,7 @@ internal static class OnlineNativeStart {
     // Drain both pipes concurrently: a failed hidden exporter previously
     // lost the actual error and a noisy child must not deadlock its parent.
     var start=new ProcessStartInfo(helper,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=lab,RedirectStandardOutput=true,RedirectStandardError=true};
+    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null)start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;
     var diagnostic=new StringBuilder();var diagnosticLock=new object();
     Action<string> collect=line=>{
      if(String.IsNullOrEmpty(line))return;
@@ -1317,9 +1320,21 @@ internal static class OnlineNativeStart {
      Run(root,true,ciDoubleClick?"wallpaper":"window",null,legacyTx==null?(Action<Process>)null:(server)=>{
       CiLegacyServerRestore(server,root,legacyTx.Backup,legacyTx.ServerExport);
       if(fullBrowserStage!=null){
-       string output=ExportStagedBrowser(root,fullBrowserStage,fullBrowserSource);
-       AttachBrowserExport(root,fullBrowserSource,output);
-       ImportAndPromote(root,fullBrowserSource);
+       // Authorize only this installed transaction's two helper phases.
+       // Exercise the same authorization in the full disposable migration,
+       // not merely the standalone CI bypass used by earlier fixtures.
+       string authorization=Guid.NewGuid().ToString("N");
+       string authorizationFile=Path.Combine(root,"migration-transaction.json");
+       Require(!File.Exists(authorizationFile)&&!Directory.Exists(authorizationFile),"Existing migration authorization");
+       using(var owner=Process.GetCurrentProcess()){
+        var proof=new Dictionary<string,object>{{"schema","hoja-migration-transaction-v1"},{"token",authorization},{"source",fullBrowserSource},{"stage",fullBrowserStage},{"pid",owner.Id},{"startTicks",owner.StartTime.ToUniversalTime().Ticks.ToString()}};
+        using(var f=new FileStream(authorizationFile,FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] raw=JsonBytes(proof);f.Write(raw,0,raw.Length);f.Flush(true);}
+       }
+       try{
+        string output=ExportStagedBrowser(root,fullBrowserStage,fullBrowserSource,authorization);
+        AttachBrowserExport(root,fullBrowserSource,output);
+        ImportAndPromote(root,fullBrowserSource,authorization);
+       }finally{if(File.Exists(authorizationFile)){Plain(authorizationFile);File.Delete(authorizationFile);}}
        File.WriteAllText(Path.Combine(root,"field-promoted-profile.verify"),fullBrowserSource+"-original",new UTF8Encoding(false));
       }
       if(ciDoubleClick&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="after-server-restore")throw new IOException("CI injected failure after verified server restore");

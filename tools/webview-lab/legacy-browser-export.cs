@@ -94,7 +94,15 @@ internal static class LegacyBrowserExport {
  static int Main(string[] args){
   Process browser=null;Session session=null;
   try{
-   Need(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&args.Length==4,"Disposable CI exporter only");
+   Need(args.Length==4,"Exporter arguments");
+   bool authorized=false;
+#if NATIVE_PACKAGED_EXPORT
+   if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("HOJA_MIGRATION_TRANSACTION"))){
+    string installedRoot=Path.GetDirectoryName(Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar));
+    Need(MigrationTransactionGuard.Valid(installedRoot,args[0],args[2],"HOJA-Legacy-Export.exe"),"Invalid migration transaction");authorized=true;
+   }
+#endif
+   Need(authorized||Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","Disposable CI or installed migration transaction only");
    string source=args[0],exe=Path.GetFullPath(args[1]),stage=Path.GetFullPath(args[2]),output=Path.GetFullPath(args[3]);
    Need(source=="chrome"||source=="edge","Browser identity");
    Need(Path.GetFileName(exe).Equals(source=="chrome"?"chrome.exe":"msedge.exe",StringComparison.OrdinalIgnoreCase),"Executable identity");
@@ -102,7 +110,7 @@ internal static class LegacyBrowserExport {
    string parent=Path.GetDirectoryName(stage),name=Path.GetFileName(stage);
    bool fixture=name=="migration-copy-"+source&&Path.GetFileName(parent).StartsWith("hoja-webview-lab-",StringComparison.Ordinal);
    bool nativeStage=Regex.IsMatch(name,@"\Am-[a-f0-9]{32}\z")&&Path.GetFileName(parent)=="TeacherToolsWebView2OnlinePilotNative";
-   Need(fixture||nativeStage,"Disposable profile identity");
+   Need((!authorized&&fixture)||nativeStage,"Disposable profile identity");
    if(nativeStage){
     string pin=Path.Combine(stage,"source.txt");Plain(pin);
     Need(new FileInfo(pin).Length<=32&&File.ReadAllText(pin).Trim()==source,"Staged browser identity");

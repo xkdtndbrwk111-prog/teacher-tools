@@ -821,7 +821,7 @@ internal sealed class NativeBoardLaunch : Form {
         if(updateToken!=null)updateJournal=ValidateUpdateJournal();
 #if NATIVE_SHARE_LAB
 #if NATIVE_FIELD_MIGRATION_TEST
-        Require(!startOwned&&migrationSource!=null&&updateToken==null&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","isolated field migration test only");
+        Require(!startOwned&&migrationSource!=null&&updateToken==null&&MigrationHelperAllowed(root,migrationSource),"isolated field migration authorization");
 #else
         Require(!startOwned&&migrationSource==null&&updateToken==null,"native share lab external server only");
 #endif
@@ -1422,11 +1422,20 @@ internal sealed class NativeBoardLaunch : Form {
             return true;
         }catch{return false;}
     }
+#if NATIVE_FIELD_MIGRATION_TEST
+    static bool MigrationHelperAllowed(string root,string source){
+#if NATIVE_FIELD_IMPORT_ONLY
+        if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("HOJA_MIGRATION_TRANSACTION")))
+            return MigrationTransactionGuard.Valid(root,source,null,"HOJA-Migration.exe");
+#endif
+        return Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+    }
+#endif
     [STAThread] static int Main(string[] args){
         bool importOnly=false,verifyPromoted=false;
 #if NATIVE_FIELD_MIGRATION_TEST
-        importOnly=args.Length==3&&args[0]=="--lab-launch-import"&&(args[2]=="chrome"||args[2]=="edge")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
-        verifyPromoted=args.Length==3&&args[0]=="--lab-launch-verify-promoted"&&(args[2]=="chrome"||args[2]=="edge")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+        importOnly=args.Length==3&&args[0]=="--lab-launch-import"&&(args[2]=="chrome"||args[2]=="edge")&&MigrationHelperAllowed(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"),args[2]);
+        verifyPromoted=args.Length==3&&args[0]=="--lab-launch-verify-promoted"&&(args[2]=="chrome"||args[2]=="edge")&&MigrationHelperAllowed(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"),args[2]);
 #endif
 #if NATIVE_FIELD_IMPORT_ONLY
         // Package-contained helper accepts only neutral exact import/readback.
@@ -1444,7 +1453,7 @@ internal sealed class NativeBoardLaunch : Form {
         if(!File.Exists(Path.Combine(runtime,"dashboard.html")))return 2;
 #if NATIVE_FIELD_PILOT
 #if NATIVE_FIELD_MIGRATION_TEST
-        if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||!migrate||update||Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")return 2;
+        if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||!migrate||update||!MigrationHelperAllowed(root,args[2]))return 2;
 #else
         if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||args[0]!="--lab-launch"||migrate||update)return 2;
 #endif
