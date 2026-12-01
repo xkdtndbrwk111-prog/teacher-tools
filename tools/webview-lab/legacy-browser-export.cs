@@ -115,10 +115,27 @@ internal static class LegacyBrowserExport {
    string script=File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"migration-transfer.js"));
    browser=Process.Start(new ProcessStartInfo{FileName=exe,UseShellExecute=false,CreateNoWindow=true,Arguments="--headless=new --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-sync --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 "+Quote("--user-data-dir="+stage)+" "+Quote("--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1")+" about:blank"});
    Need(browser!=null,"Browser launch");var handle=browser.Handle;
-   var timer=Stopwatch.StartNew();while(!File.Exists(portFile)&&timer.ElapsedMilliseconds<15000){Need(!browser.HasExited,"Browser exited before CDP");Thread.Sleep(100);}
-   Need(File.Exists(portFile),"CDP readiness timeout");Plain(portFile);Need(new FileInfo(portFile).Length<1024,"CDP port file");
-   string[] lines=File.ReadAllLines(portFile);int port;Need(lines.Length>=2&&Int32.TryParse(lines[0],out port)&&port>1024&&port<65536,"CDP port");
-   port=Int32.Parse(lines[0]);Need(OwnsListener(browser,port),"CDP listener ownership");
+   // The file may appear before Chromium finishes writing it or before
+   // netstat sees the loopback listener. Poll readiness, never repeat export.
+   var timer=Stopwatch.StartNew();int port=0;string pending="CDP port file absent";
+   while(timer.ElapsedMilliseconds<30000){
+    Need(!browser.HasExited,"Browser exited before CDP");
+    if(File.Exists(portFile)){
+     Plain(portFile);Need(new FileInfo(portFile).Length<1024,"CDP port file");
+     string[] lines=null;
+     try{lines=File.ReadAllLines(portFile);}catch(IOException){pending="CDP port file busy";}
+     int candidate;
+     if(lines!=null){
+      if(lines.Length>=2&&Int32.TryParse(lines[0],out candidate)&&candidate>1024&&candidate<65536&&Regex.IsMatch(lines[1],@"\A/devtools/browser/[A-Za-z0-9-]+\z")){
+       pending="CDP listener ownership not ready";
+       if(OwnsListener(browser,candidate)){port=candidate;break;}
+      }else pending="CDP port file incomplete";
+     }
+    }
+    Thread.Sleep(200);
+   }
+   Need(port!=0,"CDP readiness timeout: "+pending);
+   Console.WriteLine("PASS owned browser debug listener ready");
    var list=Json.DeserializeObject(ReadUrl("http://127.0.0.1:"+port+"/json/list")) as object[];
    Need(list!=null,"CDP targets");string target=null;
    foreach(object item in list){var d=Obj(item);if(Str(d,"type")=="page"){Need(target==null,"Ambiguous page target");target=Str(d,"webSocketDebuggerUrl");}}

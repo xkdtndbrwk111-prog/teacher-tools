@@ -1105,9 +1105,26 @@ internal static class OnlineNativeStart {
    try{
     var info=new Extended();info.Basic.Flags=0x2000;
     Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Export job limits");
-    child=Process.Start(new ProcessStartInfo(helper,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=lab});
-    Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Export child ownership");
-    Require(child.WaitForExit(240000)&&child.ExitCode==0,"Native export child failed");
+    // Drain both pipes concurrently: a failed hidden exporter previously
+    // lost the actual error and a noisy child must not deadlock its parent.
+    var start=new ProcessStartInfo(helper,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=lab,RedirectStandardOutput=true,RedirectStandardError=true};
+    var diagnostic=new StringBuilder();var diagnosticLock=new object();
+    Action<string> collect=line=>{
+     if(String.IsNullOrEmpty(line))return;
+     // The helper emits phase/error summaries only. Bound stored diagnostics.
+     lock(diagnosticLock){int remaining=4096-diagnostic.Length;if(remaining>0)diagnostic.AppendLine(line.Substring(0,Math.Min(line.Length,Math.Max(0,remaining-2))));}
+    };
+    child=new Process(){StartInfo=start};
+    child.OutputDataReceived+=(sender,e)=>collect(e.Data);
+    child.ErrorDataReceived+=(sender,e)=>collect(e.Data);
+    Require(child.Start(),"Export child start");
+    Require(AssignProcessToJobObject(job,child.Handle),"Export child ownership");
+    child.BeginOutputReadLine();child.BeginErrorReadLine();
+    Require(child.WaitForExit(240000),"Native export child timeout");
+    child.WaitForExit(); // drain asynchronous pipe events after confirmed exit
+    string report;lock(diagnosticLock)report=diagnostic.ToString().Trim();
+    if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&report.Length>0)Console.Error.WriteLine(report);
+    Require(child.ExitCode==0,"Native export child failed (exit "+child.ExitCode+"): "+(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"?report:"기존 브라우저 자료 내보내기를 완료하지 못했습니다."));
     Plain(output);
     string snapshot=Path.Combine(output,"snapshot.json"),chunks=Path.Combine(output,"blobs");Plain(snapshot);Plain(chunks);
     Require(new FileInfo(snapshot).Length>0&&new FileInfo(snapshot).Length<=32L*1024*1024,"Native export envelope size");
