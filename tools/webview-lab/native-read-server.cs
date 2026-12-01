@@ -863,7 +863,10 @@ internal static class NativeReadServer {
    return new WeatherResponse{Status=200,Text=raw,Modified=""};
   }
   if(!coinWrites||!live)throw new IOException("Weather provider not configured");
-  int remaining=upstreamBudget==null?4000:Math.Min(4000,30000-(int)upstreamBudget.ElapsedMilliseconds);
+  // Public providers occasionally exceed four seconds before returning
+  // headers. Allow up to seven seconds per request, but keep the existing
+  // shared 30-second deadline and cancellation/response size protections.
+  int remaining=upstreamBudget==null?7000:Math.Min(7000,30000-(int)upstreamBudget.ElapsedMilliseconds);
   if(remaining<1)throw new IOException("Weather budget");
   var req=(HttpWebRequest)WebRequest.Create(uri);req.Method="GET";req.Timeout=remaining;req.ReadWriteTimeout=remaining;req.AllowAutoRedirect=false;req.AutomaticDecompression=DecompressionMethods.None;req.Headers[HttpRequestHeader.AcceptEncoding]="identity";req.KeepAlive=false;req.Credentials=null;req.UseDefaultCredentials=false;
   req.UserAgent="HOJA-Board/1.66.5 (contact: xkdtndbrwk111@gmail.com)";
