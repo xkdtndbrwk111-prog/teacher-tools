@@ -2153,10 +2153,13 @@ internal static class NativeReadServer {
    else if(state=="no-update"){status="current";message="새 업데이트가 없습니다.";}
   }
   if(supported&&!auto)message+=" 자동 확인이 꺼져 있습니다.";
+  string manualFile=Path.Combine(labRoot,"native-manual-update.once");
+  bool manualQueued=supported&&MediaSafeFile(manualFile)&&new FileInfo(manualFile).Length==4&&File.ReadAllText(manualFile)=="once";
+  if(manualQueued)message+=" 다음 정상 실행 시 한 번 업데이트를 확인합니다.";
   if(!supported)message="이 실행 환경에서는 업데이트 설정을 변경할 수 없습니다.";
   var version=Regex.Match(release,@"-V([0-9.]+)-STABLE-PILOT$");
   updatePreferenceToken=Guid.NewGuid().ToString("N");updatePreferenceExpiry=DateTime.UtcNow.AddMinutes(2);
-  return new Dictionary<string,object>{{"current",version.Success?version.Groups[1].Value:release},{"latest",""},{"status",status},{"message",message},{"checkedAt",checkedAt},{"startupSupported",supported},{"autoStartup",auto},{"manualSupported",false},{"token",updatePreferenceToken}};
+  return new Dictionary<string,object>{{"current",version.Success?version.Groups[1].Value:release},{"latest",""},{"status",status},{"message",message},{"checkedAt",checkedAt},{"startupSupported",supported},{"autoStartup",auto},{"manualSupported",supported},{"manualQueued",manualQueued},{"token",updatePreferenceToken}};
  }
  static void NativeUpdateData(Stream s,string path,string method,string site,string origin,string token,byte[] payload){
   string board="http://127.0.0.1:"+Port,alt="http://localhost:"+Port;
@@ -2169,11 +2172,17 @@ internal static class NativeReadServer {
    if((origin!=board&&origin!=alt)||token!=updatePreferenceToken||String.IsNullOrEmpty(token)||DateTime.UtcNow>updatePreferenceExpiry){Json(s,"403 Forbidden","{\"error\":\"token\"}");return;}
    updatePreferenceToken="";
    if(payload.Length!=0){Json(s,"400 Bad Request","{\"error\":\"request\"}");return;}
-   string file=Path.Combine(labRoot,"native-auto-update.txt"),temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+   bool manual=path=="/api/update/apply";
+   string file=Path.Combine(labRoot,manual?"native-manual-update.once":"native-auto-update.txt"),temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+   if(Directory.Exists(file))throw new IOException("Update preference");
+   if(manual&&File.Exists(file)){
+    if(!MediaSafeFile(file)||new FileInfo(file).Length!=4||File.ReadAllText(file)!="once")throw new IOException("Manual update request");
+    Json(s,"200 OK",Serializer().Serialize(NativeUpdateDocument()));return;
+   }
    try{
     if(File.Exists(file)&&!MediaSafeFile(file))throw new IOException("Update preference");
     using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-     byte[] bytes=Utf8.GetBytes(path.EndsWith("/on",StringComparison.Ordinal)?"on":"off");stream.Write(bytes,0,bytes.Length);stream.Flush(true);
+     byte[] bytes=Utf8.GetBytes(manual?"once":path.EndsWith("/on",StringComparison.Ordinal)?"on":"off");stream.Write(bytes,0,bytes.Length);stream.Flush(true);
     }
     if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
    }finally{if(File.Exists(temp))File.Delete(temp);}
@@ -2270,7 +2279,7 @@ internal static class NativeReadServer {
    if(host!="127.0.0.1:"+Port&&host!="localhost:"+Port){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
    if(coinWrites&&(path=="/api/photos"||path=="/api/photos/pick"||path=="/photo")){PhotoData(s,path,req[1],req[0],host,site,origin);return;}
    if(coinWrites&&(path=="/api/speakers"||path=="/api/speakers/set"||path=="/api/volume")){AudioData(s,path,req[0],site,origin,payload);return;}
-   if(coinWrites&&(path=="/api/update/status"||path=="/api/update/auto/on"||path=="/api/update/auto/off")){NativeUpdateData(s,path,req[0],site,origin,Get(h,"X-TT-Update-Token"),payload);return;}
+   if(coinWrites&&(path=="/api/update/status"||path=="/api/update/auto/on"||path=="/api/update/auto/off"||path=="/api/update/apply")){NativeUpdateData(s,path,req[0],site,origin,Get(h,"X-TT-Update-Token"),payload);return;}
    if(coinWrites&&(path=="/api/touch-check"||path=="/api/touch-check/fix")){TouchData(s,path,req[0],site,origin,payload);return;}
    if(coinWrites&&(path=="/api/fonts"||path=="/api/open-web"||path=="/api/open-manager"||path=="/api/open-sheet-copy"||path=="/api/open-sound-settings")){SystemData(s,path,req[0],site,origin,payload);return;}
    bool remote=coinWrites&&req[0]=="GET"&&(path=="/api/school/search"||path=="/api/meal"||path=="/api/events"||path=="/api/week"||path=="/api/weather/places"||path=="/api/weather");

@@ -74,11 +74,21 @@ try{
  if([int](Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw) -ne $serverPid){throw 'Duplicate launch replaced server'}
  $headers=@{'Sec-Fetch-Site'='same-origin';'Origin'='http://127.0.0.1:17439'}
  $update=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/status' -Headers $headers -TimeoutSec 5
- if(!$update.startupSupported -or !$update.autoStartup -or $update.manualSupported){throw 'Native update status contract'}
+ if(!$update.startupSupported -or !$update.autoStartup -or !$update.manualSupported -or $update.manualQueued){throw 'Native update status contract'}
  $headers['X-TT-Update-Token']=$update.token
  $off=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/auto/off' -Method Post -Headers $headers -TimeoutSec 5
  if($off.autoStartup -or (Get-Content -LiteralPath (Join-Path $root 'native-auto-update.txt') -Raw) -cne 'off'){throw 'Native update preference off'}
  $headers['X-TT-Update-Token']=$off.token
+ $queued=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/apply' -Method Post -Headers $headers -TimeoutSec 5
+ $once=Join-Path $root 'native-manual-update.once'
+ if(!$queued.manualQueued -or $queued.autoStartup -or (Get-Content -LiteralPath $once -Raw) -cne 'once'){throw 'Manual update request not queued'}
+ try{
+  Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/apply' -Method Post -Headers $headers -TimeoutSec 5|Out-Null
+  throw 'Manual update token replay accepted'
+ }catch{if(!$_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 403){throw}}
+ if([int](Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw) -ne $serverPid){throw 'Manual request restarted running board'}
+ Remove-Item -LiteralPath $once
+ $headers['X-TT-Update-Token']=$queued.token
  $on=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/auto/on' -Method Post -Headers $headers -TimeoutSec 5
  if(!$on.autoStartup -or (Get-Content -LiteralPath (Join-Path $root 'native-auto-update.txt') -Raw) -cne 'on'){throw 'Native update preference on'}
  Write-Host 'PASS installed duplicate launch preserves board/server and native update startup toggle'

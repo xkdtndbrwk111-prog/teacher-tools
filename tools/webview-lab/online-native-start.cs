@@ -107,6 +107,15 @@ internal static class OnlineNativeStart {
   string choice=File.ReadAllText(file).Trim();Require(choice=="on"||choice=="off","Invalid update preference");return choice=="on";
  }
  static bool ShouldCheckUpdate(string root,bool manual){return manual||StartupUpdateEnabled(root);}
+ // Only consume the exact one-shot request under the existing installer lock,
+ // after inventory verification and display selection. No arbitrary arguments.
+ static bool ConsumeManualUpdate(string root){
+  string file=Path.Combine(root,"native-manual-update.once");
+  if(!File.Exists(file))return false;
+  Plain(file);
+  Require(new FileInfo(file).Length==4&&File.ReadAllText(file)=="once","Invalid manual update request");
+  File.Delete(file);return true;
+ }
  // Returns only after the owned board closes. Confirmation happens at actual
  // readiness; any failure before that point rolls back before the old board starts.
  static void StartWithUpdate(string root,Manifest baseline,NativeUpdateKernel kernel,string key,bool ci,string mode,
@@ -201,6 +210,10 @@ internal static class OnlineNativeStart {
   try{
    File.WriteAllText(preference,"off",new UTF8Encoding(false));
    Require(!ShouldCheckUpdate(root,false)&&ShouldCheckUpdate(root,true),"Manual update preference routing");
+   string once=Path.Combine(root,"native-manual-update.once");
+   Require(!File.Exists(once),"Unexpected previous manual request");
+   File.WriteAllText(once,"once",new UTF8Encoding(false));
+   Require(ConsumeManualUpdate(root)&&!ConsumeManualUpdate(root)&&!File.Exists(once),"Manual update not one-shot");
    Require(File.ReadAllText(preference)=="off","Manual update changed automatic preference");
    File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS explicit manual update selection with automatic updates disabled\r\n");
   }finally{if(previousPreference==null)File.Delete(preference);else File.WriteAllBytes(preference,previousPreference);}
@@ -1192,7 +1205,7 @@ internal static class OnlineNativeStart {
      return 0;
     }
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
-    else if(installed&&!ciInstalled&&ShouldCheckUpdate(root,manualUpdate))StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
+    else if(installed&&!ciInstalled&&ShouldCheckUpdate(root,ConsumeManualUpdate(root)||manualUpdate))StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
     else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper",()=>{if(legacyTx!=null)legacyTx.Committed=true;});
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
