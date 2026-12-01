@@ -876,7 +876,20 @@ internal static class OnlineNativeStart {
     Require(Regex.IsMatch(profile,@"\A"+(source=="chrome"?"mc-":"me-")+@"[a-f0-9]{32}\z"),"Imported profile identity");
     Plain(Path.Combine(lab,profile));
     Require(Hash(snapshot)==before&&ListenerPid()==server&&!File.Exists(Path.Combine(lab,"native-launch.ready")),"Import altered source or server");
-    File.WriteAllText(Path.Combine(lab,"ci-installer-import-"+source+".result"),"PASS installer-controlled import-only "+source,new UTF8Encoding(false));
+    // Never replace a populated destination. The disposable test harness
+    // preserves its prior smoke profile outside this path before invoking us.
+    string staged=Path.Combine(lab,profile),normal=Path.Combine(lab,"native-profile");
+    Require(!Directory.Exists(normal)&&!File.Exists(normal),"Ordinary profile already exists; refusing promotion");
+    child.Dispose();child=null;
+    Directory.Move(staged,normal);
+    foreach(string receipt in new[]{result,shutdown}){Plain(receipt);File.Delete(receipt);}
+    child=Process.Start(new ProcessStartInfo(host,"--lab-launch-verify-promoted window "+source){UseShellExecute=false,WorkingDirectory=lab});
+    Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Promoted verification child ownership");
+    Require(child.WaitForExit(180000)&&child.ExitCode==0,"Promoted profile verification failed");
+    Plain(result);Plain(shutdown);
+    Require(File.ReadAllText(result).Trim()=="PASS promoted profile exact storage readback"&&File.ReadAllText(shutdown).Trim()=="PASS owned WebView2 browser exited","Promoted profile evidence");
+    Require(Directory.Exists(normal)&&!Directory.Exists(staged)&&File.ReadAllText(marker).Trim()==profile&&Hash(snapshot)==before&&ListenerPid()==server&&!File.Exists(Path.Combine(lab,"native-launch.ready")),"Promoted profile changed source or server");
+    File.WriteAllText(Path.Combine(lab,"ci-installer-import-"+source+".result"),"PASS installer-controlled import and promotion "+source,new UTF8Encoding(false));
    }finally{
     if(child!=null){try{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}finally{child.Dispose();}}
     CloseHandle(job);
