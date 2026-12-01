@@ -32,7 +32,7 @@ internal sealed class NativeBoardLaunch : Form {
     readonly WebView2 browser=new WebView2();
     readonly bool startOwned;
     readonly string migrationSource,updateToken;
-    readonly bool migrationImportOnly;
+    readonly bool migrationImportOnly,migrationVerifyPromoted;
     string updateJournal;
     bool migrationFirst,migrationServing;
     int migrationBinaryRequests;
@@ -94,8 +94,8 @@ internal sealed class NativeBoardLaunch : Form {
     }
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    NativeBoardLaunch(string root,string runtime,string mode,bool startOwned,string migrationSource,string updateToken,bool migrationImportOnly=false){
-        this.migrationImportOnly=migrationImportOnly;
+    NativeBoardLaunch(string root,string runtime,string mode,bool startOwned,string migrationSource,string updateToken,bool migrationImportOnly=false,bool migrationVerifyPromoted=false){
+        this.migrationImportOnly=migrationImportOnly;this.migrationVerifyPromoted=migrationVerifyPromoted;
         this.updateToken=updateToken;
         this.startOwned=startOwned;this.migrationSource=migrationSource;
         this.root=root;this.runtime=runtime;this.mode=mode;
@@ -801,6 +801,7 @@ internal sealed class NativeBoardLaunch : Form {
             migrationMarker=Path.Combine(root,"migration-"+migrationSource+".done");
             migrationFirst=!File.Exists(migrationMarker);
             if(migrationImportOnly)Require(migrationFirst,"import-only requires uncommitted profile");
+            if(migrationVerifyPromoted)Require(!migrationFirst,"verify promoted requires import marker");
 #if NATIVE_FIELD_MIGRATION_TEST
             // The packaged CI root is much deeper than the original research
             // root. Keep staging names short while preserving random identity
@@ -814,9 +815,12 @@ internal sealed class NativeBoardLaunch : Form {
                 Require(!Directory.Exists(Path.Combine(root,migrationProfile)),"staging exists");
             }else{
                 migrationProfile=File.ReadAllText(migrationMarker).Trim();
-                Require(System.Text.RegularExpressions.Regex.IsMatch(migrationProfile,"^"+prefix+"[a-f0-9]{32}$")&&Directory.Exists(Path.Combine(root,migrationProfile)),"invalid committed migration profile");
+                Require(System.Text.RegularExpressions.Regex.IsMatch(migrationProfile,"^"+prefix+"[a-f0-9]{32}$")&&(migrationVerifyPromoted||Directory.Exists(Path.Combine(root,migrationProfile))),"invalid committed migration profile");
             }
-            profile=Path.Combine(root,migrationProfile);
+            if(migrationVerifyPromoted){
+                Require(!Directory.Exists(Path.Combine(root,migrationProfile))&&Directory.Exists(profile),"promoted profile path");
+                Require((File.GetAttributes(profile)&FileAttributes.ReparsePoint)==0,"linked promoted profile");
+            }else profile=Path.Combine(root,migrationProfile);
             File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".attempt"),migrationProfile);
         }
 #if NATIVE_FIELD_MIGRATION_TEST
@@ -957,6 +961,7 @@ internal sealed class NativeBoardLaunch : Form {
         }
         if(migrationSource!=null){
             string transfer=Path.Combine(root,"migration-"+migrationSource+".json");
+            if(migrationVerifyPromoted)Require(File.Exists(transfer),"promoted verification envelope");
             if(migrationFirst||File.Exists(transfer))await VerifyMigration(core);
             else{
                 // A completed profile is self-contained; old export must not be required to launch.
@@ -964,6 +969,7 @@ internal sealed class NativeBoardLaunch : Form {
                 File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".result"),"PASS committed profile starts without transfer files");
                 File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".binary-count"),"0");
             }
+            if(migrationVerifyPromoted){Finish(0,"PASS promoted profile exact storage readback");return;}
             if(migrationImportOnly){
                 // The storage-neutral import has already read back every value
                 // and blob. Do not open the dashboard or write a fixture memo.
@@ -1172,6 +1178,8 @@ internal sealed class NativeBoardLaunch : Form {
         string unpack="let expected=JSON.parse(__migrationParts.join(''));delete globalThis.__migrationParts;";
         if(first){
             await core.ExecuteScriptAsync("(async()=>{try{"+unpack+"await ttMigration.restore(expected);document.title='migration-ok'}catch(e){document.title='migration-fail: '+e.message}})()");
+        }else if(migrationVerifyPromoted){
+            await core.ExecuteScriptAsync("(async()=>{try{"+unpack+"let actual=await ttMigration.snapshot();if(JSON.stringify(expected)!==JSON.stringify(actual))throw Error('promoted storage mismatch');document.title='migration-ok'}catch(e){document.title='migration-fail: '+e.message}})()");
         }else{
             await core.ExecuteScriptAsync("(async()=>{try{"+unpack+"let actual=await ttMigration.snapshot();let diff=ttMigration.comparePersisted(expected,actual);document.title=diff.length?'migration-fail: '+diff.join('; '):'migration-ok'}catch(e){document.title='migration-fail: '+e.message}})()");
         }
@@ -1183,7 +1191,7 @@ internal sealed class NativeBoardLaunch : Form {
         ServerLog("native-migration-trace.log","storage readback passed");
 #endif
         File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".binary-count"),migrationBinaryRequests.ToString());
-        File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".result"),first?"PASS exact import and readback":"PASS repeated launch preserves user edit and IndexedDB blobs");
+        File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".result"),first?"PASS exact import and readback":migrationVerifyPromoted?"PASS promoted profile exact storage readback":"PASS repeated launch preserves user edit and IndexedDB blobs");
     }
     string ModeJson(){return "{\"mode\":\""+mode+"\",\"window\":"+Handle.ToInt64()+",\"pid\":"+Process.GetCurrentProcess().Id+",\"release\":\""+Release+"\"}";}
     void Publish(){
@@ -1348,11 +1356,12 @@ internal sealed class NativeBoardLaunch : Form {
         }catch{return false;}
     }
     [STAThread] static int Main(string[] args){
-        bool importOnly=false;
+        bool importOnly=false,verifyPromoted=false;
 #if NATIVE_FIELD_MIGRATION_TEST
         importOnly=args.Length==3&&args[0]=="--lab-launch-import"&&(args[2]=="chrome"||args[2]=="edge")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+        verifyPromoted=args.Length==3&&args[0]=="--lab-launch-verify-promoted"&&(args[2]=="chrome"||args[2]=="edge")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
 #endif
-        bool migrate=importOnly||(args.Length==3&&args[0]=="--lab-launch-migrate"&&(args[2]=="chrome"||args[2]=="edge"));
+        bool migrate=importOnly||verifyPromoted||(args.Length==3&&args[0]=="--lab-launch-migrate"&&(args[2]=="chrome"||args[2]=="edge"));
         bool update=args.Length==3&&args[0]=="--lab-launch-update"&&System.Text.RegularExpressions.Regex.IsMatch(args[2],"^[a-f0-9]{32}$");
         if((!migrate&&!update&&(args.Length!=2||(args[0]!="--lab-launch"&&args[0]!="--lab-launch-owned")))||(args[1]!="window"&&args[1]!="wallpaper"))return 2;
         string root=Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"),local=Environment.GetEnvironmentVariable("LOCALAPPDATA");
@@ -1387,7 +1396,7 @@ internal sealed class NativeBoardLaunch : Form {
             if(!RecoverStaleMode(runtime))return 4;
             try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch(EntryPointNotFoundException){}
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            using(var form=new NativeBoardLaunch(root,runtime,args[1],args[0]=="--lab-launch-owned"||update,migrate?args[2]:null,update?args[2]:null,importOnly)){
+            using(var form=new NativeBoardLaunch(root,runtime,args[1],args[0]=="--lab-launch-owned"||update,migrate?args[2]:null,update?args[2]:null,importOnly,verifyPromoted)){
                 try{Application.Run(form);}
                 finally{
                     try{
