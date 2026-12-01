@@ -218,14 +218,17 @@ internal sealed class NativeUpdateKernel {
    string exe=Path.Combine(root,"bin","HOJA-Native-Server.exe"),book=Path.Combine(root,"local","TeacherToolsLocal","asset-book-reader-host.zip");
    byte[] fixedBytes=Encoding.UTF8.GetBytes("immutable native baseline");
    File.WriteAllBytes(exe,fixedBytes);File.WriteAllBytes(book,fixedBytes);
+   string[] migrationFiles={"bin/HOJA-Migration.exe","bin/HOJA-Legacy-Export.exe","bin/migration-transfer.js"};
+   foreach(string name in migrationFiles){Require(ProgramPath(name)&&!MutablePath(name),"Migration helper must be immutable");File.WriteAllBytes(Path.Combine(root,name.Replace('/',Path.DirectorySeparatorChar)),fixedBytes);}
    byte[] oldProgram=Encoding.UTF8.GetBytes("old native bytes"),newProgram=Encoding.UTF8.GetBytes("new native bytes"),oldRelease=Encoding.UTF8.GetBytes("{\"version\":\"1.66.43\"}"),newRelease=Encoding.UTF8.GetBytes("{\"version\":\"1.66.44\"}");
    File.WriteAllBytes(p,oldProgram);File.WriteAllBytes(r,oldRelease);File.WriteAllText(data,"classroom-sentinel");
    using(var rsa=new RSACryptoServiceProvider(2048)){
     rsa.PersistKeyInCsp=false;
-    var k=new NativeUpdateKernel(root,new[]{program,release,fixedExe,fixedBook});
+    var inventory=new List<string>{program,release,fixedExe,fixedBook};inventory.AddRange(migrationFiles);
+    var k=new NativeUpdateKernel(root,inventory);
     Require(!ProgramPath(@"bin/LICENSE\seating.json")&&!ProgramPath("local/TeacherToolsLocal/seating.json"),"Unsafe program path accepted");
     var files=new List<object>{new Dictionary<string,object>{{"path",program},{"sha256",Hash(newProgram)},{"bytes",newProgram.Length}},new Dictionary<string,object>{{"path",release},{"sha256",Hash(newRelease)},{"bytes",newRelease.Length}}};
-    foreach(string name in new[]{fixedExe,fixedBook})files.Add(new Dictionary<string,object>{{"path",name},{"sha256",Hash(fixedBytes)},{"bytes",fixedBytes.Length}});
+    foreach(string name in inventory.GetRange(2,inventory.Count-2))files.Add(new Dictionary<string,object>{{"path",name},{"sha256",Hash(fixedBytes)},{"bytes",fixedBytes.Length}});
     var manifest=new Dictionary<string,object>{{"schema","TT-NATIVE-SNAPSHOT-1"},{"channel","online-pilot"},{"kernel",1},{"version","1.66.44"},{"bases",new[]{Hash(oldRelease)}},{"files",files}};
     Func<byte[]> signed=()=>{
      byte[] bytes=Encoding.UTF8.GetBytes(Json().Serialize(manifest));
@@ -235,14 +238,16 @@ internal sealed class NativeUpdateKernel {
     string key=rsa.ToXmlString(false);
     Action<Action> reject=action=>{bool denied=false;try{action();}catch(Exception){denied=true;}Require(denied,"Invalid update accepted");};
     byte[] good=signed();
-    foreach(int i in new[]{2,3}){
+    for(int i=2;i<files.Count;i++){
      var fixedEntry=(Dictionary<string,object>)files[i];
      fixedEntry["sha256"]=Hash(newProgram);fixedEntry["bytes"]=newProgram.Length;
      reject(()=>k.Prepare(signed(),key,"1.66.43",fetch));
      fixedEntry["sha256"]=Hash(fixedBytes);fixedEntry["bytes"]=fixedBytes.Length;
     }
     Require(!Directory.Exists(k.tx)&&FileHash(exe)==Hash(fixedBytes)&&FileHash(book)==Hash(fixedBytes),"Fixed executable or book bundle changed");
+    foreach(string name in migrationFiles)Require(FileHash(Path.Combine(root,name.Replace('/',Path.DirectorySeparatorChar)))==Hash(fixedBytes),"Migration helper changed");
     Console.WriteLine("PASS signed native binary and book bundle changes rejected");
+    Console.WriteLine("PASS signed migration helper changes rejected");
     var bad=Json().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(good));byte[] sig=Convert.FromBase64String((string)bad["signature"]);sig[0]^=1;bad["signature"]=Convert.ToBase64String(sig);
     reject(()=>k.Prepare(Encoding.UTF8.GetBytes(Json().Serialize(bad)),key,"1.66.43",fetch));
     using(var wrong=new RSACryptoServiceProvider(2048)){wrong.PersistKeyInCsp=false;reject(()=>k.Prepare(good,wrong.ToXmlString(false),"1.66.43",fetch));}
