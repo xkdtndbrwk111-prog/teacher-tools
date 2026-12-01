@@ -396,6 +396,20 @@ try{
  if(!(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue)){throw 'Legacy fixture listener missing'}
  $legacyHealth=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
  if($legacyHealth.service -cne 'teacher-tools-local'){throw 'Actual legacy health identity mismatch'}
+ # Missing/ambiguous browser selection must fail before backup or shutdown.
+ $pin=Join-Path $legacy 'browser.txt'
+ $pinBytes=[IO.File]::ReadAllBytes($pin)
+ try{
+  foreach($case in @('ambiguous','invalid-pin')){
+   if($case -eq 'ambiguous'){[IO.File]::Delete($pin)}else{[IO.File]::WriteAllText($pin,'unknown')}
+   $p=Start-Process -FilePath $setup -PassThru
+   try{if(!$p.WaitForExit(30000)){$p.Kill();throw 'Browser preflight timeout'};if($p.ExitCode -ne 1){throw 'Unsafe browser selection accepted'}}finally{$p.Dispose();$p=$null}
+   if($server.HasExited -or $watcher.HasExited -or $unrelated.HasExited -or !(Test-Path -LiteralPath $legacy) -or !(Test-Path -LiteralPath (Join-Path $oldStartup 'old-hoja.lnk')) -or (Test-Path -LiteralPath $root)){throw 'Browser preflight touched old installation'}
+   if(@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*').Count -ne 0 -or @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*').Count -ne 0){throw 'Browser preflight created migration artifacts'}
+   foreach($name in $legacyFiles.Keys){if([IO.File]::ReadAllText((Join-Path $legacy $name)) -cne $legacyFiles[$name]){throw 'Browser preflight altered data'}}
+   Write-Host "PASS Phase 8B $case browser preflight refuses without stopping legacy"
+  }
+ }finally{[IO.File]::WriteAllBytes($pin,$pinBytes)}
  # A populated native installation or recovery backup must not be overwritten.
  $legacyHashes=@{}
  foreach($name in $legacyFiles.Keys){$legacyHashes[$name]=(Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash}

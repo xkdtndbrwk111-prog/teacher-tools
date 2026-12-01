@@ -1167,8 +1167,12 @@ internal static class OnlineNativeStart {
      string priorNative=Path.Combine(parent,"previous-beta-backup");
      Require(!Directory.Exists(root)&&!File.Exists(root)&&!Directory.Exists(priorNative)&&!File.Exists(priorNative),"기존 WebView2 호자보드 또는 복구 백업이 있습니다. 두 버전의 자료를 보존하기 위해 자동 이전을 중단합니다.");
      Verify(Path.Combine(package,"payload"),m);
+     // Resolve the exact browser before any server export, shortcut retirement
+     // or process shutdown. Recheck after retirement, never silently switch.
+     string selectedBrowser=SelectLegacyBrowser(legacy);
      if(!ciDoubleClick){
       if(MessageBox.Show("기존 호자보드의 서버 데이터 백업을 먼저 확인할까요?\n현재 단계에서는 기존판을 종료하거나 제거하지 않습니다.","호자보드 이전 준비",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+      FindLegacyBrowser(selectedBrowser);
       string backup=PrepareLegacyServerBackup(legacy,parent);
       MessageBox.Show("서버 데이터 백업 확인 완료. 기존 호자보드는 그대로 유지됩니다.\n브라우저 설정 이전 검증이 완료되기 전까지 전환하지 않습니다.\n"+backup,"호자보드 이전 준비",MessageBoxButtons.OK,MessageBoxIcon.Information);
       return 0;
@@ -1177,10 +1181,11 @@ internal static class OnlineNativeStart {
      string ciExport=PrepareLegacyServerBackup(legacy,parent);
      legacyTx=RetireLegacy(legacy,parent,true);
      legacyTx.ServerExport=ciExport;
+     Require(SelectLegacyBrowser(legacyTx.Backup)==selectedBrowser,"Legacy browser changed during migration; original preserved");
      string browserStage=PrepareLegacyBrowserStage(legacyTx.Backup,parent);
      File.WriteAllText(Path.Combine(parent,"ci-legacy-browser-stage.result"),Path.GetFileName(browserStage));
      if(Environment.GetEnvironmentVariable("HOJA_CI_FULL_MIGRATION")=="true"){
-      fullBrowserStage=browserStage;fullBrowserSource=SelectLegacyBrowser(legacyTx.Backup);
+      fullBrowserStage=browserStage;fullBrowserSource=selectedBrowser;
      }
     }
     if(!shortcut&&!ciShortcut)PortFree();
