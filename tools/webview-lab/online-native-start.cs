@@ -36,7 +36,11 @@ internal static class OnlineNativeStart {
  static string Hash(string file){using(var sha=SHA256.Create())using(var s=File.OpenRead(file))return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
  sealed class Entry {public string Path,Hash;public long Size;}
  sealed class Manifest {public string Source;public List<Entry> Files=new List<Entry>();}
- static Manifest Load(string filename){
+ // Older installed native betas predate the three browser migration assets.
+ // Only the inventory being replaced may omit those additions; every listed
+ // old file still requires exact size/hash and the new payload stays strict.
+ static bool LaterMigrationAsset(string path){return path=="bin/HOJA-Migration.exe"||path=="bin/HOJA-Legacy-Export.exe"||path=="bin/migration-transfer.js";}
+ static Manifest Load(string filename,bool priorBeta=false){
   Plain(filename);Require(new FileInfo(filename).Length<=65536,"Manifest too large");
   var d=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(filename));
   Require(d!=null&&Text(d,"schema")=="HOJA-FIELD-PILOT-1"&&Text(d,"version")==Version&&Text(d,"profile")=="online","Unexpected manifest");
@@ -48,8 +52,8 @@ internal static class OnlineNativeStart {
    Require(name!=null&&Regex.IsMatch(name,@"\A(bin|local/TeacherToolsLocal)/[A-Za-z0-9_.-]+\z")&&!name.Contains("..")&&hash!=null&&Regex.IsMatch(hash,@"\A[a-f0-9]{64}\z")&&size>=0&&size<=128*1024*1024&&seen.Add(name),"Invalid package entry");
    m.Files.Add(new Entry{Path=name,Hash=hash,Size=size});
   }
-  Require(m.Files.Count>=Required.Length&&m.Files.Count<=128,"Manifest file count");
-  foreach(string name in Required)Require(seen.Contains(name),"Missing required package file: "+name);
+  Require(m.Files.Count>=Required.Length-(priorBeta?3:0)&&m.Files.Count<=128,"Manifest file count");
+  foreach(string name in Required)Require(seen.Contains(name)||(priorBeta&&LaterMigrationAsset(name)),"Missing required package file: "+name);
   foreach(string name in Forbidden)Require(!seen.Contains(name),"Forbidden static package file");
   return m;
  }
@@ -446,7 +450,7 @@ internal static class OnlineNativeStart {
   Plain(root);if(Directory.Exists(backup))Plain(backup);Require(!File.Exists(backup),"Invalid previous beta backup path.");
   Require(!File.Exists(Path.Combine(root,"native-current-signed.json"))&&!Directory.Exists(Path.Combine(root,"native-update-transaction")),"Signed or interrupted update requires separate recovery.");
   Require(!File.Exists(LocalPath(root,"local/TeacherToolsLocal/board-mode.json")),"Close the old beta normally before replacing.");
-  var old=Load(Path.Combine(root,"manifest.json"));Verify(root,old);
+  var old=Load(Path.Combine(root,"manifest.json"),true);Verify(root,old);
   string payload=Path.Combine(package,"payload");Verify(payload,next);
   var skip=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"Setup.exe","manifest.json"};
   foreach(Entry e in old.Files)skip.Add(e.Path);

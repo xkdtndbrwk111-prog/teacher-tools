@@ -137,9 +137,18 @@ try{
  Remove-Item Env:HOJA_CI_BROWSER_CRASH -ErrorAction SilentlyContinue
  if($crashSetup){if(!$crashSetup.HasExited){$crashSetup.Kill();$crashSetup.WaitForExit()};$crashSetup.Dispose()}
 }
-# A different build identity must not create a second installation or replace data.
+# A current package missing a migration component must still be rejected.
 $manifestFile=Join-Path $Package 'manifest.json'
 $originalManifest=[IO.File]::ReadAllBytes($manifestFile)
+try{
+ $invalid=Get-Content -LiteralPath $manifestFile -Raw|ConvertFrom-Json
+ $invalid.files=@($invalid.files|Where-Object {$_.path -cne 'bin/HOJA-Migration.exe'})
+ [IO.File]::WriteAllText($manifestFile,($invalid|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+ Invoke-Setup window 1
+ if((Get-FileHash -LiteralPath (Join-Path $root 'manifest.json')).Hash -cne (Get-FileHash -InputStream ([IO.MemoryStream]::new($originalManifest))).Hash){throw 'Rejected current package changed installed manifest'}
+}finally{[IO.File]::WriteAllBytes($manifestFile,$originalManifest)}
+Write-Host 'PASS current package still requires migration helper inventory'
+# A different build identity must not create a second installation or replace data.
 try{
  $other=Get-Content -LiteralPath $manifestFile -Raw|ConvertFrom-Json
  $other.source=if($other.source -eq ('a'*40)){'b'*40}else{'a'*40}
@@ -159,8 +168,23 @@ $prior.source=if($manifest.source -eq ('a'*40)){'b'*40}else{'a'*40}
 $entry=$prior.files|Where-Object {$_.path -ceq 'local/TeacherToolsLocal/dashboard.html'}
 $entry.sha256=(Get-FileHash -LiteralPath $oldDashboard -Algorithm SHA256).Hash.ToLowerInvariant()
 $entry.bytes=(Get-Item -LiteralPath $oldDashboard).Length
+# Reproduce the reported old installed manifest, not a merely different SHA:
+# these three files did not exist before the migration feature was added.
+$later=@('bin/HOJA-Migration.exe','bin/HOJA-Legacy-Export.exe','bin/migration-transfer.js')
+$prior.files=@($prior.files|Where-Object {$later -cnotcontains $_.path})
+foreach($rel in $later){Remove-Item -LiteralPath (Join-Path $root $rel) -Force}
 [IO.File]::WriteAllText($oldManifestPath,($prior|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
 $oldHash=$entry.sha256
+# Old inventories still cannot omit a foundational component.
+$validOld=[IO.File]::ReadAllBytes($oldManifestPath)
+try{
+ $invalid=Get-Content -LiteralPath $oldManifestPath -Raw|ConvertFrom-Json
+ $invalid.files=@($invalid.files|Where-Object {$_.path -cne 'bin/HOJA-Native-Server.exe'})
+ [IO.File]::WriteAllText($oldManifestPath,($invalid|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+ $bad=Start-Process -FilePath $setup -ArgumentList '--ci-replace-beta' -PassThru
+ try{if(!$bad.WaitForExit(30000)){$bad.Kill();throw 'Invalid prior inventory timeout'};if($bad.ExitCode -ne 1){throw 'Invalid prior inventory accepted'}}finally{$bad.Dispose()}
+ if(!(Test-Path -LiteralPath $keep)){throw 'Rejected prior inventory lost data'}
+}finally{[IO.File]::WriteAllBytes($oldManifestPath,$validOld)}
 $sentinelHash=(Get-FileHash -LiteralPath $keep).Hash
 # Construct an actual >260-character browser-like data path without relying
 # on PowerShell 5.1 or machine-wide LongPathsEnabled.
@@ -208,6 +232,11 @@ foreach($p in @($keep,(Join-Path $backup 'local/TeacherToolsLocal/native-test-da
 if((Get-FileHash -LiteralPath $displayFile).Hash -cne $displayHash){throw 'Display lost in replacement'}
 if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched'){throw 'Legacy data changed in replacement'}
 if(![LongBetaFixture]::Check($root,$longRelative) -or ![LongBetaFixture]::Check($backup,$longRelative)){throw 'Long profile data lost in first replacement'}
+foreach($rel in $later){
+ if(Test-Path -LiteralPath (Join-Path $backup $rel)){throw 'Old backup gained migration assets'}
+ if((Get-FileHash -LiteralPath (Join-Path $root $rel)).Hash -cne (Get-FileHash -LiteralPath (Join-Path $Package ('payload/'+$rel))).Hash){throw 'New migration component mismatch'}
+}
+Write-Host 'PASS Phase 8B older installed inventory without migration assets upgraded with original backup and exact new helpers'
 Write-Host 'PASS explicit native beta replacement, old baseline backup, user data and monitor retained, extended-length profile data'
 # Repeat with the actual no-argument entry point used by double-click.
 # CI substitutes only the affirmative dialog response and exits after readiness.
