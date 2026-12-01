@@ -31,7 +31,8 @@ internal static class NativeShareInput {
     static IntPtr board, hook;
     static Rectangle area;
     static string optionsFile;
-    static bool keyboard, cursor, clickedIn; static int clickTick;
+    static volatile bool keyboard,clickedIn;
+    static bool cursor; static int clickTick;
     static POINT lastReal; static bool haveReal; static int lastRealTick, stillTicks; static POINT lastSeen;
     static bool touchJump;
     static HookProc proc = OnMouse;
@@ -57,10 +58,30 @@ internal static class NativeShareInput {
         }
         return !touchJump;
     }
+    static Control boardControl;
+    static volatile bool desiredNoActivate;
+    static int activationPending,generation;
+    static void ApplyNoActivate(bool on) {
+        if(!IsWindow(board))return;
+        int ex=GetWindowLong(board,-20);
+        int next=on?ex|WS_EX_NOACTIVATE:ex&~WS_EX_NOACTIVATE;
+        if(next!=ex)SetWindowLong(board,-20,next);
+    }
     static void NoActivate(bool on) {
-        int ex = GetWindowLong(board, -20);
-        int next = on ? ex | WS_EX_NOACTIVATE : ex & ~WS_EX_NOACTIVATE;
-        if (next != ex) SetWindowLong(board, -20, next);
+        desiredNoActivate=on;var control=boardControl;int current=generation;
+        if(control==null||control.IsDisposed||System.Threading.Interlocked.Exchange(ref activationPending,1)!=0)return;
+        try{
+            control.BeginInvoke(new Action(()=>{
+                if(current!=generation)return;
+                System.Threading.Interlocked.Exchange(ref activationPending,0);
+                ApplyNoActivate(active&&!stopRequested&&desiredNoActivate);
+            }));
+        }catch(InvalidOperationException){System.Threading.Interlocked.Exchange(ref activationPending,0);}
+    }
+    // On the owning UI thread, before a click can take focus.
+    public static int MouseActivationDecision(){
+        if(!active||stopRequested||!keyboard)return 0;
+        return clickedIn?1:3;
     }
     static IntPtr OnMouse(int code, IntPtr wParam, IntPtr lParam) {
         if (code >= 0) try {
@@ -144,6 +165,9 @@ internal static class NativeShareInput {
         lock(lifecycle){
             if(worker!=null&&worker.IsAlive)throw new InvalidOperationException("Native input helper already active");
             stopRequested=false;
+            board=window;boardControl=Control.FromHandle(window);
+            if(boardControl==null)throw new InvalidOperationException("Board control unavailable");
+            generation++;activationPending=0;desiredNoActivate=false;ApplyNoActivate(false);
             Exception startupError=null;
             var ready=new System.Threading.ManualResetEventSlim(false);
             worker=new System.Threading.Thread(()=>{
@@ -188,7 +212,9 @@ internal static class NativeShareInput {
             stopRequested=true;
             if(worker==null)return;
             if(worker==System.Threading.Thread.CurrentThread)return;
-            if(!worker.Join(3000)){Log("helper stop timeout");return;}
+            bool stopped=worker.Join(3000);
+            ApplyNoActivate(false);
+            if(!stopped){Log("helper stop timeout");return;}
             worker=null;
         }
     }

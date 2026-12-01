@@ -235,6 +235,9 @@ try{
     $coinText=Get-Content -LiteralPath $coinResult -Raw -Encoding UTF8
     Write-Host $coinText
     if(!$coinText.StartsWith('PASS ')){throw 'Field coin regression failed'}
+   $timerReceipt=Join-Path $root 'field-background-timer.result'
+   if((Get-Content -LiteralPath $timerReceipt -Raw).Trim() -cne 'PASS minimized WebView2 alarm timer within five seconds'){throw 'Minimized timer verification missing'}
+   Write-Host (Get-Content -LiteralPath $timerReceipt -Raw)
    }
    if($managerFailed){throw 'Packaged manager browser smoke failed'}
   }

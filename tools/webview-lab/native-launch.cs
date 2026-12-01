@@ -426,6 +426,10 @@ internal sealed class NativeBoardLaunch : Form {
     // This remains a normal, interactive top-level desktop board, not a
     // WorkerW child. Keep its Z-order below ordinary application windows.
     protected override void WndProc(ref Message m){
+        if(m.Msg==0x0021&&mode=="wallpaper"){
+            int decision=NativeShareInput.MouseActivationDecision();
+            if(decision!=0){m.Result=new IntPtr(decision);return;}
+        }
         if(desktopLayerActive&&mode=="wallpaper"&&m.Msg==0x0046&&m.LParam!=IntPtr.Zero){
             var p=(DesktopWindowPos)Marshal.PtrToStructure(m.LParam,typeof(DesktopWindowPos));
             if((p.flags&0x0004)==0){p.after=new IntPtr(1);Marshal.StructureToPtr(p,m.LParam,false);}
@@ -760,7 +764,11 @@ internal sealed class NativeBoardLaunch : Form {
               if(e.origin==='"+FieldGameOrigin+@"'&&e.source===document.getElementById('miniFrame').contentWindow&&e.data?.type)window.__fieldCoinReplies.push(e.data.type);
             });document.getElementById('openMiniGames').click()})()");
             await FieldFrameWait("!!document.getElementById('menuScreen')&&!!document.getElementById('openStairs')","menu loaded",250);
-            await FieldGameClick("(()=>{document.getElementById('hofFirstLater')?.click();return true})()");
+            // Initial menu DOM may appear before the asynchronous roster arrives.
+            // Starting the refresh with an empty class makes the real game reject
+            // the subsequent class change. Observe the actual message first.
+            await FieldFrameWait("(window.__fieldRosterTrace||[]).some(r=>r.version===4&&r.enabled&&r.session&&r.className==='FIELD TEST CLASS'&&r.studentIds.length===2&&r.studentIds.includes('field-test-1')&&r.studentIds.includes('field-test-2'))","initial real roster response",200);
+            await FieldGameClick("(()=>{const b=document.getElementById('hofFirstLater');if(b&&b.getClientRects().length)b.click();return true})()");
             await FieldFrameWait("!document.getElementById('menuScreen').hidden&&!document.getElementById('openStairs').hidden","menu visible",120);
             // Observe actual controls, without fabricating protocol events.
             await FieldFrameWait("document.readyState==='complete'&&!document.getElementById('openStairs').disabled","stairs controls initialized",160);
@@ -773,8 +781,11 @@ internal sealed class NativeBoardLaunch : Form {
                 b.click();return true;
             })()");
             await FieldFrameWait("!document.getElementById('choiceScreen').hidden&&!!document.querySelector('#stageList .stage-card')","stairs choice",120);
-            await FieldGameClick("(()=>{document.querySelector('#stageList .stage-card').click();document.getElementById('choiceStart').click();return true})()");
-            await FieldFrameWait("!document.getElementById('hofPicker').hidden&&!!document.querySelector('[data-student=field-test-1]:not([disabled])')","actual roster picker",180);
+            await FieldGameClick("(()=>{document.querySelector('#stageList .stage-card').click();return true})()");
+            await FieldFrameWait("!document.getElementById('choiceScreen').hidden&&!document.getElementById('choiceStart').disabled","stage selection settled",40);
+            await FieldGameClick("(()=>{document.getElementById('choiceStart').click();return true})()");
+            await FieldFrameWait("(window.__fieldRosterTrace||[]).some(r=>Number.isInteger(r.readyReq)&&r.enabled&&r.studentIds.includes('field-test-1'))","fresh game gate roster reply",120);
+            await FieldFrameWait("!document.getElementById('hofPicker').hidden&&!!document.querySelector('[data-student=field-test-1]:not([disabled])')","actual roster picker",80);
             await FieldGameClick("(()=>{document.querySelector('[data-student=field-test-1]').click();return true})()");
             await FieldFrameWait("!document.getElementById('stairsScreen').hidden","stairs entered",80);
             await FieldBoardWait(@"(async()=>{const s=await TTCoins.snapshot(true),c=s.roster.cls,e=s.events.filter(x=>x.cls===c&&x.type==='spend'&&x.id==='field-test-1');return e.length===1&&e[0].amount===-2&&TTCoins.balanceOf(TTCoins.stateOf(s.events,c),'field-test-1')===12})()","exact spend",30);
@@ -790,7 +801,7 @@ internal sealed class NativeBoardLaunch : Form {
         if(failure!=null){
             string trace="";
             try{
-                if(fieldGameFrame!=null)trace=await fieldGameFrame.ExecuteScriptAsync(@"(()=>({ready:document.readyState,menuHidden:document.getElementById('menuScreen')?.hidden,choiceHidden:document.getElementById('choiceScreen')?.hidden,stageCount:document.querySelectorAll('#stageList .stage-card').length,buttonDisabled:document.getElementById('openStairs')?.disabled,pickerHidden:document.getElementById('hofPicker')?.hidden,errors:window.__fieldGameErrors||[]}))()");
+                if(fieldGameFrame!=null)trace=await fieldGameFrame.ExecuteScriptAsync(@"(()=>({ready:document.readyState,menuHidden:document.getElementById('menuScreen')?.hidden,choiceHidden:document.getElementById('choiceScreen')?.hidden,stageCount:document.querySelectorAll('#stageList .stage-card').length,buttonDisabled:document.getElementById('openStairs')?.disabled,pickerHidden:document.getElementById('hofPicker')?.hidden,rosterTrace:window.__fieldRosterTrace||[],errors:window.__fieldGameErrors||[]}))()");
                 trace+=" replies="+await core.ExecuteScriptAsync("(window.__fieldCoinReplies||[]).slice(-20)");
             }catch{}
             File.WriteAllText(result,"FAIL "+failure+" trace="+trace);
@@ -867,6 +878,17 @@ internal sealed class NativeBoardLaunch : Form {
                 log.push({type,detail,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id),layoutEditing:!!document.body?.classList.contains('layout-editing'),house:!!window.ttHouse?.isOpen?.()});
               };
               addEventListener('message',e=>{if(e.origin===location.origin&&e.source===document.getElementById('ttPresentationFrame')?.contentWindow&&['tt-present-ready','tt-present-rendered','tt-present-error'].includes(e.data?.type))window.__fieldPresentationTrace(e.data.type)});
+            })()");
+        }
+        if(FieldSmokeAllowed()){
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(@"(()=>{
+              if(window.parent===window||location.origin!=='"+FieldGameOrigin+@"'||location.pathname!=='/hoja-minigames/')return;
+              const trace=[];Object.defineProperty(window,'__fieldRosterTrace',{value:trace});
+              addEventListener('message',e=>{
+                if(e.origin!=='"+Origin+@"'||e.source!==window.parent||e.data?.type!=='hoja-roster')return;
+                const d=e.data;if(trace.length>=24)trace.shift();
+                trace.push({version:d.version,enabled:d.enabled===true,readyReq:d.readyReq,className:d.className,studentIds:(d.students||[]).map(s=>s.id),session:typeof d.sessionId==='string'});
+              });
             })()");
         }
         if(FieldSmokeAllowed())core.FrameCreated+=(s,e)=>{
@@ -1091,7 +1113,11 @@ internal sealed class NativeBoardLaunch : Form {
                 await FieldBoardWait("(()=>document.getElementById('schoolNow')?.textContent.startsWith('FIELD TEST SCHOOL ·')&&!document.getElementById('schoolSetup')?.open&&!document.querySelector('dialog[open]'))()","configured school and unobstructed board",100);
             }
             if(mode=="window"){
+                await core.ExecuteScriptAsync("globalThis.__fieldAlarmElapsed=0;globalThis.__fieldAlarmStart=Date.now();setTimeout(()=>globalThis.__fieldAlarmElapsed=Date.now()-globalThis.__fieldAlarmStart,1000)");
                 WindowState=FormWindowState.Minimized;
+                await Task.Delay(2300);
+                Require(await core.ExecuteScriptAsync("globalThis.__fieldAlarmElapsed>=800&&globalThis.__fieldAlarmElapsed<=5000")=="true","background board alarm timer");
+                File.WriteAllText(Path.Combine(root,"field-background-timer.result"),"PASS minimized WebView2 alarm timer within five seconds");
                 boardTrayOpen.PerformClick();
                 Require(Visible&&WindowState!=FormWindowState.Minimized&&!ShowInTaskbar&&boardTray.Visible,"tray restore without taskbar button");
                 File.WriteAllText(Path.Combine(root,"field-tray-smoke.result"),"PASS Hoja tray icon and menu restore");

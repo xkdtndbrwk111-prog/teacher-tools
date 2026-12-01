@@ -1889,6 +1889,8 @@ internal static class NativeReadServer {
    if(mediaDownload!=null||TextVal(MediaJob(media),"state")=="running")throw new IOException("Download busy");
    MediaEnsureDirectory(media);string jobs=Path.Combine(media,"jobs");MediaEnsureDirectory(jobs);
    if(MediaEntry(media,id,q))throw new IOException("Duplicate media");
+   string legacyMedia=LegacyMediaRoot(media);
+   if(legacyMedia!=null&&MediaAlreadyStored(Path.Combine(legacyMedia,"library"),id,q))throw new IOException("Duplicate legacy media");
    string lib=Path.Combine(media,"library");if(Directory.Exists(lib)){
     if(!MediaSafeDirectory(lib))throw new IOException("Media library");
     if(File.Exists(Path.Combine(lib,id+"-"+q,"video.mp4")))throw new IOException("Duplicate media");
@@ -2613,6 +2615,24 @@ internal static class NativeReadServer {
    if(combined.Count!=1||True(Val(Obj(combined[0]),"legacyReadOnly"))||LongVal(Obj(combined[0]),"bytes")!=1||File.ReadAllBytes(oldFile).Length!=4)throw new IOException("Legacy media collision precedence");
    Console.WriteLine("PASS installed native media library reads legacy video without copying or changing it, native duplicate takes precedence");
 #endif
+   // Repeated live book sessions retain only the two newest explicitly closed
+   // sessions. Preserve unmarked, mismatched or still-open directories.
+   string sessions=Path.Combine(root,"book-reader-sessions");MediaEnsureDirectory(sessions);
+   var marked=new List<string>();
+   for(int i=0;i<5;i++){
+    string dir=Path.Combine(sessions,Guid.NewGuid().ToString("N"));MediaEnsureDirectory(dir);
+    string marker=Path.Combine(dir,"native-closed.marker");
+    File.WriteAllText(marker,Path.GetFileName(dir),Utf8);File.SetLastWriteTimeUtc(marker,DateTime.UtcNow.AddMinutes(i-10));
+    File.WriteAllText(Path.Combine(dir,"state.json"),"{}",Utf8);marked.Add(dir);
+   }
+   string active=Path.Combine(sessions,Guid.NewGuid().ToString("N"));MediaEnsureDirectory(active);
+   File.WriteAllText(Path.Combine(active,"state.json"),"keep",Utf8);
+   string invalid=Path.Combine(sessions,Guid.NewGuid().ToString("N"));MediaEnsureDirectory(invalid);
+   File.WriteAllText(Path.Combine(invalid,"native-closed.marker"),"not-owned",Utf8);
+   PruneClosedBookStages(sessions);
+   for(int i=0;i<5;i++)if(Directory.Exists(marked[i])!=(i>=3))throw new IOException("Book stage retention");
+   if(!Directory.Exists(active)||!Directory.Exists(invalid)||File.ReadAllText(Path.Combine(active,"state.json"))!="keep")throw new IOException("Unowned stage changed");
+   Console.WriteLine("PASS closed book stage retention keeps two newest and preserves unmarked/mismatched sessions");
    Console.WriteLine("PASS native media archive selection, HTTPS allowlist, cancellation, state and filename contract");return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}finally{if(Directory.Exists(root))Directory.Delete(root,true);}
  }
