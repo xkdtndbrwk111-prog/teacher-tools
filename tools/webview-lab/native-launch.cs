@@ -1361,6 +1361,11 @@ internal sealed class NativeBoardLaunch : Form {
         importOnly=args.Length==3&&args[0]=="--lab-launch-import"&&(args[2]=="chrome"||args[2]=="edge")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
         verifyPromoted=args.Length==3&&args[0]=="--lab-launch-verify-promoted"&&(args[2]=="chrome"||args[2]=="edge")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
 #endif
+#if NATIVE_FIELD_IMPORT_ONLY
+        // Package-contained helper accepts only neutral exact import/readback.
+        // The fixture-specific dashboard mutation path is never reachable.
+        if(!importOnly&&!verifyPromoted)return 2;
+#endif
         bool migrate=importOnly||verifyPromoted||(args.Length==3&&args[0]=="--lab-launch-migrate"&&(args[2]=="chrome"||args[2]=="edge"));
         bool update=args.Length==3&&args[0]=="--lab-launch-update"&&System.Text.RegularExpressions.Regex.IsMatch(args[2],"^[a-f0-9]{32}$");
         if((!migrate&&!update&&(args.Length!=2||(args[0]!="--lab-launch"&&args[0]!="--lab-launch-owned")))||(args[1]!="window"&&args[1]!="wallpaper"))return 2;
