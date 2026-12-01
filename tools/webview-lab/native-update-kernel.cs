@@ -25,6 +25,7 @@ internal sealed class NativeUpdateKernel {
  static bool VersionValid(string s){return Match(s,@"\A[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}\z");}
  static bool ProgramPath(string s){
   if(s==null||s.Contains("..")||!Match(s,@"\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z"))return false;
+  if(s=="bin/HOJA-Migration.exe"||s=="bin/HOJA-Legacy-Export.exe"||s=="bin/migration-transfer.js")return true;
   if(Match(s,@"\Abin/(HOJA-Native-(Server|Launch-Lab)\.exe|Microsoft\.Web\.WebView2\.(Core|WinForms)\.dll|WebView2Loader\.dll|LICENSE[^/]*|ThirdPartyNotices[^/]*)\z"))return true;
   const string prefix="local/TeacherToolsLocal/";
   if(!s.StartsWith(prefix,StringComparison.Ordinal))return false;
