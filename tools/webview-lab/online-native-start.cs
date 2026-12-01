@@ -27,7 +27,7 @@ internal static class OnlineNativeStart {
  // Stable native install identity, not a commit or a release number. Retain the
  // lab root shape required by the native children until field approval.
  const string InstallName="hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1";
- static readonly string[] Required={"bin/HOJA-Native-Launch-Lab.exe","bin/HOJA-Native-Server.exe","bin/Microsoft.Web.WebView2.Core.dll","bin/Microsoft.Web.WebView2.WinForms.dll","bin/WebView2Loader.dll","local/TeacherToolsLocal/dashboard.html","local/TeacherToolsLocal/asset-book-reader-host.zip"};
+ static readonly string[] Required={"bin/HOJA-Native-Launch-Lab.exe","bin/HOJA-Native-Server.exe","bin/Microsoft.Web.WebView2.Core.dll","bin/Microsoft.Web.WebView2.WinForms.dll","bin/WebView2Loader.dll","bin/HOJA-Migration.exe","bin/HOJA-Legacy-Export.exe","bin/migration-transfer.js","local/TeacherToolsLocal/dashboard.html","local/TeacherToolsLocal/asset-book-reader-host.zip"};
  static readonly string[] Forbidden={"bin/HOJA-Field-Static.exe","bin/field-manager.zip","bin/field-game.zip"};
  static void Require(bool ok,string msg){if(!ok)throw new IOException(msg);}
  static void Plain(string path){Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Linked path rejected: "+Path.GetFileName(path));}
@@ -852,8 +852,10 @@ internal static class OnlineNativeStart {
    Require(lab.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(lab).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable import lab");
    Require(SamePath(Environment.GetEnvironmentVariable("LOCALAPPDATA"),Path.Combine(lab,"local")),"Disposable local profile");
    Plain(lab);
-   string host=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_FIELD_MIGRATION_TEST_HOST"));
-   Require(host.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(host)=="HOJA-Migration-Test.exe","CI import host identity");Plain(host);
+   string package=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);Plain(package);
+   var manifest=Load(Path.Combine(package,"manifest.json"));
+   Verify(lab,manifest);
+   string host=Path.Combine(lab,"bin","HOJA-Migration.exe");Plain(host);
    string snapshot=Path.Combine(lab,"migration-"+source+".json"),marker=Path.Combine(lab,"migration-"+source+".done");
    string result=Path.Combine(lab,"native-launch.result"),shutdown=Path.Combine(lab,"native-browser-shutdown.result");
    Plain(snapshot);Require(new FileInfo(snapshot).Length<=32L*1024*1024,"Import envelope size");
