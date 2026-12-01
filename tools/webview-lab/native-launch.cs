@@ -146,6 +146,7 @@ internal sealed class NativeBoardLaunch : Form {
 #endif
             #if NATIVE_FIELD_PILOT
             RefreshModeHeartbeat();
+            ConsumeOpenExisting();
             if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"field-smoke.flag"))){
                 string crashProbe=Path.Combine(root,"field-renderer-crash.trigger");
                 if(File.Exists(crashProbe)){
@@ -446,6 +447,23 @@ internal sealed class NativeBoardLaunch : Form {
         if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
         Activate();
         if(mode=="wallpaper"&&!webFullscreen)KeepDesktopLayer();
+    }
+    void ConsumeOpenExisting(){
+        string file=Path.Combine(runtime,"native-open-existing.json"),claimed=file+"."+Guid.NewGuid().ToString("N")+".claimed";
+        if(!File.Exists(file))return;
+        try{
+            File.Move(file,claimed);
+            if((File.GetAttributes(claimed)&FileAttributes.ReparsePoint)!=0||new FileInfo(claimed).Length>8192)return;
+            var doc=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(File.ReadAllText(claimed));
+            using(var self=Process.GetCurrentProcess()){
+                long issued;
+                if(Convert.ToInt32(doc["pid"])!=self.Id||Convert.ToInt64(doc["window"])!=Handle.ToInt64()||(string)doc["release"]!=Release||(string)doc["startTicks"]!=self.StartTime.ToUniversalTime().Ticks.ToString()||!Int64.TryParse((string)doc["issuedTicks"],out issued))return;
+                long age=DateTime.UtcNow.Ticks-issued;if(age<0||age>TimeSpan.FromSeconds(10).Ticks)return;
+            }
+            RestoreBoardFromTray();
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")File.WriteAllText(Path.Combine(root,"native-open-existing.result"),"PASS restored existing board "+Process.GetCurrentProcess().Id);
+        }catch(Exception ex){ServerLog("native-open-existing.log","Rejected existing board signal "+ex.GetType().Name);}
+        finally{try{if(File.Exists(claimed))File.Delete(claimed);}catch{}}
     }
     void DisposeBoardTray(){
         if(boardTray!=null){boardTray.Visible=false;boardTray.Dispose();boardTray=null;}
@@ -1114,6 +1132,8 @@ internal sealed class NativeBoardLaunch : Form {
             // Invalid URL must reach the real server's validation, never open an app.
             await FieldBoardWait(@"(async()=>{const f=await fetch('/api/fonts'),j=await f.json();const b=await fetch('/api/open-web',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'file:///C:/Windows/notepad.exe'})});const bad=await b.json();const m=await fetch('/api/open-web');const w=await fetch('/api/fonts',{method:'POST'});return f.ok&&Array.isArray(j.list)&&j.list.length>0&&b.status===400&&bad.error==='url'&&m.status===403&&w.status===403})()","Phase 8A actual WebView fonts, open-web server URL validation and method guards",20);
             File.WriteAllText(Path.Combine(root,"field-8a-api.result"),"PASS actual WebView fonts, server URL rejection, wrong method rejection");
+            await FieldBoardWait(@"(async()=>{const t=await fetch('/api/touch-check'),d=await t.json();const wrong=await fetch('/api/touch-check/fix');const u=await fetch('/api/update/status'),j=await u.json();return t.ok&&['single','unknown','ok','mismatch','none'].includes(d.status)&&d.screens>=1&&wrong.status===403&&u.ok&&typeof j.current==='string'&&j.manualSupported===false})()","Phase 8D actual touch and update status API",20);
+            File.WriteAllText(Path.Combine(root,"field-8d-api.result"),"PASS actual WebView touch and native update status");
             // Actual browser layout: regular tiles are square even in a short
             // horizontal widget; the speaker retains its two-column footprint.
             string square=await core.ExecuteScriptAsync(@"(()=>{const c=document.querySelector('.grid>.card[data-widget=tools]'),a=c?.querySelector('.tools');if(!a||innerWidth<=900||c.dataset.toolsDirection==='vertical')return 'skip';const b=[...a.querySelectorAll(':scope>button:not([hidden])')].map(x=>x.getBoundingClientRect()).filter(x=>x.width>0&&x.height>0);return b.length>0&&b.every(r=>Math.abs(r.width-r.height)<=1)?'ok':'bad'})()");

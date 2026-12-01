@@ -91,6 +91,8 @@ window.__labMenuPoint=()=>{const h=ST.hits.find(h=>h.key==='menu'),r=stCanvas.ge
 #if NATIVE_AUDIO_LAB
         // BUG-001: restore only the server-implemented system routes, with exact methods.
 #if NATIVE_FIELD_PILOT
+        if(p=="/api/update/status")return method=="GET";
+        if(p=="/api/update/auto/on"||p=="/api/update/auto/off")return method=="POST";
         if(p=="/api/touch-check")return method=="GET";
         if(p=="/api/touch-check/fix")return method=="POST";
         if(p=="/api/fonts")return method=="GET";

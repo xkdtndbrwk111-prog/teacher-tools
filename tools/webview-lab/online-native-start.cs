@@ -93,7 +93,18 @@ internal static class OnlineNativeStart {
   }
  }
  static void UpdateStatus(string root,string status){
-  try{File.WriteAllText(Path.Combine(root,"native-update-status.txt"),status);}catch(IOException){}catch(UnauthorizedAccessException){}
+  string file=Path.Combine(root,"native-update-status.txt"),temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{
+   if(File.Exists(file))Plain(file);
+   File.WriteAllText(temp,status,new UTF8Encoding(false));
+   if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
+  }catch(IOException){}catch(UnauthorizedAccessException){}finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
+ }
+ static bool StartupUpdateEnabled(string root){
+  string file=Path.Combine(root,"native-auto-update.txt");
+  if(!File.Exists(file))return true;
+  Plain(file);Require(new FileInfo(file).Length<=8,"Invalid update preference");
+  string choice=File.ReadAllText(file).Trim();Require(choice=="on"||choice=="off","Invalid update preference");return choice=="on";
  }
  // Returns only after the owned board closes. Confirmation happens at actual
  // readiness; any failure before that point rolls back before the old board starts.
@@ -102,12 +113,13 @@ internal static class OnlineNativeStart {
   string before=ReadVersion(root),target=null,token=null;
   bool accepted=false;
   try{
+   UpdateStatus(root,"checking");
    byte[] envelope=getEnvelope();
    if(envelope!=null){
     target=kernel.TargetVersion(envelope,key,before);
     token=kernel.Prepare(envelope,key,before,getBlob);
     kernel.Apply(token);
-   }
+   }else UpdateStatus(root,"no-update");
   }catch(Exception e){
    if(kernel.Recover())UpdateStatus(root,"rolled-back-before-launch");
    else{kernel.ClearCompleted();UpdateStatus(root,"update-skipped-"+e.GetType().Name);}
@@ -347,15 +359,15 @@ internal static class OnlineNativeStart {
  sealed class LegacyRetirement{
   public string Original,Backup,ServerExport,Journal;
   public bool Committed;
-  public void Persist(){
-   var data=new Dictionary<string,object>{{"schema","legacy-retirement-v1"},{"original",Original},{"backup",Backup},{"links",Links},{"committed",Committed}};
+  public void Persist(bool commit=false){
+   var data=new Dictionary<string,object>{{"schema","legacy-retirement-v1"},{"original",Original},{"backup",Backup},{"links",Links},{"committed",commit||Committed}};
    byte[] bytes=JsonBytes(data);
    string temp=Journal+"."+Guid.NewGuid().ToString("N")+".tmp";
    using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(bytes,0,bytes.Length);stream.Flush(true);}
    if(File.Exists(Journal)){Plain(Journal);File.Replace(temp,Journal,null);}
    else File.Move(temp,Journal);
   }
-  public void Complete(){Committed=true;Persist();File.Delete(Journal);}
+  public void Complete(){Persist(true);Committed=true;try{File.Delete(Journal);}catch(IOException){}catch(UnauthorizedAccessException){}}
   public void ClearJournal(){if(File.Exists(Journal)){Plain(Journal);File.Delete(Journal);}}
   public List<string[]> Links=new List<string[]>();
   public void Restore(){
@@ -989,6 +1001,30 @@ internal static class OnlineNativeStart {
    string dest=Path.Combine(targetChunks,name);File.Copy(file,dest);Require(Hash(dest)==Path.GetFileNameWithoutExtension(name),"Export chunk copy mismatch");
   }
  }
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ static bool SignalExistingBoard(string root){
+  try{
+   Plain(root);string runtime=LocalPath(root,"local/TeacherToolsLocal"),mode=Path.Combine(runtime,"board-mode.json"),proof=Path.Combine(runtime,"native-mode-owner.json");
+   Plain(runtime);Plain(mode);Plain(proof);
+   if(new FileInfo(mode).Length>8192||new FileInfo(proof).Length>8192)return false;
+   double age=(DateTime.UtcNow-File.GetLastWriteTimeUtc(mode)).TotalSeconds;if(age< -2||age>5)return false;
+   string raw=File.ReadAllText(mode);if(raw!=File.ReadAllText(proof))return false;
+   var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(raw);
+   int pid=Convert.ToInt32(data["pid"]);long window=Convert.ToInt64(data["window"]);
+   string release=Text(data,"release");
+   if((Text(data,"mode")!="window"&&Text(data,"mode")!="wallpaper")||pid<=0||window<=0||!Regex.IsMatch(release??"",@"\A[0-9-]+-V[0-9.]+-STABLE-PILOT\z"))return false;
+   uint actual;if(GetWindowThreadProcessId(new IntPtr(window),out actual)==0||actual!=(uint)pid)return false;
+   using(var proc=Process.GetProcessById(pid)){
+    var handle=proc.Handle;
+    if(proc.HasExited||!SamePath(proc.MainModule.FileName,Path.Combine(root,"bin","HOJA-Native-Launch-Lab.exe")))return false;
+    var doc=new Dictionary<string,object>{{"pid",pid},{"window",window},{"release",release},{"startTicks",proc.StartTime.ToUniversalTime().Ticks.ToString()},{"issuedTicks",DateTime.UtcNow.Ticks.ToString()}};
+    string file=Path.Combine(runtime,"native-open-existing.json"),temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+    try{File.WriteAllBytes(temp,JsonBytes(doc));if(File.Exists(file)){Plain(file);File.Replace(temp,file,null);}else File.Move(temp,file);}
+    finally{if(File.Exists(temp))File.Delete(temp);}
+    return true;
+   }
+  }catch(Exception){return false;}
+ }
  [STAThread] static int Main(string[] args){
   if(args.Length==2&&args[0]=="--ci-export-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiExportBrowser(args[1]);
   if(args.Length==2&&args[0]=="--ci-import-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiImportBrowser(args[1]);
@@ -1013,7 +1049,15 @@ internal static class OnlineNativeStart {
    root=Path.Combine(parent,InstallName);
    if(args.Length==0&&String.Equals(package,root,StringComparison.OrdinalIgnoreCase))installed=true;
    Require(!installed||String.Equals(package,root,StringComparison.OrdinalIgnoreCase),"Wrong installed start location");
-   using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+   FileStream guard;
+   try{guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+   catch(IOException e){
+    int win32=Marshal.GetHRForException(e)&0xffff;
+    if(win32!=32&&win32!=33)throw;
+    if(installed&&!shortcut&&!selectDisplay&&!ciShortcut&&!ciInstalled&&SignalExistingBoard(root))return 0;
+    throw new IOException("호자보드가 이미 실행 중이거나 설치·업데이트 중입니다. 실행 중인 작업을 완료한 후 다시 시도하세요.");
+   }
+   using(guard){
     bool fresh=false;
     string fullBrowserStage=null,fullBrowserSource=null;
     try{
@@ -1132,7 +1176,7 @@ internal static class OnlineNativeStart {
      return 0;
     }
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
-    else if(installed&&!ciInstalled)StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
+    else if(installed&&!ciInstalled&&StartupUpdateEnabled(root))StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
     else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper",()=>{if(legacyTx!=null)legacyTx.Committed=true;});
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);

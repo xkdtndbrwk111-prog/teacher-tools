@@ -2117,6 +2117,62 @@ internal static class NativeReadServer {
    }
   }
  }
+ static readonly object NativeUpdateGate=new object();
+ static string updatePreferenceToken="";
+ static DateTime updatePreferenceExpiry;
+ static bool NativeUpdateSupported(){
+#if NATIVE_ONLINE_PILOT
+  string parent=Path.GetDirectoryName(labRoot);
+  return Path.GetFileName(labRoot)=="hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1"&&Path.GetFileName(parent)=="TeacherToolsWebView2OnlinePilotNative"&&MediaSafeDirectory(parent)&&MediaSafeDirectory(labRoot)&&MediaSafeFile(Path.Combine(labRoot,"Setup.exe"));
+#else
+  return false;
+#endif
+ }
+ static bool NativeStartupUpdatePreference(){
+  string file=Path.Combine(labRoot,"native-auto-update.txt");
+  if(!File.Exists(file))return true;
+  if(!MediaSafeFile(file)||new FileInfo(file).Length>8)throw new IOException("Update preference");
+  string choice=File.ReadAllText(file).Trim();if(choice!="on"&&choice!="off")throw new IOException("Update preference");return choice=="on";
+ }
+ static Dictionary<string,object> NativeUpdateDocument(){
+  bool supported=NativeUpdateSupported();
+  string file=Path.Combine(labRoot,"native-update-status.txt"),status="idle",message="다음 실행 시 최신 버전을 확인합니다.",checkedAt="";
+  bool auto=supported&&NativeStartupUpdatePreference();
+  if(MediaSafeFile(file)&&new FileInfo(file).Length<=256){
+   string state=File.ReadAllText(file).Trim();checkedAt=File.GetLastWriteTimeUtc(file).ToString("o");
+   if(state.StartsWith("updated-",StringComparison.Ordinal)){status="current";message="검증된 업데이트가 적용되었습니다.";}
+   else if(state.StartsWith("rolled-back-",StringComparison.Ordinal)){status="error";message="업데이트 오류로 기존 버전을 복원했습니다.";}
+   else if(state.StartsWith("update-skipped-",StringComparison.Ordinal)){status="idle";message="시작 시 업데이트 확인이 완료되지 않았거나 새 버전이 없습니다.";}
+   else if(state=="no-update"){status="current";message="새 업데이트가 없습니다.";}
+  }
+  if(supported&&!auto)message+=" 자동 확인이 꺼져 있습니다.";
+  if(!supported)message="이 실행 환경에서는 업데이트 설정을 변경할 수 없습니다.";
+  var version=Regex.Match(release,@"-V([0-9.]+)-STABLE-PILOT$");
+  updatePreferenceToken=Guid.NewGuid().ToString("N");updatePreferenceExpiry=DateTime.UtcNow.AddMinutes(2);
+  return new Dictionary<string,object>{{"current",version.Success?version.Groups[1].Value:release},{"latest",""},{"status",status},{"message",message},{"checkedAt",checkedAt},{"startupSupported",supported},{"autoStartup",auto},{"manualSupported",false},{"token",updatePreferenceToken}};
+ }
+ static void NativeUpdateData(Stream s,string path,string method,string site,string origin,string token,byte[] payload){
+  string board="http://127.0.0.1:"+Port,alt="http://localhost:"+Port;
+  if(site!="same-origin"||(origin!=""&&origin!=board&&origin!=alt)){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
+  bool read=path=="/api/update/status";
+  if(read?method!="GET":method!="POST"){Json(s,"405 Method Not Allowed","{\"error\":\"method\"}");return;}
+  lock(NativeUpdateGate)try{
+   if(read){Json(s,"200 OK",Serializer().Serialize(NativeUpdateDocument()));return;}
+   if(!NativeUpdateSupported()){Json(s,"503 Service Unavailable","{\"error\":\"update setting unavailable\"}");return;}
+   if((origin!=board&&origin!=alt)||token!=updatePreferenceToken||String.IsNullOrEmpty(token)||DateTime.UtcNow>updatePreferenceExpiry){Json(s,"403 Forbidden","{\"error\":\"token\"}");return;}
+   updatePreferenceToken="";
+   if(payload.Length!=0){Json(s,"400 Bad Request","{\"error\":\"request\"}");return;}
+   string file=Path.Combine(labRoot,"native-auto-update.txt"),temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+   try{
+    if(File.Exists(file)&&!MediaSafeFile(file))throw new IOException("Update preference");
+    using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+     byte[] bytes=Utf8.GetBytes(path.EndsWith("/on",StringComparison.Ordinal)?"on":"off");stream.Write(bytes,0,bytes.Length);stream.Flush(true);
+    }
+    if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
+   }finally{if(File.Exists(temp))File.Delete(temp);}
+   Json(s,"200 OK",Serializer().Serialize(NativeUpdateDocument()));
+  }catch(IOException){Json(s,"503 Service Unavailable","{\"error\":\"update setting unavailable\"}");}catch(UnauthorizedAccessException){Json(s,"503 Service Unavailable","{\"error\":\"update setting unavailable\"}");}
+ }
  static void TouchData(Stream s,string path,string method,string site,string origin,byte[] payload){
   bool read=method=="GET",check=path=="/api/touch-check";
   string board="http://127.0.0.1:"+Port,alt="http://localhost:"+Port;
@@ -2207,6 +2263,7 @@ internal static class NativeReadServer {
    if(host!="127.0.0.1:"+Port&&host!="localhost:"+Port){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
    if(coinWrites&&(path=="/api/photos"||path=="/api/photos/pick"||path=="/photo")){PhotoData(s,path,req[1],req[0],host,site,origin);return;}
    if(coinWrites&&(path=="/api/speakers"||path=="/api/speakers/set"||path=="/api/volume")){AudioData(s,path,req[0],site,origin,payload);return;}
+   if(coinWrites&&(path=="/api/update/status"||path=="/api/update/auto/on"||path=="/api/update/auto/off")){NativeUpdateData(s,path,req[0],site,origin,Get(h,"X-TT-Update-Token"),payload);return;}
    if(coinWrites&&(path=="/api/touch-check"||path=="/api/touch-check/fix")){TouchData(s,path,req[0],site,origin,payload);return;}
    if(coinWrites&&(path=="/api/fonts"||path=="/api/open-web"||path=="/api/open-manager"||path=="/api/open-sheet-copy"||path=="/api/open-sound-settings")){SystemData(s,path,req[0],site,origin,payload);return;}
    bool remote=coinWrites&&req[0]=="GET"&&(path=="/api/school/search"||path=="/api/meal"||path=="/api/events"||path=="/api/week"||path=="/api/weather/places"||path=="/api/weather");

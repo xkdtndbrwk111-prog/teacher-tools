@@ -21,6 +21,10 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
 $utf8=[Text.UTF8Encoding]::new($false)
 & (Join-Path $PSScriptRoot 'field-dashboard-overlay.ps1') -Dashboard (Join-Path $runtime 'dashboard.html')
+$updateJs=Join-Path $runtime 'update-ui.js'
+$u=[IO.File]::ReadAllText($updateJs)
+$u=$u.Replace('아래 수동 확인 버튼은 계속 사용할 수 있습니다.','다음 실행 전에 다시 켤 수 있습니다.').Replace(' · 실행기 업데이트 필요',' · 수동 확인은 아직 지원하지 않습니다.').Replace('최신 버전을 확인합니다. 새 버전이 있으면 다운로드·서명 검증 후 대시보드를 자동으로 다시 엽니다. 최신이면 창을 그대로 유지합니다. 수업 중에는 다음 정상 실행 시 자동 확인할 수 있습니다.','시작 시 서명된 업데이트를 확인합니다. 수업 중 수동 업데이트는 아직 지원하지 않습니다.')
+[IO.File]::WriteAllText($updateJs,$u,$utf8)
 # Candidate-only diagnostics, dormant unless the native offline smoke installs a trace sink.
 # Keep the original renderer and its security/acknowledgement gates intact.
 $presentBoard=Join-Path $runtime 'presentation-board.js'

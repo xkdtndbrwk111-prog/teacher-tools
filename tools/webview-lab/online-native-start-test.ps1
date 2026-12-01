@@ -65,6 +65,23 @@ try{
  $ready=(Get-Content -LiteralPath $crashReady -Raw).Trim().Split(' ')
  $boardPid=[int]$ready[1]
  $serverPid=[int](Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw)
+ $openReceipt=Join-Path $root 'native-open-existing.result'
+ Remove-Item -LiteralPath $openReceipt -ErrorAction SilentlyContinue
+ $again=Start-Process -FilePath $installed -ArgumentList '--start' -PassThru
+ try{if(!$again.WaitForExit(10000) -or $again.ExitCode -ne 0){throw 'Duplicate installed launch did not signal existing board'}}finally{if(!$again.HasExited){$again.Kill();$again.WaitForExit()};$again.Dispose()}
+ for($i=0;$i -lt 35 -and !(Test-Path -LiteralPath $openReceipt);$i++){Start-Sleep -Milliseconds 200}
+ if((Get-Content -LiteralPath $openReceipt -Raw).Trim() -cne "PASS restored existing board $boardPid"){throw 'Duplicate launch ownership/readback'}
+ if([int](Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw) -ne $serverPid){throw 'Duplicate launch replaced server'}
+ $headers=@{'Sec-Fetch-Site'='same-origin';'Origin'='http://127.0.0.1:17439'}
+ $update=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/status' -Headers $headers -TimeoutSec 5
+ if(!$update.startupSupported -or !$update.autoStartup -or $update.manualSupported){throw 'Native update status contract'}
+ $headers['X-TT-Update-Token']=$update.token
+ $off=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/auto/off' -Method Post -Headers $headers -TimeoutSec 5
+ if($off.autoStartup -or (Get-Content -LiteralPath (Join-Path $root 'native-auto-update.txt') -Raw) -cne 'off'){throw 'Native update preference off'}
+ $headers['X-TT-Update-Token']=$off.token
+ $on=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/auto/on' -Method Post -Headers $headers -TimeoutSec 5
+ if(!$on.autoStartup -or (Get-Content -LiteralPath (Join-Path $root 'native-auto-update.txt') -Raw) -cne 'on'){throw 'Native update preference on'}
+ Write-Host 'PASS installed duplicate launch preserves board/server and native update startup toggle'
  $profile=Join-Path $root 'native-profile'
  $escaped='(?:'+[regex]::Escape($profile)+'|'+[regex]::Escape((Join-Path $profile 'EBWebView'))+')'
  $browserFilter="Name='msedgewebview2.exe' AND ParentProcessId=$boardPid"
