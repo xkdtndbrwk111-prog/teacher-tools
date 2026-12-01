@@ -293,6 +293,36 @@ Toggle-Startup off
 if(Test-Path -LiteralPath $startup){throw 'Updated autostart removal failed'}
 Write-Host 'PASS desktop/startup shortcut stable across signed update'
 
+# Phase 8B: disposable active-profile privacy reset, with an actual signed
+# installed inventory. External media and old recovery copies remain intact.
+$runtime=Join-Path $root 'local/TeacherToolsLocal'
+$resetFiles=@('school.json','seating.json','coins.log','notice.log','weather-place.json','photos.txt','display.txt','share-input.json')
+foreach($name in $resetFiles){[IO.File]::WriteAllText((Join-Path $runtime $name),'synthetic reset marker')}
+$book=Join-Path $runtime 'book-reader-profile'
+$media=Join-Path $root 'local/TeacherToolsMedia'
+$legacyKeep=Join-Path $legacy 'keep.txt'
+foreach($dir in @($book,$media)){New-Item -ItemType Directory -Path $dir -Force|Out-Null}
+[IO.File]::WriteAllText((Join-Path $book 'cookie.fixture'),'synthetic cookie')
+[IO.File]::WriteAllText((Join-Path $media 'keep.mp4'),'synthetic preserved media')
+$beforeReceipt=(Get-FileHash -LiteralPath $receipt).Hash
+# A junction pointing outside the target must block the whole operation,
+# leaving even the first listed personal file unchanged.
+$junction=Join-Path $book 'outside-link'
+New-Item -ItemType Junction -Path $junction -Target $legacy|Out-Null
+try{
+ $p=Start-Process -FilePath $installed -ArgumentList '--ci-privacy-reset' -PassThru
+ try{if(!$p.WaitForExit(60000)){$p.Kill();throw 'Reset junction rejection timeout'};if($p.ExitCode -ne 1){throw 'Reset accepted linked directory'}}finally{$p.Dispose()}
+ foreach($name in $resetFiles){if((Get-Content -LiteralPath (Join-Path $runtime $name) -Raw) -cne 'synthetic reset marker'){throw 'Reset preflight modified data'}}
+ if((Get-Content -LiteralPath $legacyKeep -Raw).Trim() -cne 'untouched'){throw 'Reset touched outside directory'}
+}finally{cmd.exe /d /c rmdir "$junction";if($LASTEXITCODE -ne 0){throw 'Cannot remove disposable junction'}}
+$p=Start-Process -FilePath $installed -ArgumentList '--ci-privacy-reset' -PassThru
+try{if(!$p.WaitForExit(120000)){$p.Kill();throw 'Scoped reset timeout'};if($p.ExitCode -ne 0){throw ('Scoped reset failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw))}}finally{$p.Dispose()}
+foreach($name in $resetFiles){if(Test-Path -LiteralPath (Join-Path $runtime $name)){throw 'Reset data remains'}}
+foreach($dir in @($book,(Join-Path $root 'native-profile'))){if(Test-Path -LiteralPath $dir){throw 'Reset profile remains'}}
+if((Get-FileHash -LiteralPath $receipt).Hash -cne $beforeReceipt -or (Get-Content -LiteralPath (Join-Path $media 'keep.mp4') -Raw) -cne 'synthetic preserved media' -or (Get-Content -LiteralPath $legacyKeep -Raw).Trim() -cne 'untouched'){throw 'Scoped reset altered protected data'}
+if((Get-Content -LiteralPath (Join-Path $root 'native-privacy-reset.result') -Raw) -cne 'PASS scoped active-profile reset; signed inventory preserved'){throw 'Reset receipt missing'}
+Write-Host 'PASS Phase 8B scoped privacy reset with junction refusal, exact signed inventory and external media preserved'
+
 
 # Actual no-argument fresh migration, with disposable legacy installation.
 $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('native-retire-'+[guid]::NewGuid().ToString('N'))

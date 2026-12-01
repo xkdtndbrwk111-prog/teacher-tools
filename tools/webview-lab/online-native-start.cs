@@ -346,6 +346,70 @@ internal static class OnlineNativeStart {
  static void CopyBetaData(string source,string dest,string relative,HashSet<string> skip){
   CopyBetaDataLong(ExtendedPath(source),ExtendedPath(dest),relative,skip);
  }
+ // Phase 8B: first validate the destructive reset core only against disposable
+ // installed CI profiles. Explicitly NOT a complete teacher-handover reset:
+ // previous migration/recovery copies, downloaded media and external files
+ // require a separate retention decision before a user-facing action exists.
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool DeleteFileW(string path);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool RemoveDirectoryW(string path);
+ sealed class ResetEntry{public string Path;public bool Directory;}
+ static void PlanReset(string path,bool directory,List<ResetEntry> entries,int depth){
+  uint attrs=GetFileAttributesW(path);
+  if(attrs==0xffffffff){
+   int error=Marshal.GetLastWin32Error();if(error==2||error==3)return;
+   LongError("Reset attributes","reset target",error);
+  }
+  Require((attrs&0x400)==0&&((attrs&0x10)!=0)==directory,"Unsafe reset target");
+  Require(depth<=128&&entries.Count<200000,"Reset traversal limit");
+  if(directory){
+   LongFindData data;IntPtr search=FindFirstFileW(path+@"\*",out data);
+   if(search==new IntPtr(-1)){
+    int error=Marshal.GetLastWin32Error();if(error!=2)LongError("Reset enumeration","reset directory",error);
+   }else try{
+    do{
+     if(data.Name=="."||data.Name=="..")continue;
+     PlanReset(path+@"\"+data.Name,(data.Attributes&0x10)!=0,entries,depth+1);
+    }while(FindNextFileW(search,out data));
+    int last=Marshal.GetLastWin32Error();if(last!=18)LongError("Reset enumeration","reset directory",last);
+   }finally{FindClose(search);}
+  }
+  entries.Add(new ResetEntry{Path=path,Directory=directory});
+ }
+ static void CiPrivacyReset(string root,Manifest inventory,NativeUpdateKernel kernel,string verificationKey){
+  Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI privacy reset only");
+  string temp=Environment.GetEnvironmentVariable("RUNNER_TEMP"),local=Environment.GetEnvironmentVariable("LOCALAPPDATA");
+  Require(!String.IsNullOrEmpty(temp)&&!String.IsNullOrEmpty(local)&&SamePath(Path.GetDirectoryName(local),temp)&&Regex.IsMatch(Path.GetFileName(local),@"\Anative-start-[a-f0-9]{32}\z"),"Disposable reset root required");
+  PortFree();Plain(root);Plain(LocalPath(root,"local"));Plain(LocalPath(root,"local/TeacherToolsLocal"));
+  var protectedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  foreach(Entry e in inventory.Files)protectedPaths.Add(e.Path);
+  var entries=new List<ResetEntry>();
+  string[] dirs={"native-profile","local/TeacherToolsLocal/book-reader-profile","local/TeacherToolsLocal/book-reader-sessions","migration-chrome-blobs","migration-edge-blobs"};
+  string[] names={"school.json","weather-place.json","weather-cache.json","seating.json","coins.log","notice.log","photos.txt","photo-live-folder.txt","display.txt","board-mode.json","board-window.json","native-mode-owner.json","native-open-existing.json","share-input.json","share-input-status.json","share-input-restart.json","share-input.log","share-input-error.log","audio-lab.json","backup-restore-journal.json"};
+  var files=new List<string>{"native-auto-update.txt","native-manual-update.once","migration-chrome.json","migration-edge.json"};
+  foreach(string name in names){
+   string rel="local/TeacherToolsLocal/"+name;
+   files.Add(rel);files.Add(rel+".tmp");files.Add(rel+".bak");files.Add(rel+".native-tmp");
+  }
+  // Preflight all paths before deleting any. No arbitrary target arguments,
+  // no junctions/reparse points, and no manifest payload may be erased.
+  foreach(string rel in dirs){
+   foreach(string keep in protectedPaths)Require(!keep.StartsWith(rel+"/",StringComparison.OrdinalIgnoreCase)&&!keep.Equals(rel,StringComparison.OrdinalIgnoreCase),"Reset overlaps package inventory");
+   PlanReset(ExtendedPath(LocalPath(root,rel)),true,entries,0);
+  }
+  foreach(string rel in files){
+   Require(!protectedPaths.Contains(rel),"Reset overlaps package inventory");
+   PlanReset(ExtendedPath(LocalPath(root,rel)),false,entries,0);
+  }
+  foreach(ResetEntry entry in entries){
+   uint attrs=LongPlain(entry.Path,"reset target");
+   Require(((attrs&0x10)!=0)==entry.Directory,"Reset target type changed");
+   if(!(entry.Directory?RemoveDirectoryW(entry.Path):DeleteFileW(entry.Path)))LongError("Reset delete","reset target",Marshal.GetLastWin32Error());
+  }
+  foreach(string rel in dirs)Require(!Directory.Exists(LocalPath(root,rel))&&!File.Exists(LocalPath(root,rel)),"Reset directory remains");
+  foreach(string rel in files)Require(!Directory.Exists(LocalPath(root,rel))&&!File.Exists(LocalPath(root,rel)),"Reset file remains");
+  if(kernel.HasInstalledSnapshot)kernel.VerifyInstalledSnapshot(verificationKey);else Verify(root,inventory);
+  File.WriteAllText(Path.Combine(root,"native-privacy-reset.result"),"PASS scoped active-profile reset; signed inventory preserved");
+ }
  static void ReplaceBeta(string root,string package,string manifest,Manifest next,string backup){
   Plain(root);if(Directory.Exists(backup))Plain(backup);Require(!File.Exists(backup),"Invalid previous beta backup path.");
   Require(!File.Exists(Path.Combine(root,"native-current-signed.json"))&&!Directory.Exists(Path.Combine(root,"native-update-transaction")),"Signed or interrupted update requires separate recovery.");
@@ -1057,6 +1121,7 @@ internal static class OnlineNativeStart {
   if(args.Length==1&&args[0]=="--ci-stage-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiStageBrowser();
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+  bool ciReset=args.Length==1&&args[0]=="--ci-privacy-reset"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciInstalled=args.Length==2&&args[0]=="--ci-installed"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciShortcut=args.Length==2&&args[0]=="--ci-shortcuts"&&(args[1]=="on"||args[1]=="off"||args[1]=="verify-desktop"||args[1]=="verify-startup")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool shortcut=args.Length==1&&(args[0]=="--autostart-on"||args[0]=="--autostart-off");
@@ -1067,7 +1132,7 @@ internal static class OnlineNativeStart {
   // Explicit installed-only manual update, using the same signed feed and
   // transaction as automatic startup. It never updates a running board.
   bool manualUpdate=args.Length==1&&args[0]=="--manual-update";
-  bool installed=ciInstalled||ciShortcut||shortcut||selectDisplay||manualUpdate||(args.Length==1&&args[0]=="--start");
+  bool installed=ciInstalled||ciShortcut||ciReset||shortcut||selectDisplay||manualUpdate||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&!ciReplace&&!replaceBeta&&args.Length!=0)return 2;
   string root=null;LegacyRetirement legacyTx=null;
   try{
@@ -1083,7 +1148,7 @@ internal static class OnlineNativeStart {
    catch(IOException e){
     int win32=Marshal.GetHRForException(e)&0xffff;
     if(win32!=32&&win32!=33)throw;
-    if(installed&&!manualUpdate&&!shortcut&&!selectDisplay&&!ciShortcut&&!ciInstalled&&SignalExistingBoard(root))return 0;
+    if(installed&&!ciReset&&!manualUpdate&&!shortcut&&!selectDisplay&&!ciShortcut&&!ciInstalled&&SignalExistingBoard(root))return 0;
     throw new IOException("호자보드가 이미 실행 중이거나 설치·업데이트 중입니다. 실행 중인 작업을 완료한 후 다시 시도하세요.");
    }
    using(guard){
@@ -1091,8 +1156,8 @@ internal static class OnlineNativeStart {
     string fullBrowserStage=null,fullBrowserSource=null;
     try{
     string legacy=Path.Combine(local,"TeacherToolsLocal");
-    if(RecoverLegacyJournal(parent,legacy,root,ciDoubleClick||ci||ciInstalled||ciShortcut||ciReplace)){
-     if(!ciDoubleClick&&!ci&&!ciInstalled&&!ciShortcut&&!ciReplace)MessageBox.Show("중단된 이전 작업을 복구했습니다. 기존 호자보드를 다시 실행한 뒤 설치를 재시도하세요.","호자보드 이전 복구",MessageBoxButtons.OK,MessageBoxIcon.Information);
+    if(RecoverLegacyJournal(parent,legacy,root,ciDoubleClick||ci||ciInstalled||ciShortcut||ciReset||ciReplace)){
+     if(!ciDoubleClick&&!ci&&!ciInstalled&&!ciShortcut&&!ciReset&&!ciReplace)MessageBox.Show("중단된 이전 작업을 복구했습니다. 기존 호자보드를 다시 실행한 뒤 설치를 재시도하세요.","호자보드 이전 복구",MessageBoxButtons.OK,MessageBoxIcon.Information);
      return 0;
     }
     bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
@@ -1151,10 +1216,10 @@ internal static class OnlineNativeStart {
     var kernel=new NativeUpdateKernel(root,paths);
     if(kernel.Recover())File.WriteAllText(Path.Combine(root,"native-recovery.result"),"PASS incomplete update rolled back before startup");
     else kernel.ClearCompleted();
+    string verificationKey=PublisherKey;
     if(kernel.HasInstalledSnapshot){
-     string verificationKey=PublisherKey;
      // Test keys are never accepted by normal installed --start.
-     if((ciInstalled||ciShortcut)&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
+     if((ciInstalled||ciShortcut||ciReset)&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
       string testKey=Path.Combine(root,"ci-update-public.xml");Plain(testKey);
       Require(new FileInfo(testKey).Length<=8192,"CI test key size");
       verificationKey=File.ReadAllText(testKey);
@@ -1162,6 +1227,7 @@ internal static class OnlineNativeStart {
      string verifiedVersion=kernel.VerifyInstalledSnapshot(verificationKey);
      File.WriteAllText(Path.Combine(root,"native-current-version.result"),verifiedVersion);
     }else Verify(root,installedInventory);
+    if(ciReset){CiPrivacyReset(root,installedInventory,kernel,verificationKey);return 0;}
     if(ciShortcut||shortcut){
      if(ciShortcut&&(args[1]=="verify-desktop"||args[1]=="verify-startup")){
       string folder=Path.Combine(root,"shortcut-test",args[1]=="verify-desktop"?"desktop":"startup");
@@ -1230,7 +1296,7 @@ internal static class OnlineNativeStart {
    }
    return 0;
   }catch(Exception e){
-   if(ci||ciUpdate||ciInstalled||ciShortcut||ciReplace||ciDoubleClick){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
+   if(ci||ciUpdate||ciInstalled||ciShortcut||ciReset||ciReplace||ciDoubleClick){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
    else MessageBox.Show(e.Message,"HOJA WebView2 online pilot",MessageBoxButtons.OK,MessageBoxIcon.Error);
    return 1;
   }finally{if(legacyTx!=null&&!legacyTx.Committed)try{legacyTx.Restore();}catch(Exception restore){if(!ciDoubleClick)MessageBox.Show("기존 호자보드 복구를 확인하세요: "+restore.Message,"호자보드",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
