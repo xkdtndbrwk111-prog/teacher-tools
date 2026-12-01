@@ -142,7 +142,10 @@ if($env:GITHUB_ACTIONS -eq 'true'){
  $stdout=Join-Path $fixture 'stdout.txt';$stderr=Join-Path $fixture 'stderr.txt'
  $probe=Start-Process -FilePath (Join-Path $fixture 'BookReader.exe') -ArgumentList ('--self-test "'+$fixture+'"') -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
  $null=$probe.Handle
- if(!$probe.WaitForExit(45000)){try{$probe.Kill();$probe.WaitForExit()}catch{};throw 'Field reader presentation fixture timed out'}
+ # The long interactive self-test drives real WebView2 input and verifies
+ # both ends of the expanded page range. Keep an outer bound above the
+ # fixture's 90-second watchdog, not a retry or a weakened assertion.
+ if(!$probe.WaitForExit(110000)){try{$probe.Kill();$probe.WaitForExit()}catch{};throw 'Field reader presentation fixture timed out'}
  $report=Get-Content -LiteralPath $stdout -Raw;Write-Host $report
  $exit=$probe.ExitCode;Write-Host "Candidate reader exit=$exit"
  if(Test-Path (Join-Path $fixture 'state.json')){Get-Content -LiteralPath (Join-Path $fixture 'state.json') -Raw}

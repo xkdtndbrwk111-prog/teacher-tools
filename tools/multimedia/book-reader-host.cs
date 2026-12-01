@@ -546,7 +546,7 @@ internal sealed partial class BookReader : Form {
    if(args.Length!=2||args[0]!="--session"&&args[0]!="--self-test")return 2;
    bool lab=args[0]=="--self-test";string dir=Path.GetFullPath(args[1]);
    var d=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(dir,"request.json"),Encoding.UTF8));
-   using(var f=new BookReader(dir,d,lab)){if(lab){var watchdog=new Timer{Interval=25000};watchdog.Tick+=(s,e)=>{watchdog.Stop();f.fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE WATCHDOG "+f.State("fixture timeout"));f.Close();};watchdog.Start();Application.Run(f);watchdog.Dispose();return !f.fixtureFailed&&f.saved==f.requested&&f.detected==f.requested?0:1;}f.ShowForBoard();Application.Run(f);}
+   using(var f=new BookReader(dir,d,lab)){if(lab){var watchdog=new Timer{Interval=f.interactive?90000:25000};watchdog.Tick+=(s,e)=>{watchdog.Stop();f.fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE WATCHDOG "+f.State("fixture timeout"));f.Close();};watchdog.Start();Application.Run(f);watchdog.Dispose();return !f.fixtureFailed&&f.saved==f.requested&&f.detected==f.requested?0:1;}f.ShowForBoard();Application.Run(f);}
    return 0;
   }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);return 1;}
  }
