@@ -962,7 +962,18 @@ internal static class NativeReadServer {
   if(now<LongVal(entry,nextKey)||(!fresh&&old!=null&&now-LongVal(old,"at")<1800000))return false;
   entry[nextKey]=now+300000;
   try{
-   var response=FetchWeather(part=="weather"?"forecast":"air",query,now);
+   WeatherResponse response;
+   try{response=FetchWeather(part=="weather"?"forecast":"air",query,now);}
+   catch(IOException e){
+    // Only retry a forecast transport failure before HTTP headers. Do not
+    // retry rate limits, invalid payloads, encodings or response-size errors.
+    var transport=e.InnerException as WebException;
+    bool transient=transport!=null&&(transport.Status==WebExceptionStatus.Timeout||transport.Status==WebExceptionStatus.RequestCanceled||transport.Status==WebExceptionStatus.ConnectFailure||transport.Status==WebExceptionStatus.ConnectionClosed||transport.Status==WebExceptionStatus.ReceiveFailure);
+    // Reserve time for the independent air-quality/fallback request.
+    if(part!="weather"||!transient||upstreamBudget==null||upstreamBudget.ElapsedMilliseconds>16000)throw;
+    Console.Error.WriteLine("Weather forecast retry after transient transport="+transport.Status);
+    response=FetchWeather("forecast",query,now);
+   }
    entry[nextKey]=Math.Max(LongVal(entry,nextKey),response.Retry);
    if(response.Status!=200)throw new IOException("Weather status");
    var data=Obj(Serializer().DeserializeObject(response.Text));
