@@ -15,7 +15,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 // Research-only native install/start. No main, stable updater, production data,
-// shell scripts, registry changes, elevation, or automatic migration.
+// shell scripts, registry changes or elevation. Legacy migration is explicit consent only.
 internal static class OnlineNativeStart {
  const int Port=17439;
  // Separate native channel, never reads or writes the legacy runtime feed.
@@ -673,14 +673,13 @@ internal static class OnlineNativeStart {
   foreach(var item in expected){byte[] bytes;Require(actual.TryGetValue(item.Key,out bytes)&&HashBytes(item.Value)==HashBytes(bytes),"Native restore readback mismatch: "+item.Key);}
   ValidateLegacyExport(raw,source);
  }
- static void CiLegacyServerRestore(Process server,string root,string source,string export){
-  Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI only restore fixture");
-  // CI runs the actual pinned PowerShell server on a disposable installation.
-  Plain(export);Require(new FileInfo(export).Length<=40*1024*1024,"Fixture export limit");
+ static void RestoreLegacyServer(Process server,string root,string source,string export,bool fixture){
+  if(fixture)Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI restore fixture");
+  Plain(export);Require(new FileInfo(export).Length<=40*1024*1024,"Legacy export limit");
   byte[] raw=File.ReadAllBytes(export);
-  Require(ValidateLegacyExport(raw,source).Count==LegacyServerFiles.Length,"Five-file migration fixture required");
+  if(fixture)Require(ValidateLegacyExport(raw,source).Count==LegacyServerFiles.Length,"Five-file migration fixture required");
   RestoreVerifiedLegacyServer(server,raw,source,LocalPath(root,"local/TeacherToolsLocal"));
-  File.WriteAllText(Path.Combine(root,"native-legacy-server-restore.result"),"PASS five legacy server files exact restore and readback");
+  File.WriteAllText(Path.Combine(root,"native-legacy-server-restore.result"),fixture?"PASS five legacy server files exact restore and readback":"PASS available legacy server files exact restore and readback");
  }
  // Source selection and storage-only staging for the eventual native exporter.
  // Never start a browser against the original profile, or migrate login state.
@@ -1027,7 +1026,7 @@ internal static class OnlineNativeStart {
     Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Import job limits");
     var start=new ProcessStartInfo(host,"--lab-launch-import window "+source){UseShellExecute=false,WorkingDirectory=lab};
     start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
-    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null)start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;
+    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null){start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;start.EnvironmentVariables.Remove("GITHUB_ACTIONS");}
     child=Process.Start(start);
     Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Import child ownership");
     Require(child.WaitForExit(180000)&&child.ExitCode==0,"Generic import child failed");
@@ -1046,7 +1045,7 @@ internal static class OnlineNativeStart {
     foreach(string receipt in new[]{result,shutdown}){Plain(receipt);File.Delete(receipt);}
     start=new ProcessStartInfo(host,"--lab-launch-verify-promoted window "+source){UseShellExecute=false,WorkingDirectory=lab};
     start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
-    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null)start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;
+    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null){start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;start.EnvironmentVariables.Remove("GITHUB_ACTIONS");}
     child=Process.Start(start);
     Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Promoted verification child ownership");
     Require(child.WaitForExit(180000)&&child.ExitCode==0,"Promoted profile verification failed");
@@ -1110,7 +1109,7 @@ internal static class OnlineNativeStart {
     // Drain both pipes concurrently: a failed hidden exporter previously
     // lost the actual error and a noisy child must not deadlock its parent.
     var start=new ProcessStartInfo(helper,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=lab,RedirectStandardOutput=true,RedirectStandardError=true};
-    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null)start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;
+    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null){start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;start.EnvironmentVariables.Remove("GITHUB_ACTIONS");}
     var diagnostic=new StringBuilder();var diagnosticLock=new object();
     Action<string> collect=line=>{
      if(String.IsNullOrEmpty(line))return;
@@ -1236,21 +1235,17 @@ internal static class OnlineNativeStart {
      string selectedBrowser=SelectLegacyBrowser(legacy);
      PreflightMigrationStorage(legacy,parent,selectedBrowser);
      if(!ciDoubleClick){
-      if(MessageBox.Show("기존 호자보드의 서버 데이터 백업을 먼저 확인할까요?\n현재 단계에서는 기존판을 종료하거나 제거하지 않습니다.","호자보드 이전 준비",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
       FindLegacyBrowser(selectedBrowser);
-      string backup=PrepareLegacyServerBackup(legacy,parent);
-      MessageBox.Show("서버 데이터 백업 확인 완료. 기존 호자보드는 그대로 유지됩니다.\n브라우저 설정 이전 검증이 완료되기 전까지 전환하지 않습니다.\n"+backup,"호자보드 이전 준비",MessageBoxButtons.OK,MessageBoxIcon.Information);
-      return 0;
+      if(MessageBox.Show("기존 호자보드 자료를 WebView2판으로 이전할까요?\n먼저 수업을 종료하고 저장을 마친 뒤 진행하세요. 기존 호자보드가 종료되며, 학생 정보·코인·메모와 지원되는 교실 설정을 이전합니다.\n원본은 복구용으로 보존됩니다. 브라우저 로그인 정보는 이전하지 않습니다. 실패하면 기존 설치와 바로가기를 복구합니다.","호자보드 자료 이전",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 0;
      }
-     // Actual PowerShell export, but exclusively from the disposable CI installation.
-     string ciExport=PrepareLegacyServerBackup(legacy,parent);
-     legacyTx=RetireLegacy(legacy,parent,true);
-     legacyTx.ServerExport=ciExport;
+     string serverExport=PrepareLegacyServerBackup(legacy,parent);
+     legacyTx=RetireLegacy(legacy,parent,ciDoubleClick);
+     legacyTx.ServerExport=serverExport;
      Require(SelectLegacyBrowser(legacyTx.Backup)==selectedBrowser,"Legacy browser changed during migration; original preserved");
      PreflightMigrationStorage(legacyTx.Backup,parent,selectedBrowser);
      string browserStage=PrepareLegacyBrowserStage(legacyTx.Backup,parent);
-     File.WriteAllText(Path.Combine(parent,"ci-legacy-browser-stage.result"),Path.GetFileName(browserStage));
-     if(Environment.GetEnvironmentVariable("HOJA_CI_FULL_MIGRATION")=="true"){
+     if(ciDoubleClick)File.WriteAllText(Path.Combine(parent,"ci-legacy-browser-stage.result"),Path.GetFileName(browserStage));
+     if(!ciDoubleClick||Environment.GetEnvironmentVariable("HOJA_CI_FULL_MIGRATION")=="true"){
       fullBrowserStage=browserStage;fullBrowserSource=selectedBrowser;
      }
     }
@@ -1316,9 +1311,30 @@ internal static class OnlineNativeStart {
      }
     }
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
-    if(ciReplace||ciDoubleClick){
-     Run(root,true,ciDoubleClick?"wallpaper":"window",null,legacyTx==null?(Action<Process>)null:(server)=>{
-      CiLegacyServerRestore(server,root,legacyTx.Backup,legacyTx.ServerExport);
+    if(ciReplace||ciDoubleClick||legacyTx!=null){
+     bool fixture=ciReplace||ciDoubleClick;
+     Action commitReady=fullBrowserStage==null?(Action)null:()=>{
+      if(fixture){
+       string receipt=Path.Combine(root,"field-promoted-profile.result");Plain(receipt);
+       Require(File.ReadAllText(receipt).Trim()=="PASS ordinary board reads promoted "+fullBrowserSource+" profile","Migrated dashboard readback");
+      }
+      // Commit only after exact neutral import/reopen and ordinary board
+      // readiness. Do not leave a rollback journal pending during a lesson.
+      legacyTx.Complete();
+      try{
+       SetShortcut(root,false,true,fixture);
+       if(!fixture){
+        string startup=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+        bool wasAuto=legacyTx.Links.Exists(pair=>SamePath(Path.GetDirectoryName(pair[0]),startup));
+        if(wasAuto)SetShortcut(root,true,true,false);
+       }
+      }catch(Exception shortcutError){
+       if(fixture)throw;
+       MessageBox.Show("자료 이전은 완료됐지만 바로가기 설정을 완료하지 못했습니다. 설치된 Setup.exe를 직접 실행할 수 있습니다.\n"+shortcutError.Message,"호자보드 자료 이전",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+      }
+     };
+     Run(root,fixture,ciReplace?"window":"wallpaper",commitReady,legacyTx==null?(Action<Process>)null:(server)=>{
+      RestoreLegacyServer(server,root,legacyTx.Backup,legacyTx.ServerExport,fixture);
       if(fullBrowserStage!=null){
        // Authorize only this installed transaction's two helper phases.
        // Exercise the same authorization in the full disposable migration,
@@ -1335,21 +1351,22 @@ internal static class OnlineNativeStart {
         AttachBrowserExport(root,fullBrowserSource,output);
         ImportAndPromote(root,fullBrowserSource,authorization);
        }finally{if(File.Exists(authorizationFile)){Plain(authorizationFile);File.Delete(authorizationFile);}}
-       File.WriteAllText(Path.Combine(root,"field-promoted-profile.verify"),fullBrowserSource+"-original",new UTF8Encoding(false));
+       if(fixture)File.WriteAllText(Path.Combine(root,"field-promoted-profile.verify"),fullBrowserSource+"-original",new UTF8Encoding(false));
       }
       if(ciDoubleClick&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="after-server-restore")throw new IOException("CI injected failure after verified server restore");
      });
-     if(fullBrowserStage!=null){
+     if(fixture&&fullBrowserStage!=null){
       string probe=Path.Combine(root,"field-promoted-profile.verify"),receipt=Path.Combine(root,"field-promoted-profile.result");
       Plain(receipt);Require(File.ReadAllText(receipt).Trim()=="PASS ordinary board reads promoted "+fullBrowserSource+" profile","Migrated dashboard readback");
       string shutdown=Path.Combine(root,"native-browser-shutdown.result");Plain(shutdown);Require(File.ReadAllText(shutdown).Trim()=="PASS owned WebView2 browser exited","Migrated board graceful exit");
       Plain(probe);File.Delete(probe);
      }
-     File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");
-     if(legacyTx!=null){
-      // No new shortcut is published before the candidate has closed safely.
-      SetShortcut(root,false,true,true);
+     if(fixture)File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");
+     if(legacyTx!=null&&!legacyTx.Committed){
+      Require(fixture&&fullBrowserStage==null,"Full migration did not commit at readiness");
+      // Legacy synthetic server-only fixture, never a real migration.
       legacyTx.Complete();
+      SetShortcut(root,false,true,true);
      }
      return 0;
     }

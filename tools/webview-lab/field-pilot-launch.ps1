@@ -563,6 +563,20 @@ if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_CI_NAT
   if(!(Test-Path -LiteralPath (Join-Path $fullRoot 'native-profile') -PathType Container) -or !(Test-Path -LiteralPath (Join-Path $fullRoot 'native-replace-smoke.result'))){throw 'Full migration ordinary board startup missing'}
   if((Get-Content -LiteralPath (Join-Path $fullRoot 'field-promoted-profile.result') -Raw).Trim() -cne "PASS ordinary board reads promoted $migrationSource profile"){throw 'Full migration ordinary dashboard values mismatch'}
   if(Test-Path -LiteralPath (Join-Path $fullRoot 'field-promoted-profile.verify')){throw 'Full migration test probe remains active'}
+  if(Test-Path -LiteralPath (Join-Path $fullRoot 'migration-transaction.json')){throw 'Full migration authorization remains active'}
+  # Installed helper must reject a stale/forged token outside the live Setup transaction.
+  $savedActions=$env:GITHUB_ACTIONS;$savedLab=$env:HOJA_LAB_ROOT;$savedLocal=$env:LOCALAPPDATA
+  try{
+   Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue
+   $env:HOJA_LAB_ROOT=$fullRoot;$env:LOCALAPPDATA=Join-Path $fullRoot 'local'
+   $env:HOJA_MIGRATION_TRANSACTION='00000000000000000000000000000000'
+   $denied=Start-Process -FilePath (Join-Path $fullRoot 'bin/HOJA-Migration.exe') -ArgumentList "--lab-launch-verify-promoted window $migrationSource" -PassThru
+   try{if(!$denied.WaitForExit(15000)){$denied.Kill();throw 'Unauthorized migration helper timeout'};if($denied.ExitCode -ne 2){throw 'Unauthorized migration helper not refused'}}finally{$denied.Dispose()}
+  }finally{
+   $env:GITHUB_ACTIONS=$savedActions;$env:HOJA_LAB_ROOT=$savedLab;$env:LOCALAPPDATA=$savedLocal
+   Remove-Item Env:HOJA_MIGRATION_TRANSACTION -ErrorAction SilentlyContinue
+  }
+  Write-Host "PASS Phase 8B $migrationSource installed helper refused outside live migration transaction"
   Write-Host "PASS Phase 8B actual double-click Setup full server and $migrationSource browser migration, exact source hashes, ordinary board startup and commit"
  }finally{
   if($migrationSetup){if(!$migrationSetup.HasExited){$migrationSetup.Kill();$migrationSetup.WaitForExit()};$migrationSetup.Dispose()}
