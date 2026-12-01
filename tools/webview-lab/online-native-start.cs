@@ -362,9 +362,9 @@ internal static class OnlineNativeStart {
  }
  // The journal records intended moves before they occur. A process termination
  // may bypass finally; on the next setup invocation recover under pilot.lock.
- static void RecoverLegacyJournal(string parent,string legacy,string root,bool ci){
+ static bool RecoverLegacyJournal(string parent,string legacy,string root,bool ci){
   string journal=Path.Combine(parent,"legacy-retirement.pending.json");
-  if(!File.Exists(journal))return;
+  if(!File.Exists(journal))return false;
   Plain(journal);Require(new FileInfo(journal).Length<=65536,"Legacy recovery journal size");
   var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(journal));
   Require(data!=null&&Text(data,"schema")=="legacy-retirement-v1"&&SamePath(Text(data,"original"),legacy),"Legacy recovery identity");
@@ -384,7 +384,7 @@ internal static class OnlineNativeStart {
    Require(matched,"Legacy shortcut journal path");
    tx.Links.Add(pair.ToArray());
   }
-  if(tx.Committed){Require(Directory.Exists(root)&&Directory.Exists(backup)&&!Directory.Exists(legacy),"Committed migration recovery identity");tx.ClearJournal();return;}
+  if(tx.Committed){Require(Directory.Exists(root)&&Directory.Exists(backup)&&!Directory.Exists(legacy),"Committed migration recovery identity");tx.ClearJournal();return false;}
   // Never overwrite either copy, and never move a live candidate.
   Require(Directory.Exists(legacy)!=Directory.Exists(backup),"Legacy recovery directory ambiguity");
   foreach(var pair in tx.Links){
@@ -401,7 +401,7 @@ internal static class OnlineNativeStart {
   tx.Restore();
   Require(LegacyPresent(legacy)&&!Directory.Exists(backup),"Legacy recovery readback");
   foreach(var pair in tx.Links)Require(File.Exists(pair[0])&&!File.Exists(pair[1]),"Legacy recovery shortcut readback");
-  tx.ClearJournal();
+  tx.ClearJournal();return true;
  }
  static bool LegacyPresent(string dir){
   if(!Directory.Exists(dir))return false;
@@ -868,7 +868,10 @@ internal static class OnlineNativeStart {
     bool fresh=false;
     try{
     string legacy=Path.Combine(local,"TeacherToolsLocal");
-    RecoverLegacyJournal(parent,legacy,root,ciDoubleClick||ci||ciInstalled||ciShortcut||ciReplace);
+    if(RecoverLegacyJournal(parent,legacy,root,ciDoubleClick||ci||ciInstalled||ciShortcut||ciReplace)){
+     if(!ciDoubleClick&&!ci&&!ciInstalled&&!ciShortcut&&!ciReplace)MessageBox.Show("중단된 이전 작업을 복구했습니다. 기존 호자보드를 다시 실행한 뒤 설치를 재시도하세요.","호자보드 이전 복구",MessageBoxButtons.OK,MessageBoxIcon.Information);
+     return 0;
+    }
     bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
     if(migrateLegacy){
      // Two populated installations are not a fresh migration. Do not stop,
