@@ -32,6 +32,7 @@ internal sealed class NativeBoardLaunch : Form {
     readonly WebView2 browser=new WebView2();
     readonly bool startOwned;
     readonly string migrationSource,updateToken;
+    readonly bool migrationImportOnly;
     string updateJournal;
     bool migrationFirst,migrationServing;
     int migrationBinaryRequests;
@@ -93,7 +94,8 @@ internal sealed class NativeBoardLaunch : Form {
     }
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    NativeBoardLaunch(string root,string runtime,string mode,bool startOwned,string migrationSource,string updateToken){
+    NativeBoardLaunch(string root,string runtime,string mode,bool startOwned,string migrationSource,string updateToken,bool migrationImportOnly=false){
+        this.migrationImportOnly=migrationImportOnly;
         this.updateToken=updateToken;
         this.startOwned=startOwned;this.migrationSource=migrationSource;
         this.root=root;this.runtime=runtime;this.mode=mode;
@@ -798,6 +800,7 @@ internal sealed class NativeBoardLaunch : Form {
         if(migrationSource!=null){
             migrationMarker=Path.Combine(root,"migration-"+migrationSource+".done");
             migrationFirst=!File.Exists(migrationMarker);
+            if(migrationImportOnly)Require(migrationFirst,"import-only requires uncommitted profile");
 #if NATIVE_FIELD_MIGRATION_TEST
             // The packaged CI root is much deeper than the original research
             // root. Keep staging names short while preserving random identity
@@ -960,6 +963,16 @@ internal sealed class NativeBoardLaunch : Form {
                 Require(File.Exists(migrationMarker),"missing committed profile");
                 File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".result"),"PASS committed profile starts without transfer files");
                 File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".binary-count"),"0");
+            }
+            if(migrationImportOnly){
+                // The storage-neutral import has already read back every value
+                // and blob. Do not open the dashboard or write a fixture memo.
+                string temp=migrationMarker+"."+Guid.NewGuid().ToString("N")+".tmp";
+                using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    byte[] bytes=Encoding.UTF8.GetBytes(migrationProfile);stream.Write(bytes,0,bytes.Length);stream.Flush(true);
+                }
+                File.Move(temp,migrationMarker);
+                Finish(0,"PASS import-only exact storage readback");return;
             }
             // Lab fault injection: terminate after complete import but before UI verification/commit.
             if(migrationFirst&&File.Exists(Path.Combine(root,"migration-"+migrationSource+".interrupt"))){
@@ -1335,7 +1348,11 @@ internal sealed class NativeBoardLaunch : Form {
         }catch{return false;}
     }
     [STAThread] static int Main(string[] args){
-        bool migrate=args.Length==3&&args[0]=="--lab-launch-migrate"&&(args[2]=="chrome"||args[2]=="edge");
+        bool importOnly=false;
+#if NATIVE_FIELD_MIGRATION_TEST
+        importOnly=args.Length==3&&args[0]=="--lab-launch-import"&&(args[2]=="chrome"||args[2]=="edge")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+#endif
+        bool migrate=importOnly||(args.Length==3&&args[0]=="--lab-launch-migrate"&&(args[2]=="chrome"||args[2]=="edge"));
         bool update=args.Length==3&&args[0]=="--lab-launch-update"&&System.Text.RegularExpressions.Regex.IsMatch(args[2],"^[a-f0-9]{32}$");
         if((!migrate&&!update&&(args.Length!=2||(args[0]!="--lab-launch"&&args[0]!="--lab-launch-owned")))||(args[1]!="window"&&args[1]!="wallpaper"))return 2;
         string root=Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"),local=Environment.GetEnvironmentVariable("LOCALAPPDATA");
@@ -1370,7 +1387,7 @@ internal sealed class NativeBoardLaunch : Form {
             if(!RecoverStaleMode(runtime))return 4;
             try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch(EntryPointNotFoundException){}
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            using(var form=new NativeBoardLaunch(root,runtime,args[1],args[0]=="--lab-launch-owned"||update,migrate?args[2]:null,update?args[2]:null)){
+            using(var form=new NativeBoardLaunch(root,runtime,args[1],args[0]=="--lab-launch-owned"||update,migrate?args[2]:null,update?args[2]:null,importOnly)){
                 try{Application.Run(form);}
                 finally{
                     try{
