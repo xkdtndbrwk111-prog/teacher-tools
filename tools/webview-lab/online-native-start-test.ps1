@@ -458,3 +458,37 @@ try{
  if($p){$p.Dispose()}
  if($server){if(!$server.HasExited){$server.Kill();$server.WaitForExit()};$server.Dispose()}
 }
+
+
+# Abrupt installer process exit bypasses all managed finally blocks.
+# Reopen Setup to recover the durable journal, without a new migration.
+$env:HOJA_CI_SETUP_DOUBLECLICK='true'
+$env:HOJA_CI_MIGRATION_FAIL='kill-after-retirement'
+$server=$null;$p=$null
+try{
+ $server=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+(Join-Path $legacy 'server.ps1')+'"') -PassThru
+ $null=$server.Handle
+ for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){if($server.HasExited){throw 'Interrupted migration source server exited'};Start-Sleep -Milliseconds 200}
+ $health=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
+ if($health.service -cne 'teacher-tools-local'){throw 'Interrupted source identity'}
+ $p=Start-Process -FilePath $setup -PassThru
+ if(!$p.WaitForExit(120000)){$p.Kill();throw 'Interrupted migration fixture timeout'}
+ if($p.ExitCode -eq 0 -or (Test-Path -LiteralPath $legacy)){throw 'Installer did not stop after retirement'}
+ $journal=Join-Path $parent 'legacy-retirement.pending.json'
+ if(!(Test-Path -LiteralPath $journal)){throw 'Durable retirement journal missing'}
+ $pending=Get-Content -LiteralPath $journal -Raw -Encoding UTF8|ConvertFrom-Json
+ if($pending.committed -or !(Test-Path -LiteralPath $pending.backup)){throw 'Interrupted backup missing'}
+ $p.Dispose();$p=$null
+ Remove-Item Env:HOJA_CI_MIGRATION_FAIL -ErrorAction SilentlyContinue
+ $p=Start-Process -FilePath $setup -PassThru
+ if(!$p.WaitForExit(30000)){$p.Kill();throw 'Interrupted migration recovery timeout'}
+ if($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $journal) -or (Test-Path -LiteralPath $root) -or !(Test-Path -LiteralPath $legacy)){throw 'Interrupted migration recovery failed'}
+ foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash -cne $hashes[$name]){throw "Interrupted recovery data changed: $name"}}
+ if((Get-FileHash -LiteralPath $profileKeep).Hash -cne $profileHash){throw 'Interrupted recovery profile changed'}
+ foreach($folder in @($oldDesktop,$oldStartup)){if(!(Test-Path -LiteralPath (Join-Path $folder 'old-hoja.lnk'))){throw 'Interrupted recovery shortcut missing'}}
+ Write-Host 'PASS Phase 8B actual installer termination after retirement and next-launch durable journal recovery'
+}finally{
+ Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK,Env:HOJA_CI_MIGRATION_FAIL -ErrorAction SilentlyContinue
+ if($p){$p.Dispose()}
+ if($server){if(!$server.HasExited){$server.Kill();$server.WaitForExit()};$server.Dispose()}
+}
