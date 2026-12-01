@@ -433,3 +433,68 @@ try{
  $env:LOCALAPPDATA=$realLocal;$env:HOJA_LAB_ROOT=$oldLab
  $lock.Dispose()
 }
+
+
+# End-to-end actual Setup double-click migration using the real closed Edge
+# fixture produced by the preceding browser tests. Separate disposable local
+# directory; never reuse the field smoke installation or a teacher's profile.
+if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_CI_NATIVE_SETUP){
+ $sourceProfile=Join-Path $root 'migration-legacy/EdgeProfile'
+ $reference=Join-Path $root 'migration-edge.json'
+ Plain $sourceProfile;Plain $reference
+ $fullLocal=Join-Path $env:RUNNER_TEMP ('fm-'+[guid]::NewGuid().ToString('N'))
+ $legacy=Join-Path $fullLocal 'TeacherToolsLocal'
+ $fullParent=Join-Path $fullLocal 'TeacherToolsWebView2OnlinePilotNative'
+ $fullRoot=Join-Path $fullParent 'hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+ New-Item -ItemType Directory -Path $legacy -Force|Out-Null
+ Copy-Item -LiteralPath $sourceProfile -Destination (Join-Path $legacy 'EdgeProfile') -Recurse
+ Set-Content -LiteralPath (Join-Path $legacy 'browser.txt') 'edge' -Encoding ASCII
+ $legacyRuntime=Join-Path $env:GITHUB_WORKSPACE 'runtime-src/system'
+ foreach($name in @('server.ps1','runtime.ps1','presentation-server.ps1','speaker.ps1','release.json','dashboard.html')){
+  Copy-Item -LiteralPath (Join-Path $legacyRuntime $name) -Destination (Join-Path $legacy $name)
+ }
+ $utf8=[Text.UTF8Encoding]::new($false)
+ $fixtures=@{
+  'school.json'='{"office":"B10","code":"1234567","name":"LAB SCHOOL","kind":"초등학교","address":"","grade":"","cls":"","sheet":""}'
+  'weather-place.json'='{"name":"서울","lat":37.5665,"lon":126.9780}'
+  'seating.json'='{"classId":"LAB_CLASS","className":"LAB_CLASS","students":[{"id":"lab1","name":"LAB_STUDENT"}],"assignments":[{"studentId":"lab1","seatId":"s1"}],"layout":{"rows":1,"cols":1}}'
+  'coins.log'='{"type":"grant","id":"lab1","amount":10,"op":"legacy-fixture"}'
+  'notice.log'='{"id":"legacy-notice","text":"LAB migration notice"}'
+ }
+ foreach($name in $fixtures.Keys){[IO.File]::WriteAllText((Join-Path $legacy $name),$fixtures[$name],$utf8)}
+ $profileHashes=@{}
+ $profileBase=Join-Path $legacy 'EdgeProfile'
+ foreach($file in Get-ChildItem -LiteralPath $profileBase -File -Recurse -Force){Plain $file.FullName;$profileHashes[$file.FullName.Substring($profileBase.Length+1)]=(Get-FileHash -LiteralPath $file.FullName).Hash}
+ $legacyServer=$null;$migrationSetup=$null
+ $env:LOCALAPPDATA=$fullLocal
+ $env:HOJA_CI_SETUP_DOUBLECLICK='true';$env:HOJA_CI_FULL_MIGRATION='true'
+ try{
+  $ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+  $legacyServer=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+(Join-Path $legacy 'server.ps1')+'"') -PassThru
+  $null=$legacyServer.Handle
+  for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){if($legacyServer.HasExited){throw 'Full migration source server exited'};Start-Sleep -Milliseconds 200}
+  $health=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
+  if($health.service -cne 'teacher-tools-local'){throw 'Full migration source identity'}
+  $migrationSetup=Start-Process -FilePath $env:HOJA_CI_NATIVE_SETUP -PassThru
+  if(!$migrationSetup.WaitForExit(420000)){throw 'Full migration setup timeout'}
+  if($migrationSetup.ExitCode -ne 0){throw "Full migration Setup failed: $(Get-Content -LiteralPath (Join-Path $fullRoot 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue)"}
+  if(Test-Path -LiteralPath $legacy){throw 'Legacy installation not retired'}
+  if(Test-Path -LiteralPath (Join-Path $fullParent 'legacy-retirement.pending.json')){throw 'Migration journal not committed'}
+  $retired=@(Get-ChildItem -LiteralPath $fullParent -Directory -Filter 'legacy-retired-*')
+  if($retired.Count -ne 1){throw 'Full migration original backup missing'}
+  $backup=Join-Path $retired[0].FullName 'TeacherToolsLocal'
+  foreach($name in $fixtures.Keys){
+   if((Get-FileHash -LiteralPath (Join-Path $backup $name)).Hash -cne (Get-FileHash -LiteralPath (Join-Path $fullRoot ('local/TeacherToolsLocal/'+$name))).Hash){throw "Full migration server data mismatch: $name"}
+  }
+  foreach($name in $profileHashes.Keys){if((Get-FileHash -LiteralPath (Join-Path (Join-Path $backup 'EdgeProfile') $name)).Hash -cne $profileHashes[$name]){throw 'Full migration source profile altered'}}
+  if((Get-FileHash -LiteralPath $reference).Hash -cne (Get-FileHash -LiteralPath (Join-Path $fullRoot 'migration-edge.json')).Hash){throw 'Full migration browser export differs from independent reference'}
+  if((Get-Content -LiteralPath (Join-Path $fullRoot 'ci-installer-import-edge.result') -Raw).Trim() -cne 'PASS installer-controlled import and promotion edge'){throw 'Full migration promotion receipt missing'}
+  if(!(Test-Path -LiteralPath (Join-Path $fullRoot 'native-profile') -PathType Container) -or !(Test-Path -LiteralPath (Join-Path $fullRoot 'native-replace-smoke.result'))){throw 'Full migration ordinary board startup missing'}
+  Write-Host 'PASS Phase 8B actual double-click Setup full server and Edge browser migration, exact source hashes, ordinary board startup and commit'
+ }finally{
+  if($migrationSetup){if(!$migrationSetup.HasExited){$migrationSetup.Kill();$migrationSetup.WaitForExit()};$migrationSetup.Dispose()}
+  if($legacyServer){if(!$legacyServer.HasExited){$legacyServer.Kill();$legacyServer.WaitForExit()};$legacyServer.Dispose()}
+  Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK,Env:HOJA_CI_FULL_MIGRATION -ErrorAction SilentlyContinue
+  $env:LOCALAPPDATA=$realLocal
+ }
+}
