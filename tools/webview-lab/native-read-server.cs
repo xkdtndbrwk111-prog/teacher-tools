@@ -2189,6 +2189,40 @@ internal static class NativeReadServer {
    Json(s,"200 OK",Serializer().Serialize(NativeUpdateDocument()));
   }catch(IOException){Json(s,"503 Service Unavailable","{\"error\":\"update setting unavailable\"}");}catch(UnauthorizedAccessException){Json(s,"503 Service Unavailable","{\"error\":\"update setting unavailable\"}");}
  }
+ static readonly object PrivacyRequestGate=new object();
+ static string privacyToken="";
+ static DateTime privacyExpiry;
+ static Dictionary<string,object> PrivacyRequestDocument(){
+  bool supported=NativeUpdateSupported();
+  string path=Path.Combine(labRoot,"native-privacy-reset.request");
+  bool queued=supported&&MediaSafeFile(path)&&new FileInfo(path).Length==7&&File.ReadAllText(path)=="confirm";
+  privacyToken=Guid.NewGuid().ToString("N");privacyExpiry=DateTime.UtcNow.AddMinutes(2);
+  return new Dictionary<string,object>{{"supported",supported},{"queued",queued},{"token",privacyToken}};
+ }
+ static void PrivacyRequestData(Stream s,string path,string method,string site,string origin,string token,byte[] payload){
+  string board="http://127.0.0.1:"+Port,alt="http://localhost:"+Port;
+  if(site!="same-origin"||(origin!=""&&origin!=board&&origin!=alt)){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
+  bool read=path=="/api/privacy/status";
+  if(read?method!="GET":method!="POST"){Json(s,"405 Method Not Allowed","{\"error\":\"method\"}");return;}
+  lock(PrivacyRequestGate)try{
+   if(read){Json(s,"200 OK",Serializer().Serialize(PrivacyRequestDocument()));return;}
+   if(!NativeUpdateSupported()){Json(s,"503 Service Unavailable","{\"error\":\"privacy request unavailable\"}");return;}
+   if((origin!=board&&origin!=alt)||String.IsNullOrEmpty(token)||token!=privacyToken||DateTime.UtcNow>privacyExpiry){Json(s,"403 Forbidden","{\"error\":\"token\"}");return;}
+   privacyToken="";
+   if(payload.Length!=0){Json(s,"400 Bad Request","{\"error\":\"request\"}");return;}
+   string file=Path.Combine(labRoot,"native-privacy-reset.request");
+   if(Directory.Exists(file))throw new IOException("Privacy request");
+   bool exists=File.Exists(file);
+   if(exists&&(!MediaSafeFile(file)||new FileInfo(file).Length!=7||File.ReadAllText(file)!="confirm"))throw new IOException("Privacy request");
+   if(path=="/api/privacy/cancel"){if(exists)File.Delete(file);}
+   else if(!exists){
+    string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+    try{using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] bytes=Utf8.GetBytes("confirm");f.Write(bytes,0,bytes.Length);f.Flush(true);}File.Move(temp,file);}
+    finally{if(File.Exists(temp))File.Delete(temp);}
+   }
+   Json(s,"200 OK",Serializer().Serialize(PrivacyRequestDocument()));
+  }catch(IOException){Json(s,"503 Service Unavailable","{\"error\":\"privacy request unavailable\"}");}catch(UnauthorizedAccessException){Json(s,"503 Service Unavailable","{\"error\":\"privacy request unavailable\"}");}
+ }
  static void TouchData(Stream s,string path,string method,string site,string origin,byte[] payload){
   bool read=method=="GET",check=path=="/api/touch-check";
   string board="http://127.0.0.1:"+Port,alt="http://localhost:"+Port;
@@ -2280,6 +2314,7 @@ internal static class NativeReadServer {
    if(coinWrites&&(path=="/api/photos"||path=="/api/photos/pick"||path=="/photo")){PhotoData(s,path,req[1],req[0],host,site,origin);return;}
    if(coinWrites&&(path=="/api/speakers"||path=="/api/speakers/set"||path=="/api/volume")){AudioData(s,path,req[0],site,origin,payload);return;}
    if(coinWrites&&(path=="/api/update/status"||path=="/api/update/auto/on"||path=="/api/update/auto/off"||path=="/api/update/apply")){NativeUpdateData(s,path,req[0],site,origin,Get(h,"X-TT-Update-Token"),payload);return;}
+   if(coinWrites&&(path=="/api/privacy/status"||path=="/api/privacy/request"||path=="/api/privacy/cancel")){PrivacyRequestData(s,path,req[0],site,origin,Get(h,"X-TT-Privacy-Token"),payload);return;}
    if(coinWrites&&(path=="/api/touch-check"||path=="/api/touch-check/fix")){TouchData(s,path,req[0],site,origin,payload);return;}
    if(coinWrites&&(path=="/api/fonts"||path=="/api/open-web"||path=="/api/open-manager"||path=="/api/open-sheet-copy"||path=="/api/open-sound-settings")){SystemData(s,path,req[0],site,origin,payload);return;}
    bool remote=coinWrites&&req[0]=="GET"&&(path=="/api/school/search"||path=="/api/meal"||path=="/api/events"||path=="/api/week"||path=="/api/weather/places"||path=="/api/weather");

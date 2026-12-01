@@ -91,6 +91,22 @@ try{
  $headers['X-TT-Update-Token']=$queued.token
  $on=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/update/auto/on' -Method Post -Headers $headers -TimeoutSec 5
  if(!$on.autoStartup -or (Get-Content -LiteralPath (Join-Path $root 'native-auto-update.txt') -Raw) -cne 'on'){throw 'Native update preference on'}
+ # The settings endpoint can request confirmation, never deletion or shutdown.
+ $privacy=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/privacy/status' -Headers $headers -TimeoutSec 5
+ if(!$privacy.supported -or $privacy.queued){throw 'Privacy status contract'}
+ $headers['X-TT-Privacy-Token']=$privacy.token
+ $requested=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/privacy/request' -Method Post -Headers $headers -TimeoutSec 5
+ $request=Join-Path $root 'native-privacy-reset.request'
+ if(!$requested.queued -or (Get-Content -LiteralPath $request -Raw) -cne 'confirm' -or (Test-Path -LiteralPath (Join-Path $root 'native-privacy-reset.pending'))){throw 'Privacy confirmation request contract'}
+ try{
+  Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/privacy/cancel' -Method Post -Headers $headers -TimeoutSec 5|Out-Null
+  throw 'Privacy token replay accepted'
+ }catch{if(!$_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 403){throw}}
+ if([int](Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw) -ne $serverPid -or !(Test-Path -LiteralPath $keep)){throw 'Privacy request altered active installation'}
+ $headers['X-TT-Privacy-Token']=$requested.token
+ $cancelled=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/privacy/cancel' -Method Post -Headers $headers -TimeoutSec 5
+ if($cancelled.queued -or (Test-Path -LiteralPath $request)){throw 'Privacy confirmation cancellation failed'}
+ Write-Host 'PASS Phase 8B privacy settings request/cancel, replay refusal, no deletion or restart'
  Write-Host 'PASS installed duplicate launch preserves board/server and native update startup toggle'
  $profile=Join-Path $root 'native-profile'
  $escaped='(?:'+[regex]::Escape($profile)+'|'+[regex]::Escape((Join-Path $profile 'EBWebView'))+')'

@@ -28,6 +28,17 @@ if($OnlineCandidate){
 }else{
  $u=$u.Replace('아래 수동 확인 버튼은 계속 사용할 수 있습니다.','다음 실행 전에 다시 켤 수 있습니다.').Replace(' · 실행기 업데이트 필요',' · 수동 확인은 아직 지원하지 않습니다.').Replace('최신 버전을 확인합니다. 새 버전이 있으면 다운로드·서명 검증 후 대시보드를 자동으로 다시 엽니다. 최신이면 창을 그대로 유지합니다. 수업 중에는 다음 정상 실행 시 자동 확인할 수 있습니다.','시작 시 서명된 업데이트를 확인합니다. 수업 중 수동 업데이트는 아직 지원하지 않습니다.')
 }
+if($OnlineCandidate){
+ $u+=[Environment]::NewLine+@'
+(()=>{'use strict';const p=document.querySelector('#ttUpdateNow')?.closest('.settings-section')?.parentElement;if(!p)return;
+const s=document.createElement('section');s.className='settings-section';s.innerHTML='<h3>현재 교실 초기화</h3><p class="sub">학생·학교·좌석·코인·메모 및 전용 브라우저 설정을 초기화합니다. 이전 복구용 백업, 다운로드 영상, 외부 파일은 보존됩니다. 완전한 개인정보 인계용 삭제는 아닙니다.</p><button type="button" id="ttPrivacyReset" disabled>다음 실행 시 초기화 확인</button> <button type="button" id="ttPrivacyCancel" hidden disabled>예약 취소</button><p id="ttPrivacyStatus" class="sub" role="status" aria-live="polite">상태 확인 중…</p>';p.append(s);
+const b=s.querySelector('#ttPrivacyReset'),c=s.querySelector('#ttPrivacyCancel'),l=s.querySelector('#ttPrivacyStatus');let busy=false;
+async function status(){const r=await fetch('/api/privacy/status',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error(r.status);return r.json()}
+function show(x){b.disabled=busy||!x.supported||x.queued;c.hidden=!x.queued;c.disabled=busy||!x.supported;l.textContent=!x.supported?'설치된 WebView2판에서만 사용할 수 있습니다.':x.queued?'예약됨 · 정상 종료 후 다시 실행하면 Windows 확인창이 표시됩니다. 확인하기 전에는 삭제되지 않습니다.':'예약하면 다음 실행 시 Windows에서 다시 확인합니다. 현재 수업 화면은 종료되지 않습니다.'}
+async function run(action){if(busy)return;busy=true;b.disabled=c.disabled=true;try{let x=await status();if(action&&x.supported){const r=await fetch('/api/privacy/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-TT-Privacy-Token':x.token}});if(!r.ok)throw Error(r.status);x=await r.json()}busy=false;show(x)}catch{busy=false;b.disabled=c.disabled=false;l.textContent='초기화 예약 상태를 확인하지 못했습니다. 다시 시도해 주세요.'}}
+b.addEventListener('click',()=>run('request'));c.addEventListener('click',()=>run('cancel'));document.querySelector('.settings-nav')?.addEventListener('click',e=>{if(e.target.closest('[data-pane="updates"]'))run()});run();})();
+'@
+}
 [IO.File]::WriteAllText($updateJs,$u,$utf8)
 # Candidate-only diagnostics, dormant unless the native offline smoke installs a trace sink.
 # Keep the original renderer and its security/acknowledgement gates intact.

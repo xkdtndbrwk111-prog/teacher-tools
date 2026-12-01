@@ -375,6 +375,14 @@ internal static class OnlineNativeStart {
   }
   entries.Add(new ResetEntry{Path=path,Directory=directory});
  }
+ const string ResetRequest="native-privacy-reset.request";
+ static bool ConsumeResetRequest(string root){
+  string path=Path.Combine(root,ResetRequest);
+  Require(!Directory.Exists(path),"Invalid reset request");
+  if(!File.Exists(path))return false;
+  Plain(path);Require(new FileInfo(path).Length==7&&File.ReadAllText(path)=="confirm","Invalid reset request");
+  File.Delete(path);return true;
+ }
  const string ResetPending="native-privacy-reset.pending";
  const string ResetSchema="HOJA scoped active reset v1";
  static bool ResetPendingExists(string root){
@@ -399,7 +407,7 @@ internal static class OnlineNativeStart {
   var entries=new List<ResetEntry>();
   string[] dirs={"native-profile","local/TeacherToolsLocal/book-reader-profile","local/TeacherToolsLocal/book-reader-sessions","migration-chrome-blobs","migration-edge-blobs"};
   string[] names={"school.json","weather-place.json","weather-cache.json","seating.json","coins.log","notice.log","photos.txt","photo-live-folder.txt","photo-picker-result.txt","display.txt","board-mode.json","board-window.json","native-mode-owner.json","native-open-existing.json","share-input.json","share-input-status.json","share-input-restart.json","share-input.log","share-input-error.log","audio-lab.json","neis-today.txt","weather-clock.txt","system-open.log"};
-  var files=new List<string>{"native-auto-update.txt","native-manual-update.once","migration-chrome.json","migration-edge.json","migration-chrome.done","migration-edge.done","migration-chrome.attempt","migration-edge.attempt"};
+  var files=new List<string>{"native-auto-update.txt","native-manual-update.once",ResetRequest,"migration-chrome.json","migration-edge.json","migration-chrome.done","migration-edge.done","migration-chrome.attempt","migration-edge.attempt"};
   foreach(string name in names){
    string rel="local/TeacherToolsLocal/"+name;
    files.Add(rel);files.Add(rel+".tmp");files.Add(rel+".bak");files.Add(rel+".native-tmp");
@@ -1319,11 +1327,16 @@ internal static class OnlineNativeStart {
      File.WriteAllText(Path.Combine(root,"native-current-version.result"),verifiedVersion);
     }else Verify(root,installedInventory);
     bool resetResume=ResetPendingExists(root);
-    if(ciReset||userReset||resetResume){
-     if(!ciReset&&!resetResume&&MessageBox.Show("현재 호자보드의 학생·학교·좌석·코인·메모와 전용 브라우저 설정을 삭제하고 새 교실 상태로 초기화할까요?\n복구용 이전 설치·백업, 다운로드 영상 및 외부 파일은 삭제하지 않습니다. 완전한 개인정보 인계용 삭제가 아닙니다.\n삭제한 현재 자료는 되돌릴 수 없습니다.","호자보드 현재 교실 초기화",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 0;
+    // Web UI requests a future native confirmation only; it cannot authorize
+    // deletion or create the durable pending marker.
+    bool queuedReset=installed&&!ciInstalled&&!ciShortcut&&!ciReset&&!shortcut&&!selectDisplay&&!manualUpdate&&!userReset&&!resetResume&&ConsumeResetRequest(root);
+    if(ciReset||userReset||resetResume||queuedReset){
+     bool confirmed=ciReset||resetResume||MessageBox.Show("현재 호자보드의 학생·학교·좌석·코인·메모와 전용 브라우저 설정을 삭제하고 새 교실 상태로 초기화할까요?\n복구용 이전 설치·백업, 다운로드 영상 및 외부 파일은 삭제하지 않습니다. 완전한 개인정보 인계용 삭제가 아닙니다.\n삭제한 현재 자료는 되돌릴 수 없습니다.","호자보드 현재 교실 초기화",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+     if(confirmed){
      PrivacyReset(root,installedInventory,kernel,verificationKey,ciReset||ciInstalled);
      if(!ciReset&&!ciInstalled)MessageBox.Show("현재 교실 초기화 완료. 이전 백업과 외부 파일은 보존되었습니다. 호자보드를 다시 실행하면 새 교실 설정을 시작할 수 있습니다.","호자보드 초기화",MessageBoxButtons.OK,MessageBoxIcon.Information);
      if(ciReset||userReset||!ciInstalled)return 0;
+     }else if(userReset)return 0; // cancelled queued request continues normal launch
     }
     if(ciShortcut||shortcut){
      if(ciShortcut&&(args[1]=="verify-desktop"||args[1]=="verify-startup")){
