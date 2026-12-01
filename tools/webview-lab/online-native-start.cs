@@ -899,7 +899,67 @@ internal static class OnlineNativeStart {
    return 0;
   }catch(Exception e){Console.Error.WriteLine("CI import failed: "+e.GetType().Name+": "+e.Message);return 1;}
  }
+ // CI gate for the actual package-contained exporter, with no browser or
+ // executable path supplied by the caller. Keep source and output isolated.
+ static string FindLegacyBrowser(string source){
+  Require(source=="chrome"||source=="edge","Legacy browser identity");
+  string relative=source=="chrome"?Path.Combine("Google","Chrome","Application","chrome.exe"):Path.Combine("Microsoft","Edge","Application","msedge.exe");
+  foreach(string basePath in new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)}){
+   if(String.IsNullOrEmpty(basePath))continue;
+   string exe=Path.Combine(basePath,relative);
+   if(File.Exists(exe)){Plain(exe);return exe;}
+  }
+  throw new IOException("기존 호자보드에서 사용한 브라우저를 찾을 수 없습니다.");
+ }
+ static int CiExportBrowser(string source){
+  try{
+   Require(source=="chrome"||source=="edge","Browser source");
+   string lab=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"));
+   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+   Require(lab.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(lab).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable export lab");
+   Require(SamePath(Environment.GetEnvironmentVariable("LOCALAPPDATA"),Path.Combine(lab,"local")),"Disposable local profile");
+   Plain(lab);
+   string package=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);Plain(package);
+   var manifest=Load(Path.Combine(package,"manifest.json"));Verify(lab,manifest);
+   string receipt=Path.Combine(lab,"ci-real-browser-stage.result");Plain(receipt);
+   Require(new FileInfo(receipt).Length<=4096,"Staging receipt size");
+   string stage=Path.GetFullPath(File.ReadAllText(receipt).Trim());
+   string parent=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(lab)),ParentName);
+   Require(SamePath(Path.GetDirectoryName(stage),parent)&&Regex.IsMatch(Path.GetFileName(stage),@"\Am-[a-f0-9]{32}\z"),"Staged browser path");
+   Plain(parent);Plain(stage);
+   string pin=Path.Combine(stage,"source.txt");Plain(pin);Require(new FileInfo(pin).Length<=32&&File.ReadAllText(pin).Trim()==source,"Staged browser identity");
+   string output=Path.Combine(parent,"e-"+Path.GetFileName(stage).Substring(2));
+   Require(!Directory.Exists(output)&&!File.Exists(output),"Export output already exists");
+   string exe=FindLegacyBrowser(source);
+   string helper=Path.Combine(lab,"bin","HOJA-Legacy-Export.exe");Plain(helper);
+   string args=source+" \""+exe+"\" \""+stage+"\" \""+output+"\"";
+   IntPtr job=CreateJobObject(IntPtr.Zero,null);Require(job!=IntPtr.Zero,"Export job");
+   Process child=null;
+   try{
+    var info=new Extended();info.Basic.Flags=0x2000;
+    Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Export job limits");
+    child=Process.Start(new ProcessStartInfo(helper,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=lab});
+    Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Export child ownership");
+    Require(child.WaitForExit(240000)&&child.ExitCode==0,"Native export child failed");
+    Plain(output);
+    string snapshot=Path.Combine(output,"snapshot.json"),chunks=Path.Combine(output,"blobs");Plain(snapshot);Plain(chunks);
+    Require(new FileInfo(snapshot).Length>0&&new FileInfo(snapshot).Length<=32L*1024*1024,"Native export envelope size");
+    long total=0;int count=0;
+    foreach(string file in Directory.GetFiles(chunks)){
+     Plain(file);Require(Regex.IsMatch(Path.GetFileName(file),@"\A[a-f0-9]{64}\.bin\z")&&Hash(file)==Path.GetFileNameWithoutExtension(file),"Export chunk identity");
+     long size=new FileInfo(file).Length;Require(size>0&&size<=4*1024*1024&&++count<=4096&&(total+=size)<=1024L*1024*1024,"Export chunk limits");
+    }
+    Require(Directory.GetDirectories(chunks).Length==0,"Unexpected export subdirectory");
+    File.WriteAllText(Path.Combine(lab,"ci-installer-export-"+source+".result"),"PASS installer-controlled export "+source,new UTF8Encoding(false));
+   }finally{
+    if(child!=null){try{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}finally{child.Dispose();}}
+    CloseHandle(job);
+   }
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("CI export failed: "+e.GetType().Name+": "+e.Message);return 1;}
+ }
  [STAThread] static int Main(string[] args){
+  if(args.Length==2&&args[0]=="--ci-export-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiExportBrowser(args[1]);
   if(args.Length==2&&args[0]=="--ci-import-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiImportBrowser(args[1]);
   if(args.Length==1&&args[0]=="--ci-stage-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiStageBrowser();
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
