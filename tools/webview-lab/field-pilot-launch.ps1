@@ -265,13 +265,46 @@ try{
   if(!$online -and $Mode -eq 'window' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MANAGER_SMOKE){
    # Phase 8E: bounded installed-board soak after renderer recovery, using
    # actual UI-thread ownership heartbeat and HTTP server, not a mock.
-   # This 60s test is not a multi-hour classroom endurance certificate.
+   # This 180s test is not a multi-hour classroom endurance certificate.
    $modePath=Join-Path $root 'local/TeacherToolsLocal/board-mode.json'
    $previousWrite=(Get-Item -LiteralPath $modePath).LastWriteTimeUtc
    $board.Refresh();$server.Refresh()
    $boardStartCpu=$board.TotalProcessorTime.TotalSeconds;$serverStartCpu=$server.TotalProcessorTime.TotalSeconds
    $boardStartBytes=$board.PrivateMemorySize64;$serverStartBytes=$server.PrivateMemorySize64
-   for($sample=1;$sample -le 12;$sample++){
+   # Snapshot only WebView2 processes descended from this board. A renderer
+   # can legitimately exit between enumeration and measurement, so never
+   # attribute unrelated browser instances or a reused PID to this board.
+   function Get-OwnedWebViewSample([int]$owner){
+    $all=@(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction Stop)
+    $owned=@{};$front=@($owner)
+    while($front.Count -gt 0){
+     $next=@()
+     foreach($child in $all){
+      $childId=[int]$child.ProcessId
+      if(!$owned.ContainsKey($childId) -and $front -contains [int]$child.ParentProcessId){
+       $owned[$childId]=$child;$next+=$childId
+      }
+     }
+     $front=$next
+    }
+    [long]$bytes=0;$count=0
+    foreach($id in $owned.Keys){
+     $proc=Get-Process -Id $id -ErrorAction SilentlyContinue
+     if(!$proc){continue}
+     try{
+      $proc.Refresh()
+      if($proc.HasExited -or $proc.ProcessName -ne 'msedgewebview2'){continue}
+      $delta=[Math]::Abs(($proc.StartTime.ToUniversalTime()-([datetime]$owned[$id].CreationDate).ToUniversalTime()).TotalSeconds)
+      if($delta -gt 2){continue}
+      $bytes+=$proc.PrivateMemorySize64;$count++
+     }catch [System.InvalidOperationException]{}catch [System.ComponentModel.Win32Exception]{}finally{$proc.Dispose()}
+    }
+    return @{bytes=$bytes;count=$count}
+   }
+   $webStart=Get-OwnedWebViewSample $board.Id
+   if($webStart.count -lt 1){throw 'Phase 8E owned WebView2 processes missing'}
+   $webPeak=$webStart.bytes;$webLast=$webStart
+   for($sample=1;$sample -le 36;$sample++){
     Start-Sleep -Seconds 5
     if($board.HasExited -or $server.HasExited){throw 'Phase 8E soak process exited'}
     foreach($proc in $static.Values){if($proc.HasExited){throw 'Phase 8E soak static server exited'}}
@@ -285,9 +318,15 @@ try{
     $write=(Get-Item -LiteralPath $modePath).LastWriteTimeUtc
     if($write -le $previousWrite -or ([DateTime]::UtcNow-$write).TotalSeconds -gt 8){throw 'Phase 8E soak heartbeat stalled'}
     $previousWrite=$write
+    if($sample%6 -eq 0){
+     $webLast=Get-OwnedWebViewSample $board.Id
+     if($webLast.count -lt 1){throw 'Phase 8E owned WebView2 sample empty'}
+     $webPeak=[Math]::Max($webPeak,$webLast.bytes)
+     Write-Host ("Phase 8E sample {0}s ownedWebViewCount={1} privateBytes={2}" -f ($sample*5),$webLast.count,$webLast.bytes)
+    }
    }
    $board.Refresh();$server.Refresh()
-   Write-Host ("PASS Phase 8E 60s installed board soak; boardCpuSec={0:F2}; serverCpuSec={1:F2}; boardPrivateDelta={2}; serverPrivateDelta={3}" -f ($board.TotalProcessorTime.TotalSeconds-$boardStartCpu),($server.TotalProcessorTime.TotalSeconds-$serverStartCpu),($board.PrivateMemorySize64-$boardStartBytes),($server.PrivateMemorySize64-$serverStartBytes))
+   Write-Host ("PASS Phase 8E 180s installed board soak; boardCpuSec={0:F2}; serverCpuSec={1:F2}; boardPrivateDelta={2}; serverPrivateDelta={3}; ownedWebViewStart={4}; ownedWebViewEnd={5}; ownedWebViewPeak={6}" -f ($board.TotalProcessorTime.TotalSeconds-$boardStartCpu),($server.TotalProcessorTime.TotalSeconds-$serverStartCpu),($board.PrivateMemorySize64-$boardStartBytes),($server.PrivateMemorySize64-$serverStartBytes),$webStart.bytes,$webLast.bytes,$webPeak)
   }
   Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII
  }
