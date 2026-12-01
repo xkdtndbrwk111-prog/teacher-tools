@@ -316,13 +316,19 @@ try{
    Plain $setupHost
    $controllerReceipt=Join-Path $root "ci-installer-import-$source.result"
    if(Test-Path -LiteralPath $controllerReceipt){throw 'Stale installer import receipt'}
+   # Preserve the disposable smoke profile. Setup must promote to an empty path.
+   $normal=Join-Path $root 'native-profile'
+   $preserved=Join-Path $root ('p-'+[guid]::NewGuid().ToString('N'))
+   Plain $normal
+   if(!(Test-Path -LiteralPath $normal -PathType Container) -or (Test-Path -LiteralPath $preserved)){throw 'Generic promotion precondition'}
+   [IO.Directory]::Move($normal,$preserved)
    $controller=Start-Process -FilePath $setupHost -ArgumentList "--ci-import-browser $source" -PassThru
    try{
     if(!$controller.WaitForExit(200000)){throw "Installer import-only $source timeout"}
     if($controller.ExitCode -ne 0 -or !(Test-Path -LiteralPath $marker)){throw "Installer import-only $source failed: $(Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -Raw -ErrorAction SilentlyContinue)"}
    }finally{if(!$controller.HasExited){$controller.Kill();$controller.WaitForExit()};$controller.Dispose()}
-   if((Get-Content -LiteralPath $controllerReceipt -Raw).Trim() -cne "PASS installer-controlled import-only $source"){throw 'Installer import controller evidence missing'}
-   if((Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -Raw).Trim() -cne 'PASS import-only exact storage readback'){throw 'Generic import-only evidence missing'}
+   if((Get-Content -LiteralPath $controllerReceipt -Raw).Trim() -cne "PASS installer-controlled import and promotion $source"){throw 'Installer import controller evidence missing'}
+   if((Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -Raw).Trim() -cne 'PASS promoted profile exact storage readback'){throw 'Promoted profile evidence missing'}
    if((Get-Content -LiteralPath (Join-Path $root 'native-browser-shutdown.result') -Raw).Trim() -cne 'PASS owned WebView2 browser exited'){throw 'Generic import-only browser exit unconfirmed'}
    if(Test-Path -LiteralPath $boardReady){throw 'Generic importer published dashboard readiness'}
    if($server.HasExited -or (Get-FileHash -LiteralPath $snapshot).Hash -cne $snapshotHash){throw 'Generic import affected server or export'}
@@ -330,13 +336,17 @@ try{
    $prefix=if($source -eq 'chrome'){'mc-'}else{'me-'}
    if($imported -cnotmatch ('^'+$prefix+'[a-f0-9]{32}$')){throw 'Generic import-only profile identity'}
    $importedDir=Join-Path $root $imported
+   Plain $normal
+   if(Test-Path -LiteralPath $importedDir){throw 'Promoted staging path still exists'}
+   [IO.Directory]::Move($normal,$importedDir)
+   [IO.Directory]::Move($preserved,$normal)
    Plain $importedDir
    # Keep the import-only profile intact; remove only its marker from this
    # disposable lab so the existing independent dashboard tests can run.
    $importReceipt=Join-Path $root "migration-$source.import-only.done"
    if(Test-Path -LiteralPath $importReceipt){throw 'Generic import receipt collision'}
    [IO.File]::Move($marker,$importReceipt)
-   Write-Host "PASS Phase 8B installer-controlled generic import-only $source exact readback and graceful close"
+   Write-Host "PASS Phase 8B installer-controlled $source import, promotion, exact reopened storage and graceful close"
    $chosen=$null
    foreach($round in 1..3){
     foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','native-migration-trace.log',"migration-$source.result")){
