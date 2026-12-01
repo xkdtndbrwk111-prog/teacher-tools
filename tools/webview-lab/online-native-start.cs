@@ -842,7 +842,50 @@ internal static class OnlineNativeStart {
    return 0;
   }catch(Exception e){Console.Error.WriteLine("CI staging failed: "+e.GetType().Name+": "+e.Message);return 1;}
  }
+ // Import controller for the disposable CI lab. The ordinary installer
+ // remains on the read-only preflight path until this combined gate passes.
+ static int CiImportBrowser(string source){
+  try{
+   Require(source=="chrome"||source=="edge","Browser source");
+   string lab=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"));
+   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+   Require(lab.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(lab).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable import lab");
+   Require(SamePath(Environment.GetEnvironmentVariable("LOCALAPPDATA"),Path.Combine(lab,"local")),"Disposable local profile");
+   Plain(lab);
+   string host=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_FIELD_MIGRATION_TEST_HOST"));
+   Require(host.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(host)=="HOJA-Migration-Test.exe","CI import host identity");Plain(host);
+   string snapshot=Path.Combine(lab,"migration-"+source+".json"),marker=Path.Combine(lab,"migration-"+source+".done");
+   string result=Path.Combine(lab,"native-launch.result"),shutdown=Path.Combine(lab,"native-browser-shutdown.result");
+   Plain(snapshot);Require(new FileInfo(snapshot).Length<=32L*1024*1024,"Import envelope size");
+   Require(!File.Exists(marker)&&!File.Exists(result)&&!File.Exists(shutdown)&&!File.Exists(Path.Combine(lab,"native-launch.ready")),"Stale import receipt");
+   string before=Hash(snapshot);
+   int server=ListenerPid();
+   string serverReady=Path.Combine(lab,"native-read-server.ready");Plain(serverReady);
+   Require(File.ReadAllText(serverReady).Trim()==server.ToString(),"Import server identity");
+   IntPtr job=CreateJobObject(IntPtr.Zero,null);Require(job!=IntPtr.Zero,"Import job");
+   Process child=null;
+   try{
+    var info=new Extended();info.Basic.Flags=0x2000;
+    Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Import job limits");
+    child=Process.Start(new ProcessStartInfo(host,"--lab-launch-import window "+source){UseShellExecute=false,WorkingDirectory=lab});
+    Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Import child ownership");
+    Require(child.WaitForExit(180000)&&child.ExitCode==0,"Generic import child failed");
+    Plain(marker);Plain(result);Plain(shutdown);
+    Require(File.ReadAllText(result).Trim()=="PASS import-only exact storage readback"&&File.ReadAllText(shutdown).Trim()=="PASS owned WebView2 browser exited","Generic import evidence");
+    string profile=File.ReadAllText(marker).Trim();
+    Require(Regex.IsMatch(profile,@"\A"+(source=="chrome"?"mc-":"me-")+@"[a-f0-9]{32}\z"),"Imported profile identity");
+    Plain(Path.Combine(lab,profile));
+    Require(Hash(snapshot)==before&&ListenerPid()==server&&!File.Exists(Path.Combine(lab,"native-launch.ready")),"Import altered source or server");
+    File.WriteAllText(Path.Combine(lab,"ci-installer-import-"+source+".result"),"PASS installer-controlled import-only "+source,new UTF8Encoding(false));
+   }finally{
+    if(child!=null){try{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}finally{child.Dispose();}}
+    CloseHandle(job);
+   }
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("CI import failed: "+e.GetType().Name+": "+e.Message);return 1;}
+ }
  [STAThread] static int Main(string[] args){
+  if(args.Length==2&&args[0]=="--ci-import-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiImportBrowser(args[1]);
   if(args.Length==1&&args[0]=="--ci-stage-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiStageBrowser();
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
