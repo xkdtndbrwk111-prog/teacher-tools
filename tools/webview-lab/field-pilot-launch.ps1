@@ -312,10 +312,16 @@ try{
    # First prove generic import-only against the same exact export, without
    # opening a dashboard or writing the test-specific memo.
    foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result',"migration-$source.result")){Remove-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue}
-   $board=Start-Process -FilePath $migrationHost -ArgumentList "--lab-launch-import window $source" -PassThru
-   $null=$board.Handle
-   if(!$board.WaitForExit(180000)){throw "Import-only $source timeout"}
-   if($board.ExitCode -ne 0 -or !(Test-Path -LiteralPath $marker)){throw "Import-only $source failed: $(Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -Raw -ErrorAction SilentlyContinue)"}
+   $setupHost=$env:HOJA_CI_NATIVE_SETUP
+   Plain $setupHost
+   $controllerReceipt=Join-Path $root "ci-installer-import-$source.result"
+   if(Test-Path -LiteralPath $controllerReceipt){throw 'Stale installer import receipt'}
+   $controller=Start-Process -FilePath $setupHost -ArgumentList "--ci-import-browser $source" -PassThru
+   try{
+    if(!$controller.WaitForExit(200000)){throw "Installer import-only $source timeout"}
+    if($controller.ExitCode -ne 0 -or !(Test-Path -LiteralPath $marker)){throw "Installer import-only $source failed: $(Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -Raw -ErrorAction SilentlyContinue)"}
+   }finally{if(!$controller.HasExited){$controller.Kill();$controller.WaitForExit()};$controller.Dispose()}
+   if((Get-Content -LiteralPath $controllerReceipt -Raw).Trim() -cne "PASS installer-controlled import-only $source"){throw 'Installer import controller evidence missing'}
    if((Get-Content -LiteralPath (Join-Path $root 'native-launch.result') -Raw).Trim() -cne 'PASS import-only exact storage readback'){throw 'Generic import-only evidence missing'}
    if((Get-Content -LiteralPath (Join-Path $root 'native-browser-shutdown.result') -Raw).Trim() -cne 'PASS owned WebView2 browser exited'){throw 'Generic import-only browser exit unconfirmed'}
    if(Test-Path -LiteralPath $boardReady){throw 'Generic importer published dashboard readiness'}
@@ -330,8 +336,7 @@ try{
    $importReceipt=Join-Path $root "migration-$source.import-only.done"
    if(Test-Path -LiteralPath $importReceipt){throw 'Generic import receipt collision'}
    [IO.File]::Move($marker,$importReceipt)
-   $board.Dispose();$board=$null
-   Write-Host "PASS Phase 8B generic import-only $source exact readback and graceful close"
+   Write-Host "PASS Phase 8B installer-controlled generic import-only $source exact readback and graceful close"
    $chosen=$null
    foreach($round in 1..3){
     foreach($name in @('native-launch.ready','native-launch.stop','native-launch.result','native-browser-shutdown.result','native-migration-trace.log',"migration-$source.result")){
