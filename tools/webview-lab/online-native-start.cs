@@ -341,14 +341,67 @@ internal static class OnlineNativeStart {
  // Legacy retirement is opt-in and reversible. Only the exact old install
  // and its dedicated processes/shortcuts are touched; media folders remain.
  sealed class LegacyRetirement{
-  public string Original,Backup,ServerExport;
+  public string Original,Backup,ServerExport,Journal;
   public bool Committed;
+  public void Persist(){
+   var data=new Dictionary<string,object>{{"schema","legacy-retirement-v1"},{"original",Original},{"backup",Backup},{"links",Links},{"committed",Committed}};
+   byte[] bytes=JsonBytes(data);
+   string temp=Journal+"."+Guid.NewGuid().ToString("N")+".tmp";
+   using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(bytes,0,bytes.Length);stream.Flush(true);}
+   if(File.Exists(Journal)){Plain(Journal);File.Replace(temp,Journal,null);}
+   else File.Move(temp,Journal);
+  }
+  public void Complete(){Committed=true;Persist();File.Delete(Journal);}
+  public void ClearJournal(){if(File.Exists(Journal)){Plain(Journal);File.Delete(Journal);}}
   public List<string[]> Links=new List<string[]>();
   public void Restore(){
    if(Committed)return;
    if(Directory.Exists(Backup)&&!Directory.Exists(Original))Directory.Move(Backup,Original);
    foreach(var pair in Links)if(File.Exists(pair[1])&&!File.Exists(pair[0]))File.Move(pair[1],pair[0]);
   }
+ }
+ // The journal records intended moves before they occur. A process termination
+ // may bypass finally; on the next setup invocation recover under pilot.lock.
+ static void RecoverLegacyJournal(string parent,string legacy,string root,bool ci){
+  string journal=Path.Combine(parent,"legacy-retirement.pending.json");
+  if(!File.Exists(journal))return;
+  Plain(journal);Require(new FileInfo(journal).Length<=65536,"Legacy recovery journal size");
+  var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(journal));
+  Require(data!=null&&Text(data,"schema")=="legacy-retirement-v1"&&SamePath(Text(data,"original"),legacy),"Legacy recovery identity");
+  string backup=Text(data,"backup");
+  Require(!String.IsNullOrEmpty(backup)&&Path.IsPathRooted(backup),"Legacy backup identity");
+  string backupBase=Path.GetDirectoryName(backup);
+  Require(SamePath(Path.GetDirectoryName(backupBase),parent)&&Regex.IsMatch(Path.GetFileName(backupBase),@"\Alegacy-retired-[0-9]{8}-[0-9]{6}-[a-f0-9]{32}\z")&&Path.GetFileName(backup)=="TeacherToolsLocal","Legacy backup path");
+  Plain(backupBase);
+  var tx=new LegacyRetirement{Original=legacy,Backup=backup,Journal=journal,Committed=Convert.ToBoolean(data["committed"])};
+  string[] folders=ci?new[]{Path.Combine(parent,"legacy-test-desktop"),Path.Combine(parent,"legacy-test-startup")}:
+   new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.Startup)};
+  foreach(object entry in (IEnumerable)data["links"]){
+   var pair=new List<string>();foreach(object item in (IEnumerable)entry)pair.Add(item as string);
+   Require(pair.Count==2&&!String.IsNullOrEmpty(pair[0])&&!String.IsNullOrEmpty(pair[1])&&Path.IsPathRooted(pair[0])&&Path.IsPathRooted(pair[1]),"Legacy shortcut journal entry");
+   bool matched=false;
+   for(int i=0;i<folders.Length;i++)if(!String.IsNullOrEmpty(folders[i])&&SamePath(Path.GetDirectoryName(pair[0]),folders[i])&&SamePath(Path.GetDirectoryName(pair[1]),Path.Combine(backupBase,"shortcuts-"+i))&&Path.GetFileName(pair[0])==Path.GetFileName(pair[1])&&Path.GetExtension(pair[0]).Equals(".lnk",StringComparison.OrdinalIgnoreCase))matched=true;
+   Require(matched,"Legacy shortcut journal path");
+   tx.Links.Add(pair.ToArray());
+  }
+  if(tx.Committed){Require(Directory.Exists(root)&&Directory.Exists(backup)&&!Directory.Exists(legacy),"Committed migration recovery identity");tx.ClearJournal();return;}
+  // Never overwrite either copy, and never move a live candidate.
+  Require(Directory.Exists(legacy)!=Directory.Exists(backup),"Legacy recovery directory ambiguity");
+  foreach(var pair in tx.Links){
+   Require(File.Exists(pair[0])!=File.Exists(pair[1]),"Legacy recovery shortcut ambiguity");
+   if(File.Exists(pair[0]))Plain(pair[0]);else Plain(pair[1]);
+  }
+  if(Directory.Exists(root)){
+   PortFree();Plain(root);
+   Require(Directory.Exists(backup),"Unexpected native installation during legacy recovery");
+   string failed=Path.Combine(parent,"failed-migration-"+Guid.NewGuid().ToString("N"));
+   Directory.Move(root,failed);
+  }
+  if(Directory.Exists(backup))Plain(backup);else Plain(legacy);
+  tx.Restore();
+  Require(LegacyPresent(legacy)&&!Directory.Exists(backup),"Legacy recovery readback");
+  foreach(var pair in tx.Links)Require(File.Exists(pair[0])&&!File.Exists(pair[1]),"Legacy recovery shortcut readback");
+  tx.ClearJournal();
  }
  static bool LegacyPresent(string dir){
   if(!Directory.Exists(dir))return false;
@@ -582,7 +635,8 @@ internal static class OnlineNativeStart {
   if(busy)Require(LegacyKind(ListenerPid(),dir)==3,"Port occupied by a different service; no changes made.");
   string baseBackup=Path.Combine(parent,"legacy-retired-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
   Dir(baseBackup);
-  var tx=new LegacyRetirement{Original=dir,Backup=Path.Combine(baseBackup,"TeacherToolsLocal")};
+  var tx=new LegacyRetirement{Original=dir,Backup=Path.Combine(baseBackup,"TeacherToolsLocal"),Journal=Path.Combine(parent,"legacy-retirement.pending.json")};
+  Require(!File.Exists(tx.Journal),"Unresolved legacy retirement journal");tx.Persist();
   try{
    string[] folders=ci?new[]{Path.Combine(parent,"legacy-test-desktop"),Path.Combine(parent,"legacy-test-startup")}:
     new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.Startup)};
@@ -591,7 +645,7 @@ internal static class OnlineNativeStart {
     Plain(folder);string saved=Path.Combine(baseBackup,"shortcuts-"+i);Dir(saved);
     foreach(string file in Directory.GetFiles(folder,"*.lnk")){
      if(!LegacyLink(file,dir))continue;
-     string dest=Path.Combine(saved,Path.GetFileName(file));File.Move(file,dest);tx.Links.Add(new[]{file,dest});
+     string dest=Path.Combine(saved,Path.GetFileName(file));Require(!File.Exists(dest),"Legacy shortcut backup collision");tx.Links.Add(new[]{file,dest});tx.Persist();File.Move(file,dest);
     }
    }
    // Launchers first, then dedicated browser, then exact local server.
@@ -611,11 +665,12 @@ internal static class OnlineNativeStart {
    Require(LegacyProcesses(dir).Count==0,"Legacy background process still active");
    PortFree();
    Directory.Move(dir,tx.Backup);
+   if(ci&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="kill-after-retirement")Process.GetCurrentProcess().Kill();
    // The original directory is no longer executable from legacy shortcuts.
    // Never remove a teacher's original photos, videos or general browser data.
    File.WriteAllText(Path.Combine(baseBackup,"RESTORE.txt"),"Legacy HOJA was retired. After closing the native board, restore TeacherToolsLocal to "+dir+" and restore the saved shortcuts to their original folders if needed.",new UTF8Encoding(false));
    return tx;
-  }catch{tx.Restore();throw;}
+  }catch{tx.Restore();tx.ClearJournal();throw;}
  }
  static void PortFree(){foreach(var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())Require(ep.Port!=Port,"Port 17439 already in use. No existing process was stopped.");}
  static int ListenerPid(){
@@ -813,6 +868,7 @@ internal static class OnlineNativeStart {
     bool fresh=false;
     try{
     string legacy=Path.Combine(local,"TeacherToolsLocal");
+    RecoverLegacyJournal(parent,legacy,root,ciDoubleClick||ci||ciInstalled||ciShortcut||ciReplace);
     bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
     if(migrateLegacy){
      // Two populated installations are not a fresh migration. Do not stop,
@@ -903,7 +959,7 @@ internal static class OnlineNativeStart {
      if(legacyTx!=null){
       // No new shortcut is published before the candidate has closed safely.
       SetShortcut(root,false,true,true);
-      legacyTx.Committed=true;
+      legacyTx.Complete();
      }
      return 0;
     }
@@ -927,7 +983,7 @@ internal static class OnlineNativeStart {
       Require(Directory.Exists(legacyTx.Original)&&!Directory.Exists(legacyTx.Backup),"Legacy rollback directory verification");
       foreach(var pair in legacyTx.Links)Require(File.Exists(pair[0])&&!File.Exists(pair[1]),"Legacy rollback shortcut verification");
       if(ciDoubleClick&&failed!=null)File.WriteAllText(Path.Combine(parent,"ci-legacy-rollback.result"),Path.GetFileName(failed),new UTF8Encoding(false));
-      legacyTx=null;
+      legacyTx.ClearJournal();legacyTx=null;
      }
     }
    }
