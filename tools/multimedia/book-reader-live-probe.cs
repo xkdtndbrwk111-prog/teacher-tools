@@ -252,6 +252,11 @@ internal sealed partial class BookReader {
   if(web.CoreWebView2==null||!slotVisible){ProbeLog("WINDOWS_BLOCKED",new{reason="no-window-or-WebView2"});return 2;}
   var ui=await PrepareUi("registered-short-link");
   if(Environment.GetEnvironmentVariable("TT_LIVE_LANGUAGE")=="ko-KR"){
+   // Exercise the shipping English provider locale under a Korean host
+   // culture, not the previously failing unsupported forced provider locale.
+   bool forced=Environment.GetEnvironmentVariable("TT_DIAGNOSTIC_PROVIDER_KO")=="true";
+   ProbeLog("READER_LOCALE_POLICY",new{hostCulture=System.Threading.Thread.CurrentThread.CurrentUICulture.Name,providerLanguage=Str(ui,"language"),forced});
+   if(!forced&&!Str(ui,"language").StartsWith("en",StringComparison.OrdinalIgnoreCase))return 2;
    // The original probe sampled once after 4.5 seconds. Observe the entire
    // bounded startup window before classifying the localized route as blocked.
    for(int i=0;i<12;i++){
@@ -357,6 +362,10 @@ internal sealed partial class BookReader {
  }
  static int RunLiveProbe(string folder){
   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")return 2;
+  if(Environment.GetEnvironmentVariable("TT_LIVE_LANGUAGE")=="ko-KR"){
+   var ko=System.Globalization.CultureInfo.GetCultureInfo("ko-KR");
+   System.Threading.Thread.CurrentThread.CurrentCulture=ko;System.Threading.Thread.CurrentThread.CurrentUICulture=ko;
+  }
   folder=Path.GetFullPath(folder);
   string install=Path.Combine(folder,"TeacherToolsLocal"),sessions=Path.Combine(install,"book-reader-sessions"),session=Path.Combine(sessions,Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(session);Environment.SetEnvironmentVariable("LOCALAPPDATA",folder);

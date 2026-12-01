@@ -19,7 +19,7 @@ internal sealed partial class BookReader : Form {
  // The earlier nested iframe was blocked or noninteractive on the field PC.
  const string AlmondShareUrl="https://canva.link/9qxk3zuhh93ts2s";
  string navigationMode="pending";
- int presentAttempts; DateTime presentRetry=DateTime.MinValue; bool presentationConfirmed;
+ int presentAttempts; DateTime presentRetry=DateTime.MinValue; bool presentationConfirmed,emptyShellRetried;
  const string PageScript="(()=>{if(location.origin!=='https://www.canva.com')return null;const a=[...document.querySelectorAll('[role=slider][aria-valuenow][aria-valuemin][aria-valuemax]')].filter(e=>e.getClientRects().length>0&&e.getAttribute('aria-valuemin')==='1');if(a.length!==1)return null;return {page:Number(a[0].getAttribute('aria-valuenow')),total:Number(a[0].getAttribute('aria-valuemax'))}})()";
  readonly WebView2 web=new WebView2();
  readonly Panel startupCover=new Panel();
@@ -214,10 +214,15 @@ internal sealed partial class BookReader : Form {
    // No screen capture, web host objects, or ordinary browser profile access.
    // Legal/cookie choices are made only by the teacher in the actual Canva UI.
    string profile=interactive&&!fixture?InteractiveProfilePath(dir):Path.Combine(dir,"profile");
-   CoreWebView2EnvironmentOptions options=null;
+   // Only this book's isolated provider profile uses a fixed UI locale.
+   // Korean anonymous Canva occasionally loads an empty editor shell without
+   // Present controls; the registered English path has passed real input and
+   // bookmark/resume tests. The native Korean interface remains unchanged.
+   CoreWebView2EnvironmentOptions options=interactive?new CoreWebView2EnvironmentOptions{Language="en-US"}:null;
 #if TT_LIVE_PROBE
-   // CI-only locale reproduction; never alter an installed teacher's language.
-   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("TT_LIVE_LANGUAGE")=="ko-KR")options=new CoreWebView2EnvironmentOptions{Language="ko-KR"};
+   // Optional separate investigation of the provider's localized route, not
+   // an override present in the shipping binary.
+   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("TT_DIAGNOSTIC_PROVIDER_KO")=="true"&&interactive)options=new CoreWebView2EnvironmentOptions{Language="ko-KR"};
 #endif
    var env=await CoreWebView2Environment.CreateAsync(null,profile,options);
    await web.EnsureCoreWebView2Async(env);var core=web.CoreWebView2;
@@ -284,10 +289,23 @@ internal sealed partial class BookReader : Form {
   await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",Json.Serialize(new{type="mouseReleased",x=x,y=y,button="left",buttons=0,clickCount=1}));
   return true;
  }
+ // No provider text/credentials collected, no hidden endpoint or embed.
+ // Only the exact known design's empty, fully loaded editor shell is eligible.
+ const string EmptyShellProbe=@"(()=>{const lab=LAB;if(!lab&&(location.origin!=='https://www.canva.com'||!location.pathname.startsWith('/design/DAHbOZ_XOJI/')||!location.pathname.endsWith('/edit')))return false;if(document.readyState!=='complete'||document.fullscreenElement)return false;const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&s.visibility!=='hidden'&&s.display!=='none'};if([...document.querySelectorAll('[role=dialog],[aria-modal=true],[role=menu],[role=listbox],canvas,iframe,input,textarea,select,[contenteditable=true],form')].some(visible))return false;const controls=[...document.querySelectorAll('button,[role=button],[role=menuitem],a')].filter(visible);if(controls.some(e=>/present|full.?screen|log.?in|sign.?in|sign.?up|cookie|terms|privacy|발표|프레젠테이션|전체.?화면|로그인|가입|쿠키|약관|개인정보/i.test([e.getAttribute('aria-label'),e.getAttribute('title'),e.innerText].join(' '))))return false;return controls.length<=1})()";
+ async Task<bool> EmptyPresentationShell(bool lab){
+  return await web.CoreWebView2.ExecuteScriptAsync(EmptyShellProbe.Replace("LAB",lab?"true":"false"))=="true";
+ }
  async Task TryEnterPresentation(){
   if(fixture||presentationConfirmed||closed||!slotVisible)return;
   var core=web.CoreWebView2;
   if(await core.ExecuteScriptAsync("!!document.fullscreenElement")=="true"){presentationConfirmed=true;return;}
+  if(!emptyShellRetried&&startupCoverActive&&presentAttempts==0&&startupReadyAt!=DateTime.MinValue&&(DateTime.UtcNow-startupReadyAt).TotalSeconds>=10&&await EmptyPresentationShell(false)){
+   // Preserve the requested/saved bookmark; retry only once before the
+   // native loading cover is dismissed, never after manual open or ESC.
+   emptyShellRetried=true;startupReadyAt=DateTime.MinValue;ready=false;
+   Publish("Canva 발표 화면 다시 연결 중 · 기존 북마크 유지");
+   core.Navigate(AlmondShareUrl);return;
+  }
   if(presentAttempts>=6||DateTime.UtcNow<presentRetry)return;
   // Wait for a rendered, hit-tested official control. Blocked or absent
   // controls leave the teacher's native interaction untouched.
@@ -295,6 +313,16 @@ internal sealed partial class BookReader : Form {
  }
  async Task VerifyPresentInputFixture(){
   var core=web.CoreWebView2;
+  // Empty-shell retry predicate must not trigger on consent/authentication,
+  // real presentation controls, page canvas or a loaded normal editor.
+  await core.ExecuteScriptAsync("(()=>{const w=document.createElement('div');w.id='empty-shell-fixture';w.style='position:fixed;inset:0';const original=[...document.body.children];for(const e of original)e.style.display='none';document.body.append(w);return true})()");
+  if(!await EmptyPresentationShell(true))throw new InvalidOperationException("empty shell retry predicate");
+  await core.ExecuteScriptAsync("(()=>{const w=document.getElementById('empty-shell-fixture');w.innerHTML='<button aria-label=\"Present\">Present</button>';return true})()");
+  if(await EmptyPresentationShell(true))throw new InvalidOperationException("retry must not intercept presentation control");
+  await core.ExecuteScriptAsync("(()=>{const w=document.getElementById('empty-shell-fixture');w.innerHTML='<div role=\"dialog\" style=\"width:200px;height:100px\">Cookies</div>';return true})()");
+  if(await EmptyPresentationShell(true))throw new InvalidOperationException("retry must not intercept consent dialog");
+  await core.ExecuteScriptAsync("(()=>{document.getElementById('empty-shell-fixture').remove();for(const e of document.body.children)e.style.display='';return true})()");
+  Console.WriteLine("HOST EMPTY SHELL RETRY GUARDS FIXTURE PASS");
   await core.ExecuteScriptAsync("(()=>{const b=document.createElement('button');b.setAttribute('aria-label','전체 화면 프레젠테이션');b.textContent='전체 화면 프레젠테이션';b.style.cssText='position:fixed;left:20px;top:100px;width:180px;height:60px';b.onclick=()=>{document.body.dataset.presented='yes';document.documentElement.requestFullscreen().catch(()=>{})};document.body.append(b);return true})()");
   if(!startupCoverActive||!startupCover.Visible)throw new InvalidOperationException("startup cover missing; active="+startupCoverActive+" visible="+startupCover.Visible+" readyAge="+(DateTime.UtcNow-startupReadyAt).TotalSeconds.ToString("F1"));
   if(startupText.Text!=StartupMessage(false,requested)||!StartupMessage(true,170).StartsWith("170쪽 펼치는 중…\n\n")||!StartupMessage(true,170).EndsWith("조금 오래 걸릴 수 있어요. 잠시만 기다려 주세요.\n\n조작부 표시: ESC"))throw new InvalidOperationException("startup wait notice missing");
