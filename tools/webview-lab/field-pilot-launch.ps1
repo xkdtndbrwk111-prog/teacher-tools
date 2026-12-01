@@ -435,20 +435,22 @@ try{
 }
 
 
-# End-to-end actual Setup double-click migration using the real closed Edge
-# fixture produced by the preceding browser tests. Separate disposable local
+# End-to-end actual Setup double-click migration using real closed Chrome and Edge
+# fixtures produced by the preceding browser tests. Separate disposable local
 # directory; never reuse the field smoke installation or a teacher's profile.
 if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_CI_NATIVE_SETUP){
- $sourceProfile=Join-Path $root 'migration-legacy/EdgeProfile'
- $reference=Join-Path $root 'migration-edge.json'
+ foreach($migrationSource in @('edge','chrome')){
+ $profileName=if($migrationSource -eq 'chrome'){'ChromeProfile'}else{'EdgeProfile'}
+ $sourceProfile=Join-Path (Join-Path $root 'migration-legacy') $profileName
+ $reference=Join-Path $root "migration-$migrationSource.json"
  Plain $sourceProfile;Plain $reference
  $fullLocal=Join-Path $env:RUNNER_TEMP ('fm-'+[guid]::NewGuid().ToString('N'))
  $legacy=Join-Path $fullLocal 'TeacherToolsLocal'
  $fullParent=Join-Path $fullLocal 'TeacherToolsWebView2OnlinePilotNative'
  $fullRoot=Join-Path $fullParent 'hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
  New-Item -ItemType Directory -Path $legacy -Force|Out-Null
- Copy-Item -LiteralPath $sourceProfile -Destination (Join-Path $legacy 'EdgeProfile') -Recurse
- Set-Content -LiteralPath (Join-Path $legacy 'browser.txt') 'edge' -Encoding ASCII
+ Copy-Item -LiteralPath $sourceProfile -Destination (Join-Path $legacy $profileName) -Recurse
+ Set-Content -LiteralPath (Join-Path $legacy 'browser.txt') $migrationSource -Encoding ASCII
  $legacyRuntime=Join-Path $env:GITHUB_WORKSPACE 'runtime-src/system'
  foreach($name in @('server.ps1','runtime.ps1','presentation-server.ps1','speaker.ps1','release.json','dashboard.html')){
   Copy-Item -LiteralPath (Join-Path $legacyRuntime $name) -Destination (Join-Path $legacy $name)
@@ -463,7 +465,7 @@ if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_CI_NAT
  }
  foreach($name in $fixtures.Keys){[IO.File]::WriteAllText((Join-Path $legacy $name),$fixtures[$name],$utf8)}
  $profileHashes=@{}
- $profileBase=Join-Path $legacy 'EdgeProfile'
+ $profileBase=Join-Path $legacy $profileName
  foreach($file in Get-ChildItem -LiteralPath $profileBase -File -Recurse -Force){Plain $file.FullName;$profileHashes[$file.FullName.Substring($profileBase.Length+1)]=(Get-FileHash -LiteralPath $file.FullName).Hash}
  $legacyServer=$null;$migrationSetup=$null
  $env:LOCALAPPDATA=$fullLocal
@@ -486,15 +488,16 @@ if($Smoke -and $online -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_CI_NAT
   foreach($name in $fixtures.Keys){
    if((Get-FileHash -LiteralPath (Join-Path $backup $name)).Hash -cne (Get-FileHash -LiteralPath (Join-Path $fullRoot ('local/TeacherToolsLocal/'+$name))).Hash){throw "Full migration server data mismatch: $name"}
   }
-  foreach($name in $profileHashes.Keys){if((Get-FileHash -LiteralPath (Join-Path (Join-Path $backup 'EdgeProfile') $name)).Hash -cne $profileHashes[$name]){throw 'Full migration source profile altered'}}
-  if((Get-FileHash -LiteralPath $reference).Hash -cne (Get-FileHash -LiteralPath (Join-Path $fullRoot 'migration-edge.json')).Hash){throw 'Full migration browser export differs from independent reference'}
-  if((Get-Content -LiteralPath (Join-Path $fullRoot 'ci-installer-import-edge.result') -Raw).Trim() -cne 'PASS installer-controlled import and promotion edge'){throw 'Full migration promotion receipt missing'}
+  foreach($name in $profileHashes.Keys){if((Get-FileHash -LiteralPath (Join-Path (Join-Path $backup $profileName) $name)).Hash -cne $profileHashes[$name]){throw 'Full migration source profile altered'}}
+  if((Get-FileHash -LiteralPath $reference).Hash -cne (Get-FileHash -LiteralPath (Join-Path $fullRoot "migration-$migrationSource.json")).Hash){throw 'Full migration browser export differs from independent reference'}
+  if((Get-Content -LiteralPath (Join-Path $fullRoot "ci-installer-import-$migrationSource.result") -Raw).Trim() -cne "PASS installer-controlled import and promotion $migrationSource"){throw 'Full migration promotion receipt missing'}
   if(!(Test-Path -LiteralPath (Join-Path $fullRoot 'native-profile') -PathType Container) -or !(Test-Path -LiteralPath (Join-Path $fullRoot 'native-replace-smoke.result'))){throw 'Full migration ordinary board startup missing'}
-  Write-Host 'PASS Phase 8B actual double-click Setup full server and Edge browser migration, exact source hashes, ordinary board startup and commit'
+  Write-Host "PASS Phase 8B actual double-click Setup full server and $migrationSource browser migration, exact source hashes, ordinary board startup and commit"
  }finally{
   if($migrationSetup){if(!$migrationSetup.HasExited){$migrationSetup.Kill();$migrationSetup.WaitForExit()};$migrationSetup.Dispose()}
   if($legacyServer){if(!$legacyServer.HasExited){$legacyServer.Kill();$legacyServer.WaitForExit()};$legacyServer.Dispose()}
   Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK,Env:HOJA_CI_FULL_MIGRATION -ErrorAction SilentlyContinue
   $env:LOCALAPPDATA=$realLocal
  }
+}
 }
