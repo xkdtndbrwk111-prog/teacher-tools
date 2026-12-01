@@ -380,9 +380,18 @@ internal sealed partial class BookReader : Form {
   await Task.Delay(300);
   if(await core.ExecuteScriptAsync("!!document.fullscreenElement")!="true")throw new InvalidOperationException("signed-in presentation not entered");
   await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
-  startupCoverActive=true;startupCover.Visible=true;presentationConfirmed=false;interactiveBookmarkValid=false;interactiveSeekFailed=false;startupReadyAt=DateTime.UtcNow.AddSeconds(-20);startupCoverAt=DateTime.UtcNow.AddSeconds(-106);
-  UpdateStartupCover();if(!startupCoverActive||!startupCover.Visible)throw new InvalidOperationException("editor exposed at startup deadline");
-  startupCoverAt=DateTime.UtcNow;startupReadyAt=DateTime.UtcNow;startupCoverActive=false;startupCover.Visible=false;
+  // This negative scenario must not contaminate the independently verified
+  // bookmark state published to the outer build's final-state assertions.
+  bool oldCover=startupCoverActive,oldVisible=startupCover.Visible,oldConfirmed=presentationConfirmed,oldBookmark=interactiveBookmarkValid,oldSeekFailed=interactiveSeekFailed;
+  DateTime oldCoverAt=startupCoverAt,oldReadyAt=startupReadyAt;
+  string oldStartupText=startupText.Text;
+  try{
+   startupCoverActive=true;startupCover.Visible=true;presentationConfirmed=false;interactiveBookmarkValid=false;interactiveSeekFailed=false;startupReadyAt=DateTime.UtcNow.AddSeconds(-20);startupCoverAt=DateTime.UtcNow.AddSeconds(-106);
+   UpdateStartupCover();if(!startupCoverActive||!startupCover.Visible)throw new InvalidOperationException("editor exposed at startup deadline");
+  }finally{
+   startupCoverAt=oldCoverAt;startupReadyAt=oldReadyAt;startupCoverActive=oldCover;startupCover.Visible=oldVisible;startupText.Text=oldStartupText;
+   presentationConfirmed=oldConfirmed;interactiveBookmarkValid=oldBookmark;interactiveSeekFailed=oldSeekFailed;
+  }
   Console.WriteLine("HOST SIGNED-IN PRESENTATION CARD AND NO EDITOR TIMEOUT FIXTURE PASS");
   Console.WriteLine("HOST PRESENTATION MENU FULLSCREEN FIXTURE PASS");
   Console.WriteLine("HOST EDITOR SPLIT PRESENT AND DIALOG GUARD FIXTURE PASS");
