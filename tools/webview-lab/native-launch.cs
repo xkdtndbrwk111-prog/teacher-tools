@@ -1035,8 +1035,11 @@ internal sealed class NativeBoardLaunch : Form {
         string promotedProbe=Path.Combine(root,"field-promoted-profile.verify");
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&migrationSource==null&&File.Exists(promotedProbe)){
             string source=File.ReadAllText(promotedProbe).Trim();
+            bool original=source=="chrome-original"||source=="edge-original";
+            if(original)source=source.Substring(0,source.Length-9);
             Require(source=="chrome"||source=="edge","invalid promoted profile fixture");
-            string verify="(()=>{const r=window.ttGridDebug?.().items.memo;return document.body.dataset.theme==='pink'&&document.getElementById('classHeading').textContent==='LAB "+source+" 교실'&&document.getElementById('notes').value==='LAB updated after migration'&&r&&r.x===31&&r.y===20&&r.w===12&&r.h===5&&!r.off&&r.z===4})()";
+            string expectedMemo=original?"LAB 메모":"LAB updated after migration";
+            string verify="(()=>{const r=window.ttGridDebug?.().items.memo;return document.body.dataset.theme==='pink'&&document.getElementById('classHeading').textContent==='LAB "+source+" 교실'&&document.getElementById('notes').value==='"+expectedMemo+"'&&localStorage.getItem('teacher-note')==='"+expectedMemo+"'&&r&&r.x===31&&r.y===20&&r.w===12&&r.h===5&&!r.off&&r.z===4})()";
             Require(await core.ExecuteScriptAsync(verify)=="true","promoted profile dashboard readback");
             File.WriteAllText(Path.Combine(root,"field-promoted-profile.result"),"PASS ordinary board reads promoted "+source+" profile");
         }
