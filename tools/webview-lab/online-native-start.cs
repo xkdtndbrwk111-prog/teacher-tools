@@ -106,6 +106,7 @@ internal static class OnlineNativeStart {
   Plain(file);Require(new FileInfo(file).Length<=8,"Invalid update preference");
   string choice=File.ReadAllText(file).Trim();Require(choice=="on"||choice=="off","Invalid update preference");return choice=="on";
  }
+ static bool ShouldCheckUpdate(string root,bool manual){return manual||StartupUpdateEnabled(root);}
  // Returns only after the owned board closes. Confirmation happens at actual
  // readiness; any failure before that point rolls back before the old board starts.
  static void StartWithUpdate(string root,Manifest baseline,NativeUpdateKernel kernel,string key,bool ci,string mode,
@@ -193,6 +194,16 @@ internal static class OnlineNativeStart {
     }
    }
   }
+  // Manual intent overrides the automatic preference without persisting a
+  // new preference. Exercise this exact routing rule with a disposable root.
+  string preference=Path.Combine(root,"native-auto-update.txt");
+  byte[] previousPreference=File.Exists(preference)?File.ReadAllBytes(preference):null;
+  try{
+   File.WriteAllText(preference,"off",new UTF8Encoding(false));
+   Require(!ShouldCheckUpdate(root,false)&&ShouldCheckUpdate(root,true),"Manual update preference routing");
+   Require(File.ReadAllText(preference)=="off","Manual update changed automatic preference");
+   File.AppendAllText(Path.Combine(root,"native-update-cycle.result"),"PASS explicit manual update selection with automatic updates disabled\r\n");
+  }finally{if(previousPreference==null)File.Delete(preference);else File.WriteAllBytes(preference,previousPreference);}
   // Offline, tampered or replayed feeds must not prevent the installed version launching.
   StartWithUpdate(root,original,kernel,File.ReadAllText(Path.Combine(root,"ci-update-public.xml")),true,"window",
    ()=>{throw new WebException("offline fixture");},(sha,length)=>{throw new IOException("Unexpected blob request");});
@@ -1040,7 +1051,10 @@ internal static class OnlineNativeStart {
   bool ciReplace=args.Length==1&&args[0]=="--ci-replace-beta"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool replaceBeta=args.Length==1&&args[0]=="--replace-beta";
   bool ciDoubleClick=args.Length==0&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_SETUP_DOUBLECLICK")=="true";
-  bool installed=ciInstalled||ciShortcut||shortcut||selectDisplay||(args.Length==1&&args[0]=="--start");
+  // Explicit installed-only manual update, using the same signed feed and
+  // transaction as automatic startup. It never updates a running board.
+  bool manualUpdate=args.Length==1&&args[0]=="--manual-update";
+  bool installed=ciInstalled||ciShortcut||shortcut||selectDisplay||manualUpdate||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&!ciReplace&&!replaceBeta&&args.Length!=0)return 2;
   string root=null;LegacyRetirement legacyTx=null;
   try{
@@ -1056,7 +1070,7 @@ internal static class OnlineNativeStart {
    catch(IOException e){
     int win32=Marshal.GetHRForException(e)&0xffff;
     if(win32!=32&&win32!=33)throw;
-    if(installed&&!shortcut&&!selectDisplay&&!ciShortcut&&!ciInstalled&&SignalExistingBoard(root))return 0;
+    if(installed&&!manualUpdate&&!shortcut&&!selectDisplay&&!ciShortcut&&!ciInstalled&&SignalExistingBoard(root))return 0;
     throw new IOException("호자보드가 이미 실행 중이거나 설치·업데이트 중입니다. 실행 중인 작업을 완료한 후 다시 시도하세요.");
    }
    using(guard){
@@ -1178,7 +1192,7 @@ internal static class OnlineNativeStart {
      return 0;
     }
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
-    else if(installed&&!ciInstalled&&StartupUpdateEnabled(root))StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
+    else if(installed&&!ciInstalled&&ShouldCheckUpdate(root,manualUpdate))StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
     else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper",()=>{if(legacyTx!=null)legacyTx.Committed=true;});
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);

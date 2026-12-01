@@ -228,7 +228,7 @@ try{
    }
    if($Mode -eq 'window' -and (Test-Path -LiteralPath (Join-Path $root 'field-manager-roster.pass'))){
     $coinTrigger=Join-Path $root 'field-coin-smoke.trigger';$coinResult=Join-Path $root 'field-coin-smoke.result'
-    Remove-Item -LiteralPath $coinResult -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $coinResult,(Join-Path $root 'field-background-timer.result') -Force -ErrorAction SilentlyContinue
     Set-Content -LiteralPath $coinTrigger 'offline-only' -Encoding ASCII
     for($i=0;$i -lt 400 -and !(Test-Path -LiteralPath $coinResult);$i++){if($board.HasExited){throw 'Field coin board exited'};Start-Sleep -Milliseconds 200}
     if(!(Test-Path -LiteralPath $coinResult)){throw 'Field coin test timeout'}
@@ -261,6 +261,33 @@ try{
     if((Get-Content -LiteralPath $log -Raw) -notmatch 'RenderProcessExited'){throw 'Actual renderer exit event missing'}
     Write-Host 'PASS Phase 8B actual renderer crash, same board/server, dashboard and memo restored'
    }finally{Remove-Item -LiteralPath $trigger,$verify -Force -ErrorAction SilentlyContinue}
+  }
+  if(!$online -and $Mode -eq 'window' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:HOJA_FIELD_MANAGER_SMOKE){
+   # Phase 8E: bounded installed-board soak after renderer recovery, using
+   # actual UI-thread ownership heartbeat and HTTP server, not a mock.
+   # This 60s test is not a multi-hour classroom endurance certificate.
+   $modePath=Join-Path $root 'local/TeacherToolsLocal/board-mode.json'
+   $previousWrite=(Get-Item -LiteralPath $modePath).LastWriteTimeUtc
+   $board.Refresh();$server.Refresh()
+   $boardStartCpu=$board.TotalProcessorTime.TotalSeconds;$serverStartCpu=$server.TotalProcessorTime.TotalSeconds
+   $boardStartBytes=$board.PrivateMemorySize64;$serverStartBytes=$server.PrivateMemorySize64
+   for($sample=1;$sample -le 12;$sample++){
+    Start-Sleep -Seconds 5
+    if($board.HasExited -or $server.HasExited){throw 'Phase 8E soak process exited'}
+    foreach($proc in $static.Values){if($proc.HasExited){throw 'Phase 8E soak static server exited'}}
+    $health=Invoke-RestMethod -Uri ($boardOrigin+'/health') -Headers $headers -TimeoutSec 3
+    if($health.service -cne 'teacher-tools-local'){throw 'Phase 8E soak health identity'}
+    $record=$null
+    for($attempt=0;$attempt -lt 10;$attempt++){
+     try{$record=Get-Content -LiteralPath $modePath -Raw -ErrorAction Stop|ConvertFrom-Json -ErrorAction Stop;break}catch{Start-Sleep -Milliseconds 100}
+    }
+    if(!$record -or $record.pid -ne $board.Id -or $record.mode -cne 'window'){throw 'Phase 8E soak heartbeat ownership'}
+    $write=(Get-Item -LiteralPath $modePath).LastWriteTimeUtc
+    if($write -le $previousWrite -or ([DateTime]::UtcNow-$write).TotalSeconds -gt 8){throw 'Phase 8E soak heartbeat stalled'}
+    $previousWrite=$write
+   }
+   $board.Refresh();$server.Refresh()
+   Write-Host ("PASS Phase 8E 60s installed board soak; boardCpuSec={0:F2}; serverCpuSec={1:F2}; boardPrivateDelta={2}; serverPrivateDelta={3}" -f ($board.TotalProcessorTime.TotalSeconds-$boardStartCpu),($server.TotalProcessorTime.TotalSeconds-$serverStartCpu),($board.PrivateMemorySize64-$boardStartBytes),($server.PrivateMemorySize64-$serverStartBytes))
   }
   Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop' -Encoding ASCII
  }
