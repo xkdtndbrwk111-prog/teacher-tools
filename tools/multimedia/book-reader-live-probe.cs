@@ -25,10 +25,14 @@ internal sealed partial class BookReader {
   await web.CoreWebView2.ExecuteScriptAsync("0");
   var p=web.PointToScreen(new Point((int)(web.ClientSize.Width*x),(int)(web.ClientSize.Height*y)));
   SetForegroundWindow(Handle);web.Focus();await Pause(120);
-  SetCursorPos(p.X,p.Y);
+  if(!SetCursorPos(p.X,p.Y))return false;
   var hit=WindowFromPoint(new POINT{X=p.X,Y=p.Y});
-  if(hit==IntPtr.Zero||GetAncestor(hit,2)!=Handle)return false;
-  mouse_event(2,0,0,0,UIntPtr.Zero);mouse_event(4,0,0,0,UIntPtr.Zero);
+  bool owned=hit!=IntPtr.Zero&&GetAncestor(hit,2)==Handle;
+  bool foreground=GetForegroundWindow()==Handle;
+  ProbeLog("WINDOWS_POINTER_DELIVERY",new{owned,foreground,width=web.ClientSize.Width,height=web.ClientSize.Height,x=p.X,y=p.Y});
+  if(!owned||!foreground)return false;
+  mouse_event(2,0,0,0,UIntPtr.Zero);await Pause(60);
+  mouse_event(4,0,0,0,UIntPtr.Zero);
   await Pause(150);return true;
  }
  async Task<bool> PhysicalKey(byte key){
@@ -49,15 +53,34 @@ internal sealed partial class BookReader {
   }
  }
  async Task<Dictionary<string,object>> InspectPublicUi(){
-  const string js=@"(()=>{const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};const bs=[...document.querySelectorAll('button,[role=button]')].filter(vis);const exact=(re,dialogOnly=false)=>{const a=bs.filter(e=>(!dialogOnly||e.closest('[role=dialog],[aria-modal=true]'))&&re.test((e.getAttribute('aria-label')||e.innerText||e.getAttribute('title')||'').trim()));if(a.length!==1)return null;const r=a[0].getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const h=document.elementFromPoint(x,y);return {x:x/innerWidth,y:y/innerHeight,hit:!!h&&(a[0]===h||a[0].contains(h))}};const dialogNodes=[...document.querySelectorAll('[role=dialog],[aria-modal=true]')].filter(vis);const loginDialog=dialogNodes.some(e=>[...e.querySelectorAll('button,[role=button],a,h1,h2,h3')].filter(vis).some(b=>/^(log in|sign in|sign up|continue with google|continue with email|로그인|가입|회원가입|Google로 계속하기|이메일로 계속하기)$/i.test((b.getAttribute('aria-label')||b.innerText||'').trim())));const legalDialog=dialogNodes.some(e=>[...e.querySelectorAll('h1,h2,h3,button,[role=button]')].filter(vis).some(b=>/^(terms of use|terms of service|terms and conditions|agree and continue|이용 약관|서비스 약관|약관 동의|동의하고 계속하기)$/i.test((b.getAttribute('aria-label')||b.innerText||'').trim())));return {language:navigator.language,documentLanguage:document.documentElement.lang,loginDialog,legalDialog,host:location.hostname,route:location.pathname.endsWith('/edit')?'edit':location.pathname.endsWith('/view')?'view':/^\/(?:login|signup)(?:\/|$)/.test(location.pathname)?'auth':'other',dialogs:[...document.querySelectorAll('[role=dialog],[aria-modal=true]')].filter(vis).length,fullscreen:!!document.fullscreenElement,manage:exact(/^(manage cookies|쿠키 관리)$/i),reject:exact(/^(reject all|reject all cookies|reject optional cookies|decline all|decline all cookies|only necessary cookies|essential cookies only|strictly necessary cookies only|reject non-essential cookies|모든 쿠키 거부|선택적 쿠키 거부|필수 쿠키만 허용|필수 쿠키만|모두 거부)$/i),saveCookie:exact(/^(save preferences|save my preferences|save cookie preferences|save cookie settings|confirm choices|confirm my choices|save and close|save & close|설정 저장|쿠키 설정 저장|선택 사항 저장|환경 설정 저장|선택 확인|저장 및 닫기|저장하고 닫기)$/i,true),present:exact(/^(present|present full screen|present fullscreen|enter full screen|enter fullscreen|전체 화면으로 전환|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션|발표|발표하기|프레젠테이션|프레젠테이션 시작)$/i),cookieButtons:[...document.querySelectorAll('[role=dialog] button,[aria-modal=true] button')].filter(vis).map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().slice(0,65)).filter(s=>/cookie|reject|decline|save|confirm|preference|necessary|allow|apply|쿠키|저장|거부|선택|확인|필수|허용|적용/i.test(s)).slice(0,20),slider:[...document.querySelectorAll('[role=slider][aria-valuenow][aria-valuemin][aria-valuemax]')].filter(vis).length}})()";
+  const string js=@"(()=>{const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};const bs=[...document.querySelectorAll('button,[role=button]')].filter(vis);const exact=(re,dialogOnly=false)=>{const a=bs.filter(e=>(!dialogOnly||e.closest('[role=dialog],[aria-modal=true]'))&&re.test((e.getAttribute('aria-label')||e.innerText||e.getAttribute('title')||'').trim()));if(a.length!==1)return null;const r=a[0].getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const h=document.elementFromPoint(x,y);return {x:x/innerWidth,y:y/innerHeight,cssX:x,cssY:y,enabled:!a[0].disabled&&a[0].getAttribute('aria-disabled')!=='true',hit:!!h&&(a[0]===h||a[0].contains(h))}};const dialogNodes=[...document.querySelectorAll('[role=dialog],[aria-modal=true]')].filter(vis);const loginDialog=dialogNodes.some(e=>[...e.querySelectorAll('button,[role=button],a,h1,h2,h3')].filter(vis).some(b=>/^(log in|sign in|sign up|continue with google|continue with email|로그인|가입|회원가입|Google로 계속하기|이메일로 계속하기)$/i.test((b.getAttribute('aria-label')||b.innerText||'').trim())));const legalDialog=dialogNodes.some(e=>[...e.querySelectorAll('h1,h2,h3,button,[role=button]')].filter(vis).some(b=>/^(terms of use|terms of service|terms and conditions|agree and continue|이용 약관|서비스 약관|약관 동의|동의하고 계속하기)$/i.test((b.getAttribute('aria-label')||b.innerText||'').trim())));return {language:navigator.language,documentLanguage:document.documentElement.lang,loginDialog,legalDialog,host:location.hostname,route:location.pathname.endsWith('/edit')?'edit':location.pathname.endsWith('/view')?'view':/^\/(?:login|signup)(?:\/|$)/.test(location.pathname)?'auth':'other',dialogs:[...document.querySelectorAll('[role=dialog],[aria-modal=true]')].filter(vis).length,fullscreen:!!document.fullscreenElement,manage:exact(/^(manage cookies|쿠키 관리)$/i),reject:exact(/^(reject all|reject all cookies|reject optional cookies|decline all|decline all cookies|only necessary cookies|essential cookies only|strictly necessary cookies only|reject non-essential cookies|모든 쿠키 거부|선택적 쿠키 거부|필수 쿠키만 허용|필수 쿠키만|모두 거부)$/i),saveCookie:exact(/^(save preferences|save my preferences|save cookie preferences|save cookie settings|confirm choices|confirm my choices|save and close|save & close|설정 저장|쿠키 설정 저장|선택 사항 저장|환경 설정 저장|선택 확인|저장 및 닫기|저장하고 닫기)$/i,true),present:exact(/^(present|present full screen|present fullscreen|enter full screen|enter fullscreen|전체 화면으로 전환|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션|발표|발표하기|프레젠테이션|프레젠테이션 시작)$/i),cookieButtons:[...document.querySelectorAll('[role=dialog] button,[aria-modal=true] button')].filter(vis).map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().slice(0,65)).filter(s=>/cookie|reject|decline|save|confirm|preference|necessary|allow|apply|쿠키|저장|거부|선택|확인|필수|허용|적용/i.test(s)).slice(0,20),slider:[...document.querySelectorAll('[role=slider][aria-valuenow][aria-valuemin][aria-valuemax]')].filter(vis).length}})()";
   return Json.Deserialize<Dictionary<string,object>>(await web.CoreWebView2.ExecuteScriptAsync(js));
  }
  async Task<bool> ClickControl(Dictionary<string,object> ui,string key){
   object v;if(!ui.TryGetValue(key,out v)||v==null)return false;
   var d=v as Dictionary<string,object>;if(d==null)return false;
   double x=Convert.ToDouble(d["x"]),y=Convert.ToDouble(d["y"]);
-  if(x<=0||x>=1||y<=0||y>=1||!d.ContainsKey("hit")||!Convert.ToBoolean(d["hit"]))return false;
+  if(x<=0||x>=1||y<=0||y>=1||!Flag(d,"hit")||!Flag(d,"enabled"))return false;
   return await PhysicalClick(x,y);
+ }
+ // CI-only fallback for the precise public cookie controls, never the
+ // slide stage. Actual presentation mouse/key acceptance still uses Win32.
+ async Task<bool> CookieBrowserInput(string key){
+  if(key!="manage"&&key!="reject"&&key!="saveCookie")return false;
+  if(closed||!slotVisible||!OwnerValid())return false;
+  var ui=await InspectPublicUi();
+  if(Str(ui,"host")!="www.canva.com"||Str(ui,"route")!="edit"||Int(ui,"dialogs")==0||Flag(ui,"loginDialog")||Flag(ui,"legalDialog"))return false;
+  object v;if(!ui.TryGetValue(key,out v)||v==null)return false;
+  var d=v as Dictionary<string,object>;
+  if(d==null||!Flag(d,"hit")||!Flag(d,"enabled"))return false;
+  double x=Convert.ToDouble(d["cssX"]),y=Convert.ToDouble(d["cssY"]);
+  if(x<=0||y<=0||x>=web.Width*4||y>=web.Height*4)return false;
+  var core=web.CoreWebView2;
+  await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",Json.Serialize(new{type="mouseMoved",x,y,button="none",buttons=0}));
+  await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",Json.Serialize(new{type="mousePressed",x,y,button="left",buttons=1,clickCount=1}));
+  await Pause(60);
+  await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",Json.Serialize(new{type="mouseReleased",x,y,button="left",buttons=0,clickCount=1}));
+  ProbeLog("WINDOWS_COOKIE_BROWSER_INPUT",new{key});return true;
  }
  async Task<Dictionary<string,object>> PrepareUi(string phase){
   await Pause(4500);var ui=await InspectPublicUi();
@@ -66,7 +89,9 @@ internal sealed partial class BookReader {
   // The provider sometimes takes several seconds to mount its preferences
   // dialog. Observe real controls, not an assumed delay or synthetic success.
   for(int attempt=0;attempt<2&&Int(ui,"dialogs")>0&&!Flag(ui,"loginDialog")&&!Flag(ui,"legalDialog")&&Str(ui,"route")!="auth"&&ui["reject"]==null;attempt++){
-   if(!await ClickControl(ui,"manage"))break;
+   bool clicked=attempt==0?await ClickControl(ui,"manage"):await CookieBrowserInput("manage");
+   if(!clicked&&attempt==0)clicked=await CookieBrowserInput("manage");
+   if(!clicked)break;
    for(int poll=0;poll<20;poll++){
     await Pause(300);ui=await InspectPublicUi();
     if(Int(ui,"dialogs")==0||Flag(ui,"loginDialog")||Flag(ui,"legalDialog")||Str(ui,"route")=="auth"||ui["reject"]!=null||ui["saveCookie"]!=null)break;
@@ -76,12 +101,12 @@ internal sealed partial class BookReader {
    // never accept all cookies, terms, authentication or an unknown control.
    if(ui["saveCookie"]!=null)break;
   }
-  if(Int(ui,"dialogs")>0&&!Flag(ui,"loginDialog")&&!Flag(ui,"legalDialog")&&Str(ui,"route")!="auth"&&await ClickControl(ui,"reject")){
+  if(Int(ui,"dialogs")>0&&!Flag(ui,"loginDialog")&&!Flag(ui,"legalDialog")&&Str(ui,"route")!="auth"&&await CookieBrowserInput("reject")){
    await Pause(2200);ui=await InspectPublicUi();ProbeLog("WINDOWS_REJECT_OPTIONAL",new{phase,ui});
    // The cookie manager can remain open after reject-all until preferences
    // are saved. Only an exact cookie settings save control is allowed here,
    // and only after the explicit reject-optional choice in this CI profile.
-   if(Int(ui,"dialogs")>0&&await ClickControl(ui,"saveCookie")){
+   if(Int(ui,"dialogs")>0&&await CookieBrowserInput("saveCookie")){
     await Pause(2200);ui=await InspectPublicUi();ProbeLog("WINDOWS_COOKIE_SAVE",new{phase,ui});
    }
   }
