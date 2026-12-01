@@ -35,6 +35,12 @@ Invoke-Setup wallpaper 0
 Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result')
 if((Get-FileHash -LiteralPath $displayFile -Algorithm SHA256).Hash -cne $displayHash){throw 'Saved monitor changed on restart'}
 Write-Host 'PASS initial monitor preference and restart persistence (single CI display)'
+$missing='\\.\DISPLAY999'
+[IO.File]::WriteAllText($displayFile,$missing,[Text.UTF8Encoding]::new($false))
+Invoke-Setup wallpaper 0
+if((Get-Content -LiteralPath $displayFile -Raw).Trim() -cne $missing){throw 'Missing monitor preference overwritten during setup startup'}
+[IO.File]::WriteAllText($displayFile,$display,[Text.UTF8Encoding]::new($false))
+Write-Host 'PASS missing monitor preference preserved during actual Setup startup'
 if((Get-Content -LiteralPath $keep -Raw).Trim() -cne 'preserve'){throw 'Native data lost'}
 if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched' -or @(Get-ChildItem -LiteralPath $legacy -Force).Count -ne 1){throw 'Legacy data changed'}
 foreach($port in @(17439,4188,4189)){if(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue){throw 'Listener survived'}}

@@ -1066,6 +1066,14 @@ try{
  $fontAgain=School-Doc '/api/fonts'
  if(($font.list -join '|') -cne ($fontAgain.list -join '|')){throw 'Installed font cache'}
  Assert-P (Raw-Request 17451 '/api/fonts' GET '' 'cross-site' 'https://evil.invalid') 403
+ $touch=School-Doc '/api/touch-check'
+ if($touch.status -cnotin @('single','unknown','ok','mismatch','none') -or $touch.screens -lt 1 -or $touch.digitizers -lt 0){throw 'Native touch probe contract'}
+ Assert-P (Raw-Request 17451 '/api/touch-check' POST '' 'same-origin') 405
+ Assert-P (Raw-Request 17451 '/api/touch-check' GET '' 'cross-site' 'https://evil.invalid') 403
+ Assert-P (Raw-Request 17451 '/api/touch-check/fix' GET '' 'same-origin') 405
+ Assert-P (Raw-Request 17451 '/api/touch-check/fix' POST '' 'same-origin' 'http://127.0.0.1:17451') 503
+ Assert-P (Raw-Request 17451 '/api/touch-check/fix' POST '' 'cross-site' 'https://evil.invalid') 403
+ Write-Host 'PASS native touch probe and fixed setup method/origin/field gate'
  Assert-P (Raw-Request 17451 '/api/open-manager' POST '' 'same-origin') 503
  $systemFlag=Join-Path $crashRoot 'system-open-fixture.flag'
  Set-Content -LiteralPath $systemFlag 'fixture-only' -Encoding ASCII

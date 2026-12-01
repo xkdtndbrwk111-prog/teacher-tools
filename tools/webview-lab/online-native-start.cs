@@ -199,7 +199,11 @@ internal static class OnlineNativeStart {
   string saved="";
   if(File.Exists(file)){Plain(file);Require(new FileInfo(file).Length<=256,"Invalid monitor setting");saved=File.ReadAllText(file).Trim();}
   Screen[] screens=Screen.AllScreens;Require(screens.Length>0,"No display");
-  if(!force)foreach(Screen s in screens)if(s.DeviceName==saved)return true;
+  if(!force){
+   foreach(Screen s in screens)if(s.DeviceName==saved)return true;
+   // Temporarily fall back without overwriting the stored display preference.
+   if(!String.IsNullOrEmpty(saved))return true;
+  }
   Screen selected=Screen.PrimaryScreen??screens[0];
   if(!ci&&screens.Length>1){
    Array.Sort(screens,(a,b)=>{int n=DisplayNumber(a).CompareTo(DisplayNumber(b));return n!=0?n:StringComparer.OrdinalIgnoreCase.Compare(a.DeviceName,b.DeviceName);});

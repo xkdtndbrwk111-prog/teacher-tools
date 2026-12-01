@@ -826,7 +826,8 @@ internal sealed class NativeBoardLaunch : Form {
 #if NATIVE_FIELD_MIGRATION_TEST
         ServerLog("native-migration-trace.log","create isolated WebView2 profile; pathChars="+profile.Length+"; indexedDBBaseChars="+Path.Combine(profile,"EBWebView","Default","IndexedDB","http_127.0.0.1_17439.indexeddb.leveldb").Length);
 #endif
-        var env=await CoreWebView2Environment.CreateAsync(null,profile);
+        var options=new CoreWebView2EnvironmentOptions("--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling");
+        var env=await CoreWebView2Environment.CreateAsync(null,profile,options);
         await browser.EnsureCoreWebView2Async(env);
         var core=browser.CoreWebView2;
 #if NATIVE_FIELD_PILOT

@@ -1569,12 +1569,30 @@ internal static class NativeReadServer {
   }else if(b.ReaderJob!=IntPtr.Zero){CloseHandle(b.ReaderJob);b.ReaderJob=IntPtr.Zero;}
  }
  static bool BookStageEnabled(){return FieldBookLive()||File.Exists(Path.Combine(labRoot,"book-bundle-fixture.flag"));}
+ static void DeleteClosedBookTree(string path){
+  if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked book stage");
+  foreach(string file in Directory.GetFiles(path)){if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked book stage file");File.Delete(file);}
+  foreach(string dir in Directory.GetDirectories(path))DeleteClosedBookTree(dir);
+  Directory.Delete(path,false);
+ }
+ static void PruneClosedBookStages(string sessions){
+  var closed=new List<DirectoryInfo>();
+  foreach(var dir in new DirectoryInfo(sessions).GetDirectories()){
+   if(!Regex.IsMatch(dir.Name,@"\A[a-f0-9]{32}\z")||(dir.Attributes&FileAttributes.ReparsePoint)!=0)continue;
+   string marker=Path.Combine(dir.FullName,"native-closed.marker");
+   if(!MediaSafeFile(marker)||new FileInfo(marker).Length>64||File.ReadAllText(marker)!=dir.Name)continue;
+   closed.Add(dir);
+  }
+  closed.Sort((a,b)=>File.GetLastWriteTimeUtc(Path.Combine(b.FullName,"native-closed.marker")).CompareTo(File.GetLastWriteTimeUtc(Path.Combine(a.FullName,"native-closed.marker"))));
+  for(int i=2;i<closed.Count;i++)try{DeleteClosedBookTree(closed[i].FullName);}catch(IOException){}catch(UnauthorizedAccessException){}
+ }
  static string StageBookBundle(string token){
   byte[] bundle=Read("asset-book-reader-host.zip");
   if(bundle==null||bundle.Length>3000000||Sha(bundle)!=BookBundleHash||!Environment.Is64BitOperatingSystem)throw new IOException("Bundle mismatch");
   string sessions=Path.Combine(root,"book-reader-sessions");
   if(File.Exists(sessions)||(Directory.Exists(sessions)&&(File.GetAttributes(sessions)&FileAttributes.ReparsePoint)!=0))throw new IOException("Linked reader sessions");
   Directory.CreateDirectory(sessions);
+  if(FieldBookLive())PruneClosedBookStages(sessions);
   string dir=Path.Combine(sessions,token);
   if(Directory.Exists(dir)||File.Exists(dir))throw new IOException("Stage collision");
   Directory.CreateDirectory(dir);
@@ -1601,8 +1619,11 @@ internal static class NativeReadServer {
   session.Closed=true;
   if(session.ProcessFixture){
    StopBookProcess(session);
-   // WebView2 may retain profile files until its process tree exits. Retain
-   // this uniquely named disposable directory for the lab harness, never reuse it.
+   // Preserve exact fixture evidence; mark live sessions after owned shutdown.
+   if(FieldBookLive()&&session.StageDirectory!=null&&MediaSafeDirectory(session.StageDirectory)){
+    string marker=Path.Combine(session.StageDirectory,"native-closed.marker");
+    if(!File.Exists(marker))using(var stream=new FileStream(marker,FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] bytes=Utf8.GetBytes(session.Token);stream.Write(bytes,0,bytes.Length);stream.Flush(true);}
+   }
    return;
   }
   string dir=session.StageDirectory;
@@ -1717,7 +1738,33 @@ internal static class NativeReadServer {
   return s.Trim();
  }
  static bool MediaChoice(string s,params string[] choices){return Array.IndexOf(choices,s)>=0;}
+ static string LegacyMediaRoot(string media){
+#if NATIVE_ONLINE_PILOT
+  string local=Path.GetDirectoryName(media),install=Path.GetDirectoryName(local),parent=Path.GetDirectoryName(install);
+  if(Path.GetFileName(media)!="TeacherToolsMedia"||Path.GetFileName(local)!="local"||Path.GetFileName(install)!="hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1"||Path.GetFileName(parent)!="TeacherToolsWebView2OnlinePilotNative")return null;
+  string basePath=Path.GetDirectoryName(parent);
+  if(!MediaSafeDirectory(basePath)||!MediaSafeDirectory(parent)||!MediaSafeDirectory(install)||!MediaSafeDirectory(local))return null;
+  string legacy=Path.Combine(basePath,"TeacherToolsMedia");
+  return MediaSafeDirectory(legacy)&&MediaSafeDirectory(Path.Combine(legacy,"library"))?legacy:null;
+#else
+  return null;
+#endif
+ }
  static List<object> MediaLibrary(string media){
+  var list=MediaLibrarySingle(media);
+  var seen=new HashSet<string>(StringComparer.Ordinal);
+  foreach(var item in list){var d=Obj(item);seen.Add(TextVal(d,"id")+":"+TextVal(d,"quality"));}
+  string legacy=LegacyMediaRoot(media);
+  if(legacy!=null)foreach(var item in MediaLibrarySingle(legacy)){
+   var d=Obj(item);
+   if(seen.Add(TextVal(d,"id")+":"+TextVal(d,"quality"))){
+    if(list.Count>=2000)throw new IOException("Media library limit");
+    d["legacyReadOnly"]=true;list.Add(d);
+   }
+  }
+  return list;
+ }
+ static List<object> MediaLibrarySingle(string media){
   var list=new List<object>();if(!Directory.Exists(media))return list;
   if(!MediaSafeDirectory(media))throw new IOException("Media root link");
   string lib=Path.Combine(media,"library");if(!Directory.Exists(lib))return list;
@@ -1836,6 +1883,7 @@ internal static class NativeReadServer {
    MediaReap(ref mediaDownload,ref mediaDownloadJob,false);
    if(mediaDownload!=null||TextVal(MediaJob(media),"state")=="running")throw new IOException("Download busy");
    MediaEnsureDirectory(media);string jobs=Path.Combine(media,"jobs");MediaEnsureDirectory(jobs);
+   if(MediaEntry(media,id,q))throw new IOException("Duplicate media");
    string lib=Path.Combine(media,"library");if(Directory.Exists(lib)){
     if(!MediaSafeDirectory(lib))throw new IOException("Media library");
     if(File.Exists(Path.Combine(lib,id+"-"+q,"video.mp4")))throw new IOException("Duplicate media");
@@ -2069,6 +2117,29 @@ internal static class NativeReadServer {
    }
   }
  }
+ static void TouchData(Stream s,string path,string method,string site,string origin,byte[] payload){
+  bool read=method=="GET",check=path=="/api/touch-check";
+  string board="http://127.0.0.1:"+Port,alt="http://localhost:"+Port;
+  if((origin!=""&&origin!=board&&origin!=alt)||(site!="same-origin"&&!(read&&(site==""||site=="none")))){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
+  if((check&&!read)||(!check&&method!="POST")){Json(s,"405 Method Not Allowed","{\"error\":\"method\"}");return;}
+  try{
+   if(check){
+    var owner=NativeBoardOwner(false);var result=TTTouchCheck.Probe(owner==null?0:LongVal(owner,"window"));
+    var touch=new List<string>();foreach(string name in result.Touch)if(!String.IsNullOrEmpty(name)&&!touch.Contains(name))touch.Add(name);
+    int screens=System.Windows.Forms.Screen.AllScreens.Length;
+    string status=screens<2?"single":String.IsNullOrEmpty(result.Board)?"unknown":touch.Contains(result.Board)?"ok":touch.Count>0||result.Digitizers>0?"mismatch":"none";
+    Json(s,"200 OK",Serializer().Serialize(new Dictionary<string,object>{{"status",status},{"board",result.Board},{"touch",touch},{"digitizers",result.Digitizers},{"screens",screens}}));return;
+   }
+   if(payload.Length!=0){Json(s,"400 Bad Request","{\"error\":\"request\"}");return;}
+   if(site!="same-origin"||(origin!=board&&origin!=alt)){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
+   if(!File.Exists(Path.Combine(labRoot,"field-system-live.flag"))){Json(s,"503 Service Unavailable","{\"error\":\"touch setup unavailable\"}");return;}
+   if(NativeBoardOwner(false)==null){Json(s,"503 Service Unavailable","{\"error\":\"board unavailable\"}");return;}
+   string exe=Path.Combine(Environment.SystemDirectory,"MultiDigiMon.exe");
+   if(!MediaSafeFile(exe))throw new IOException("Windows touch setup missing");
+   using(var process=Process.Start(new ProcessStartInfo(exe,"-touch"){UseShellExecute=false})){}
+   Json(s,"200 OK","{\"ok\":true}");
+  }catch(Exception e){if(!(e is IOException||e is UnauthorizedAccessException||e is System.ComponentModel.Win32Exception||e is InvalidOperationException||e is EntryPointNotFoundException))throw;Json(s,"503 Service Unavailable","{\"error\":\"touch unavailable\"}");}
+ }
  static void SystemData(Stream s,string path,string method,string site,string origin,byte[] payload){
   bool read=method=="GET";
   if((origin!=""&&origin!="http://127.0.0.1:"+Port&&origin!="http://localhost:"+Port)||(site!="same-origin"&&!(read&&(site==""||site=="none")))){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
@@ -2124,7 +2195,7 @@ internal static class NativeReadServer {
    if(req.Length!=3||!req[1].StartsWith("/")||req[1].StartsWith("//")||req[1].Split('?')[0].Contains("\\")||req[1].Split('?')[0].Contains("%")||req[1].Split('?')[0].Contains("..")||req[1].Contains("#")||(req[2]!="HTTP/1.1"&&req[2]!="HTTP/1.0")){Json(s,"400 Bad Request","{\"error\":\"request\"}");return;}
    string host=Get(h,"Host"),site=Get(h,"Sec-Fetch-Site"),origin=Get(h,"Origin");
    string path=req[1].Split('?')[0];
-   bool write=coinWrites&&req[0]=="POST"&&(path=="/api/coins"||path=="/api/seating"||path=="/api/roster"||path=="/api/notice"||path=="/api/theme/publish"||path=="/api/presentation/send"||path=="/api/presentation/close"||path=="/api/presentation/ack"||path=="/api/school"||path=="/api/weather/place"||path=="/api/open-web"||path=="/api/open-manager"||path=="/api/open-sheet-copy"||path=="/api/open-sound-settings"||path=="/api/speakers/set"||path=="/api/volume"||path=="/api/share-input"||path=="/api/share-input/restart"||path=="/api/backup/restore"||path=="/api/book-reader/open"||path=="/api/book-reader/status"||path=="/api/book-reader/close"||path.StartsWith("/api/youtube/",StringComparison.Ordinal));
+   bool write=coinWrites&&req[0]=="POST"&&(path=="/api/coins"||path=="/api/seating"||path=="/api/roster"||path=="/api/notice"||path=="/api/theme/publish"||path=="/api/presentation/send"||path=="/api/presentation/close"||path=="/api/presentation/ack"||path=="/api/school"||path=="/api/weather/place"||path=="/api/touch-check/fix"||path=="/api/open-web"||path=="/api/open-manager"||path=="/api/open-sheet-copy"||path=="/api/open-sound-settings"||path=="/api/speakers/set"||path=="/api/volume"||path=="/api/share-input"||path=="/api/share-input/restart"||path=="/api/backup/restore"||path=="/api/book-reader/open"||path=="/api/book-reader/status"||path=="/api/book-reader/close"||path.StartsWith("/api/youtube/",StringComparison.Ordinal));
    int length=0;
    string cl=Get(h,"Content-Length");
    if(Get(h,"Transfer-Encoding")!=""||(cl!=""&&(!Regex.IsMatch(cl,"^[0-9]{1,8}$")||!Int32.TryParse(cl,out length)))||length>(path=="/api/backup/restore"&&coinWrites?33554432:8388608)){Json(s,"400 Bad Request","{\"error\":\"request\"}");return;}
@@ -2136,6 +2207,7 @@ internal static class NativeReadServer {
    if(host!="127.0.0.1:"+Port&&host!="localhost:"+Port){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
    if(coinWrites&&(path=="/api/photos"||path=="/api/photos/pick"||path=="/photo")){PhotoData(s,path,req[1],req[0],host,site,origin);return;}
    if(coinWrites&&(path=="/api/speakers"||path=="/api/speakers/set"||path=="/api/volume")){AudioData(s,path,req[0],site,origin,payload);return;}
+   if(coinWrites&&(path=="/api/touch-check"||path=="/api/touch-check/fix")){TouchData(s,path,req[0],site,origin,payload);return;}
    if(coinWrites&&(path=="/api/fonts"||path=="/api/open-web"||path=="/api/open-manager"||path=="/api/open-sheet-copy"||path=="/api/open-sound-settings")){SystemData(s,path,req[0],site,origin,payload);return;}
    bool remote=coinWrites&&req[0]=="GET"&&(path=="/api/school/search"||path=="/api/meal"||path=="/api/events"||path=="/api/week"||path=="/api/weather/places"||path=="/api/weather");
    if(remote){
@@ -2143,6 +2215,8 @@ internal static class NativeReadServer {
     try{upstreamBudget=Stopwatch.StartNew();if(path=="/api/weather")WeatherForecastData(s,req[1],site,origin);else if(path=="/api/weather/places")WeatherPlaceData(s,path,req[1],req[0],site,origin,payload);else SchoolData(s,path,req[1],req[0],site,origin,payload);}finally{upstreamBudget=null;RemoteSlots.Release();}
     return;
    }
+   // Static presentation assets do not mutate local state.
+   if(coinWrites&&(path=="/presentation-board.js"||path=="/presentation-board.css"||path.StartsWith("/presentation/",StringComparison.Ordinal))){PresentationAsset(s,path,req[0],site);return;}
    // All local writes, presentation transitions, and revision checks are serialized.
    lock(LocalGate){
    if(coinWrites&&(path=="/api/book-reader/open"||path=="/api/book-reader/status"||path=="/api/book-reader/close")){BookProtocol(s,path,req[1],req[0],site,origin,payload);return;}
@@ -2154,7 +2228,6 @@ internal static class NativeReadServer {
    if(coinWrites&&(path=="/api/weather/place"||path=="/api/weather/places")){WeatherPlaceData(s,path,req[1],req[0],site,origin,payload);return;}
    if(coinWrites&&(path=="/api/school"||path=="/api/school/search"||path=="/api/meal"||path=="/api/events"||path=="/api/week")){SchoolData(s,path,req[1],req[0],site,origin,payload);return;}
    if(coinWrites&&path.StartsWith("/api/presentation/",StringComparison.Ordinal)){Presentation(s,path,req[1],req[0],site,origin,payload);return;}
-   if(coinWrites&&(path=="/presentation-board.js"||path=="/presentation-board.css"||path.StartsWith("/presentation/",StringComparison.Ordinal))){PresentationAsset(s,path,req[0],site);return;}
    if(write){
     if(site!="same-origin"||(origin!=""&&origin!="http://127.0.0.1:"+Port&&origin!="http://localhost:"+Port)){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
     if(path=="/api/roster"&&origin!="http://127.0.0.1:"+Port&&origin!="http://localhost:"+Port){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
@@ -2465,6 +2538,19 @@ internal static class NativeReadServer {
    MediaState(job,"cancelled","stopped");
    var state=MediaJson(Path.Combine(job,"state.json"));if(TextVal(state,"state")!="cancelled")throw new IOException("native state contract");
    if(MediaDownloadName("bad: name","abcdefghijk","720")!="bad_ name [abcdefghijk-720].mp4"||MediaQuote("a b")!="\"a b\"")throw new IOException("native argument contract");
+#if NATIVE_ONLINE_PILOT
+   string legacy=Path.Combine(root,"TeacherToolsMedia"),legacyLib=Path.Combine(legacy,"library");
+   string installedMedia=Path.Combine(root,"TeacherToolsWebView2OnlinePilotNative","hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1","local","TeacherToolsMedia");
+   MediaEnsureDirectory(legacyLib);MediaEnsureDirectory(installedMedia);
+   string oldFile=Path.Combine(legacyLib,"legacy-video.mp4");File.WriteAllBytes(oldFile,new byte[]{1,2,3,4});
+   var combined=MediaLibrary(installedMedia);
+   if(combined.Count!=1||!True(Val(Obj(combined[0]),"legacyReadOnly"))||!MediaEntry(installedMedia,Sha(Utf8.GetBytes("LEGACY-VIDEO.MP4")),"local"))throw new IOException("Legacy media read-only list");
+   string nativeLib=Path.Combine(installedMedia,"library");MediaEnsureDirectory(nativeLib);
+   File.WriteAllBytes(Path.Combine(nativeLib,"legacy-video.mp4"),new byte[]{5});
+   combined=MediaLibrary(installedMedia);
+   if(combined.Count!=1||True(Val(Obj(combined[0]),"legacyReadOnly"))||LongVal(Obj(combined[0]),"bytes")!=1||File.ReadAllBytes(oldFile).Length!=4)throw new IOException("Legacy media collision precedence");
+   Console.WriteLine("PASS installed native media library reads legacy video without copying or changing it, native duplicate takes precedence");
+#endif
    Console.WriteLine("PASS native media archive selection, HTTPS allowlist, cancellation, state and filename contract");return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}finally{if(Directory.Exists(root))Directory.Delete(root,true);}
  }
@@ -2503,7 +2589,10 @@ internal static class NativeReadServer {
    using(var parent=Process.GetProcessById(parentPid)){
     if(parent.HasExited||!String.Equals(parent.MainModule.FileName,System.Reflection.Assembly.GetExecutingAssembly().Location,StringComparison.OrdinalIgnoreCase))return 2;
     string media=Path.Combine(local,"TeacherToolsMedia"),lib=Path.Combine(media,"library"),play=Path.Combine(media,"playback"),session=Path.Combine(play,args[1]),id=args[2],q=args[3];
-    if(!MediaSafeDirectory(media)||!MediaSafeDirectory(lib)||!MediaSafeDirectory(play)||!MediaSafeDirectory(session)||!MediaEntry(media,id,q))return 2;
+    if(!MediaSafeDirectory(media)||!MediaSafeDirectory(play)||!MediaSafeDirectory(session)||!MediaEntry(media,id,q))return 2;
+    bool native=false;foreach(var item in MediaLibrarySingle(media)){var d=Obj(item);if(TextVal(d,"id")==id&&TextVal(d,"quality")==q){native=true;break;}}
+    if(!native){string legacy=LegacyMediaRoot(media);if(legacy==null)return 2;lib=Path.Combine(legacy,"library");}
+    if(!MediaSafeDirectory(lib))return 2;
     string file=null;
     if(q=="local"){
      foreach(var f in new DirectoryInfo(lib).GetFiles()){
@@ -2552,10 +2641,14 @@ internal static class NativeReadServer {
   try{ThreadPool.SetMinThreads(20,20);NoInherit(l.Server);l.Start();NoInherit(l.Server);
    if(coinWrites){ClearAbandonedWrites();RecoverBackup();}
    File.WriteAllText(Path.Combine(lab,"native-read-server.ready"),Process.GetCurrentProcess().Id.ToString());
+   var maintenance=Stopwatch.StartNew();long nextMaintenance=0;
    while(!File.Exists(Path.Combine(lab,"native-read-server.stop"))){
-    if(coinWrites){lock(LocalGate){if(bookLab!=null)BookExpire();MediaExpire();}}
-    if(!l.Pending()){Thread.Sleep(20);continue;}
-    if(!ClientSlots.Wait(0)){Thread.Sleep(20);continue;}
+    if(coinWrites&&maintenance.ElapsedMilliseconds>=nextMaintenance&&Monitor.TryEnter(LocalGate)){
+     try{if(bookLab!=null)BookExpire();MediaExpire();}
+     finally{nextMaintenance=maintenance.ElapsedMilliseconds+500;Monitor.Exit(LocalGate);}
+    }
+    if(!l.Pending()){Thread.Sleep(50);continue;}
+    if(!ClientSlots.Wait(0)){Thread.Sleep(50);continue;}
     TcpClient c;
     try{c=l.AcceptTcpClient();NoInherit(c.Client);}catch{ClientSlots.Release();throw;}
     ThreadPool.QueueUserWorkItem(_=>{
@@ -2572,6 +2665,59 @@ internal static class NativeReadServer {
    int acquired=0;try{while(acquired<16&&ClientSlots.Wait(10000))acquired++;return acquired==16?0:1;}finally{if(acquired>0)ClientSlots.Release(acquired);}
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}finally{l.Stop();lock(LocalGate){if(bookLab!=null&&!bookLab.Closed)CloseBookStage(bookLab);MediaStopPlay();MediaReap(ref mediaDownload,ref mediaDownloadJob,true);}}
  }
+}
+
+internal class TTTouchCheck {
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct RAWINPUTDEVICELIST { public IntPtr hDevice; public uint dwType; }
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct POINTER_DEVICE_INFO {
+        public uint displayOrientation; public IntPtr device; public int pointerDeviceType; public IntPtr monitor;
+        public uint startingCursorId; public ushort maxActiveContacts;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=520)] public string productString; }
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct MONITORINFOEX {
+        public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string szDevice; }
+    [DllImport("user32.dll", SetLastError=true)] static extern bool GetPointerDevices(ref uint count, [In, Out] POINTER_DEVICE_INFO[] devices);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFOEX info);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError=true)] static extern uint GetRawInputDeviceList([In, Out] RAWINPUTDEVICELIST[] list, ref uint count, uint size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint GetRawInputDeviceInfo(IntPtr device, uint command, IntPtr data, ref uint size);
+    public string Board = "";
+    public List<string> Touch = new List<string>();
+    public int Digitizers = 0;
+    public static bool Alive(long window) { return window != 0 && IsWindow(new IntPtr(window)); }
+    static string Screen(IntPtr monitor) {
+        var mi = new MONITORINFOEX(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFOEX));
+        return GetMonitorInfo(monitor, ref mi) ? mi.szDevice : "";
+    }
+    public static TTTouchCheck Probe(long window) {
+        var r = new TTTouchCheck();
+        if (Alive(window)) r.Board = Screen(MonitorFromWindow(new IntPtr(window), 2));
+        uint n = 0;
+        if (GetPointerDevices(ref n, null) && n > 0) {
+            var list = new POINTER_DEVICE_INFO[n];
+            if (GetPointerDevices(ref n, list))
+                for (int i = 0; i < n; i++) if (list[i].pointerDeviceType == 3) r.Touch.Add(Screen(list[i].monitor));
+        }
+        // Touch screens (HID page 0x0D, usage 0x04) Windows knows, tied to a screen or not.
+        uint count = 0, size = (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICELIST));
+        GetRawInputDeviceList(null, ref count, size);
+        if (count > 0) {
+            var devs = new RAWINPUTDEVICELIST[count];
+            if (GetRawInputDeviceList(devs, ref count, size) != uint.MaxValue)
+                foreach (var d in devs) {
+                    if (d.dwType != 2) continue;
+                    IntPtr info = Marshal.AllocHGlobal(32);
+                    try {
+                        Marshal.WriteInt32(info, 0, 32); uint isz = 32;
+                        if (GetRawInputDeviceInfo(d.hDevice, 0x2000000b, info, ref isz) != uint.MaxValue &&
+                            (ushort)Marshal.ReadInt16(info, 20) == 0x0D && (ushort)Marshal.ReadInt16(info, 22) == 0x04) r.Digitizers++;
+                    } finally { Marshal.FreeHGlobal(info); }
+                }
+        }
+        return r;
+    }
 }
 
 // Core Audio declarations inherited from runtime-src/system/speaker.ps1.
