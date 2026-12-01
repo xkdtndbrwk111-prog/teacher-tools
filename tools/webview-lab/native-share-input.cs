@@ -137,8 +137,26 @@ internal static class NativeShareInput {
     public static bool Alive(IntPtr h) { return h != IntPtr.Zero && IsWindow(h); }
     static Timer timer;
     static int ticks;
-    static bool active;
+    static volatile bool active,stopRequested;
+    static System.Threading.Thread worker;
+    static readonly object lifecycle=new object();
     public static void Start(IntPtr window,string options,string releaseName) {
+        lock(lifecycle){
+            if(worker!=null&&worker.IsAlive)throw new InvalidOperationException("Native input helper already active");
+            stopRequested=false;
+            Exception startupError=null;
+            var ready=new System.Threading.ManualResetEventSlim(false);
+            worker=new System.Threading.Thread(()=>{
+                try{StartOnWorker(window,options,releaseName);ready.Set();Application.Run();}
+                catch(Exception ex){startupError=ex;ready.Set();Log("helper worker "+ex.GetType().Name);}
+                finally{StopOnWorker();active=false;}
+            });
+            worker.IsBackground=true;worker.Name="HOJA native input";worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
+            if(!ready.Wait(5000)){stopRequested=true;throw new TimeoutException("Native input helper startup");}
+            if(startupError!=null){worker.Join(1000);throw new InvalidOperationException("Native input helper startup",startupError);}
+        }
+    }
+    static void StartOnWorker(IntPtr window,string options,string releaseName) {
         if(active)throw new InvalidOperationException("Native input helper already active");
         if(!IsWindow(window))throw new InvalidOperationException("Invalid board window");
         string dir=Path.GetDirectoryName(options);
@@ -156,16 +174,25 @@ internal static class NativeShareInput {
             timer=new Timer();timer.Interval=50;
             timer.Tick+=(s,e)=>{
                 try{
-                    if(!IsWindow(board)){Stop();return;}
+                    if(stopRequested||!IsWindow(board)){StopOnWorker();Application.ExitThread();return;}
                     if(ticks++%20==0){ReadOptions();WriteStatus();}
                     Tick();
                 }catch(Exception ex){Log("error in tick "+ex.GetType().Name+": "+ex.Message);}
             };
             timer.Start();Log("native helper started");
-        } catch {Stop();throw;}
+        } catch {StopOnWorker();throw;}
     }
-    public static bool IsActive { get { return active; } }
+    public static bool IsActive { get { return active&&worker!=null&&worker.IsAlive&&!stopRequested; } }
     public static void Stop(){
+        lock(lifecycle){
+            stopRequested=true;
+            if(worker==null)return;
+            if(worker==System.Threading.Thread.CurrentThread)return;
+            if(!worker.Join(3000)){Log("helper stop timeout");return;}
+            worker=null;
+        }
+    }
+    static void StopOnWorker(){
         if(!active)return;active=false;
         if(timer!=null){timer.Stop();timer.Dispose();timer=null;}
         if(hook!=IntPtr.Zero){UnhookWindowsHookEx(hook);hook=IntPtr.Zero;}
