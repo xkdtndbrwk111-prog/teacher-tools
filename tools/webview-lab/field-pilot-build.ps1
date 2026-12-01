@@ -177,6 +177,13 @@ if($LASTEXITCODE -ne 0){throw 'Field policy compile failed'}
 if($LASTEXITCODE -ne 0){throw 'Field policy test failed'}
 
 if($OnlineCandidate){
+ # Package-contained, CI-gated migration helpers. Manifest generation below
+ # includes these binaries and the exact transfer script in the fixed inventory.
+ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'migration-transfer.js') -Destination $bin
+ & $csc /nologo /codepage:65001 "/define:$hostDefines,NATIVE_FIELD_MIGRATION_TEST,NATIVE_FIELD_IMPORT_ONLY" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$bin\HOJA-Migration.exe" "/reference:$bin\Microsoft.Web.WebView2.Core.dll" "/reference:$bin\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'host.cs') (Join-Path $PSScriptRoot 'native-launch.cs') (Join-Path $PSScriptRoot 'native-share-input.cs') (Join-Path $PSScriptRoot 'field-provider-policy.cs')
+ if($LASTEXITCODE -ne 0){throw 'Packaged migration host build failed'}
+ & $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$bin\HOJA-Legacy-Export.exe" /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'legacy-browser-export.cs')
+ if($LASTEXITCODE -ne 0){throw 'Packaged legacy export build failed'}
  & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$Output\Setup.exe" "/win32icon:$(Join-Path $source 'hoja.ico')" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Management.dll /main:OnlineNativeStart /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'online-native-start.cs') (Join-Path $PSScriptRoot 'native-update-kernel.cs')
  if($LASTEXITCODE -ne 0){throw 'Native setup build failed'}
 }
