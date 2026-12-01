@@ -112,6 +112,7 @@ internal sealed class NativeBoardLaunch : Form {
         Bounds=mode=="wallpaper"?screen.Bounds:new Rectangle(screen.WorkingArea.X+40,screen.WorkingArea.Y+40,Math.Min(1000,screen.WorkingArea.Width-80),Math.Min(700,screen.WorkingArea.Height-80));
         if(mode=="wallpaper"){FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;}
 #if NATIVE_FIELD_PILOT
+        Bounds=screen.Bounds;FormBorderStyle=FormBorderStyle.None;TopMost=false;lastBounds=screen.Bounds;
         ShowInTaskbar=false;
         ConfigureBoardTray();
 #endif
@@ -137,7 +138,7 @@ internal sealed class NativeBoardLaunch : Form {
             if(File.Exists(stopFile)){Finish(0,"PASS native close "+mode);return;}
             if(startOwned&&ownedServer!=null&&ownedServer.HasExited){Finish(1,"FAIL owned server exited");return;}
 #if NATIVE_FIELD_PILOT
-            if(mode=="wallpaper"&&!IsIconic(Handle))RefreshDisplayBounds();
+            if(!IsIconic(Handle))RefreshDisplayBounds();
 #else
             if(mode=="wallpaper"&&!IsIconic(Handle)){
                 Rectangle next=TargetScreen().Bounds;
@@ -494,6 +495,9 @@ internal sealed class NativeBoardLaunch : Form {
             }else KeepDesktopLayer();
             return;
         }
+        // Field board is always monitor-sized; DOM fullscreen belongs to
+        // individual media, never to the board's window mode.
+        if(mode=="window"){webFullscreen=active;RefreshDisplayBounds();return;}
 #endif
         if(mode!="window")return;
         if(active){
@@ -516,6 +520,36 @@ internal sealed class NativeBoardLaunch : Form {
             WindowState=fullscreenRestoreState;
         }
     }
+#if NATIVE_FIELD_PILOT
+    static int DisplayOrder(string device){
+        var m=System.Text.RegularExpressions.Regex.Match(device??"",@"DISPLAY(\d+)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        int n;return m.Success&&Int32.TryParse(m.Groups[1].Value,out n)?n:Int32.MaxValue;
+    }
+    static int NextDisplay(string[] devices,string current){
+        if(devices.Length<=1)return 0;
+        int i=Array.FindIndex(devices,d=>String.Equals(d,current,StringComparison.OrdinalIgnoreCase));
+        return (i+1)%devices.Length;
+    }
+    string BoardDisplay(bool cycle){
+        var screens=Screen.AllScreens;
+        Array.Sort(screens,(a,b)=>{int n=DisplayOrder(a.DeviceName).CompareTo(DisplayOrder(b.DeviceName));return n!=0?n:StringComparer.OrdinalIgnoreCase.Compare(a.DeviceName,b.DeviceName);});
+        if(screens.Length==0)throw new IOException("no screen");
+        Screen current=Screen.FromHandle(Handle);
+        string[] ids=Array.ConvertAll(screens,x=>x.DeviceName);
+        if(cycle&&screens.Length>1){
+            Screen next=screens[NextDisplay(ids,current.DeviceName)];
+            string file=Path.Combine(runtime,"display.txt"),tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                if(File.Exists(file)&&(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new IOException("linked display preference");
+                File.WriteAllText(tmp,next.DeviceName,new UTF8Encoding(false));
+                if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);
+            }finally{if(File.Exists(tmp))File.Delete(tmp);}
+            RefreshDisplayBounds();current=Screen.FromHandle(Handle);
+        }
+        int index=Array.FindIndex(ids,x=>String.Equals(x,current.DeviceName,StringComparison.OrdinalIgnoreCase));
+        return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{count=screens.Length,number=DisplayOrder(current.DeviceName)==Int32.MaxValue?index+1:DisplayOrder(current.DeviceName),index=index+1});
+    }
+#endif
     Screen TargetScreen(){
         string path=Path.Combine(runtime,"display.txt");
         string device=File.Exists(path)?File.ReadAllText(path).Trim():"";
@@ -965,6 +999,18 @@ internal sealed class NativeBoardLaunch : Form {
                 }
                 e.Response=env.CreateWebResourceResponse(new MemoryStream(),403,"Lab blocked","Content-Type: text/plain");return;
             }
+#if NATIVE_FIELD_PILOT
+            if(e.Request.Uri==Origin+"/api/native-board-display"){
+                var headers=e.Request.Headers;
+                bool same=FieldProviderPolicy.BoardDocument(core.Source,Origin)&&headers.Contains("Sec-Fetch-Site")&&headers.GetHeader("Sec-Fetch-Site")=="same-origin";
+                bool get=e.Request.Method=="GET",post=e.Request.Method=="POST"&&headers.Contains("Origin")&&headers.GetHeader("Origin")==Origin;
+                int code=403;string body="{\"error\":\"forbidden\"}";
+                if(same&&(get||post)&&e.ResourceContext!=CoreWebView2WebResourceContext.Document){
+                    try{body=BoardDisplay(post);code=200;}catch(Exception ex){ServerLog("native-display.log","Display command "+ex.GetType().Name);code=503;body="{\"error\":\"display unavailable\"}";}
+                }
+                e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(body)),code,code==200?"OK":code==403?"Forbidden":"Unavailable","Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store");return;
+            }
+#endif
             bool allowed=Lab.Allowed(e.Request.Uri,e.Request.Method);
 #if NATIVE_SHARE_LAB
             if(!allowed&&e.ResourceContext==CoreWebView2WebResourceContext.Media)allowed=AllowedLocalMedia(e.Request.Uri,e.Request.Method);
@@ -1147,27 +1193,23 @@ internal sealed class NativeBoardLaunch : Form {
                 }
                 File.WriteAllText(Path.Combine(root,"field-desktop-layer.result"),"PASS normal application stays above desktop board and tray restore");
             }
-            // Drive the actual toolbar button with a trusted browser input event.
-            // Test native border, monitor bounds and restoration, not DOM alone.
+            // Actual board button, same-origin native endpoint, persistent display,
+            // no DOM fullscreen toggle, and unchanged native handle/layer.
             if(mode=="window"||mode=="wallpaper"){
-                Rectangle before=Bounds;bool priorTopMost=TopMost;long beforeHwnd=Handle.ToInt64();
-                string coord=await core.ExecuteScriptAsync(@"(()=>{const b=[...document.querySelectorAll('[data-tool-key]')].find(e=>e.dataset.toolKey==='fixed:\uC804\uCCB4\uD654\uBA74');if(!b)return null;b.scrollIntoView({block:'nearest',inline:'nearest'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
-                Require(coord!="null","fullscreen toolbar button");
-                var position=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(coord);
-                foreach(string type in new[]{"mousePressed","mouseReleased"}){
-                    var payload=new System.Collections.Generic.Dictionary<string,object>{{"type",type},{"x",position["x"]},{"y",position["y"]},{"button","left"},{"clickCount",1}};
-                    await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(payload));
+                var before=Bounds;long hwnd=Handle.ToInt64();bool layer=desktopLayerActive;
+                Require(FormBorderStyle==FormBorderStyle.None&&before==Screen.FromHandle(Handle).Bounds&&!TopMost,"always fullscreen board");
+                Require(NextDisplay(new[]{"DISPLAY1","DISPLAY2","DISPLAY3"},"DISPLAY1")==1&&NextDisplay(new[]{"DISPLAY1","DISPLAY2","DISPLAY3"},"DISPLAY3")==0&&NextDisplay(new[]{"DISPLAY1"},"DISPLAY1")==0&&DisplayOrder("DISPLAY10")==10,"monitor cyclic order");
+                await FieldBoardWait("(()=>{const b=document.querySelector('[data-tool-key=\"fixed:전체화면\"]');return b?.textContent.includes('화면 전환')&&b.dataset.displayCount!==undefined})()","screen switch toolbar ready",50);
+                int count=Screen.AllScreens.Length;
+                if(count==1)Require(await core.ExecuteScriptAsync("document.querySelector('[data-tool-key=\"fixed:전체화면\"]').disabled")== "true","one screen switch disabled");
+                else{
+                    string oldDevice=Screen.FromHandle(Handle).DeviceName;
+                    await core.ExecuteScriptAsync("document.querySelector('[data-tool-key=\"fixed:전체화면\"]').click()");
+                    for(int i=0;i<50&&Screen.FromHandle(Handle).DeviceName==oldDevice;i++)await Task.Delay(100);
+                    Require(Screen.FromHandle(Handle).DeviceName!=oldDevice&&File.ReadAllText(Path.Combine(runtime,"display.txt")).Trim()==Screen.FromHandle(Handle).DeviceName,"screen switch and persistence");
                 }
-                await FieldBoardWait("!!document.fullscreenElement","fullscreen DOM enters",30);
-                for(int i=0;i<30&&!webFullscreen;i++)await Task.Delay(100);
-                Require(webFullscreen&&FormBorderStyle==FormBorderStyle.None&&Bounds==Screen.FromHandle(Handle).Bounds&&!TopMost,"fullscreen native monitor geometry without topmost");
-                if(mode=="wallpaper")Require(!desktopLayerActive&&Handle.ToInt64()==beforeHwnd,"wallpaper explicit fullscreen temporarily releases bottom lock without recreating HWND");
-                await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
-                await FieldBoardWait("!document.fullscreenElement","fullscreen DOM exits",30);
-                for(int i=0;i<30&&webFullscreen;i++)await Task.Delay(100);
-                Require(!webFullscreen&&FormBorderStyle==(mode=="wallpaper"?FormBorderStyle.None:FormBorderStyle.Sizable)&&Bounds==before&&TopMost==priorTopMost,"fullscreen native window restored");
-                if(mode=="wallpaper")Require(desktopLayerActive&&Handle.ToInt64()==beforeHwnd,"wallpaper bottom lock restored without recreating HWND");
-                File.WriteAllText(Path.Combine(root,"field-fullscreen-smoke.result"),"PASS toolbar fullscreen monitor bounds and restored original window");
+                Require(!webFullscreen&&FormBorderStyle==FormBorderStyle.None&&Bounds==Screen.FromHandle(Handle).Bounds&&Handle.ToInt64()==hwnd&&desktopLayerActive==layer&&!TopMost,"screen switch preserves board and layer");
+                File.WriteAllText(Path.Combine(root,"field-fullscreen-smoke.result"),"PASS always fullscreen board, screen switch control, cyclic order and no window-mode transition");
             }
             // Phase 8A: actual WebView2 request path, not direct HTTP from PowerShell.
             // Invalid URL must reach the real server's validation, never open an app.
@@ -1352,7 +1394,7 @@ internal sealed class NativeBoardLaunch : Form {
             Screen target=TargetScreen();
             if(target==null||target.Bounds.Width<=0||target.Bounds.Height<=0)throw new IOException("display temporarily unavailable");
             Rectangle next=target.Bounds;
-            if(next!=lastBounds){
+            if(next!=lastBounds||Bounds!=next){
                 if(!SetWindowPos(Handle,IntPtr.Zero,next.X,next.Y,next.Width,next.Height,0x0014))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"display resize");
                 lastBounds=next;
             }
