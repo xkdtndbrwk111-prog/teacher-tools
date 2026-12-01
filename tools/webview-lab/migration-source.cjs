@@ -137,7 +137,8 @@ async function open(profile,channel){
    for(const name of wanted)assert.deepEqual(hashTree(path.join(nativeStage,'Default','IndexedDB',name)),hashTree(path.join(profile,'Default','IndexedDB',name)));
    assert(!fs.existsSync(path.join(nativeStage,'Default','Network'))&&!fs.existsSync(path.join(nativeStage,'Default','Cookies')));
    const output=path.join(expectedParent,'e-'+path.basename(nativeStage).slice(2));
-   execFileSync(process.env.HOJA_CI_NATIVE_EXPORT,[source,exe,nativeStage,output],{stdio:'inherit',timeout:240000});
+   execFileSync(process.env.HOJA_CI_NATIVE_SETUP,['--ci-export-browser',source],{stdio:'inherit',timeout:260000});
+   assert.equal(fs.readFileSync(path.join(root,'ci-installer-export-'+source+'.result'),'utf8').trim(),'PASS installer-controlled export '+source);
    assert(!browserActive(nativeStage),'native exporter did not close staged browser');
    fs.rmSync(nativeStage,{recursive:true,force:true,maxRetries:5,retryDelay:200});
    console.log('PASS Phase 8B real browser profile -> actual installer staging -> native CDP '+source);
