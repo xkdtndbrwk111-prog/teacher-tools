@@ -899,6 +899,19 @@ internal sealed class NativeBoardLaunch : Form {
         await browser.EnsureCoreWebView2Async(env);
         var core=browser.CoreWebView2;
 #if NATIVE_FIELD_PILOT
+        // WebView2 resource interception does not reliably expose all browser-generated
+        // Fetch Metadata headers. Bind the display command to this host's exact
+        // top-level board document with an ephemeral capability, not a relaxed origin check.
+        string displayCapability=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(@"(()=>{
+          if(window!==window.top||location.origin!=='"+Origin+@"'||!((location.pathname==='/'&&(location.search===''||/^\?inset=\d{1,4},\d{1,4},\d{1,4},\d{1,4}$/.test(location.search)))||(location.pathname==='/index.html'&&location.search===''))||location.hash)return;
+          const original=window.fetch.bind(window);
+          window.fetch=function(input,init){
+            if(input!=='/api/native-board-display')return original(input,init);
+            const headers=new Headers(init?.headers);headers.set('X-Hoja-Display-Capability','"+displayCapability+@"');
+            return original(input,{...init,headers}).then(r=>{window.__ttNativeDisplayDiagnostic='HTTP '+r.status;return r},e=>{window.__ttNativeDisplayDiagnostic='network error';throw e});
+          };
+        })()");
         // Pin the process handle now, while the WebView2-owned PID is known.
         // Never search by executable name or terminate an unrelated browser.
         ownedBrowserProcess=Process.GetProcessById(checked((int)core.BrowserProcessId));
@@ -1003,8 +1016,9 @@ internal sealed class NativeBoardLaunch : Form {
             if(e.Request.Uri==Origin+"/api/native-board-display"){
                 var headers=e.Request.Headers;
                 bool boardDocument=FieldProviderPolicy.BoardDocument(core.Source,Origin)||System.Text.RegularExpressions.Regex.IsMatch(core.Source??"",@"\A"+System.Text.RegularExpressions.Regex.Escape(Origin)+@"/\?inset=\d{1,4},\d{1,4},\d{1,4},\d{1,4}\z");
-                bool same=boardDocument&&headers.Contains("Sec-Fetch-Site")&&headers.GetHeader("Sec-Fetch-Site")=="same-origin";
-                bool get=e.Request.Method=="GET",post=e.Request.Method=="POST"&&headers.Contains("Origin")&&headers.GetHeader("Origin")==Origin;
+                bool capability=headers.Contains("X-Hoja-Display-Capability")&&headers.GetHeader("X-Hoja-Display-Capability")==displayCapability;
+                bool same=boardDocument&&capability&&(!headers.Contains("Sec-Fetch-Site")||headers.GetHeader("Sec-Fetch-Site")=="same-origin")&&(!headers.Contains("Origin")||headers.GetHeader("Origin")==Origin);
+                bool get=e.Request.Method=="GET",post=e.Request.Method=="POST";
                 int code=403;string body="{\"error\":\"forbidden\"}";
                 if(same&&(get||post)&&e.ResourceContext!=CoreWebView2WebResourceContext.Document){
                     try{body=BoardDisplay(post);code=200;}catch(Exception ex){ServerLog("native-display.log","Display command "+ex.GetType().Name);code=503;body="{\"error\":\"display unavailable\"}";}
@@ -1200,7 +1214,15 @@ internal sealed class NativeBoardLaunch : Form {
                 var before=Bounds;long hwnd=Handle.ToInt64();bool layer=desktopLayerActive;
                 Require(FormBorderStyle==FormBorderStyle.None&&before==Screen.FromHandle(Handle).Bounds&&!TopMost,"always fullscreen board");
                 Require(NextDisplay(new[]{"DISPLAY1","DISPLAY2","DISPLAY3"},"DISPLAY1")==1&&NextDisplay(new[]{"DISPLAY1","DISPLAY2","DISPLAY3"},"DISPLAY3")==0&&NextDisplay(new[]{"DISPLAY1"},"DISPLAY1")==0&&DisplayOrder("DISPLAY10")==10,"monitor cyclic order");
-                await FieldBoardWait("(()=>{const b=document.querySelector('[data-tool-key=\"fixed:전체화면\"]');return b?.textContent.includes('화면 전환')&&b.dataset.displayCount!==undefined})()","screen switch toolbar ready",50);
+                try{
+                    await FieldBoardWait("(()=>{const b=document.querySelector('[data-tool-key=\"fixed:전체화면\"]');return b?.textContent.includes('화면 전환')&&b.dataset.displayCount!==undefined})()","screen switch toolbar ready",80);
+                }catch(Exception ex){
+                    string diagnostic=await core.ExecuteScriptAsync("(()=>{const b=document.querySelector('[data-tool-key=\"fixed:전체화면\"]');return {button:!!b,label:b?.textContent,count:b?.dataset.displayCount,bridge:typeof window.ttBoardDisplaySwitch,request:window.__ttNativeDisplayDiagnostic||'not observed'}})()");
+                    throw new InvalidOperationException(ex.Message+"; "+diagnostic,ex);
+                }
+                // Bypass the capability-bearing relative fetch wrapper: direct requests
+                // without the host capability must remain forbidden.
+                await FieldBoardWait("(async()=>{const r=await fetch(location.origin+'/api/native-board-display',{cache:'no-store'});return r.status===403})()","display command without capability blocked",10);
                 int count=Screen.AllScreens.Length;
                 if(count==1)Require(await core.ExecuteScriptAsync("document.querySelector('[data-tool-key=\"fixed:전체화면\"]').disabled")== "true","one screen switch disabled");
                 else{
