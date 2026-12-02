@@ -341,7 +341,7 @@ Write-Host 'PASS desktop/startup shortcut stable across signed update'
 # Phase 8B: disposable active-profile privacy reset, with an actual signed
 # installed inventory. External media and old recovery copies remain intact.
 $runtime=Join-Path $root 'local/TeacherToolsLocal'
-$resetFiles=@('school.json','seating.json','coins.log','notice.log','weather-place.json','photos.txt','display.txt','share-input.json')
+$resetFiles=@('school.json','seating.json','coins.log','notice.log','weather-place.json','photos.txt','display.txt','display-identity.txt','share-input.json')
 foreach($name in $resetFiles){[IO.File]::WriteAllText((Join-Path $runtime $name),'synthetic reset marker')}
 $book=Join-Path $runtime 'book-reader-profile'
 $media=Join-Path $root 'local/TeacherToolsMedia'
@@ -417,6 +417,10 @@ foreach($folder in @('Local Storage/leveldb','IndexedDB/http_127.0.0.1_17439.ind
 New-Item -ItemType Directory -Path (Join-Path $otherProfile 'Local Storage') -Force|Out-Null
 Set-Content -LiteralPath (Join-Path $otherProfile 'Local Storage/other.txt') 'other-browser' -Encoding ASCII
 Set-Content -LiteralPath (Join-Path $selectedProfile 'Cookies') 'must-not-copy' -Encoding ASCII
+# Disposable display preference and photo path: retain the former, never auto-grant the latter.
+$legacyMonitor='\\.\DISPLAY999'
+[IO.File]::WriteAllText((Join-Path $legacy 'display.txt'),$legacyMonitor,[Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $legacy 'photos.txt'),(Join-Path $legacy 'private-photo-fixture'),[Text.UTF8Encoding]::new($false))
 # Disposable server-data migration fixture: all five allowlisted files.
 $legacyUtf8=[Text.UTF8Encoding]::new($false)
 $legacyFiles=@{
@@ -548,6 +552,10 @@ try{
   $src=Join-Path $retired[0].FullName ('TeacherToolsLocal/'+$name)
   if($export.files.$name -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($src))){throw "Legacy HTTP export mismatch: $name"}
  }
+ if((Get-Content -LiteralPath (Join-Path $root 'local/TeacherToolsLocal/display.txt') -Raw).Trim() -cne $legacyMonitor){throw 'Legacy display preference not migrated'}
+ if(Test-Path -LiteralPath (Join-Path $root 'local/TeacherToolsLocal/photo-live-folder.txt')){throw 'Unexpected imported photo access grant'}
+ if(!(Test-Path -LiteralPath (Join-Path $retired[0].FullName 'TeacherToolsLocal/photos.txt'))){throw 'Legacy photo preference backup lost'}
+ Write-Host 'PASS Phase 9C saved unavailable monitor migrated; original photo preference preserved without automatic access grant'
  Write-Host 'PASS Phase 8B actual legacy PowerShell API export, five-file native restore and exact hashes preserved after board startup'
  $stageName=(Get-Content -LiteralPath (Join-Path $parent 'ci-legacy-browser-stage.result') -Raw).Trim()
  if($stageName -cnotmatch '^m-[a-f0-9]{32}$'){throw 'Invalid legacy browser stage marker'}

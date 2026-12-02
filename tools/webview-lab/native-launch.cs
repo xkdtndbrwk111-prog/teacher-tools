@@ -570,6 +570,7 @@ internal sealed class NativeBoardLaunch : Form {
             var info=new MonitorDevice();info.cb=Marshal.SizeOf(typeof(MonitorDevice));
             if(!EnumMonitorDevice(device,i,ref info,1))return result;
             if((info.StateFlags&1)==0||String.IsNullOrWhiteSpace(info.DeviceID))continue;
+            if(info.DeviceID.Length>=127)return ""; // reject potentially truncated interface path
             // Two active targets on one GDI source (clone) are ambiguous.
             if(result!="")return "";
             result=info.DeviceID;
