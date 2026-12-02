@@ -229,10 +229,26 @@ internal static class OnlineNativeStart {
   File.Delete(probe);
  }
  // Display choice is a user preference in the isolated native profile, not a
- // manifest payload file. Never read the legacy board's display setting.
+ // manifest payload file. Verified legacy settings are copied before selection.
  static int DisplayNumber(Screen screen){
   var m=Regex.Match(screen.DeviceName,@"DISPLAY(\d+)$",RegexOptions.IgnoreCase);
   int n;return m.Success&&Int32.TryParse(m.Groups[1].Value,out n)&&n>0?n:Int32.MaxValue;
+ }
+ // Copy only the retired, verified local monitor preference; never import a photo access grant.
+ static void RestoreLegacyDisplayPreference(string root,string source){
+  Plain(source);
+  string old=Path.Combine(source,"display.txt");
+  if(!File.Exists(old))return;
+  Plain(old);
+  if(new FileInfo(old).Length>256)return;
+  string saved=File.ReadAllText(old).Trim();
+  if(!Regex.IsMatch(saved,@"\A\\\\\.\\DISPLAY[1-9][0-9]*\z",RegexOptions.IgnoreCase))return;
+  string dest=LocalPath(root,"local/TeacherToolsLocal/display.txt");
+  if(File.Exists(dest))return;
+  Plain(Path.GetDirectoryName(dest));
+  byte[] bytes=new UTF8Encoding(false).GetBytes(saved);
+  using(var f=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None)){f.Write(bytes,0,bytes.Length);f.Flush(true);}
+  Require(Hash(dest)==HashBytes(bytes),"Legacy display preference readback");
  }
  static bool SelectDisplay(string root,bool ci,bool force){
   string file=LocalPath(root,"local/TeacherToolsLocal/display.txt");
@@ -281,6 +297,8 @@ internal static class OnlineNativeStart {
     }
    }finally{foreach(Form mark in marks){mark.Close();mark.Dispose();}}
   }
+  string identity=Path.Combine(Path.GetDirectoryName(file),"display-identity.txt");
+  if(File.Exists(identity)){Plain(identity);File.Delete(identity);}
   string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
   try{File.WriteAllText(temp,selected.DeviceName,new UTF8Encoding(false));if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);}
   finally{if(File.Exists(temp))File.Delete(temp);}
@@ -410,7 +428,7 @@ internal static class OnlineNativeStart {
   foreach(Entry e in inventory.Files)protectedPaths.Add(e.Path);
   var entries=new List<ResetEntry>();
   string[] dirs={"native-profile","local/TeacherToolsLocal/book-reader-profile","local/TeacherToolsLocal/book-reader-sessions","migration-chrome-blobs","migration-edge-blobs"};
-  string[] names={"school.json","weather-place.json","weather-cache.json","seating.json","coins.log","notice.log","photos.txt","photo-live-folder.txt","photo-picker-result.txt","display.txt","board-mode.json","board-window.json","native-mode-owner.json","native-open-existing.json","share-input.json","share-input-status.json","share-input-restart.json","share-input.log","share-input-error.log","audio-lab.json","neis-today.txt","weather-clock.txt","system-open.log"};
+  string[] names={"school.json","weather-place.json","weather-cache.json","seating.json","coins.log","notice.log","photos.txt","photo-live-folder.txt","photo-picker-result.txt","display.txt","display-identity.txt","board-mode.json","board-window.json","native-mode-owner.json","native-open-existing.json","share-input.json","share-input-status.json","share-input-restart.json","share-input.log","share-input-error.log","audio-lab.json","neis-today.txt","weather-clock.txt","system-open.log"};
   var files=new List<string>{"native-auto-update.txt","native-manual-update.once",ResetRequest,"migration-chrome.json","migration-edge.json","migration-chrome.done","migration-edge.done","migration-chrome.attempt","migration-edge.attempt"};
   foreach(string name in names){
    string rel="local/TeacherToolsLocal/"+name;
@@ -1358,6 +1376,7 @@ internal static class OnlineNativeStart {
       SetShortcut(root,true,choice==DialogResult.Yes,false);
      }
     }
+    if(legacyTx!=null)RestoreLegacyDisplayPreference(root,legacyTx.Backup);
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
     if(ciReplace||ciDoubleClick||legacyTx!=null){
      bool fixture=ciReplace||ciDoubleClick;

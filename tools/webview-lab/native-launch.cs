@@ -544,12 +544,55 @@ internal sealed class NativeBoardLaunch : Form {
                 File.WriteAllText(tmp,next.DeviceName,new UTF8Encoding(false));
                 if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);
             }finally{if(File.Exists(tmp))File.Delete(tmp);}
+            SaveDisplayIdentity(next.DeviceName,MonitorIdentity(next.DeviceName));
             RefreshDisplayBounds();current=Screen.FromHandle(Handle);
         }
         int index=Array.FindIndex(ids,x=>String.Equals(x,current.DeviceName,StringComparison.OrdinalIgnoreCase));
         return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{count=screens.Length,number=DisplayOrder(current.DeviceName)==Int32.MaxValue?index+1:DisplayOrder(current.DeviceName),index=index+1});
     }
 #endif
+    // Windows monitor interface path is stronger than the GDI DISPLAY number.
+    // A cloned/ambiguous output has no stable identity; keep the legacy preference.
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+    struct MonitorDevice {
+        public int cb;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)] public string DeviceString;
+        public int StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)] public string DeviceID;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)] public string DeviceKey;
+    }
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="EnumDisplayDevicesW")]
+    static extern bool EnumMonitorDevice(string device,uint index,ref MonitorDevice info,uint flags);
+    static string MonitorIdentity(string device){
+        string result="";
+        for(uint i=0;i<64;i++){
+            var info=new MonitorDevice();info.cb=Marshal.SizeOf(typeof(MonitorDevice));
+            if(!EnumMonitorDevice(device,i,ref info,1))return result;
+            if((info.StateFlags&1)==0||String.IsNullOrWhiteSpace(info.DeviceID))continue;
+            // Two active targets on one GDI source (clone) are ambiguous.
+            if(result!="")return "";
+            result=info.DeviceID;
+        }
+        return "";
+    }
+    static int UniqueIdentityIndex(string[] identities,string preferred){
+        if(String.IsNullOrWhiteSpace(preferred))return -1;
+        int found=-1;
+        for(int i=0;i<identities.Length;i++)if(String.Equals(identities[i],preferred,StringComparison.OrdinalIgnoreCase)){
+            if(found>=0)return -1;found=i;
+        }
+        return found;
+    }
+    void SaveDisplayIdentity(string device,string identity){
+        string file=Path.Combine(runtime,"display-identity.txt"),tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            if(File.Exists(file)&&(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new IOException("linked display identity");
+            if(String.IsNullOrEmpty(identity)){if(File.Exists(file))File.Delete(file);return;}
+            File.WriteAllText(tmp,device+"\n"+identity,new UTF8Encoding(false));
+            if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);
+        }finally{if(File.Exists(tmp))File.Delete(tmp);}
+    }
     static int PreferredDisplayIndex(string[] devices,string preferred,int primary){
         int i=Array.FindIndex(devices,d=>String.Equals(d,preferred,StringComparison.OrdinalIgnoreCase));
         return i>=0?i:primary;
@@ -558,7 +601,25 @@ internal sealed class NativeBoardLaunch : Form {
         string path=Path.Combine(runtime,"display.txt");
         string device=File.Exists(path)?File.ReadAllText(path).Trim():"";
         Screen[] screens=Screen.AllScreens;
-        int index=PreferredDisplayIndex(Array.ConvertAll(screens,s=>s.DeviceName),device,Array.FindIndex(screens,s=>s.Primary));
+        int primary=Array.FindIndex(screens,s=>s.Primary);
+        int index=PreferredDisplayIndex(Array.ConvertAll(screens,s=>s.DeviceName),device,primary);
+#if NATIVE_FIELD_PILOT
+        string identityFile=Path.Combine(runtime,"display-identity.txt");
+        string preferred="";
+        if(File.Exists(identityFile)&&(File.GetAttributes(identityFile)&FileAttributes.ReparsePoint)==0&&new FileInfo(identityFile).Length<=2048){
+            string[] rows=File.ReadAllLines(identityFile);
+            if(rows.Length==2&&String.Equals(rows[0],device,StringComparison.OrdinalIgnoreCase))preferred=rows[1];
+        }
+        string[] identities=Array.ConvertAll(screens,s=>MonitorIdentity(s.DeviceName));
+        if(preferred!=""){
+            int match=UniqueIdentityIndex(identities,preferred);
+            // Do not select a different physical target merely because Windows reused its number.
+            index=match>=0?match:primary;
+        }else if(index>=0&&String.Equals(screens[index].DeviceName,device,StringComparison.OrdinalIgnoreCase)
+            &&UniqueIdentityIndex(identities,identities[index])==index){
+            try{SaveDisplayIdentity(device,identities[index]);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+#endif
         return index>=0?screens[index]:Screen.PrimaryScreen;
     }
     static void Require(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);}
@@ -1237,6 +1298,10 @@ internal sealed class NativeBoardLaunch : Form {
                     &&PreferredDisplayIndex(new[]{"DISPLAY1","DISPLAY2"},preferred,0)==1
                     &&PreferredDisplayIndex(new[]{"DISPLAY2","DISPLAY1"},preferred,1)==0
                     &&PreferredDisplayIndex(new[]{"DISPLAY1","DISPLAY3"},preferred,0)==0,"preferred display disconnect and reconnect selection");
+                Require(UniqueIdentityIndex(new[]{"A","B"},"B")==1
+                    &&UniqueIdentityIndex(new[]{"B","A"},"B")==0
+                    &&UniqueIdentityIndex(new[]{"A"},"B")==-1
+                    &&UniqueIdentityIndex(new[]{"B","B"},"B")==-1,"physical monitor identity selection");
                 int count=Screen.AllScreens.Length;
                 if(count==1)Require(await core.ExecuteScriptAsync("document.querySelector('[data-tool-key=\"fixed:전체화면\"]').disabled")== "true","one screen switch disabled");
                 else{
