@@ -1807,7 +1807,7 @@ internal static class NativeReadServer {
     state["state"]=TextVal(x,"state");state["phase"]=TextVal(x,"phase");
     if(IntValue(Val(x,"percent"),Int32.MinValue,Int32.MaxValue))state["percent"]=Math.Max(-1,Math.Min(100,LongVal(x,"percent")));
     DateTime updated;if(DateTime.TryParse(TextVal(x,"updated"),CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal,out updated))state["age"]=(long)Math.Max(0,(DateTime.UtcNow-updated).TotalSeconds);
-    if(TextVal(x,"state")=="failed"&&MediaChoice(TextVal(x,"errorCode"),"tls_certificate","remote_rejected","remote_auth","timeout","download_failed","engine_integrity","install_failed","verify_failed"))state["errorCode"]=TextVal(x,"errorCode");
+    if(TextVal(x,"state")=="failed"&&MediaChoice(TextVal(x,"errorCode"),"tls_certificate","remote_rejected","remote_auth","timeout","install_timeout","download_failed","engine_integrity","install_failed","verify_failed"))state["errorCode"]=TextVal(x,"errorCode");
     var v=Obj(Val(x,"install"));
     if(TextVal(x,"phase")=="install"&&v!=null&&MediaChoice(TextVal(v,"component"),"yt-dlp","Deno","FFmpeg")&&MediaChoice(TextVal(v,"step"),"connect","transfer","verify","extract","finalize")&&IntValue(Val(v,"index"),1,3)&&IntValue(Val(v,"bytes"),0,419430400)&&IntValue(Val(v,"total"),-1,419430400))state["install"]=new Dictionary<string,object>{{"component",TextVal(v,"component")},{"step",TextVal(v,"step")},{"index",LongVal(v,"index")},{"bytes",LongVal(v,"bytes")},{"total",LongVal(v,"total")}};
    }
@@ -2445,30 +2445,49 @@ internal static class NativeReadServer {
   return uri!=null&&uri.Scheme=="https"&&uri.Port==443&&uri.UserInfo==""&&
    (uri.Host=="github.com"||uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com"||uri.Host=="github-releases.githubusercontent.com");
  }
+ // A partial archive is never executed. Only the pinned SHA-256 promotes it.
+ static long MediaResumeTotal(string range,long offset,long length,long max){
+  var m=Regex.Match(range??"",@"\Abytes ([0-9]+)-([0-9]+)/([0-9]+)\z");
+  long first,last,total;
+  if(!m.Success||!Int64.TryParse(m.Groups[1].Value,out first)||!Int64.TryParse(m.Groups[2].Value,out last)||!Int64.TryParse(m.Groups[3].Value,out total)
+     ||first!=offset||first<0||last<first||last>=total||total>max||last!=total-1||(length>=0&&length!=last-first+1))throw new IOException("engine resume range invalid");
+  return total;
+ }
  static void MediaReceivePin(MediaPin pin,string archive,string job,int index){
   Uri url=new Uri("https://github.com/"+pin.Repo+"/releases/download/"+pin.Tag+"/"+pin.Name);
   var clock=Stopwatch.StartNew();
   for(int redirects=0;redirects<=5;redirects++){
    MediaCancel(job);
    if(!MediaEngineUrl(url))throw new IOException("engine archive redirect");
+   long offset=0;
+   if(File.Exists(archive)){
+    if(!MediaSafeFile(archive))throw new IOException("engine cache integrity");
+    offset=new FileInfo(archive).Length;
+    if(offset>=pin.Max){File.Delete(archive);offset=0;}
+   }
    var request=(HttpWebRequest)WebRequest.Create(url);
-   request.AllowAutoRedirect=false;request.UserAgent="TeacherToolsMedia/1.66.43";request.Timeout=45000;request.ReadWriteTimeout=45000;
+   request.AllowAutoRedirect=false;request.UserAgent="TeacherToolsMedia/1.66.43";request.Timeout=90000;request.ReadWriteTimeout=90000;
+   if(offset>0)request.AddRange(offset);
    try{
     var pending=request.GetResponseAsync();
     var connect=Stopwatch.StartNew();
-    while(!pending.Wait(250)){MediaCancel(job);if(connect.ElapsedMilliseconds>45000||clock.Elapsed.TotalMinutes>15)throw new IOException("engine connection timeout");}
+    while(!pending.Wait(250)){MediaCancel(job);if(connect.ElapsedMilliseconds>90000||clock.Elapsed.TotalMinutes>30)throw new IOException("engine connection timeout");}
     using(var response=(HttpWebResponse)pending.GetAwaiter().GetResult()){
      int status=(int)response.StatusCode;
      if(status>=300&&status<400){string location=response.Headers["Location"];if(String.IsNullOrEmpty(location))throw new IOException("engine archive redirect");url=new Uri(url,location);continue;}
-     if(status!=200)throw new IOException("engine archive HTTP");
-     long total=response.ContentLength,count=0;if(total==0||total>pin.Max)throw new IOException("engine archive size");
-     using(var input=response.GetResponseStream())using(var output=new FileStream(archive,FileMode.CreateNew,FileAccess.Write,FileShare.Read)){
-      byte[] buffer=new byte[65536];var report=Stopwatch.StartNew();MediaInstallState(job,pin,index,"transfer",0,total);
+     long total;
+     if(status==206&&offset>0)total=MediaResumeTotal(response.Headers["Content-Range"],offset,response.ContentLength,pin.Max);
+     else if(status==200){offset=0;total=response.ContentLength;}
+     else throw new IOException("engine archive HTTP");
+     if(total==0||total>pin.Max)throw new IOException("engine archive size");
+     long count=offset;
+     using(var input=response.GetResponseStream())using(var output=new FileStream(archive,offset>0?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.Read)){
+      byte[] buffer=new byte[65536];var report=Stopwatch.StartNew();MediaInstallState(job,pin,index,"transfer",count,total);
       while(true){
        MediaCancel(job);var transfer=Stopwatch.StartNew();var read=input.ReadAsync(buffer,0,buffer.Length);
-       while(!read.Wait(250)){MediaCancel(job);if(transfer.ElapsedMilliseconds>45000||clock.Elapsed.TotalMinutes>15)throw new IOException("engine transfer timeout");}
+       while(!read.Wait(250)){MediaCancel(job);if(transfer.ElapsedMilliseconds>90000||clock.Elapsed.TotalMinutes>30)throw new IOException("engine transfer timeout");}
        int n=read.GetAwaiter().GetResult();if(n==0)break;
-       count+=n;if(count>pin.Max||clock.Elapsed.TotalMinutes>15)throw new IOException("engine archive limit");
+       count+=n;if(count>pin.Max||(total>=0&&count>total)||clock.Elapsed.TotalMinutes>30)throw new IOException("engine archive limit");
        output.Write(buffer,0,n);
        if(report.ElapsedMilliseconds>=1000){MediaInstallState(job,pin,index,"transfer",count,total);report.Restart();}
       }
@@ -2480,6 +2499,41 @@ internal static class NativeReadServer {
    }finally{request.Abort();}
   }
   throw new IOException("engine archive redirect limit");
+ }
+ static bool MediaVerifiedPin(string file,MediaPin pin){
+  return MediaSafeFile(file)&&new FileInfo(file).Length<=pin.Max&&MediaHashFile(file)==pin.Hash;
+ }
+ static string MediaCachedPin(string cache,MediaPin pin,string job,int index){
+  string verified=Path.Combine(cache,pin.Name),part=verified+".part";
+  if(File.Exists(verified)){
+   if(!MediaSafeFile(verified))throw new IOException("engine cache integrity");
+   if(MediaVerifiedPin(verified,pin))return verified;
+   File.Delete(verified);
+  }
+  for(int attempt=0;attempt<3;attempt++){
+   MediaCancel(job);
+   if(File.Exists(part)&&!MediaSafeFile(part))throw new IOException("engine cache integrity");
+   if(!MediaVerifiedPin(part,pin)){
+    try{
+     MediaInstallState(job,pin,index,"connect");MediaReceivePin(pin,part,job,index);
+    }catch(Exception ex){
+     MediaCancel(job);
+     if(!(ex is IOException||ex is WebException||ex is AggregateException))throw;
+     // A rejected range must restart, rather than repeat the same invalid range.
+     if(ex.ToString().IndexOf("416",StringComparison.OrdinalIgnoreCase)>=0||ex.Message.IndexOf("resume range",StringComparison.OrdinalIgnoreCase)>=0){
+      if(MediaSafeFile(part))File.Delete(part);
+     }
+     if(attempt==2)throw;
+     for(int i=0;i<8*(attempt+1);i++){MediaCancel(job);System.Threading.Thread.Sleep(250);}
+     continue;
+    }
+   }
+   MediaCancel(job);MediaInstallState(job,pin,index,"verify");
+   if(MediaVerifiedPin(part,pin)){File.Move(part,verified);return verified;}
+   if(MediaSafeFile(part))File.Delete(part);
+   if(attempt==2)throw new IOException("engine archive integrity");
+  }
+  throw new IOException("engine install retry limit");
  }
  static void MediaExtractPin(string archive,string stage,MediaPin pin,string job){
   using(var zip=ZipFile.OpenRead(archive)){
@@ -2502,14 +2556,16 @@ internal static class NativeReadServer {
   using(var guard=new FileStream(lockFile,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
    MediaCancel(job);string target=Path.Combine(root,MediaEngineId);
    if(Directory.Exists(target)||File.Exists(target)){MediaEngineVerify(target);return target;}
+   string cache=Path.Combine(root,"cache-"+MediaEngineId);MediaEnsureDirectory(cache);
    string stage=Path.Combine(root,"stage-"+Guid.NewGuid().ToString("N"));MediaEnsureDirectory(stage);
    try{
     for(int i=0;i<MediaPins.Length;i++){
-     var pin=MediaPins[i];int index=i+1;MediaCancel(job);MediaInstallState(job,pin,index,"connect");
-     string archive=Path.Combine(stage,pin.Name);MediaReceivePin(pin,archive,job,index);
+     var pin=MediaPins[i];int index=i+1;MediaCancel(job);
+     string archive=MediaCachedPin(cache,pin,job,index);
      MediaCancel(job);MediaInstallState(job,pin,index,"verify");
-     if(MediaHashFile(archive)!=pin.Hash)throw new IOException("engine archive integrity");
-     if(pin.Name.EndsWith(".zip",StringComparison.Ordinal)){MediaInstallState(job,pin,index,"extract");MediaExtractPin(archive,stage,pin,job);File.Delete(archive);}
+     if(!MediaVerifiedPin(archive,pin))throw new IOException("engine archive integrity");
+     if(pin.Name.EndsWith(".zip",StringComparison.Ordinal)){MediaInstallState(job,pin,index,"extract");MediaExtractPin(archive,stage,pin,job);}
+     else File.Copy(archive,Path.Combine(stage,pin.Name),false);
     }
     MediaCancel(job);MediaInstallState(job,MediaPins[2],3,"finalize");
     var files=new List<object>();foreach(string name in MediaEngineFiles)files.Add(new Dictionary<string,object>{{"name",name},{"sha",MediaHashFile(Path.Combine(stage,name))}});
@@ -2601,7 +2657,7 @@ internal static class NativeReadServer {
    if(Regex.IsMatch(msg+" "+log,"timeout|timed out",RegexOptions.IgnoreCase))return "timeout";
    return "download_failed";
   }
-  if(phase=="install")return Regex.IsMatch(msg,"timeout",RegexOptions.IgnoreCase)?"timeout":Regex.IsMatch(msg,"integrity|archive",RegexOptions.IgnoreCase)?"engine_integrity":"install_failed";
+  if(phase=="install")return Regex.IsMatch(msg,"timeout|timed out",RegexOptions.IgnoreCase)?"install_timeout":Regex.IsMatch(msg,"integrity|archive",RegexOptions.IgnoreCase)?"engine_integrity":"install_failed";
   return "verify_failed";
  }
  static void MediaRunDownload(string media,string jobId,string id,string q){
@@ -2640,6 +2696,19 @@ internal static class NativeReadServer {
    MediaExtractPin(archive,stage,MediaPins[1],job);
    if(File.ReadAllBytes(Path.Combine(stage,"deno.exe"))[0]!=42||Directory.GetFiles(stage).Length!=1||File.Exists(Path.Combine(root,"unexpected.exe")))throw new IOException("native archive extraction");
    if(MediaEngineUrl(new Uri("http://github.com/"))||MediaEngineUrl(new Uri("https://github.com.example.invalid/"))||!MediaEngineUrl(new Uri("https://release-assets.githubusercontent.com/test")))throw new IOException("native engine HTTPS policy");
+   // Offline synthetic cache test: completed and partial verified archives require no network.
+   string cache=Path.Combine(root,"cache");MediaEnsureDirectory(cache);
+   var fake=new MediaPin("Deno","denoland/deno","test","asset.zip",MediaHashFile(archive),1024*1024,"deno.exe");
+   string cached=Path.Combine(cache,fake.Name);
+   File.Copy(archive,cached+".part");
+   if(MediaCachedPin(cache,fake,job,2)!=cached||File.Exists(cached+".part")||!MediaVerifiedPin(cached,fake))throw new IOException("native cache promotion");
+   if(MediaCachedPin(cache,fake,job,2)!=cached)throw new IOException("native cache reuse");
+   if(MediaResumeTotal("bytes 10-29/30",10,20,100)!=30)throw new IOException("native resume total");
+   foreach(string bad in new[]{"bytes 9-29/30","bytes 10-28/30","bytes 10-29/101","bytes 10-29/*"}){
+    bool rejected=false;try{MediaResumeTotal(bad,10,20,100);}catch(IOException){rejected=true;}
+    if(!rejected)throw new IOException("native resume invalid range accepted");
+   }
+   Console.WriteLine("PASS native pinned cache promotion/reuse and strict resume ranges");
    File.WriteAllText(Path.Combine(job,"cancel"),"1");bool cancelled=false;
    try{MediaCancel(job);}catch(OperationCanceledException){cancelled=true;}
    if(!cancelled)throw new IOException("native cancellation");
