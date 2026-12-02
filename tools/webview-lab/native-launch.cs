@@ -1214,11 +1214,13 @@ internal sealed class NativeBoardLaunch : Form {
                 var before=Bounds;long hwnd=Handle.ToInt64();bool layer=desktopLayerActive;
                 Require(FormBorderStyle==FormBorderStyle.None&&before==Screen.FromHandle(Handle).Bounds&&!TopMost,"always fullscreen board");
                 Require(NextDisplay(new[]{"DISPLAY1","DISPLAY2","DISPLAY3"},"DISPLAY1")==1&&NextDisplay(new[]{"DISPLAY1","DISPLAY2","DISPLAY3"},"DISPLAY3")==0&&NextDisplay(new[]{"DISPLAY1"},"DISPLAY1")==0&&DisplayOrder("DISPLAY10")==10,"monitor cyclic order");
+                Exception displayReadyError=null;
                 try{
                     await FieldBoardWait("(()=>{const b=document.querySelector('[data-tool-key=\"fixed:전체화면\"]');return b?.textContent.includes('화면 전환')&&b.dataset.displayCount!==undefined})()","screen switch toolbar ready",80);
-                }catch(Exception ex){
+                }catch(Exception ex){displayReadyError=ex;}
+                if(displayReadyError!=null){
                     string diagnostic=await core.ExecuteScriptAsync("(()=>{const b=document.querySelector('[data-tool-key=\"fixed:전체화면\"]');return {button:!!b,label:b?.textContent,count:b?.dataset.displayCount,bridge:typeof window.ttBoardDisplaySwitch,request:window.__ttNativeDisplayDiagnostic||'not observed'}})()");
-                    throw new InvalidOperationException(ex.Message+"; "+diagnostic,ex);
+                    throw new InvalidOperationException(displayReadyError.Message+"; "+diagnostic,displayReadyError);
                 }
                 // Bypass the capability-bearing relative fetch wrapper: direct requests
                 // without the host capability must remain forbidden.
