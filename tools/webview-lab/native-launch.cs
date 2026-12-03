@@ -978,12 +978,55 @@ internal sealed class NativeBoardLaunch : Form {
         await browser.EnsureCoreWebView2Async(env);
         var core=browser.CoreWebView2;
 #if NATIVE_FIELD_PILOT
+        // Keep the board at its configured geometry. This is browser zoom,
+        // not the teacher's widget editor or an application-specific zoom.
+        core.Settings.IsZoomControlEnabled=false;
+        core.Settings.IsPinchZoomEnabled=false;
+        browser.ZoomFactor=1.0;
+        browser.ZoomFactorChanged+=(s,e)=>{if(Math.Abs(browser.ZoomFactor-1.0)>0.0001)browser.ZoomFactor=1.0;};
         // WebView2 resource interception does not reliably expose all browser-generated
         // Fetch Metadata headers. Bind the display command to this host's exact
         // top-level board document with an ephemeral capability, not a relaxed origin check.
         string displayCapability=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
         await core.AddScriptToExecuteOnDocumentCreatedAsync(@"(()=>{
           if(window!==window.top||location.origin!=='"+Origin+@"'||!((location.pathname==='/'&&(location.search===''||/^\?inset=\d{1,4},\d{1,4},\d{1,4},\d{1,4}$/.test(location.search)))||(location.pathname==='/index.html'&&location.search===''))||location.hash)return;
+          // Suppress only the transient teaching-tool paint, without changing
+          // its measured geometry or blocking the rest of the dashboard.
+          let bootDone=false,bootObserver=null,bootTimer=0;
+          const mountBoot=()=>{
+            const html=document.documentElement;if(!html)return false;
+            if(bootDone)return true;
+            html.setAttribute('data-tt-tools-boot','');
+            const style=document.createElement('style');
+            style.textContent='html[data-tt-tools-boot] .grid>.card[data-widget=tools]>.tools{visibility:hidden!important}';
+            html.appendChild(style);return true;
+          };
+          if(!mountBoot()){bootObserver=new MutationObserver(()=>{if(mountBoot())bootObserver.disconnect()});bootObserver.observe(document,{childList:true});}
+          const reveal=(reason)=>{
+            if(bootDone)return;bootDone=true;clearTimeout(bootTimer);bootObserver?.disconnect();
+            document.documentElement?.removeAttribute('data-tt-tools-boot');window.__ttToolBootResult=reason;
+          };
+          bootTimer=setTimeout(()=>reveal('timeout'),6000);
+          const settle=()=>{
+            let previous='',stable=0;
+            function frame(){
+              if(bootDone)return;
+              const card=document.querySelector('.grid>.card[data-widget=tools]'),area=card?.querySelector(':scope>.tools');
+              if(!card||!area){requestAnimationFrame(frame);return}
+              if(card.hidden||getComputedStyle(card).display==='none'){reveal('hidden');return}
+              const vertical=card.dataset.toolsDirection==='vertical';
+              const fitted=innerWidth<=900&&!vertical||!!area.style.getPropertyValue(vertical?'--tt-vertical-row':'--tt-square-tool');
+              const tiles=[...area.querySelectorAll(':scope>button:not([hidden]),:scope>.spk-split:not([hidden])')].filter(b=>getComputedStyle(b).display!=='none');
+              const icon=area.querySelector('button:not([hidden]) svg.tt-icon'),label=area.querySelector('button:not([hidden]) span:not(.tool-icon)');
+              if(!fitted||!area.clientHeight||!tiles.length||!icon||!label||document.fonts?.status==='loading'){previous='';stable=0;requestAnimationFrame(frame);return}
+              const key=JSON.stringify([innerWidth,innerHeight,area.clientWidth,area.clientHeight,icon.getBoundingClientRect().width,getComputedStyle(label).fontSize,...tiles.map(b=>[b.clientWidth,b.clientHeight])]);
+              stable=key===previous?stable+1:0;previous=key;
+              if(stable>=3){reveal('stable');return}requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+          };
+          const afterParse=()=>{Promise.resolve(document.fonts?.ready).catch(()=>{}).then(settle)};
+          if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',afterParse,{once:true});else afterParse();
           const original=window.fetch.bind(window);
           window.fetch=function(input,init){
             if(input!=='/api/native-board-display')return original(input,init);
@@ -1343,6 +1386,9 @@ internal sealed class NativeBoardLaunch : Form {
             File.WriteAllText(Path.Combine(root,"field-8a-api.result"),"PASS actual WebView fonts, server URL rejection, wrong method rejection");
             await FieldBoardWait(@"(async()=>{const t=await fetch('/api/touch-check'),d=await t.json();const wrong=await fetch('/api/touch-check/fix');const u=await fetch('/api/update/status'),j=await u.json();return t.ok&&['single','unknown','ok','mismatch','none'].includes(d.status)&&d.screens>=1&&wrong.status===403&&u.ok&&typeof j.current==='string'&&j.manualSupported===false})()","Phase 8D actual touch and update status API",20);
             File.WriteAllText(Path.Combine(root,"field-8d-api.result"),"PASS actual WebView touch and native update status");
+            Require(!core.Settings.IsZoomControlEnabled&&!core.Settings.IsPinchZoomEnabled&&Math.Abs(browser.ZoomFactor-1.0)<0.0001,"native board fixed page and pinch zoom");
+            await FieldBoardWait("['stable','hidden'].includes(window.__ttToolBootResult)&&!document.documentElement.hasAttribute('data-tt-tools-boot')&&Math.abs((visualViewport?.scale||1)-1)<0.001","teaching tools reveal only after initial layout fit",60);
+            File.WriteAllText(Path.Combine(root,"field-zoom-startup.result"),"PASS fixed native zoom and teaching-tool first fit gate");
             // Actual browser layout: regular tiles are square even in a short
             // horizontal widget; the speaker retains its two-column footprint.
             string square=await core.ExecuteScriptAsync(@"(()=>{const c=document.querySelector('.grid>.card[data-widget=tools]'),a=c?.querySelector('.tools');if(!a||innerWidth<=900||c.dataset.toolsDirection==='vertical')return 'skip';const b=[...a.querySelectorAll(':scope>button:not([hidden])')].map(x=>x.getBoundingClientRect()).filter(x=>x.width>0&&x.height>0);return b.length>0&&b.every(r=>Math.abs(r.width-r.height)<=1)?'ok':'bad'})()");
