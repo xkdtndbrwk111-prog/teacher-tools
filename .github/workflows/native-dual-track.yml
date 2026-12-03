@@ -1,0 +1,73 @@
+name: NativeOnly dual-track candidate
+on:
+  push:
+    branches: ['candidate/native-dual-track-20261203']
+    paths: ['tools/webview-lab/native_dual_track.py','.github/workflows/native-dual-track.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dual-track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: HOJA-NativeOnly-RESEARCH-NOT-RELEASE
+          run-id: 47116432706
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-baseline
+      - name: Candidate regression and exact baseline dual-track smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tools/webview-lab -p 'test_native_update_candidate.py' -v
+          python - <<'PY'
+          import sys, os, json, zipfile, base64
+          from pathlib import Path
+          sys.path.insert(0, 'tools/webview-lab')
+          from native_dual_track import prepare, stage, verify_signature
+          from native_update_candidate import RELEASE, read_package, digest
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          base=tmp/'native-baseline'
+          version, files=read_package(base)
+          assert len(files)==33, len(files)
+          assert version=='1.66.43', version
+          overlay=tmp/'smoke-overlay'
+          release=overlay/RELEASE
+          release.parent.mkdir(parents=True)
+          meta=json.loads(files[RELEASE].decode('utf-8-sig'))
+          meta['version']='1.66.44'
+          meta['release']='CI-DUAL-TRACK-SYNTHETIC-NOT-RELEASE'
+          release.write_text(json.dumps(meta),encoding='utf-8')
+          dashboard=overlay/'local/TeacherToolsLocal/dashboard.html'
+          dashboard.write_bytes(files['local/TeacherToolsLocal/dashboard.html']+b'\n<!-- CI smoke only -->\n')
+          out=tmp/'dual-track'
+          report=prepare(base,overlay,out)
+          assert report['target']=='1.66.44' and not report['publish_ready']
+          payload=(out/'unsigned-native-v1/payload.json').read_bytes()
+          with zipfile.ZipFile(out/report['installer']) as z:
+              assert z.read('Setup.exe')==(base/'Setup.exe').read_bytes()
+              for f in json.loads(payload)['files']:
+                  data=z.read('payload/'+f['path'])
+                  assert len(data)==f['bytes'] and digest(data)==f['sha256']
+          old=json.loads(Path('stable/runtime-v1/latest.json').read_bytes())
+          verify_signature(base64.b64decode(old['payload']),base64.b64decode(old['signature']))
+          fake=tmp/'fake-envelope.json'
+          fake.write_text(json.dumps({'payload':base64.b64encode(payload).decode(),'signature':base64.b64encode(bytes(256)).decode()}))
+          try: stage(out,fake,tmp/'public')
+          except ValueError: pass
+          else: raise AssertionError('unsigned payload accepted')
+          assert not (tmp/'public').exists()
+          print('PASS: exact baseline, both tracks same target, fixed Setup.exe, 33 files, existing publisher key, unsigned publish refused')
+          PY
+      - name: Upload synthetic dual-track test report only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-dual-track-smoke-report-NOT-RELEASE
+          path: ${{ runner.temp }}/dual-track/release-report.json
+          if-no-files-found: error
+          retention-days: 14
