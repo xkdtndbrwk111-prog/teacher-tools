@@ -27,6 +27,13 @@ jobs:
             $f=Join-Path $package ('payload/'+$entry.path)
             if((Get-Item -LiteralPath $f).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256){throw "Inventory mismatch: $($entry.path)"}
           }
+      - name: Zero coin floor native API and ledger regression
+        shell: powershell
+        run: |
+          node --test tools/coin-nonnegative.test.cjs
+          if($LASTEXITCODE -ne 0){throw 'Coin JS tests failed'}
+          python tools/webview-lab/coin-nonnegative-native-test.py (Join-Path $env:RUNNER_TEMP 'HOJA-NativeOnly')
+          if($LASTEXITCODE -ne 0){throw 'Native coin tests failed'}
       - name: Native installer lifecycle and data preservation
         shell: powershell
         run: tools/webview-lab/online-native-start-test.ps1 -Package (Join-Path $env:RUNNER_TEMP 'HOJA-NativeOnly')
