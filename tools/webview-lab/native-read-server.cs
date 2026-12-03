@@ -1807,7 +1807,7 @@ internal static class NativeReadServer {
     state["state"]=TextVal(x,"state");state["phase"]=TextVal(x,"phase");
     if(IntValue(Val(x,"percent"),Int32.MinValue,Int32.MaxValue))state["percent"]=Math.Max(-1,Math.Min(100,LongVal(x,"percent")));
     DateTime updated;if(DateTime.TryParse(TextVal(x,"updated"),CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal,out updated))state["age"]=(long)Math.Max(0,(DateTime.UtcNow-updated).TotalSeconds);
-    if(TextVal(x,"state")=="failed"&&MediaChoice(TextVal(x,"errorCode"),"tls_certificate","remote_rejected","remote_auth","timeout","install_timeout","download_failed","engine_integrity","install_failed","verify_failed"))state["errorCode"]=TextVal(x,"errorCode");
+    if(TextVal(x,"state")=="failed"&&MediaChoice(TextVal(x,"errorCode"),"tls_certificate","remote_rejected","remote_auth","timeout","install_timeout","engine_source_missing","download_failed","engine_integrity","install_failed","verify_failed"))state["errorCode"]=TextVal(x,"errorCode");
     var v=Obj(Val(x,"install"));
     if(TextVal(x,"phase")=="install"&&v!=null&&MediaChoice(TextVal(v,"component"),"yt-dlp","Deno","FFmpeg")&&MediaChoice(TextVal(v,"step"),"connect","transfer","verify","extract","finalize")&&IntValue(Val(v,"index"),1,3)&&IntValue(Val(v,"bytes"),0,419430400)&&IntValue(Val(v,"total"),-1,419430400))state["install"]=new Dictionary<string,object>{{"component",TextVal(v,"component")},{"step",TextVal(v,"step")},{"index",LongVal(v,"index")},{"bytes",LongVal(v,"bytes")},{"total",LongVal(v,"total")}};
    }
@@ -2402,11 +2402,14 @@ internal static class NativeReadServer {
   public readonly string[] Files;
   public MediaPin(string component,string repo,string tag,string name,string hash,long max,params string[] files){Component=component;Repo=repo;Tag=tag;Name=name;Hash=hash;Max=max;Files=files;}
  }
- const string MediaEngineId="yt2026.10.26-deno2.9.4-ffmpeg20261112";
+ const string MediaPreviousEngineId="yt2026.10.26-deno2.9.4-ffmpeg20261112";
+ const string MediaEngineId="yt2026.10.26-deno2.9.4-ffmpeg9.0.2-essentials";
+ // Preserve the verified archives and partial downloads of the unchanged first two engines.
+ const string MediaCacheId=MediaPreviousEngineId;
  static readonly MediaPin[] MediaPins={
   new MediaPin("yt-dlp","yt-dlp/yt-dlp","2026.10.26","yt-dlp.exe","f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d",80L*1024*1024,"yt-dlp.exe"),
   new MediaPin("Deno","denoland/deno","v2.9.4","deno-x86_64-pc-windows-msvc.zip","68ed08b05c56cf887e9aa509947dc3f468f7e12f47a13e5c1abd51d46d1453ef",150L*1024*1024,"deno.exe"),
-  new MediaPin("FFmpeg","FFmpeg-Builds/FFmpeg-Builds","autobuild-2026-11-12-15-40","ffmpeg-n9.0.2-57-gd838f9f9ae-win64-gpl-9.0.zip","cf43d18e45a1b79a4d74f0e6f94206fe23d82f38de11352e5db9496058dc9c48",400L*1024*1024,"ffmpeg.exe","ffprobe.exe")
+  new MediaPin("FFmpeg","GyanD/codexffmpeg","9.0.2","ffmpeg-9.0.2-essentials_build.zip","60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba",400L*1024*1024,"ffmpeg.exe","ffprobe.exe")
  };
  static readonly string[] MediaEngineFiles={"yt-dlp.exe","deno.exe","ffmpeg.exe","ffprobe.exe"};
  static string MediaHashFile(string file){
@@ -2423,10 +2426,10 @@ internal static class NativeReadServer {
   int percent=total>0?(int)Math.Min(100,100.0*bytes/total):-1;
   MediaState(job,"running","install",percent,new Dictionary<string,object>{{"component",p.Component},{"index",index},{"step",step},{"bytes",bytes},{"total",total}});
  }
- static void MediaEngineVerify(string dir){
+ static void MediaEngineVerify(string dir,string expectedId=MediaEngineId){
   if(!MediaSafeDirectory(dir))throw new IOException("engine integrity directory");
   var manifest=MediaJson(Path.Combine(dir,"manifest.json"));
-  if(manifest==null||TextVal(manifest,"id")!=MediaEngineId)throw new IOException("engine integrity manifest");
+  if(manifest==null||TextVal(manifest,"id")!=expectedId)throw new IOException("engine integrity manifest");
   var entries=Val(manifest,"files") as System.Collections.IEnumerable;
   if(entries==null)throw new IOException("engine integrity inventory");
   var found=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -2503,6 +2506,10 @@ internal static class NativeReadServer {
  static bool MediaVerifiedPin(string file,MediaPin pin){
   return MediaSafeFile(file)&&new FileInfo(file).Length<=pin.Max&&MediaHashFile(file)==pin.Hash;
  }
+ static bool MediaSourceMissing(Exception ex){
+  for(Exception e=ex;e!=null;e=e.InnerException){var w=e as WebException;var response=w==null?null:w.Response as HttpWebResponse;if(response!=null&&(response.StatusCode==HttpStatusCode.NotFound||response.StatusCode==HttpStatusCode.Gone))return true;}
+  return false;
+ }
  static string MediaCachedPin(string cache,MediaPin pin,string job,int index){
   string verified=Path.Combine(cache,pin.Name),part=verified+".part";
   if(File.Exists(verified)){
@@ -2518,6 +2525,7 @@ internal static class NativeReadServer {
      MediaInstallState(job,pin,index,"connect");MediaReceivePin(pin,part,job,index);
     }catch(Exception ex){
      MediaCancel(job);
+     if(MediaSourceMissing(ex))throw new IOException("engine source missing: "+pin.Component,ex);
      if(!(ex is IOException||ex is WebException||ex is AggregateException))throw;
      // A rejected range must restart, rather than repeat the same invalid range.
      if(ex.ToString().IndexOf("416",StringComparison.OrdinalIgnoreCase)>=0||ex.Message.IndexOf("resume range",StringComparison.OrdinalIgnoreCase)>=0){
@@ -2556,7 +2564,9 @@ internal static class NativeReadServer {
   using(var guard=new FileStream(lockFile,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
    MediaCancel(job);string target=Path.Combine(root,MediaEngineId);
    if(Directory.Exists(target)||File.Exists(target)){MediaEngineVerify(target);return target;}
-   string cache=Path.Combine(root,"cache-"+MediaEngineId);MediaEnsureDirectory(cache);
+   string previous=Path.Combine(root,MediaPreviousEngineId);
+   if(MediaSafeDirectory(previous)){try{MediaEngineVerify(previous,MediaPreviousEngineId);return previous;}catch(IOException){/* Preserve the old directory; install into the new identity. */}}
+   string cache=Path.Combine(root,"cache-"+MediaCacheId);MediaEnsureDirectory(cache);
    string stage=Path.Combine(root,"stage-"+Guid.NewGuid().ToString("N"));MediaEnsureDirectory(stage);
    try{
     for(int i=0;i<MediaPins.Length;i++){
@@ -2657,7 +2667,7 @@ internal static class NativeReadServer {
    if(Regex.IsMatch(msg+" "+log,"timeout|timed out",RegexOptions.IgnoreCase))return "timeout";
    return "download_failed";
   }
-  if(phase=="install")return Regex.IsMatch(msg,"timeout|timed out",RegexOptions.IgnoreCase)?"install_timeout":Regex.IsMatch(msg,"integrity|archive",RegexOptions.IgnoreCase)?"engine_integrity":"install_failed";
+  if(phase=="install")return msg.IndexOf("engine source missing",StringComparison.OrdinalIgnoreCase)>=0||MediaSourceMissing(e)?"engine_source_missing":Regex.IsMatch(msg,"timeout|timed out",RegexOptions.IgnoreCase)?"install_timeout":Regex.IsMatch(msg,"integrity|archive",RegexOptions.IgnoreCase)?"engine_integrity":"install_failed";
   return "verify_failed";
  }
  static void MediaRunDownload(string media,string jobId,string id,string q){
@@ -2708,7 +2718,9 @@ internal static class NativeReadServer {
     bool rejected=false;try{MediaResumeTotal(bad,10,20,100);}catch(IOException){rejected=true;}
     if(!rejected)throw new IOException("native resume invalid range accepted");
    }
-   Console.WriteLine("PASS native pinned cache promotion/reuse and strict resume ranges");
+   if(MediaCacheId!=MediaPreviousEngineId||MediaEngineId==MediaPreviousEngineId||MediaPins[2].Repo!="GyanD/codexffmpeg"||MediaPins[2].Tag!="9.0.2")throw new IOException("native stable engine pin/cache contract");
+   if(MediaNativeError(job,"install",new IOException("engine source missing: FFmpeg"))!="engine_source_missing")throw new IOException("native missing source classification");
+   Console.WriteLine("PASS native pinned cache promotion/reuse and strict resume ranges; stable FFmpeg release and missing source classification");
    File.WriteAllText(Path.Combine(job,"cancel"),"1");bool cancelled=false;
    try{MediaCancel(job);}catch(OperationCanceledException){cancelled=true;}
    if(!cancelled)throw new IOException("native cancellation");
