@@ -45,13 +45,13 @@ function Run-Probe([string]$Package,[string]$Label,[int]$Round){
   Start-Sleep -Seconds 2
   $first=Snapshot $p.Id
   $watch=[Diagnostics.Stopwatch]::StartNew()
-  Start-Sleep -Seconds 8
+  Start-Sleep -Seconds 18
   $last=Snapshot $p.Id
   $elapsed=$watch.Elapsed.TotalSeconds
   $shared=@($first.Keys|Where-Object {$last.ContainsKey($_)})
   $cpu=0.0; $deltas=@();foreach($key in $shared){$delta=$last[$key].cpu-$first[$key].cpu;$cpu+=$delta;$deltas+=[pscustomobject]@{name=$last[$key].name;cpuSeconds=$delta;cpuOneCorePct=[Math]::Round(100*$delta/$elapsed,2);privateBytes=$last[$key].privateBytes;workingBytes=$last[$key].workingBytes}}
   $stable=$shared.Count -eq $first.Count -and $shared.Count -eq $last.Count
-  $row=[pscustomobject]@{variant=$Label;round=$Round;freshInstallAndCloseMs=$freshMs;warmReadyMs=$warmMs;sampleSeconds=$elapsed;stableProcessSet=$stable;processCount=$last.Count;logicalProcessors=[Environment]::ProcessorCount;cpuOneCorePct=[Math]::Round(100*$cpu/$elapsed,2);privateBytes=($last.Values|Measure-Object privateBytes -Sum).Sum;workingBytes=($last.Values|Measure-Object workingBytes -Sum).Sum;width=$bounds.Width;height=$bounds.Height;processes=@($last.Values);processDeltas=$deltas;scope='isolated default board; short idle sample; not classroom soak'}
+  $row=[pscustomobject]@{variant=$Label;round=$Round;freshInstallAndCloseMs=$freshMs;warmReadyMs=$warmMs;sampleSeconds=$elapsed;stableProcessSet=$stable;processCount=$last.Count;logicalProcessors=[Environment]::ProcessorCount;cpuOneCorePct=[Math]::Round(100*$cpu/$elapsed,2);privateBytes=($last.Values|Measure-Object privateBytes -Sum).Sum;workingBytes=($last.Values|Measure-Object workingBytes -Sum).Sum;width=$bounds.Width;height=$bounds.Height;processes=@($last.Values);processDeltas=$deltas;scope='isolated default board; 18-second idle sample; counterbalanced ABBA/BAAB; not classroom soak'}
   if($first.Count -lt 3 -or $last.Count -lt 3){throw 'Owned process tree missing'}
   $rows.Add($row)
   Write-Host ('PHASE10 PERF '+($row|ConvertTo-Json -Depth 6 -Compress))
@@ -79,7 +79,8 @@ function Run-Probe([string]$Package,[string]$Label,[int]$Round){
 }
 try{
  Add-Type -AssemblyName System.Windows.Forms
- $sequence=@('baseline','candidate','candidate','baseline')
+ # Two counterbalanced ABBA/BAAB blocks; four trials per variant.
+ $sequence=@('baseline','candidate','candidate','baseline','candidate','baseline','baseline','candidate')
  for($i=0;$i -lt $sequence.Count;$i++){
   $label=$sequence[$i];$pkg=if($label -eq 'baseline'){$Baseline}else{$Candidate}
   Run-Probe $pkg $label ($i+1)
@@ -88,4 +89,5 @@ try{
  $env:LOCALAPPDATA=$oldLocal
  [IO.File]::WriteAllText($Output,(ConvertTo-Json -InputObject @($rows.ToArray()) -Depth 8),[Text.UTF8Encoding]::new($false))
 }
-Write-Host 'PASS Phase10 short ABBA process-tree evidence; not a long-duration or GPU benchmark'
+if($rows.Count -ne 8){throw 'Incomplete counterbalanced sample'}
+Write-Host 'PASS Phase10 eight counterbalanced process-tree trials; not a long-duration or GPU benchmark'
