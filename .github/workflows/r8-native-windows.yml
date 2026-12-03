@@ -26,14 +26,20 @@ jobs:
           ref: 211351456b7b8895e660537cdf9782a124b3a847
           path: first-seed
           persist-credentials: false
-      - name: Restore bootstrap bytes and build exact native source
+      - name: Restore bootstrap bytes and build native verification snapshot
         shell: pwsh
+        env:
+          TT_RESEARCH_VERIFY: ${{ github.event_name == 'pull_request' && github.head_ref == 'research/hoja-webview2-phase1' }}
         run: |
           python -c "import pathlib,subprocess; root=pathlib.Path('reviewed-kernel'); paths=['tools/r8-updater/runtime/r8-kernel.ps1','tools/r8-updater/runtime/launch.ps1']; [(root/p).write_bytes(subprocess.check_output(['git','-C',str(root),'show','734e494fad3c81033a786b4b7a5acc5c3ebcd424:'+p])) for p in paths]"
           if ($LASTEXITCODE -ne 0) { throw 'Exact bootstrap extraction failed' }
           python tools/r8-publisher/restore-live-seed.py stable/runtime-v1 "$env:RUNNER_TEMP/seed" first-seed/R8_V1.66.3_UNSIGNED_RELEASE_CANDIDATE.zip
           if ($LASTEXITCODE -ne 0) { throw 'Seed verification failed' }
-          python tools/r8-publisher/source-build.py build runtime-src/system stable/runtime-v1/latest.json "$env:RUNNER_TEMP/candidate"
+          if ($env:TT_RESEARCH_VERIFY -eq 'true') {
+            python tools/r8-publisher/research-build.py runtime-src/system stable/runtime-v1/latest.json "$env:RUNNER_TEMP/candidate"
+          } else {
+            python tools/r8-publisher/source-build.py build runtime-src/system stable/runtime-v1/latest.json "$env:RUNNER_TEMP/candidate"
+          }
           if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
       - name: Program script syntax and weather backend
         shell: powershell

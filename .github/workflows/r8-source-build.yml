@@ -19,11 +19,18 @@ jobs:
         run: python tools/r8-publisher/test-publisher.py -v
       - name: Weather particle priority regression
         run: node tools/weather-particles/test.cjs
+      - name: Verify research snapshot with isolated test version (not a release artifact)
+        if: ${{ github.event_name == 'pull_request' && github.head_ref == 'research/hoja-webview2-phase1' }}
+        run: |
+          set -euo pipefail
+          python tools/r8-publisher/research-build.py runtime-src/system stable/runtime-v1/latest.json "$RUNNER_TEMP/research-candidate"
       - name: Build full snapshot from committed program sources
+        if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'research/hoja-webview2-phase1') }}
         run: |
           set -euo pipefail
           python tools/r8-publisher/source-build.py build runtime-src/system stable/runtime-v1/latest.json "$RUNNER_TEMP/candidate"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'research/hoja-webview2-phase1') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: candidate
         with:
           name: r8-runtime-release-candidate
@@ -31,6 +38,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       - name: Report release inputs
+        if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'research/hoja-webview2-phase1') }}
         env:
           ID: ${{ steps.candidate.outputs.artifact-id }}
           DIGEST: ${{ steps.candidate.outputs.artifact-digest }}
