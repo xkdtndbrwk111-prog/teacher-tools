@@ -137,17 +137,17 @@ try{
  Remove-Item Env:HOJA_CI_BROWSER_CRASH -ErrorAction SilentlyContinue
  if($crashSetup){if(!$crashSetup.HasExited){$crashSetup.Kill();$crashSetup.WaitForExit()};$crashSetup.Dispose()}
 }
-# A current package missing a migration component must still be rejected.
+# A current package missing a foundational component must be rejected.
 $manifestFile=Join-Path $Package 'manifest.json'
 $originalManifest=[IO.File]::ReadAllBytes($manifestFile)
 try{
  $invalid=Get-Content -LiteralPath $manifestFile -Raw|ConvertFrom-Json
- $invalid.files=@($invalid.files|Where-Object {$_.path -cne 'bin/HOJA-Migration.exe'})
+ $invalid.files=@($invalid.files|Where-Object {$_.path -cne 'bin/HOJA-Native-Server.exe'})
  [IO.File]::WriteAllText($manifestFile,($invalid|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
  Invoke-Setup window 1
  if((Get-FileHash -LiteralPath (Join-Path $root 'manifest.json')).Hash -cne (Get-FileHash -InputStream ([IO.MemoryStream]::new($originalManifest))).Hash){throw 'Rejected current package changed installed manifest'}
 }finally{[IO.File]::WriteAllBytes($manifestFile,$originalManifest)}
-Write-Host 'PASS current package still requires migration helper inventory'
+Write-Host 'PASS current package requires native server inventory'
 # A different build identity must not create a second installation or replace data.
 try{
  $other=Get-Content -LiteralPath $manifestFile -Raw|ConvertFrom-Json
@@ -168,11 +168,14 @@ $prior.source=if($manifest.source -eq ('a'*40)){'b'*40}else{'a'*40}
 $entry=$prior.files|Where-Object {$_.path -ceq 'local/TeacherToolsLocal/dashboard.html'}
 $entry.sha256=(Get-FileHash -LiteralPath $oldDashboard -Algorithm SHA256).Hash.ToLowerInvariant()
 $entry.bytes=(Get-Item -LiteralPath $oldDashboard).Length
-# Reproduce the reported old installed manifest, not a merely different SHA:
-# these three files did not exist before the migration feature was added.
+# Simulate a verified earlier WebView2 baseline containing retired helpers.
 $later=@('bin/HOJA-Migration.exe','bin/HOJA-Legacy-Export.exe','bin/migration-transfer.js')
-$prior.files=@($prior.files|Where-Object {$later -cnotcontains $_.path})
-foreach($rel in $later){Remove-Item -LiteralPath (Join-Path $root $rel) -Force}
+foreach($rel in $later){
+ $file=Join-Path $root $rel
+ if(Test-Path -LiteralPath $file){throw 'Retired helper in new installation'}
+ [IO.File]::WriteAllText($file,'disposable prior native payload')
+ $prior.files=@($prior.files)+[pscustomobject]@{path=$rel;bytes=(Get-Item -LiteralPath $file).Length;sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()}
+}
 [IO.File]::WriteAllText($oldManifestPath,($prior|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
 $oldHash=$entry.sha256
 # Old inventories still cannot omit a foundational component.
@@ -233,10 +236,10 @@ if((Get-FileHash -LiteralPath $displayFile).Hash -cne $displayHash){throw 'Displ
 if((Get-Content -LiteralPath (Join-Path $legacy 'keep.txt') -Raw).Trim() -cne 'untouched'){throw 'Legacy data changed in replacement'}
 if(![LongBetaFixture]::Check($root,$longRelative) -or ![LongBetaFixture]::Check($backup,$longRelative)){throw 'Long profile data lost in first replacement'}
 foreach($rel in $later){
- if(Test-Path -LiteralPath (Join-Path $backup $rel)){throw 'Old backup gained migration assets'}
- if((Get-FileHash -LiteralPath (Join-Path $root $rel)).Hash -cne (Get-FileHash -LiteralPath (Join-Path $Package ('payload/'+$rel))).Hash){throw 'New migration component mismatch'}
+ if(!(Test-Path -LiteralPath (Join-Path $backup $rel))){throw 'Old native backup lost its original helper payload'}
+ if(Test-Path -LiteralPath (Join-Path $root $rel)){throw 'Retired helper carried into new native installation'}
 }
-Write-Host 'PASS Phase 8B older installed inventory without migration assets upgraded with original backup and exact new helpers'
+Write-Host 'PASS prior WebView2 upgraded with data preserved; helpers omitted from new installation'
 Write-Host 'PASS explicit native beta replacement, old baseline backup, user data and monitor retained, extended-length profile data'
 # Repeat with the actual no-argument entry point used by double-click.
 # CI substitutes only the affirmative dialog response and exits after readiness.
@@ -396,268 +399,21 @@ try{
 }finally{Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue}
 
 
-# Actual no-argument fresh migration, with disposable legacy installation.
-$env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('native-retire-'+[guid]::NewGuid().ToString('N'))
+# Native-only fresh install; a populated outside folder must remain untouched.
+$env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('native-start-'+[guid]::NewGuid().ToString('N'))
 $parent=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative'
-$legacy=Join-Path $env:LOCALAPPDATA 'TeacherToolsLocal'
+$outside=Join-Path $env:LOCALAPPDATA 'TeacherToolsLocal'
 $root=Join-Path $parent 'hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
-$oldDesktop=Join-Path $parent 'legacy-test-desktop'
-$oldStartup=Join-Path $parent 'legacy-test-startup'
-New-Item -ItemType Directory -Path $legacy,$oldDesktop,$oldStartup,(Join-Path $legacy 'ChromeProfile') -Force|Out-Null
-foreach($name in @('runtime.ps1','dashboard.html','release.json','launch-hidden.vbs')){Set-Content -LiteralPath (Join-Path $legacy $name) 'disposable fixture'}
-Set-Content -LiteralPath (Join-Path $legacy 'ChromeProfile/teacher-data.txt') 'classroom-retained'
-# Both browser profiles exist; the saved browser selection is authoritative.
-Set-Content -LiteralPath (Join-Path $legacy 'browser.txt') 'chrome' -Encoding ASCII
-$selectedProfile=Join-Path $legacy 'ChromeProfile/Default'
-$otherProfile=Join-Path $legacy 'EdgeProfile/Default'
-foreach($folder in @('Local Storage/leveldb','IndexedDB/http_127.0.0.1_17439.indexeddb.leveldb','IndexedDB/http_127.0.0.1_17439.indexeddb.blob','IndexedDB/https_other.example_0.indexeddb.leveldb','Network')){
- New-Item -ItemType Directory -Path (Join-Path $selectedProfile $folder) -Force|Out-Null
- Set-Content -LiteralPath (Join-Path (Join-Path $selectedProfile $folder) 'fixture.txt') $folder -Encoding ASCII
-}
-New-Item -ItemType Directory -Path (Join-Path $otherProfile 'Local Storage') -Force|Out-Null
-Set-Content -LiteralPath (Join-Path $otherProfile 'Local Storage/other.txt') 'other-browser' -Encoding ASCII
-Set-Content -LiteralPath (Join-Path $selectedProfile 'Cookies') 'must-not-copy' -Encoding ASCII
-# Disposable display preference and photo path: retain the former, never auto-grant the latter.
-$legacyMonitor='\\.\DISPLAY999'
-[IO.File]::WriteAllText((Join-Path $legacy 'display.txt'),$legacyMonitor,[Text.UTF8Encoding]::new($false))
-[IO.File]::WriteAllText((Join-Path $legacy 'photos.txt'),(Join-Path $legacy 'private-photo-fixture'),[Text.UTF8Encoding]::new($false))
-# Disposable server-data migration fixture: all five allowlisted files.
-$legacyUtf8=[Text.UTF8Encoding]::new($false)
-$legacyFiles=@{
- 'school.json'='{"office":"B10","code":"1234567","name":"LAB SCHOOL","kind":"초등학교","address":"","grade":"","cls":"","sheet":""}'
- 'weather-place.json'='{"name":"서울","lat":37.5665,"lon":126.9780}'
- 'seating.json'='{"classId":"LAB_CLASS","className":"LAB_CLASS","students":[{"id":"lab1","name":"LAB_STUDENT"}],"assignments":[{"studentId":"lab1","seatId":"s1"}],"layout":{"rows":1,"cols":1}}'
- 'coins.log'='{"type":"grant","id":"lab1","amount":10,"op":"legacy-fixture"}'
- 'notice.log'='{"id":"legacy-notice","text":"LAB migration notice"}'
-}
-foreach($name in $legacyFiles.Keys){[IO.File]::WriteAllText((Join-Path $legacy $name),$legacyFiles[$name],$legacyUtf8)}
-$media=Join-Path $env:LOCALAPPDATA 'TeacherToolsMedia'
-New-Item -ItemType Directory -Path $media|Out-Null
-Set-Content -LiteralPath (Join-Path $media 'video.keep') 'media-retained'
-$serverScript=Join-Path $legacy 'server.ps1'
-$watchScript=Join-Path $legacy 'board-heartbeat.ps1'
-$otherScript=Join-Path $env:LOCALAPPDATA 'unrelated.ps1'
-# Real pinned PowerShell server in a disposable profile; no real user data.
-$legacyRuntime=Join-Path $PSScriptRoot '../../runtime-src/system'
-foreach($name in @('server.ps1','runtime.ps1','presentation-server.ps1','speaker.ps1','release.json','dashboard.html')){
- Copy-Item -LiteralPath (Join-Path $legacyRuntime $name) -Destination (Join-Path $legacy $name) -Force
-}
-Set-Content -LiteralPath $watchScript 'while($true){Start-Sleep -Milliseconds 200}'
-Copy-Item -LiteralPath $watchScript -Destination $otherScript
-$shell=New-Object -ComObject WScript.Shell
-foreach($folder in @($oldDesktop,$oldStartup)){
- $link=$shell.CreateShortcut((Join-Path $folder 'old-hoja.lnk'))
- $link.TargetPath=Join-Path $env:SystemRoot 'System32/wscript.exe'
- $link.Arguments='"'+(Join-Path $legacy 'launch-hidden.vbs')+'"'
- $link.Save()
-}
-$link=$shell.CreateShortcut((Join-Path $oldDesktop 'unrelated.lnk'))
-$link.TargetPath=Join-Path $env:SystemRoot 'System32/notepad.exe';$link.Save()
-$ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
-$server=$null;$watcher=$null;$unrelated=$null
+New-Item -ItemType Directory -Path $outside -Force|Out-Null
+foreach($name in @('runtime.ps1','dashboard.html','release.json','launch-hidden.vbs')){Set-Content -LiteralPath (Join-Path $outside $name) 'untouched fixture'}
+$before=@{};Get-ChildItem -LiteralPath $outside -File|ForEach-Object{$before[$_.Name]=(Get-FileHash -LiteralPath $_.FullName).Hash}
 $env:HOJA_CI_SETUP_DOUBLECLICK='true'
 try{
- # First reject an unrelated listener without moving any legacy files.
- $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,17439);$listener.Start()
- try{
-  $p=Start-Process -FilePath $setup -PassThru
-  if(!$p.WaitForExit(30000)){$p.Kill();throw 'Unrelated port rejection timed out'}
-  if($p.ExitCode -ne 1 -or !(Test-Path $legacy) -or !(Test-Path (Join-Path $oldStartup 'old-hoja.lnk'))){throw 'Unsafe unrelated listener handling'}
- }finally{$listener.Stop()}
- $server=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$serverScript+'"') -PassThru
- $watcher=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$watchScript+'"') -PassThru
- $unrelated=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$otherScript+'"') -PassThru
- foreach($proc in @($server,$watcher,$unrelated)){$null=$proc.Handle}
- for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){Start-Sleep -Milliseconds 200}
- if(!(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue)){throw 'Legacy fixture listener missing'}
- $legacyHealth=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
- if($legacyHealth.service -cne 'teacher-tools-local'){throw 'Actual legacy health identity mismatch'}
- # Missing/ambiguous browser selection must fail before backup or shutdown.
- $pin=Join-Path $legacy 'browser.txt'
- $pinBytes=[IO.File]::ReadAllBytes($pin)
- try{
-  foreach($case in @('ambiguous','invalid-pin')){
-   if($case -eq 'ambiguous'){[IO.File]::Delete($pin)}else{[IO.File]::WriteAllText($pin,'unknown')}
-   $p=Start-Process -FilePath $setup -PassThru
-   try{if(!$p.WaitForExit(30000)){$p.Kill();throw 'Browser preflight timeout'};if($p.ExitCode -ne 1){throw 'Unsafe browser selection accepted'}}finally{$p.Dispose();$p=$null}
-   if($server.HasExited -or $watcher.HasExited -or $unrelated.HasExited -or !(Test-Path -LiteralPath $legacy) -or !(Test-Path -LiteralPath (Join-Path $oldStartup 'old-hoja.lnk')) -or (Test-Path -LiteralPath $root)){throw 'Browser preflight touched old installation'}
-   if(@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*').Count -ne 0 -or @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*').Count -ne 0){throw 'Browser preflight created migration artifacts'}
-   foreach($name in $legacyFiles.Keys){if([IO.File]::ReadAllText((Join-Path $legacy $name)) -cne $legacyFiles[$name]){throw 'Browser preflight altered data'}}
-   Write-Host "PASS Phase 8B $case browser preflight refuses without stopping legacy"
-  }
- }finally{[IO.File]::WriteAllBytes($pin,$pinBytes)}
- # Read-only storage preflight must reject a linked selected browser folder
- # before exporting server data or stopping even the dedicated legacy process.
- $migrationLink=Join-Path $selectedProfile 'Local Storage/linked-outside'
- New-Item -ItemType Junction -Path $migrationLink -Target $media|Out-Null
- try{
-  $p=Start-Process -FilePath $setup -PassThru
-  try{if(!$p.WaitForExit(30000)){$p.Kill();throw 'Linked storage preflight timeout'};if($p.ExitCode -ne 1){throw 'Linked storage accepted'}}finally{$p.Dispose();$p=$null}
-  if($server.HasExited -or $watcher.HasExited -or $unrelated.HasExited -or !(Test-Path -LiteralPath $legacy) -or !(Test-Path -LiteralPath (Join-Path $oldStartup 'old-hoja.lnk')) -or (Test-Path -LiteralPath $root)){throw 'Storage preflight touched legacy installation'}
-  if(@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*').Count -ne 0 -or @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*').Count -ne 0){throw 'Storage preflight created migration artifacts'}
-  if((Get-Content -LiteralPath (Join-Path $media 'video.keep') -Raw).Trim() -cne 'media-retained'){throw 'Linked storage touched external media'}
-  Write-Host 'PASS Phase 8B linked browser storage refused before retirement'
- }finally{cmd.exe /d /c rmdir "$migrationLink";if($LASTEXITCODE -ne 0){throw 'Cannot remove disposable migration junction'}}
- # A populated native installation or recovery backup must not be overwritten.
- $legacyHashes=@{}
- foreach($name in $legacyFiles.Keys){$legacyHashes[$name]=(Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash}
- foreach($conflict in @($root,(Join-Path $parent 'previous-beta-backup'))){
-  New-Item -ItemType Directory -Path $conflict|Out-Null
-  $sentinel=Join-Path $conflict 'native-classroom.keep'
-  [IO.File]::WriteAllText($sentinel,'native-classroom-retained',$legacyUtf8)
-  $sentinelHash=(Get-FileHash -LiteralPath $sentinel).Hash
-  try{
-   $p=Start-Process -FilePath $setup -PassThru
-   if(!$p.WaitForExit(30000)){$p.Kill();throw 'Migration conflict rejection timeout'}
-   if($p.ExitCode -ne 1){throw 'Native installation conflict accepted'}
-   if($server.HasExited -or $watcher.HasExited -or $unrelated.HasExited){throw 'Migration conflict stopped existing processes'}
-   if((Get-FileHash -LiteralPath $sentinel).Hash -cne $sentinelHash){throw 'Native classroom conflict data changed'}
-   foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash -cne $legacyHashes[$name]){throw "Legacy conflict data changed: $name"}}
-   if(!(Test-Path -LiteralPath (Join-Path $oldStartup 'old-hoja.lnk')) -or !(Test-Path -LiteralPath (Join-Path $oldDesktop 'old-hoja.lnk'))){throw 'Migration conflict retired existing shortcuts'}
-   if(@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*').Count -ne 0 -or @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*').Count -ne 0){throw 'Migration conflict moved or exported old installation'}
-   Write-Host ('PASS Phase 8B migration conflict refuses existing '+(Split-Path $conflict -Leaf)+' without altering either installation')
-  }finally{
-   if($p){$p.Dispose();$p=$null}
-   Remove-Item -LiteralPath $sentinel -Force
-   # Setup may emit its diagnostic receipt in the disposable native fixture.
-   $diagnostic=Join-Path $conflict 'native-start-smoke.result'
-   if(Test-Path -LiteralPath $diagnostic){Remove-Item -LiteralPath $diagnostic -Force}
-   if(@(Get-ChildItem -LiteralPath $conflict -Force).Count -ne 0){throw 'Unexpected files in migration conflict fixture'}
-   [IO.Directory]::Delete($conflict)
-  }
- }
  $p=Start-Process -FilePath $setup -PassThru
- if(!$p.WaitForExit(120000)){$p.Kill();throw 'Legacy migration timed out'}
- if($p.ExitCode -ne 0){throw ('Legacy migration failed: '+(Get-Content -LiteralPath (Join-Path $root 'native-start-smoke.result') -Raw -ErrorAction SilentlyContinue))}
- if(!$server.HasExited -or !$watcher.HasExited -or $unrelated.HasExited){throw 'Wrong legacy process termination'}
- if(Test-Path $legacy){throw 'Legacy executable directory remains active'}
- $retired=@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-retired-*')
- if($retired.Count -ne 1){throw 'Legacy backup missing or ambiguous'}
- if((Get-Content -LiteralPath (Join-Path $retired[0].FullName 'TeacherToolsLocal/ChromeProfile/teacher-data.txt') -Raw).Trim() -cne 'classroom-retained'){throw 'Legacy profile data lost'}
- if((Get-Content -LiteralPath (Join-Path $media 'video.keep') -Raw).Trim() -cne 'media-retained'){throw 'Media changed'}
- if((Test-Path (Join-Path $oldStartup 'old-hoja.lnk')) -or (Test-Path (Join-Path $oldDesktop 'old-hoja.lnk')) -or !(Test-Path (Join-Path $oldDesktop 'unrelated.lnk'))){throw 'Incorrect legacy shortcut retirement'}
- if(!(Test-Path (Join-Path $retired[0].FullName 'shortcuts-1/old-hoja.lnk'))){throw 'Legacy startup link not recoverable'}
- if(!(Test-Path (Join-Path $root 'native-replace-smoke.result'))){throw 'Native startup not confirmed'}
- $restoreResult=Join-Path $root 'native-legacy-server-restore.result'
- if(!(Test-Path -LiteralPath $restoreResult) -or (Get-Content -LiteralPath $restoreResult -Raw).Trim() -cne 'PASS five legacy server files exact restore and readback'){throw 'Legacy server restore evidence missing'}
- foreach($name in $legacyFiles.Keys){
-  $src=Join-Path $retired[0].FullName ('TeacherToolsLocal/'+$name)
-  $dst=Join-Path $root ('local/TeacherToolsLocal/'+$name)
-  if(!(Test-Path -LiteralPath $dst) -or (Get-FileHash -LiteralPath $src).Hash -cne (Get-FileHash -LiteralPath $dst).Hash){throw "Legacy server file mismatch: $name"}
- }
- $exports=@(Get-ChildItem -LiteralPath $parent -Directory -Filter 'legacy-preflight-*')
- if($exports.Count -ne 1){throw 'Legacy API export evidence missing or ambiguous'}
- $export=Get-Content -LiteralPath (Join-Path $exports[0].FullName 'server-files.json') -Raw -Encoding UTF8|ConvertFrom-Json
- foreach($name in $legacyFiles.Keys){
-  $src=Join-Path $retired[0].FullName ('TeacherToolsLocal/'+$name)
-  if($export.files.$name -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($src))){throw "Legacy HTTP export mismatch: $name"}
- }
- if((Get-Content -LiteralPath (Join-Path $root 'local/TeacherToolsLocal/display.txt') -Raw).Trim() -cne $legacyMonitor){throw 'Legacy display preference not migrated'}
- if(Test-Path -LiteralPath (Join-Path $root 'local/TeacherToolsLocal/photo-live-folder.txt')){throw 'Unexpected imported photo access grant'}
- if(!(Test-Path -LiteralPath (Join-Path $retired[0].FullName 'TeacherToolsLocal/photos.txt'))){throw 'Legacy photo preference backup lost'}
- Write-Host 'PASS Phase 9C saved unavailable monitor migrated; original photo preference preserved without automatic access grant'
- Write-Host 'PASS Phase 8B actual legacy PowerShell API export, five-file native restore and exact hashes preserved after board startup'
- $stageName=(Get-Content -LiteralPath (Join-Path $parent 'ci-legacy-browser-stage.result') -Raw).Trim()
- if($stageName -cnotmatch '^m-[a-f0-9]{32}$'){throw 'Invalid legacy browser stage marker'}
- $stage=Join-Path $parent $stageName
- if((Get-Content -LiteralPath (Join-Path $stage 'source.txt') -Raw).Trim() -cne 'chrome'){throw 'Pinned browser selection not preserved'}
- foreach($relative in @('Local Storage/leveldb/fixture.txt','IndexedDB/http_127.0.0.1_17439.indexeddb.leveldb/fixture.txt','IndexedDB/http_127.0.0.1_17439.indexeddb.blob/fixture.txt')){
-  $src=Join-Path $retired[0].FullName ('TeacherToolsLocal/ChromeProfile/Default/'+$relative)
-  $dst=Join-Path $stage ('Default/'+$relative)
-  if(!(Test-Path -LiteralPath $dst) -or (Get-FileHash -LiteralPath $src).Hash -cne (Get-FileHash -LiteralPath $dst).Hash){throw "Browser stage byte mismatch: $relative"}
- }
- foreach($relative in @('Default/Network','Default/Cookies','Default/IndexedDB/https_other.example_0.indexeddb.leveldb','Default/Local Storage/other.txt')){
-  if(Test-Path -LiteralPath (Join-Path $stage $relative)){throw "Unexpected staged storage: $relative"}
- }
- Write-Host 'PASS Phase 8B native legacy browser staging: pinned source, exact storage bytes, cookies and unrelated IndexedDB excluded'
- Write-Host 'PASS no-argument legacy retirement, verified process ownership, unrelated listener refusal, shortcut and profile backup, media preserved and native startup'
-}finally{
- Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue
- foreach($proc in @($server,$watcher,$unrelated)){if($proc){if(!$proc.HasExited){$proc.Kill();$proc.WaitForExit()};$proc.Dispose()}}
-}
-
-
-# Independent failed migration: do not modify the successful test's backup.
-$sourceLegacy=Join-Path $retired[0].FullName 'TeacherToolsLocal'
-$env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('native-rollback-'+[guid]::NewGuid().ToString('N'))
-$parent=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative'
-$root=Join-Path $parent 'hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
-$legacy=Join-Path $env:LOCALAPPDATA 'TeacherToolsLocal'
-$oldDesktop=Join-Path $parent 'legacy-test-desktop'
-$oldStartup=Join-Path $parent 'legacy-test-startup'
-New-Item -ItemType Directory -Path $env:LOCALAPPDATA,$oldDesktop,$oldStartup -Force|Out-Null
-Copy-Item -LiteralPath $sourceLegacy -Destination $legacy -Recurse
-$hashes=@{}
-foreach($name in $legacyFiles.Keys){$hashes[$name]=(Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash}
-$profileKeep=Join-Path $legacy 'ChromeProfile/teacher-data.txt'
-$profileHash=(Get-FileHash -LiteralPath $profileKeep).Hash
-foreach($folder in @($oldDesktop,$oldStartup)){
- $link=$shell.CreateShortcut((Join-Path $folder 'old-hoja.lnk'))
- $link.TargetPath=Join-Path $env:SystemRoot 'System32/wscript.exe'
- $link.Arguments='"'+(Join-Path $legacy 'launch-hidden.vbs')+'"'
- $link.Save()
-}
-$server=$null;$p=$null
-$env:HOJA_CI_SETUP_DOUBLECLICK='true'
-$env:HOJA_CI_MIGRATION_FAIL='after-server-restore'
-try{
- $server=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+(Join-Path $legacy 'server.ps1')+'"') -PassThru
- $null=$server.Handle
- for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){if($server.HasExited){throw 'Rollback source server exited'};Start-Sleep -Milliseconds 200}
- $health=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
- if($health.service -cne 'teacher-tools-local'){throw 'Rollback source server identity'}
- $p=Start-Process -FilePath $setup -PassThru
- if(!$p.WaitForExit(120000)){$p.Kill();throw 'Migration rollback timeout'}
- if($p.ExitCode -ne 1){throw 'Injected migration failure not rejected'}
- if(Test-Path -LiteralPath $root){throw 'Failed candidate still occupies install path'}
- if(!(Test-Path -LiteralPath $legacy -PathType Container)){throw 'Legacy path not restored'}
- foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash -cne $hashes[$name]){throw "Rollback legacy data changed: $name"}}
- if((Get-FileHash -LiteralPath $profileKeep).Hash -cne $profileHash){throw 'Rollback browser profile changed'}
- foreach($folder in @($oldDesktop,$oldStartup)){if(!(Test-Path -LiteralPath (Join-Path $folder 'old-hoja.lnk'))){throw 'Legacy shortcut not restored'}}
- $archiveName=(Get-Content -LiteralPath (Join-Path $parent 'ci-legacy-rollback.result') -Raw).Trim()
- if($archiveName -cnotmatch '^failed-migration-[a-f0-9]{32}$'){throw 'Invalid failed migration receipt'}
- $archive=Join-Path $parent $archiveName
- if((Get-Content -LiteralPath (Join-Path $archive 'native-legacy-server-restore.result') -Raw).Trim() -cne 'PASS five legacy server files exact restore and readback'){throw 'Failure injection did not reach verified restore'}
- foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $archive ('local/TeacherToolsLocal/'+$name))).Hash -cne $hashes[$name]){throw "Archived candidate data mismatch: $name"}}
- if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'Migration rollback left listener active'}
- if(Test-Path -LiteralPath (Join-Path $archive 'shortcut-test/desktop/호자보드 WebView2.lnk')){throw 'Failed candidate published shortcut'}
- Write-Host 'PASS Phase 8B failure after server restore: old directory and shortcuts restored, native candidate archived, both data copies preserved'
-}finally{
- Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK,Env:HOJA_CI_MIGRATION_FAIL -ErrorAction SilentlyContinue
- if($p){$p.Dispose()}
- if($server){if(!$server.HasExited){$server.Kill();$server.WaitForExit()};$server.Dispose()}
-}
-
-
-# Abrupt installer process exit bypasses all managed finally blocks.
-# Reopen Setup to recover the durable journal, without a new migration.
-$env:HOJA_CI_SETUP_DOUBLECLICK='true'
-$env:HOJA_CI_MIGRATION_FAIL='kill-after-retirement'
-$server=$null;$p=$null
-try{
- $server=Start-Process -FilePath $ps -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+(Join-Path $legacy 'server.ps1')+'"') -PassThru
- $null=$server.Handle
- for($i=0;$i -lt 80 -and !(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue);$i++){if($server.HasExited){throw 'Interrupted migration source server exited'};Start-Sleep -Milliseconds 200}
- $health=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/health' -TimeoutSec 5
- if($health.service -cne 'teacher-tools-local'){throw 'Interrupted source identity'}
- $p=Start-Process -FilePath $setup -PassThru
- if(!$p.WaitForExit(120000)){$p.Kill();throw 'Interrupted migration fixture timeout'}
- if($p.ExitCode -eq 0 -or (Test-Path -LiteralPath $legacy)){throw 'Installer did not stop after retirement'}
- $journal=Join-Path $parent 'legacy-retirement.pending.json'
- if(!(Test-Path -LiteralPath $journal)){throw 'Durable retirement journal missing'}
- $pending=Get-Content -LiteralPath $journal -Raw -Encoding UTF8|ConvertFrom-Json
- if($pending.committed -or !(Test-Path -LiteralPath $pending.backup)){throw 'Interrupted backup missing'}
- $p.Dispose();$p=$null
- Remove-Item Env:HOJA_CI_MIGRATION_FAIL -ErrorAction SilentlyContinue
- $p=Start-Process -FilePath $setup -PassThru
- if(!$p.WaitForExit(30000)){$p.Kill();throw 'Interrupted migration recovery timeout'}
- if($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $journal) -or (Test-Path -LiteralPath $root) -or !(Test-Path -LiteralPath $legacy)){throw 'Interrupted migration recovery failed'}
- foreach($name in $legacyFiles.Keys){if((Get-FileHash -LiteralPath (Join-Path $legacy $name)).Hash -cne $hashes[$name]){throw "Interrupted recovery data changed: $name"}}
- if((Get-FileHash -LiteralPath $profileKeep).Hash -cne $profileHash){throw 'Interrupted recovery profile changed'}
- foreach($folder in @($oldDesktop,$oldStartup)){if(!(Test-Path -LiteralPath (Join-Path $folder 'old-hoja.lnk'))){throw 'Interrupted recovery shortcut missing'}}
- Write-Host 'PASS Phase 8B actual installer termination after retirement and next-launch durable journal recovery'
-}finally{
- Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK,Env:HOJA_CI_MIGRATION_FAIL -ErrorAction SilentlyContinue
- if($p){$p.Dispose()}
- if($server){if(!$server.HasExited){$server.Kill();$server.WaitForExit()};$server.Dispose()}
-}
+ try{if(!$p.WaitForExit(120000)){$p.Kill();throw 'Native-only double-click timeout'};if($p.ExitCode -ne 0){throw 'Native-only double-click failed'}}finally{$p.Dispose()}
+ if(!(Test-Path -LiteralPath (Join-Path $root 'native-replace-smoke.result'))){throw 'Native-only startup receipt missing'}
+ foreach($name in $before.Keys){if((Get-FileHash -LiteralPath (Join-Path $outside $name)).Hash -cne $before[$name]){throw 'Outside data changed'}}
+ if(@(Get-ChildItem -LiteralPath $outside -File).Count -ne $before.Count){throw 'Outside directory altered'}
+ foreach($rel in @('bin/HOJA-Migration.exe','bin/HOJA-Legacy-Export.exe','bin/migration-transfer.js')){if(Test-Path -LiteralPath (Join-Path $root $rel)){throw 'Retired helper installed'}}
+ Write-Host 'PASS native-only setup ignores outside folder and does not install retired helpers'
+}finally{Remove-Item Env:HOJA_CI_SETUP_DOUBLECLICK -ErrorAction SilentlyContinue}
