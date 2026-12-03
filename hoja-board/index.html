@@ -30,22 +30,23 @@ footer{margin-top:30px;font-size:13px;color:#71819a}
 <h1>호자보드</h1>
 <p class="lead">시간표·급식·수업 도구·학급 운영을 연결하는 Windows 전자칠판 프로그램</p>
 <section class="card" aria-labelledby="download-title">
-<p class="eyebrow">WINDOWS</p>
+<p class="eyebrow">WINDOWS · WEBVIEW2</p>
 <h2 id="download-title">수동 설치 파일</h2>
 <p id="version" class="version">설치 파일 배포 상태 확인 중…</p>
 <p id="status" class="state" role="status" aria-live="polite">공식 설치 파일을 확인하고 있습니다.</p>
 <a id="download" class="btn" hidden rel="noopener noreferrer">호자보드 설치파일 내려받기</a>
 <p id="checksum" class="info" hidden></p>
-<p class="info">수동 설치 파일은 자동 업데이트와 동일한 검증된 버전으로 제공됩니다. 프로그램 소스 ZIP이나 이전 시험판은 정식 설치 파일이 아닙니다.</p>
+<p class="info">NativeOnly(WebView2) 일반 설치 파일입니다. 자동 업데이트와 동일한 릴리스에서 함께 게시되며, 서명된 업데이트의 버전과 일치할 때 다운로드 링크를 표시합니다.</p>
 </section>
 <section class="card" aria-labelledby="install-title">
 <h2 id="install-title">설치 방법</h2>
 <ol class="steps">
 <li>최신 Windows 설치 ZIP을 내려받습니다.</li>
 <li>압축 파일을 마우스 오른쪽 버튼으로 눌러 <strong>모두 압축 풀기</strong>를 선택합니다.</li>
-<li>압축을 푼 폴더의 <strong>호자보드 설치.cmd</strong>를 실행합니다.</li>
+<li>압축을 푼 폴더의 <strong>Setup.exe</strong>를 실행합니다.</li>
 </ol>
-<p class="info">압축 해제 후 <strong>설치가 안되면 열어보세요.txt</strong>에 적힌 보안 차단 해제 방법을 참고하세요. 설치할 때마다 바탕화면의 <strong>호자보드</strong> 바로가기 하나를 최신 실행기로 갱신합니다. 이미 설치된 호자보드는 자동 업데이트를 사용할 수 있습니다. 구형 1.65.5는 최신 설치판으로 한 번 전환해야 합니다.</p>
+<p class="info">Windows 64비트 환경과 Microsoft Edge WebView2 Runtime이 필요합니다. 압축을 모두 푼 상태에서 Setup.exe를 실행하세요. 자세한 사항은 동봉된 READ-ME.md를 참고하세요.</p>
+<p class="info">NativeOnly판은 처음 설치한 뒤 실행할 때 자동 업데이트를 확인합니다. 자동 업데이트 설정은 호자보드에서 변경할 수 있습니다. 기존 PowerShell판은 자동으로 전환되지 않으므로 최신 NativeOnly 설치판을 이용하세요.</p>
 </section>
 </main>
 <footer>배포 정책: 자동 업데이트와 수동 설치판은 같은 릴리스에서 함께 게시합니다.</footer>
@@ -53,35 +54,32 @@ footer{margin-top:30px;font-size:13px;color:#71819a}
 <script>
 (async()=>{
 const msg=document.getElementById('status'),version=document.getElementById('version'),link=document.getElementById('download'),checksum=document.getElementById('checksum');
+const base=new URL('../stable/native-v1/',location.href);
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 try{
-  const response=await fetch('./release.json',{cache:'no-store'});
-  if(!response.ok)throw Error('manifest');
-  const r=await response.json();
-  const v=String(r?.version||'').split('.');
-  const trusted=r&&r.schema===1&&r.status==='ready'&&v.length===3&&v.every(x=>/^[0-9]+$/.test(x))&&/^[a-f0-9]{64}$/.test(r.sha256);
-  let url=null;
-  if(trusted){
-    url=new URL(r.url);
-    const pieces=url.pathname.split('/');
-    const githubRelease=url.protocol==='https:'&&url.hostname==='github.com'&&!url.username&&!url.password&&pieces.length===7&&pieces[1]==='xkdtndbrwk111-prog'&&pieces[2]==='teacher-tools'&&pieces[3]==='releases'&&pieces[4]==='download'&&pieces[5]==='v'+r.version&&pieces[6].toLowerCase().endsWith('.zip');
-    // A versioned package hosted beside this page is generated from the SAME
-    // signed manifest as auto-update. Require the exact versioned file path.
-    const localAsset=new URL('./downloads/'+encodeURIComponent('호자보드_'+r.version+'_설치파일.zip'),location.href);
-    const sameSite=url.protocol==='https:'&&url.origin===location.origin&&!url.username&&!url.password&&url.pathname===localAsset.pathname;
-    if(!githubRelease&&!sameSite)url=null;
-  }
-  if(url){
-    version.textContent='배포 버전: '+r.version;
-    link.href=url.href;link.textContent='호자보드 '+r.version+' 설치파일 내려받기';link.hidden=false;
-    checksum.textContent='SHA-256: '+r.sha256;checksum.hidden=false;
-    msg.textContent='공식 수동 설치 파일이 준비됐습니다.';
-  }else{
-    version.textContent='공식 설치 ZIP 준비 중';
-    msg.textContent='현재 최신 Windows 수동 설치 파일은 아직 게시되지 않았습니다. 설치본 검증 후 이 페이지에 다운로드 링크가 표시됩니다.';
-  }
+  const read=async name=>{
+    const response=await fetch(new URL(name,base),{cache:'no-store',credentials:'same-origin'});
+    if(!response.ok)throw Error('manifest');
+    return response.json();
+  };
+  const [r,envelope]=await Promise.all([read('installer.json'),read('latest.json')]);
+  if(!r||typeof r.version!=='string'||!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(r.version)||r.file!=='HOJA-NativeOnly-'+r.version+'.zip'||typeof r.sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.sha256)||!Number.isSafeInteger(r.bytes)||r.bytes<=0)throw Error('installer metadata');
+  const raw=decode(envelope.payload),sig=decode(envelope.signature);
+  if(raw.length===0||raw.length>262144||sig.length!==256)throw Error('signed manifest size');
+  const key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:'uJWav5jiIgqwKanGoBnw1QWyhpxsyjkWu8l2RdlxipSygIpnJk2eWHUT5B88i-3fOAvo72NYaEtNZYLkmCVue0Ex2tzzPa9VAgbMyer0VxG2Mort6P2qGilNu3hX0wgtgUbJC5ee75MOO0bUTUwoZRiSnDoWif5c8JCvM6ALvYskFbVkHjqP9ydpcMGura726q1wLLD7Iw-DtQgWP9g083VN-fhFFd2-z_lfmHkR8ljwkBrFbMwpHnEYU8oblcS0gkq_Es_9pldZ7idrG8iYxiXim68594CZBzvoMo9G5_axig_9A_pxrG23fP7posJBvN7ZF4vKRQqkEp_E1swZ7Q',e:'AQAB',alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,sig,raw))throw Error('signature');
+  const snapshot=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
+  if(snapshot.schema!=='TT-NATIVE-SNAPSHOT-1'||snapshot.channel!=='online-pilot'||snapshot.kernel!==1||snapshot.version!==r.version)throw Error('release mismatch');
+  const url=new URL(r.file,base);
+  if(url.protocol!=='https:'||url.origin!==location.origin||url.pathname!==base.pathname+r.file)throw Error('download path');
+  version.textContent='배포 버전: '+r.version+' · '+(r.bytes/1000000).toFixed(2)+' MB';
+  link.href=url.href;link.textContent='호자보드 '+r.version+' 설치파일 내려받기';link.hidden=false;
+  checksum.textContent='SHA-256: '+r.sha256;checksum.hidden=false;
+  msg.textContent='공식 NativeOnly 설치 파일이 준비됐습니다.';
 }catch(_){
+  link.hidden=true;link.removeAttribute('href');checksum.hidden=true;
   version.textContent='배포 상태 확인 필요';
-  msg.textContent='공식 설치 파일의 상태를 불러오지 못했습니다. 현재 안전한 다운로드 링크를 제공할 수 없습니다.';
+  msg.textContent='자동 업데이트와 일치하는 공식 설치 파일을 확인하지 못했습니다. 잠시 후 다시 접속해 주세요.';
 }
 })();
 </script>
