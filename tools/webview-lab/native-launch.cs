@@ -31,12 +31,8 @@ internal sealed class NativeBoardLaunch : Form {
     readonly string root,runtime,mode,modeFile,stopFile,resultFile;
     readonly WebView2 browser=new WebView2();
     readonly bool startOwned;
-    readonly string migrationSource,updateToken;
-    readonly bool migrationImportOnly,migrationVerifyPromoted;
+    readonly string updateToken;
     string updateJournal;
-    bool migrationFirst,migrationServing;
-    int migrationBinaryRequests;
-    string migrationProfile,migrationMarker;
     Process ownedServer;
     IntPtr ownedJob=IntPtr.Zero;
     readonly object logLock=new object();
@@ -96,10 +92,9 @@ internal sealed class NativeBoardLaunch : Form {
     }
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    NativeBoardLaunch(string root,string runtime,string mode,bool startOwned,string migrationSource,string updateToken,bool migrationImportOnly=false,bool migrationVerifyPromoted=false){
-        this.migrationImportOnly=migrationImportOnly;this.migrationVerifyPromoted=migrationVerifyPromoted;
+    NativeBoardLaunch(string root,string runtime,string mode,bool startOwned,string updateToken){
         this.updateToken=updateToken;
-        this.startOwned=startOwned;this.migrationSource=migrationSource;
+        this.startOwned=startOwned;
         this.root=root;this.runtime=runtime;this.mode=mode;
         modeFile=Path.Combine(runtime,"board-mode.json");
         stopFile=Path.Combine(root,"native-launch.stop");
@@ -120,10 +115,6 @@ internal sealed class NativeBoardLaunch : Form {
 #endif
         browser.Dock=DockStyle.Fill;Controls.Add(browser);
         Shown+=async(s,e)=>{try{await StartBoard();}catch(Exception ex){
-#if NATIVE_FIELD_MIGRATION_TEST
-            // Record exception type and phase for the disposable fixture only.
-            ServerLog("native-migration-trace.log","FAIL "+ex.GetType().Name+": "+ex.Message);
-#endif
             Finish(1,"FAIL "+ex.Message);
         }};
         FormClosing+=(s,e)=>{NativeShareInput.Stop();
@@ -933,46 +924,13 @@ internal sealed class NativeBoardLaunch : Form {
     async Task StartBoard(){
         if(updateToken!=null)updateJournal=ValidateUpdateJournal();
 #if NATIVE_SHARE_LAB
-#if NATIVE_FIELD_MIGRATION_TEST
-        Require(!startOwned&&migrationSource!=null&&updateToken==null&&MigrationHelperAllowed(root,migrationSource),"isolated field migration authorization");
-#else
-        Require(!startOwned&&migrationSource==null&&updateToken==null,"native share lab external server only");
-#endif
+        Require(!startOwned&&updateToken==null,"native share lab external server only");
 #endif
         if(startOwned)await StartOwnedServer();
         string health=await Task.Run(()=>Health());
         var json=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(health);
         Require(json.ContainsKey("service")&&(string)json["service"]=="teacher-tools-local"&&json.ContainsKey("release")&&(string)json["release"]==Release,"isolated health mismatch");
         string profile=Path.Combine(root,"native-profile");
-        if(migrationSource!=null){
-            migrationMarker=Path.Combine(root,"migration-"+migrationSource+".done");
-            migrationFirst=!File.Exists(migrationMarker);
-            if(migrationImportOnly)Require(migrationFirst,"import-only requires uncommitted profile");
-            if(migrationVerifyPromoted)Require(!migrationFirst,"verify promoted requires import marker");
-#if NATIVE_FIELD_MIGRATION_TEST
-            // The packaged CI root is much deeper than the original research
-            // root. Keep staging names short while preserving random identity
-            // and source-specific validation. IndexedDB creates deeper paths.
-            string prefix=migrationSource=="chrome"?"mc-":"me-";
-#else
-            string prefix="native-migration-"+migrationSource+"-";
-#endif
-            if(migrationFirst){
-                migrationProfile=prefix+Guid.NewGuid().ToString("N");
-                Require(!Directory.Exists(Path.Combine(root,migrationProfile)),"staging exists");
-            }else{
-                migrationProfile=File.ReadAllText(migrationMarker).Trim();
-                Require(System.Text.RegularExpressions.Regex.IsMatch(migrationProfile,"^"+prefix+"[a-f0-9]{32}$")&&(migrationVerifyPromoted||Directory.Exists(Path.Combine(root,migrationProfile))),"invalid committed migration profile");
-            }
-            if(migrationVerifyPromoted){
-                Require(!Directory.Exists(Path.Combine(root,migrationProfile))&&Directory.Exists(profile),"promoted profile path");
-                Require((File.GetAttributes(profile)&FileAttributes.ReparsePoint)==0,"linked promoted profile");
-            }else profile=Path.Combine(root,migrationProfile);
-            File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".attempt"),migrationProfile);
-        }
-#if NATIVE_FIELD_MIGRATION_TEST
-        ServerLog("native-migration-trace.log","create isolated WebView2 profile; pathChars="+profile.Length+"; indexedDBBaseChars="+Path.Combine(profile,"EBWebView","Default","IndexedDB","http_127.0.0.1_17439.indexeddb.leveldb").Length);
-#endif
         var options=new CoreWebView2EnvironmentOptions("--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling");
         var env=await CoreWebView2Environment.CreateAsync(null,profile,options);
         await browser.EnsureCoreWebView2Async(env);
@@ -1076,21 +1034,6 @@ internal sealed class NativeBoardLaunch : Form {
         };
         core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
         core.WebResourceRequested+=(s,e)=>{
-            if(migrationSource!=null&&e.Request.Uri==Origin+"/__lab_migration"){
-                e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes("<!doctype html><title>Isolated migration</title>")),200,"OK","Content-Type: text/html; charset=utf-8");return;
-            }
-            if(migrationSource!=null&&e.Request.Uri.StartsWith(Origin+"/__lab_migration/blob/",StringComparison.Ordinal)){
-                string sha=e.Request.Uri.Substring((Origin+"/__lab_migration/blob/").Length);
-                if(migrationServing&&core.Source==Origin+"/__lab_migration"&&e.Request.Method=="GET"&&System.Text.RegularExpressions.Regex.IsMatch(sha,"^[a-f0-9]{64}$")){
-                    string file=Path.Combine(root,"migration-"+migrationSource+"-blobs",sha+".bin");
-                    if(File.Exists(file)&&new FileInfo(file).Length<=4*1024*1024){
-                        byte[] bytes=File.ReadAllBytes(file);
-                        migrationBinaryRequests++;
-                        e.Response=env.CreateWebResourceResponse(new MemoryStream(bytes),200,"OK","Content-Type: application/octet-stream\r\nCache-Control: no-store");return;
-                    }
-                }
-                e.Response=env.CreateWebResourceResponse(new MemoryStream(),403,"Lab blocked","Content-Type: text/plain");return;
-            }
 #if NATIVE_FIELD_PILOT
             if(e.Request.Uri==Origin+"/api/native-board-display"){
                 var headers=e.Request.Headers;
@@ -1145,34 +1088,6 @@ internal sealed class NativeBoardLaunch : Form {
             desktopLayerActive=true;KeepDesktopLayer();
 #endif
         }
-        if(migrationSource!=null){
-            string transfer=Path.Combine(root,"migration-"+migrationSource+".json");
-            if(migrationVerifyPromoted)Require(File.Exists(transfer),"promoted verification envelope");
-            if(migrationFirst||File.Exists(transfer))await VerifyMigration(core);
-            else{
-                // A completed profile is self-contained; old export must not be required to launch.
-                Require(File.Exists(migrationMarker),"missing committed profile");
-                File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".result"),"PASS committed profile starts without transfer files");
-                File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".binary-count"),"0");
-            }
-            if(migrationVerifyPromoted){Finish(0,"PASS promoted profile exact storage readback");return;}
-            if(migrationImportOnly){
-                // The storage-neutral import has already read back every value
-                // and blob. Do not open the dashboard or write a fixture memo.
-                string temp=migrationMarker+"."+Guid.NewGuid().ToString("N")+".tmp";
-                using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                    byte[] bytes=Encoding.UTF8.GetBytes(migrationProfile);stream.Write(bytes,0,bytes.Length);stream.Flush(true);
-                }
-                File.Move(temp,migrationMarker);
-                Finish(0,"PASS import-only exact storage readback");return;
-            }
-            // Lab fault injection: terminate after complete import but before UI verification/commit.
-            if(migrationFirst&&File.Exists(Path.Combine(root,"migration-"+migrationSource+".interrupt"))){
-                File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".interrupted"),migrationProfile);
-                Process.GetCurrentProcess().Kill();
-                return;
-            }
-        }
         string url=Origin+"/";
         if(mode=="wallpaper"){var s=TargetScreen();var a=s.Bounds;var w=s.WorkingArea;url+="?inset="+(w.X-a.X)+","+(w.Y-a.Y)+","+(a.Right-w.Right)+","+(a.Bottom-w.Bottom);}
         var loaded=new TaskCompletionSource<bool>();
@@ -1200,15 +1115,6 @@ internal sealed class NativeBoardLaunch : Form {
                 File.WriteAllText(Path.Combine(root,"native-privacy-reopen.result"),"PASS real dashboard fresh memo and first-run school setup");
             }
         }
-        if(migrationSource!=null){
-            string note=migrationFirst?"LAB 메모":"LAB updated after migration";
-            string verify="(()=>{const r=window.ttGridDebug?.().items.memo;return document.body.dataset.theme==='pink'&&document.getElementById('classHeading').textContent==='LAB "+migrationSource+" 교실'&&document.getElementById('notes').value==='"+note+"'&&r&&r.x===31&&r.y===20&&r.w===12&&r.h===5&&!r.off&&r.z===4})()";
-            Require(await core.ExecuteScriptAsync(verify)=="true","migrated dashboard UI theme/name/memo/layout");
-            if(note!="LAB updated after migration"){
-                Require(await core.ExecuteScriptAsync("(()=>{const el=document.getElementById('notes');el.value='LAB updated after migration';el.dispatchEvent(new Event('input',{bubbles:true}));return localStorage.getItem('teacher-note')===el.value})()")=="true","actual dashboard memo edit");
-
-            }
-        }
         if(mode=="wallpaper")Require(FormBorderStyle==FormBorderStyle.None&&Bounds==TargetScreen().Bounds&&!ShowInTaskbar,"wallpaper geometry/frame");
 #if NATIVE_FIELD_PILOT
         else Require(FormBorderStyle==FormBorderStyle.None&&Bounds==TargetScreen().Bounds&&!ShowInTaskbar,"fullscreen tray-only geometry/frame");
@@ -1217,28 +1123,8 @@ internal sealed class NativeBoardLaunch : Form {
         else Require(FormBorderStyle==FormBorderStyle.Sizable&&ShowInTaskbar,"windowed geometry/frame");
 #endif
         if(mode=="wallpaper")NativeShareInput.Start(Handle,Path.Combine(runtime,"share-input.json"),Release);
-        if(migrationSource!=null&&migrationFirst){
-            // Commit only after exact readback and actual dashboard UI validation, never overwrite a completed choice.
-            string temp=migrationMarker+"."+Guid.NewGuid().ToString("N")+".tmp";
-            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                byte[] bytes=Encoding.UTF8.GetBytes(migrationProfile);
-                stream.Write(bytes,0,bytes.Length);stream.Flush(true);
-            }
-            File.Move(temp,migrationMarker);
-        }
         Publish();heartbeat.Start();
 #if NATIVE_FIELD_PILOT
-        string promotedProbe=Path.Combine(root,"field-promoted-profile.verify");
-        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&migrationSource==null&&File.Exists(promotedProbe)){
-            string source=File.ReadAllText(promotedProbe).Trim();
-            bool original=source=="chrome-original"||source=="edge-original";
-            if(original)source=source.Substring(0,source.Length-9);
-            Require(source=="chrome"||source=="edge","invalid promoted profile fixture");
-            string expectedMemo=original?"LAB 메모":"LAB updated after migration";
-            string verify="(()=>{const r=window.ttGridDebug?.().items.memo;return document.body.dataset.theme==='pink'&&document.getElementById('classHeading').textContent==='LAB "+source+" 교실'&&document.getElementById('notes').value==='"+expectedMemo+"'&&localStorage.getItem('teacher-note')==='"+expectedMemo+"'&&r&&r.x===31&&r.y===20&&r.w===12&&r.h===5&&!r.off&&r.z===4})()";
-            Require(await core.ExecuteScriptAsync(verify)=="true","promoted profile dashboard readback");
-            File.WriteAllText(Path.Combine(root,"field-promoted-profile.result"),"PASS ordinary board reads promoted "+source+" profile");
-        }
         string shutdownProbe=Path.Combine(root,"field-shutdown-cycle.fixture");
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(shutdownProbe)){
             int cycle;
@@ -1392,55 +1278,6 @@ internal sealed class NativeBoardLaunch : Form {
 #endif
         PublishUpdateReady();
         File.WriteAllText(Path.Combine(root,"native-launch.ready"),mode+" "+Process.GetCurrentProcess().Id+" "+Handle.ToInt64());
-    }
-    async Task VerifyMigration(CoreWebView2 core){
-#if NATIVE_FIELD_MIGRATION_TEST
-        ServerLog("native-migration-trace.log","open transfer envelope");
-#endif
-        string input=Path.Combine(root,"migration-"+migrationSource+".json");
-        Require(new FileInfo(input).Length<=192L*1024*1024,"transfer too large");
-        string data=File.ReadAllText(input,Encoding.Unicode);
-        Require(data.Length<=96*1024*1024,"transfer too large");
-        var serializer=new System.Web.Script.Serialization.JavaScriptSerializer(){MaxJsonLength=4*1024*1024};
-        var loaded=new TaskCompletionSource<bool>();
-        EventHandler<CoreWebView2NavigationCompletedEventArgs> handler=(s,e)=>loaded.TrySetResult(e.IsSuccess);
-        core.NavigationCompleted+=handler;core.Navigate(Origin+"/__lab_migration");
-        Require(await Task.WhenAny(loaded.Task,Task.Delay(10000))==loaded.Task&&await loaded.Task,"migration neutral page");
-        core.NavigationCompleted-=handler;
-#if NATIVE_FIELD_MIGRATION_TEST
-        ServerLog("native-migration-trace.log","neutral origin loaded; initialize transfer script");
-#endif
-        await core.ExecuteScriptAsync(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"migration-transfer.js")));
-        Require(await core.ExecuteScriptAsync("globalThis.__migrationParts=[];true")=="true","chunk initialization");
-        int chunks=0;
-        for(int offset=0;offset<data.Length;){
-            int count=Math.Min(512*1024,data.Length-offset);
-            if(offset+count<data.Length&&Char.IsHighSurrogate(data[offset+count-1]))count--;
-            string part=serializer.Serialize(data.Substring(offset,count));
-            chunks++;
-            Require(await core.ExecuteScriptAsync("__migrationParts.push("+part+")")==chunks.ToString(),"chunk delivery");
-            offset+=count;
-        }
-        File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".chunks"),chunks.ToString());
-        bool first=migrationFirst;
-        migrationServing=first;
-        string unpack="let expected=JSON.parse(__migrationParts.join(''));delete globalThis.__migrationParts;";
-        if(first){
-            await core.ExecuteScriptAsync("(async()=>{try{"+unpack+"await ttMigration.restore(expected);document.title='migration-ok'}catch(e){document.title='migration-fail: '+e.message}})()");
-        }else if(migrationVerifyPromoted){
-            await core.ExecuteScriptAsync("(async()=>{try{"+unpack+"let actual=await ttMigration.snapshot();if(JSON.stringify(expected)!==JSON.stringify(actual))throw Error('promoted storage mismatch');document.title='migration-ok'}catch(e){document.title='migration-fail: '+e.message}})()");
-        }else{
-            await core.ExecuteScriptAsync("(async()=>{try{"+unpack+"let actual=await ttMigration.snapshot();let diff=ttMigration.comparePersisted(expected,actual);document.title=diff.length?'migration-fail: '+diff.join('; '):'migration-ok'}catch(e){document.title='migration-fail: '+e.message}})()");
-        }
-        string title="";
-        for(int i=0;i<1200;i++){title=await core.ExecuteScriptAsync("document.title");if(title.Contains("migration-ok"))break;if(title.Contains("migration-fail"))throw new IOException(title);await Task.Delay(100);}
-        migrationServing=false;
-        Require(title.Contains("migration-ok"),"migration timeout");
-#if NATIVE_FIELD_MIGRATION_TEST
-        ServerLog("native-migration-trace.log","storage readback passed");
-#endif
-        File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".binary-count"),migrationBinaryRequests.ToString());
-        File.WriteAllText(Path.Combine(root,"migration-"+migrationSource+".result"),first?"PASS exact import and readback":migrationVerifyPromoted?"PASS promoted profile exact storage readback":"PASS repeated launch preserves user edit and IndexedDB blobs");
     }
     string ModeJson(){return "{\"mode\":\""+mode+"\",\"window\":"+Handle.ToInt64()+",\"pid\":"+Process.GetCurrentProcess().Id+",\"release\":\""+Release+"\"}";}
     void Publish(){
@@ -1606,29 +1443,9 @@ internal sealed class NativeBoardLaunch : Form {
             return true;
         }catch{return false;}
     }
-#if NATIVE_FIELD_MIGRATION_TEST
-    static bool MigrationHelperAllowed(string root,string source){
-#if NATIVE_FIELD_IMPORT_ONLY
-        if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("HOJA_MIGRATION_TRANSACTION")))
-            return MigrationTransactionGuard.Valid(root,source,null,"HOJA-Migration.exe");
-#endif
-        return Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
-    }
-#endif
     [STAThread] static int Main(string[] args){
-        bool importOnly=false,verifyPromoted=false;
-#if NATIVE_FIELD_MIGRATION_TEST
-        importOnly=args.Length==3&&args[0]=="--lab-launch-import"&&(args[2]=="chrome"||args[2]=="edge")&&MigrationHelperAllowed(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"),args[2]);
-        verifyPromoted=args.Length==3&&args[0]=="--lab-launch-verify-promoted"&&(args[2]=="chrome"||args[2]=="edge")&&MigrationHelperAllowed(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"),args[2]);
-#endif
-#if NATIVE_FIELD_IMPORT_ONLY
-        // Package-contained helper accepts only neutral exact import/readback.
-        // The fixture-specific dashboard mutation path is never reachable.
-        if(!importOnly&&!verifyPromoted)return 2;
-#endif
-        bool migrate=importOnly||verifyPromoted||(args.Length==3&&args[0]=="--lab-launch-migrate"&&(args[2]=="chrome"||args[2]=="edge"));
         bool update=args.Length==3&&args[0]=="--lab-launch-update"&&System.Text.RegularExpressions.Regex.IsMatch(args[2],"^[a-f0-9]{32}$");
-        if((!migrate&&!update&&(args.Length!=2||(args[0]!="--lab-launch"&&args[0]!="--lab-launch-owned")))||(args[1]!="window"&&args[1]!="wallpaper"))return 2;
+        if((!update&&(args.Length!=2||(args[0]!="--lab-launch"&&args[0]!="--lab-launch-owned")))||(args[1]!="window"&&args[1]!="wallpaper"))return 2;
         string root=Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"),local=Environment.GetEnvironmentVariable("LOCALAPPDATA");
         if(String.IsNullOrEmpty(root)||String.IsNullOrEmpty(local))return 2;
         root=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
@@ -1636,11 +1453,7 @@ internal sealed class NativeBoardLaunch : Form {
         string runtime=Path.Combine(local,"TeacherToolsLocal");
         if(!File.Exists(Path.Combine(runtime,"dashboard.html")))return 2;
 #if NATIVE_FIELD_PILOT
-#if NATIVE_FIELD_MIGRATION_TEST
-        if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||!migrate||update||!MigrationHelperAllowed(root,args[2]))return 2;
-#else
-        if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||args[0]!="--lab-launch"||migrate||update)return 2;
-#endif
+        if(!File.Exists(Path.Combine(root,"field-pilot.flag"))||args[0]!="--lab-launch"||update)return 2;
 #if NATIVE_ONLINE_PILOT
          if(!File.Exists(Path.Combine(root,"field-online.flag")))return 2;
          // The native installer verifies the program inventory before launching.
@@ -1661,7 +1474,7 @@ internal sealed class NativeBoardLaunch : Form {
             if(!RecoverStaleMode(runtime))return 4;
             try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch(EntryPointNotFoundException){}
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            using(var form=new NativeBoardLaunch(root,runtime,args[1],args[0]=="--lab-launch-owned"||update,migrate?args[2]:null,update?args[2]:null,importOnly,verifyPromoted)){
+            using(var form=new NativeBoardLaunch(root,runtime,args[1],args[0]=="--lab-launch-owned"||update,update?args[2]:null)){
                 try{Application.Run(form);}
                 finally{
                     try{
