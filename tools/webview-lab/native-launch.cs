@@ -1414,6 +1414,50 @@ internal sealed class NativeBoardLaunch : Form {
             string voiceDecode="null";for(int i=0;i<100&&voiceDecode=="null";i++){await Task.Delay(100);voiceDecode=await core.ExecuteScriptAsync("window.__fieldVoiceDecode");}
             Require(voiceDecode!="null"&&!voiceDecode.Contains("FAIL"),"actual WebView2 farewell MP3 decode: "+voiceDecode);
             File.WriteAllText(Path.Combine(root,"field-farewell-voice.result"),"PASS seven packaged mono MP3 clips decoded in WebView2 (silent): "+voiceDecode);
+            // Real shared PIN dialog in an isolated, deterministic lesson fixture.
+            // Stub only the external game navigation for the permission lifecycle;
+            // the following smoke still opens the actual game and checks its protocol.
+            await core.ExecuteScriptAsync(@"window.__fieldMiniUnlockResult=null;(async()=>{
+              const key='class-podo-board',periodKey='class-periods',originalPin=localStorage.getItem(key),originalPeriods=localStorage.getItem(periodKey),oldWeek=lastWeek,oldConfirmed=weekAlertConfirmed,oldTimes=periods,oldNow=Date.now,oldClock=seoulClock,oldOpen=miniOpen;
+              const check=(value,msg)=>{if(!value)throw Error(msg)};
+              const pause=()=>new Promise(r=>setTimeout(r,30));
+              async function wait(fn,msg){for(let i=0;i<120;i++){if(fn())return;await pause()}throw Error(msg)}
+              const q=id=>document.getElementById(id),pin='2468';
+              const click=()=>q('miniLessonTeacherUnlock').click(),submit=v=>{q('podoPinInput').value=v;q('podoPinDialog').querySelector('form').requestSubmit()};
+              const restore=(k,v)=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v);
+              let opens=0,now=Date.parse('2026-12-03T09:15:00+09:00');
+              try{
+                check(!miniDialog.open&&!window.ttRoutine?.locked?.(),'fixture board available');
+                seoulClock=(d)=>d?oldClock(d):{date:'2026-12-03',day:4,md:'12/3',minute:555,second:0};
+                Date.now=()=>now;
+                lastWeek={referenceDate:'2026-12-03',dates:['11/30','12/1','12/2','12/3','12/4'],rows:[{label:'1교시',cells:['','','','수학','']},{label:'2교시',cells:['','','','국어','']}]};
+                periods=[['09:00','09:40'],['09:50','10:30'],['10:40','11:20'],['11:30','12:10'],['13:00','13:40'],['13:50','14:30'],['14:40','15:20']];
+                localStorage.setItem(periodKey,JSON.stringify(periods));weekAlertConfirmed=true;
+                miniOpen=()=>{if(miniLessonBlocked())return;opens++;miniDialog.showModal()};
+                localStorage.removeItem(key);miniOpen();check(!!q('miniLessonTeacherUnlock')&&!miniDialog.open,'lesson blocked');
+                click();check(!q('podoPinDialog').open&&miniLessonFarewell.textContent.includes('먼저 설정'),'unset PIN cannot self-enroll');
+                const bytes=new TextEncoder().encode('TT-PODO-V1/'+pin);
+                const hash=crypto.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join(''):Array.from(bytes).join('-');
+                localStorage.setItem(key,JSON.stringify({version:1,configured:false,pinHash:hash}));
+                click();await wait(()=>q('podoPinDialog').open,'shared PIN dialog');submit('0000');await wait(()=>q('podoPinError').textContent.includes('맞지 않습니다'),'wrong PIN rejected');check(!miniDialog.open&&opens===0,'wrong PIN stays blocked');
+                q('podoPinCancel').click();await wait(()=>!q('miniLessonTeacherUnlock').disabled,'cancel resolved');
+                click();await wait(()=>q('podoPinDialog').open,'reopen PIN');submit(pin);await wait(()=>miniDialog.open&&opens===1,'valid PIN opens one game');
+                check(!miniLessonNow()&&!miniLessonBlocked(),'effective schedule disabled for authorized run');
+                miniClose();check(miniLessonNow()?.locked&&miniLessonBlocked(),'close revokes authorization');
+                click();await wait(()=>q('podoPinDialog').open,'second PIN required');submit(pin);await wait(()=>miniDialog.open&&opens===2,'second authorized run');
+                now=Date.parse('2026-12-03T09:55:00+09:00');check(miniLessonNow()?.locked,'next lesson revokes authorization');
+                miniClose();return 'ok';
+              }finally{
+                if(q('podoPinDialog')?.open)q('podoPinCancel').click();
+                miniClose();if(miniLessonFarewell)miniLessonDismiss(miniLessonFarewell);
+                miniOpen=oldOpen;seoulClock=oldClock;Date.now=oldNow;lastWeek=oldWeek;periods=oldTimes;weekAlertConfirmed=oldConfirmed;
+                restore(key,originalPin);restore(periodKey,originalPeriods);
+              }
+            })().then(v=>window.__fieldMiniUnlockResult=v,e=>window.__fieldMiniUnlockResult=String(e?.stack||e))");
+            await FieldBoardWait("window.__fieldMiniUnlockResult!==null","minigame teacher PIN lifecycle result",150);
+            string miniUnlock=await core.ExecuteScriptAsync("window.__fieldMiniUnlockResult");
+            Require(miniUnlock=="\"ok\"","minigame teacher PIN lifecycle: "+miniUnlock);
+            File.WriteAllText(Path.Combine(root,"field-mini-teacher-unlock.result"),"PASS existing PIN, unset PIN denied, wrong PIN, cancel, correct PIN, close revocation, next lesson revocation");
             // Fresh isolated pilot data only, no clock override or fake game message.
             Require(await core.ExecuteScriptAsync("(()=>{document.getElementById('openMiniGames').click();return document.getElementById('miniGames').open})()")=="true","field game menu open");
             bool ready=false;
