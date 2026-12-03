@@ -46,6 +46,8 @@ internal sealed class NativeBoardLaunch : Form {
 #if NATIVE_FIELD_PILOT
     Process ownedBrowserProcess;
     int heartbeatPublishFailures,displayRefreshFailures;
+    bool displayProbeDirty=true,audioProbeDirty;
+    DateTime nextDisplayProbeUtc=DateTime.MinValue;
     bool rendererRecoveryActive;
     DateTime lastRendererRecoveryUtc=DateTime.MinValue;
     NotifyIcon boardTray;
@@ -138,7 +140,11 @@ internal sealed class NativeBoardLaunch : Form {
             if(File.Exists(stopFile)){Finish(0,"PASS native close "+mode);return;}
             if(startOwned&&ownedServer!=null&&ownedServer.HasExited){Finish(1,"FAIL owned server exited");return;}
 #if NATIVE_FIELD_PILOT
-            if(!IsIconic(Handle))RefreshDisplayBounds();
+            if(!IsIconic(Handle)&&(displayProbeDirty||DateTime.UtcNow>=nextDisplayProbeUtc||Bounds!=lastBounds)){
+                displayProbeDirty=false;RefreshDisplayBounds();
+                nextDisplayProbeUtc=DateTime.UtcNow.AddSeconds(displayRefreshFailures==0?5:1);
+            }
+            if(audioProbeDirty&&published){audioProbeDirty=false;NotifyAudioTopology();}
 #else
             if(mode=="wallpaper"&&!IsIconic(Handle)){
                 Rectangle next=TargetScreen().Bounds;
@@ -426,7 +432,13 @@ internal sealed class NativeBoardLaunch : Form {
     }
     // This remains a normal, interactive top-level desktop board, not a
     // WorkerW child. Keep its Z-order below ordinary application windows.
+    async void NotifyAudioTopology(){
+        try{if(!closing&&browser.CoreWebView2!=null)await browser.CoreWebView2.ExecuteScriptAsync("window.dispatchEvent(new Event('tt-native-audio-change'))");}
+        catch(Exception ex){if(!closing)ServerLog("native-display.log","audio topology hint unavailable "+ex.GetType().Name);}
+    }
     protected override void WndProc(ref Message m){
+        // WM_DISPLAYCHANGE, WM_DEVICECHANGE and WM_POWERBROADCAST are hints, not a substitute for the watchdog.
+        if(m.Msg==0x007E||m.Msg==0x0219||m.Msg==0x0218){displayProbeDirty=true;audioProbeDirty=true;}
         if(m.Msg==0x0021&&mode=="wallpaper"){
             int decision=NativeShareInput.MouseActivationDecision();
             if(decision!=0){m.Result=new IntPtr(decision);return;}

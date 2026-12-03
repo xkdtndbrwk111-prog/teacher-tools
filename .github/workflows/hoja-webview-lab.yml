@@ -5,6 +5,36 @@ on:
 permissions:
   contents: read
 jobs:
+  phase10-perf:
+    name: Phase 10 short same-runner baseline comparison (research)
+    if: github.head_ref == 'research/hoja-webview2-phase1'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 941a25ed5a5f26994670664bbdd31fa251a188e8
+          path: phase10-baseline
+          persist-credentials: false
+      - name: Build exact Phase 9 baseline and current research candidate
+        shell: powershell
+        run: |
+          & phase10-baseline/tools/webview-lab/field-pilot-build.ps1 -OnlineCandidate -Output (Join-Path $env:RUNNER_TEMP 'phase10-base')
+          & tools/webview-lab/field-pilot-build.ps1 -OnlineCandidate -Output (Join-Path $env:RUNNER_TEMP 'phase10-candidate')
+      - name: Sample isolated process trees in ABBA order
+        shell: powershell
+        run: tools/webview-lab/phase10-perf-probe.ps1 -Baseline (Join-Path $env:RUNNER_TEMP 'phase10-base') -Candidate (Join-Path $env:RUNNER_TEMP 'phase10-candidate') -Output (Join-Path $env:RUNNER_TEMP 'phase10-perf.json')
+      - name: Upload raw benchmark evidence (not release)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Phase10-short-performance-evidence
+          path: ${{ runner.temp }}/phase10-perf.json
+          if-no-files-found: warn
+          retention-days: 30
   native:
     runs-on: windows-latest
     timeout-minutes: 15
