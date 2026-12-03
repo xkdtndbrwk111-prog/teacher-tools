@@ -1,0 +1,121 @@
+name: NativeOnly 1.66.44 owner-authorized first publish
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-owner-16644-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-v1-release
+  cancel-in-progress: false
+# Owner-authorized operational pilot. Physical classroom acceptance is pending.
+# Separate from the PowerShell runtime-v1 feed; no field-pass assertion.
+env:
+  ARTIFACT_ID: '15733766695'
+  ARCHIVE_SHA: '1b37329585d298a3d2ea24f4e4957d493fcd1698a48a0b07399e2c84a4823d5b'
+  PAYLOAD_SHA: '6217e3cdb607d52135ce27aeaa3fc14a15ec9ef267a0fb9e5b88b7b680ae5a4a'
+  INSTALLER_SHA: '0e6753b9bf1dabd1d5395755ade9082291c9ef02e6004f7637005070c277bc03'
+  SOURCE_SHA: '616116fac378054b215f79a40b460cdeb66a494d'
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    environment: teacher-tools-signing
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact owner candidate and successful CI without signing key
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Test-Path -LiteralPath stable/native-v1/latest.json){throw 'First publication cannot be repeated'}
+          $a=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID" | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $a.expired -or $a.name -cne 'native-owner-1.66.44-unsigned' -or $a.digest -cne "sha256:$env:ARCHIVE_SHA" -or $a.workflow_run.head_sha -cne $env:SOURCE_SHA -or $a.workflow_run.id -ne 47128213552){throw 'Artifact identity mismatch'}
+          $r=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/47128213552" | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $r.conclusion -cne 'success' -or $r.head_sha -cne $env:SOURCE_SHA){throw 'Candidate CI missing'}
+          $r=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/47116432706" | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $r.conclusion -cne 'success' -or $r.head_sha -cne '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'){throw 'Baseline Windows CI missing'}
+          $dir=Join-Path $env:RUNNER_TEMP 'native-owner'
+          New-Item -ItemType Directory $dir | Out-Null
+          Invoke-WebRequest -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID/zip" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'} -OutFile (Join-Path $dir 'candidate.zip')
+          if((Get-FileHash (Join-Path $dir 'candidate.zip')).Hash.ToLowerInvariant() -cne $env:ARCHIVE_SHA){throw 'Archive hash mismatch'}
+          Expand-Archive -LiteralPath (Join-Path $dir 'candidate.zip') -DestinationPath (Join-Path $dir 'candidate')
+          $p=Join-Path $dir 'candidate/unsigned-native-v1/payload.json'
+          if((Get-FileHash $p).Hash.ToLowerInvariant() -cne $env:PAYLOAD_SHA){throw 'Payload hash mismatch'}
+          if((Get-FileHash (Join-Path $dir 'candidate/HOJA-NativeOnly-1.66.44.zip')).Hash.ToLowerInvariant() -cne $env:INSTALLER_SHA){throw 'Installer hash mismatch'}
+          $m=Get-Content -Raw -LiteralPath $p|ConvertFrom-Json
+          if($m.schema -cne 'TT-NATIVE-SNAPSHOT-1' -or $m.channel -cne 'online-pilot' -or $m.version -cne '1.66.44' -or $m.files.Count -ne 33 -or $m.kernel -ne 1){throw 'Native snapshot mismatch'}
+      - name: Sign exact approved manifest using existing production signer
+        shell: pwsh
+        env:
+          TT_PFX: ${{ secrets.TT_SIGNING_PFX_B64 }}
+          TT_PASSWORD: ${{ secrets.TT_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $env:RUNNER_TEMP 'native-owner'
+          & tools/r8-publisher/sign.ps1 (Join-Path $dir 'candidate/unsigned-native-v1/payload.json') (Join-Path $dir 'signature.bin')
+          if($LASTEXITCODE -ne 0){throw 'Signing failed'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-16644-signature
+          path: ${{ runner.temp }}/native-owner/signature.bin
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Independently verify signature, exact installer and publish atomically
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e stable/native-v1/latest.json
+          dir="$RUNNER_TEMP/native-owner"
+          mkdir -p "$dir"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$dir/candidate.zip"
+          echo "$ARCHIVE_SHA  $dir/candidate.zip" | sha256sum -c -
+          unzip -q "$dir/candidate.zip" -d "$dir/candidate"
+          echo "$PAYLOAD_SHA  $dir/candidate/unsigned-native-v1/payload.json" | sha256sum -c -
+          echo "$INSTALLER_SHA  $dir/candidate/HOJA-NativeOnly-1.66.44.zip" | sha256sum -c -
+          gh run download "$GITHUB_RUN_ID" --name native-16644-signature --dir "$dir"
+          python - <<'PY'
+          import os,json,base64
+          from pathlib import Path
+          d=Path(os.environ['RUNNER_TEMP'])/'native-owner'
+          p=(d/'candidate/unsigned-native-v1/payload.json').read_bytes()
+          sig=(d/'signature.bin').read_bytes()
+          assert len(sig)==256
+          (d/'signed.json').write_text(json.dumps({'payload':base64.b64encode(p).decode(),'signature':base64.b64encode(sig).decode()},separators=(',',':')),encoding='ascii')
+          PY
+          python native-source/tools/webview-lab/native_dual_track.py stage "$dir/candidate" "$dir/signed.json" "$dir/public"
+          mkdir -p stable/native-v1
+          cp -a "$dir/public/stable/native-v1/." stable/native-v1/
+          git add -- stable/native-v1
+          git diff --cached --name-only | python -c 'import sys,re; p=sys.stdin.read().splitlines(); assert p and all(re.fullmatch(r"stable/native-v1/(latest\.json|installer\.json|HOJA-NativeOnly-1\.66\.44\.zip|blobs/[a-f0-9]{64}\.bin)",x) for x in p)'
+          git config user.name "teacher-tools-release"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish NativeOnly 1.66.44 installer and independently verified signed snapshot"
+          git push origin HEAD:main
+          echo 'PASS: published both exact matching tracks; legacy feed unchanged.'
+      - name: Request GitHub Pages build
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
