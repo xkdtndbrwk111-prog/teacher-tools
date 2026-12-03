@@ -21,6 +21,10 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
 $utf8=[Text.UTF8Encoding]::new($false)
 & (Join-Path $PSScriptRoot 'field-dashboard-overlay.ps1') -Dashboard (Join-Path $runtime 'dashboard.html')
+if($OnlineCandidate){
+ & python (Join-Path $PSScriptRoot 'hoja-bg-overlay.py') (Join-Path $runtime 'dashboard.html')
+ if($LASTEXITCODE -ne 0){throw 'Approved background overlay failed'}
+}
 $updateJs=Join-Path $runtime 'update-ui.js'
 $u=[IO.File]::ReadAllText($updateJs)
 if($OnlineCandidate){
