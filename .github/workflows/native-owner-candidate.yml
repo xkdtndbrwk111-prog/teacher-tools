@@ -1,0 +1,76 @@
+name: NativeOnly 1.66.44 owner release candidate
+on:
+  push:
+    branches: ['candidate/native-dual-track-20261203']
+    paths: ['.github/workflows/native-owner-candidate.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact approved baseline archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15726516758" > "$RUNNER_TEMP/meta.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          m=json.loads((Path(os.environ['RUNNER_TEMP'])/'meta.json').read_bytes())
+          assert not m['expired'] and m['name']=='HOJA-NativeOnly-RESEARCH-NOT-RELEASE'
+          assert m['workflow_run']['head_sha']=='1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          assert m['workflow_run']['id']==47116432706
+          assert m['digest']=='sha256:fd90c0592f406008b77469d941c8917ec5c565b80ad04bba63f698eb5e8e5afa'
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15726516758/zip" > "$RUNNER_TEMP/baseline.zip"
+          echo "fd90c0592f406008b77469d941c8917ec5c565b80ad04bba63f698eb5e8e5afa  $RUNNER_TEMP/baseline.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/baseline.zip" -d "$RUNNER_TEMP/baseline"
+      - name: Prepare real version-only first release, not synthetic test content
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tools/webview-lab -p 'test_native_update_candidate.py' -v
+          python - <<'PY'
+          import sys, os, json, zipfile
+          from pathlib import Path
+          sys.path.insert(0,'tools/webview-lab')
+          from native_dual_track import prepare
+          from native_update_candidate import RELEASE, read_package, digest
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          base=tmp/'baseline'
+          before,files=read_package(base)
+          assert before=='1.66.43' and len(files)==33
+          overlay=tmp/'release-overlay'
+          p=overlay/RELEASE
+          p.parent.mkdir(parents=True)
+          meta=json.loads(files[RELEASE].decode('utf-8-sig'))
+          meta['version']='1.66.44'
+          assert 'V1.66.43-' in meta['release']
+          meta['release']=meta['release'].replace('V1.66.43-','V1.66.44-')
+          p.write_bytes(json.dumps(meta,ensure_ascii=False,separators=(',',':')).encode('utf-8'))
+          dash='local/TeacherToolsLocal/dashboard.html'
+          assert b'1.66.43' in files[dash]
+          (overlay/dash).write_bytes(files[dash].replace(b'1.66.43',b'1.66.44'))
+          out=tmp/'release'
+          report=prepare(base,overlay,out)
+          assert set(report['changed_files'])=={RELEASE,dash}
+          assert report['target']=='1.66.44' and not report['publish_ready']
+          with zipfile.ZipFile(out/report['installer']) as z:
+              assert z.read('Setup.exe')==(base/'Setup.exe').read_bytes()
+              for f in json.loads((out/'unsigned-native-v1/payload.json').read_bytes())['files']:
+                  b=z.read('payload/'+f['path'])
+                  assert len(b)==f['bytes'] and digest(b)==f['sha256']
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-owner-1.66.44-unsigned
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 14
