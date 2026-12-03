@@ -257,4 +257,4 @@ jobs:
           $states=@{original=$env:ORIGINAL;isolated=$env:ISOLATED;online=$env:ONLINE;setup=$env:SETUP;updateKernel=$env:UPDATE_KERNEL}
           foreach($name in $states.Keys){Write-Host "$name=$($states[$name])";if($states[$name] -cne 'success'){throw "Preliminary 7E blocked: $name"}}
           Write-Host 'PASS preliminary automated 7E only'
-          Write-Host 'FIELD HOLD: live native download, native updater launch/readiness, version-independent data, shortcut/autostart, Authenticode and real device acceptance remain open'
+          Write-Host 'FIELD HOLD: live school-network download, physical display/audio/touch acceptance, classroom migration and operating update-feed approval remain open; Windows execution reputation is out of scope. Automated research gates are not production approval.'
