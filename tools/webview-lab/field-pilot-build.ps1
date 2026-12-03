@@ -180,18 +180,6 @@ if($LASTEXITCODE -ne 0){throw 'Field static server build failed'}
 
 & $csc /nologo /codepage:65001 "/define:$hostDefines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$bin\HOJA-Native-Launch-Lab.exe" "/win32icon:$(Join-Path $source 'hoja.ico')" "/reference:$bin\Microsoft.Web.WebView2.Core.dll" "/reference:$bin\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'host.cs') (Join-Path $PSScriptRoot 'native-launch.cs') (Join-Path $PSScriptRoot 'native-share-input.cs') (Join-Path $PSScriptRoot 'field-provider-policy.cs')
 if($LASTEXITCODE -ne 0){throw 'Field host build failed'}
-# Independently compiled CI-only host: never part of the signed/installed payload.
-if($OnlineCandidate -and $env:GITHUB_ACTIONS -eq 'true'){
- $migrationTest=$Output+'-migration-test'
- New-Item -ItemType Directory -Path $migrationTest -Force|Out-Null
- foreach($name in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')){Copy-Item -LiteralPath (Join-Path $bin $name) -Destination $migrationTest}
- Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'migration-transfer.js') -Destination $migrationTest
- & $csc /nologo /codepage:65001 "/define:$hostDefines,NATIVE_FIELD_MIGRATION_TEST" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$migrationTest\HOJA-Migration-Test.exe" "/reference:$migrationTest\Microsoft.Web.WebView2.Core.dll" "/reference:$migrationTest\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'host.cs') (Join-Path $PSScriptRoot 'native-launch.cs') (Join-Path $PSScriptRoot 'native-share-input.cs') (Join-Path $PSScriptRoot 'field-provider-policy.cs')
- if($LASTEXITCODE -ne 0){throw 'Online migration test host build failed'}
- & $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$migrationTest\HOJA-Legacy-Export-Test.exe" /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'legacy-browser-export.cs')
- if($LASTEXITCODE -ne 0){throw 'Native legacy export test build failed'}
- Write-Host 'PASS isolated native export and migration test hosts compiled outside package'
-}
 $policyTest=Join-Path $sdkRoot 'field-policy-test.exe'
 & $csc /nologo /codepage:65001 /define:FIELD_POLICY_TEST /target:exe "/out:$policyTest" (Join-Path $PSScriptRoot 'field-provider-policy.cs')
 if($LASTEXITCODE -ne 0){throw 'Field policy compile failed'}
@@ -199,13 +187,6 @@ if($LASTEXITCODE -ne 0){throw 'Field policy compile failed'}
 if($LASTEXITCODE -ne 0){throw 'Field policy test failed'}
 
 if($OnlineCandidate){
- # Package-contained, CI-gated migration helpers. Manifest generation below
- # includes these binaries and the exact transfer script in the fixed inventory.
- Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'migration-transfer.js') -Destination $bin
- & $csc /nologo /codepage:65001 "/define:$hostDefines,NATIVE_FIELD_MIGRATION_TEST,NATIVE_FIELD_IMPORT_ONLY" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$bin\HOJA-Migration.exe" "/reference:$bin\Microsoft.Web.WebView2.Core.dll" "/reference:$bin\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'host.cs') (Join-Path $PSScriptRoot 'native-launch.cs') (Join-Path $PSScriptRoot 'native-share-input.cs') (Join-Path $PSScriptRoot 'field-provider-policy.cs') (Join-Path $PSScriptRoot 'migration-transaction-guard.cs')
- if($LASTEXITCODE -ne 0){throw 'Packaged migration host build failed'}
- & $csc /nologo /codepage:65001 /define:NATIVE_PACKAGED_EXPORT /target:exe /platform:x64 "/out:$bin\HOJA-Legacy-Export.exe" /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'legacy-browser-export.cs') (Join-Path $PSScriptRoot 'migration-transaction-guard.cs')
- if($LASTEXITCODE -ne 0){throw 'Packaged legacy export build failed'}
  & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$Output\Setup.exe" "/win32icon:$(Join-Path $source 'hoja.ico')" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Management.dll /main:OnlineNativeStart /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'online-native-start.cs') (Join-Path $PSScriptRoot 'native-update-kernel.cs')
  if($LASTEXITCODE -ne 0){throw 'Native setup build failed'}
 }
