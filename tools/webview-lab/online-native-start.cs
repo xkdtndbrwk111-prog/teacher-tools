@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
-using System.Management;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -15,7 +14,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 // Research-only native install/start. No main, stable updater, production data,
-// shell scripts, registry changes or elevation. Legacy migration is explicit consent only.
+// Windows native board only; no prior PowerShell-board discovery or migration.
 internal static class OnlineNativeStart {
  const int Port=17439;
  // Separate native channel, never reads or writes the legacy runtime feed.
@@ -27,7 +26,7 @@ internal static class OnlineNativeStart {
  // Stable native install identity, not a commit or a release number. Retain the
  // lab root shape required by the native children until field approval.
  const string InstallName="hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1";
- static readonly string[] Required={"bin/HOJA-Native-Launch-Lab.exe","bin/HOJA-Native-Server.exe","bin/Microsoft.Web.WebView2.Core.dll","bin/Microsoft.Web.WebView2.WinForms.dll","bin/WebView2Loader.dll","bin/HOJA-Migration.exe","bin/HOJA-Legacy-Export.exe","bin/migration-transfer.js","local/TeacherToolsLocal/dashboard.html","local/TeacherToolsLocal/asset-book-reader-host.zip"};
+ static readonly string[] Required={"bin/HOJA-Native-Launch-Lab.exe","bin/HOJA-Native-Server.exe","bin/Microsoft.Web.WebView2.Core.dll","bin/Microsoft.Web.WebView2.WinForms.dll","bin/WebView2Loader.dll","local/TeacherToolsLocal/dashboard.html","local/TeacherToolsLocal/asset-book-reader-host.zip"};
  static readonly string[] Forbidden={"bin/HOJA-Field-Static.exe","bin/field-manager.zip","bin/field-game.zip"};
  static void Require(bool ok,string msg){if(!ok)throw new IOException(msg);}
  static void Plain(string path){Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Linked path rejected: "+Path.GetFileName(path));}
@@ -35,26 +34,24 @@ internal static class OnlineNativeStart {
  static string Text(Dictionary<string,object> d,string key){object value;return d.TryGetValue(key,out value)?value as string:null;}
  static string Hash(string file){using(var sha=SHA256.Create())using(var s=File.OpenRead(file))return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
  sealed class Entry {public string Path,Hash;public long Size;}
- sealed class Manifest {public string Source;public List<Entry> Files=new List<Entry>();}
- // Older installed native betas predate the three browser migration assets.
- // Only the inventory being replaced may omit those additions; every listed
- // old file still requires exact size/hash and the new payload stays strict.
- static bool LaterMigrationAsset(string path){return path=="bin/HOJA-Migration.exe"||path=="bin/HOJA-Legacy-Export.exe"||path=="bin/migration-transfer.js";}
+ sealed class Manifest {public string Source;public bool PriorBeta;public List<Entry> Files=new List<Entry>();}
+ static readonly string[] RetiredHelpers={"bin/HOJA-Migration.exe","bin/HOJA-Legacy-Export.exe","bin/migration-transfer.js"};
  static Manifest Load(string filename,bool priorBeta=false){
   Plain(filename);Require(new FileInfo(filename).Length<=65536,"Manifest too large");
   var d=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(filename));
   Require(d!=null&&Text(d,"schema")=="HOJA-FIELD-PILOT-1"&&Text(d,"version")==Version&&Text(d,"profile")=="online","Unexpected manifest");
   string source=Text(d,"source");Require(source!=null&&Regex.IsMatch(source,@"\A[a-f0-9]{40}\z"),"Invalid source");
-  var m=new Manifest{Source=source};var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  var m=new Manifest{Source=source,PriorBeta=priorBeta};var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   foreach(object raw in (IEnumerable)d["files"]){
    var e=raw as Dictionary<string,object>;Require(e!=null,"Manifest entry");
    string name=Text(e,"path"),hash=Text(e,"sha256");long size=Convert.ToInt64(e["bytes"]);
    Require(name!=null&&Regex.IsMatch(name,@"\A(bin|local/TeacherToolsLocal)/[A-Za-z0-9_.-]+\z")&&!name.Contains("..")&&hash!=null&&Regex.IsMatch(hash,@"\A[a-f0-9]{64}\z")&&size>=0&&size<=128*1024*1024&&seen.Add(name),"Invalid package entry");
    m.Files.Add(new Entry{Path=name,Hash=hash,Size=size});
   }
-  Require(m.Files.Count>=Required.Length-(priorBeta?3:0)&&m.Files.Count<=128,"Manifest file count");
-  foreach(string name in Required)Require(seen.Contains(name)||(priorBeta&&LaterMigrationAsset(name)),"Missing required package file: "+name);
-  foreach(string name in Forbidden)Require(!seen.Contains(name),"Forbidden static package file");
+   Require(m.Files.Count>=Required.Length&&m.Files.Count<=128,"Manifest file count");
+   foreach(string name in Required)Require(seen.Contains(name),"Missing required package file: "+name);
+   foreach(string name in Forbidden)Require(!seen.Contains(name),"Forbidden static package file");
+   if(!priorBeta)foreach(string name in RetiredHelpers)Require(!seen.Contains(name),"Retired installer helper in new package: "+name);
   return m;
  }
  static string LocalPath(string root,string rel){return Path.Combine(root,rel.Replace('/',Path.DirectorySeparatorChar));}
@@ -62,6 +59,7 @@ internal static class OnlineNativeStart {
   Plain(root);Plain(Path.Combine(root,"bin"));Plain(Path.Combine(root,"local"));Plain(Path.Combine(root,"local","TeacherToolsLocal"));
   foreach(Entry e in m.Files){string f=LocalPath(root,e.Path);Plain(f);Require(new FileInfo(f).Length==e.Size&&Hash(f)==e.Hash,"Package mismatch: "+e.Path);}
   foreach(string name in Forbidden)Require(!File.Exists(LocalPath(root,name))&&!Directory.Exists(LocalPath(root,name)),"Static component present");
+   if(!m.PriorBeta)foreach(string name in RetiredHelpers)Require(!File.Exists(LocalPath(root,name))&&!Directory.Exists(LocalPath(root,name)),"Retired installer helper present");
  }
  // 7D-2: actual new-host readiness test under a disposable runner only.
  // Ephemeral key, synthetic signed release content, no public feed or release key.
@@ -229,26 +227,10 @@ internal static class OnlineNativeStart {
   File.Delete(probe);
  }
  // Display choice is a user preference in the isolated native profile, not a
- // manifest payload file. Verified legacy settings are copied before selection.
+ // manifest payload file; native updates preserve the saved preference.
  static int DisplayNumber(Screen screen){
   var m=Regex.Match(screen.DeviceName,@"DISPLAY(\d+)$",RegexOptions.IgnoreCase);
   int n;return m.Success&&Int32.TryParse(m.Groups[1].Value,out n)&&n>0?n:Int32.MaxValue;
- }
- // Copy only the retired, verified local monitor preference; never import a photo access grant.
- static void RestoreLegacyDisplayPreference(string root,string source){
-  Plain(source);
-  string old=Path.Combine(source,"display.txt");
-  if(!File.Exists(old))return;
-  Plain(old);
-  if(new FileInfo(old).Length>256)return;
-  string saved=File.ReadAllText(old).Trim();
-  if(!Regex.IsMatch(saved,@"\A\\\\\.\\DISPLAY[1-9][0-9]*\z",RegexOptions.IgnoreCase))return;
-  string dest=LocalPath(root,"local/TeacherToolsLocal/display.txt");
-  if(File.Exists(dest))return;
-  Plain(Path.GetDirectoryName(dest));
-  byte[] bytes=new UTF8Encoding(false).GetBytes(saved);
-  using(var f=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None)){f.Write(bytes,0,bytes.Length);f.Flush(true);}
-  Require(Hash(dest)==HashBytes(bytes),"Legacy display preference readback");
  }
  static bool SelectDisplay(string root,bool ci,bool force){
   string file=LocalPath(root,"local/TeacherToolsLocal/display.txt");
@@ -496,383 +478,6 @@ internal static class OnlineNativeStart {
    // copied profile that might contain user data. The original remains intact.
   }
  }
- // Legacy retirement is opt-in and reversible. Only the exact old install
- // and its dedicated processes/shortcuts are touched; media folders remain.
- sealed class LegacyRetirement{
-  public string Original,Backup,ServerExport,Journal;
-  public bool Committed;
-  public void Persist(bool commit=false){
-   var data=new Dictionary<string,object>{{"schema","legacy-retirement-v1"},{"original",Original},{"backup",Backup},{"links",Links},{"committed",commit||Committed}};
-   byte[] bytes=JsonBytes(data);
-   string temp=Journal+"."+Guid.NewGuid().ToString("N")+".tmp";
-   using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(bytes,0,bytes.Length);stream.Flush(true);}
-   if(File.Exists(Journal)){Plain(Journal);File.Replace(temp,Journal,null);}
-   else File.Move(temp,Journal);
-  }
-  public void Complete(){Persist(true);Committed=true;try{File.Delete(Journal);}catch(IOException){}catch(UnauthorizedAccessException){}}
-  public void ClearJournal(){if(File.Exists(Journal)){Plain(Journal);File.Delete(Journal);}}
-  public List<string[]> Links=new List<string[]>();
-  public void Restore(){
-   if(Committed)return;
-   if(Directory.Exists(Backup)&&!Directory.Exists(Original))Directory.Move(Backup,Original);
-   foreach(var pair in Links)if(File.Exists(pair[1])&&!File.Exists(pair[0]))File.Move(pair[1],pair[0]);
-  }
- }
- // The journal records intended moves before they occur. A process termination
- // may bypass finally; on the next setup invocation recover under pilot.lock.
- static bool RecoverLegacyJournal(string parent,string legacy,string root,bool ci){
-  string journal=Path.Combine(parent,"legacy-retirement.pending.json");
-  if(!File.Exists(journal))return false;
-  Plain(journal);Require(new FileInfo(journal).Length<=65536,"Legacy recovery journal size");
-  var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(journal));
-  Require(data!=null&&Text(data,"schema")=="legacy-retirement-v1"&&SamePath(Text(data,"original"),legacy),"Legacy recovery identity");
-  string backup=Text(data,"backup");
-  Require(!String.IsNullOrEmpty(backup)&&Path.IsPathRooted(backup),"Legacy backup identity");
-  string backupBase=Path.GetDirectoryName(backup);
-  Require(SamePath(Path.GetDirectoryName(backupBase),parent)&&Regex.IsMatch(Path.GetFileName(backupBase),@"\Alegacy-retired-[0-9]{8}-[0-9]{6}-[a-f0-9]{32}\z")&&Path.GetFileName(backup)=="TeacherToolsLocal","Legacy backup path");
-  Plain(backupBase);
-  var tx=new LegacyRetirement{Original=legacy,Backup=backup,Journal=journal,Committed=Convert.ToBoolean(data["committed"])};
-  string[] folders=ci?new[]{Path.Combine(parent,"legacy-test-desktop"),Path.Combine(parent,"legacy-test-startup")}:
-   new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.Startup)};
-  foreach(object entry in (IEnumerable)data["links"]){
-   var pair=new List<string>();foreach(object item in (IEnumerable)entry)pair.Add(item as string);
-   Require(pair.Count==2&&!String.IsNullOrEmpty(pair[0])&&!String.IsNullOrEmpty(pair[1])&&Path.IsPathRooted(pair[0])&&Path.IsPathRooted(pair[1]),"Legacy shortcut journal entry");
-   bool matched=false;
-   for(int i=0;i<folders.Length;i++)if(!String.IsNullOrEmpty(folders[i])&&SamePath(Path.GetDirectoryName(pair[0]),folders[i])&&SamePath(Path.GetDirectoryName(pair[1]),Path.Combine(backupBase,"shortcuts-"+i))&&Path.GetFileName(pair[0])==Path.GetFileName(pair[1])&&Path.GetExtension(pair[0]).Equals(".lnk",StringComparison.OrdinalIgnoreCase))matched=true;
-   Require(matched,"Legacy shortcut journal path");
-   tx.Links.Add(pair.ToArray());
-  }
-  if(tx.Committed){Require(Directory.Exists(root)&&Directory.Exists(backup)&&!Directory.Exists(legacy),"Committed migration recovery identity");tx.ClearJournal();return false;}
-  // Never overwrite either copy, and never move a live candidate.
-  Require(Directory.Exists(legacy)!=Directory.Exists(backup),"Legacy recovery directory ambiguity");
-  foreach(var pair in tx.Links){
-   Require(File.Exists(pair[0])!=File.Exists(pair[1]),"Legacy recovery shortcut ambiguity");
-   if(File.Exists(pair[0]))Plain(pair[0]);else Plain(pair[1]);
-  }
-  if(Directory.Exists(root)){
-   PortFree();Plain(root);
-   Require(Directory.Exists(backup),"Unexpected native installation during legacy recovery");
-   string failed=Path.Combine(parent,"failed-migration-"+Guid.NewGuid().ToString("N"));
-   Directory.Move(root,failed);
-  }
-  if(Directory.Exists(backup))Plain(backup);else Plain(legacy);
-  tx.Restore();
-  Require(LegacyPresent(legacy)&&!Directory.Exists(backup),"Legacy recovery readback");
-  foreach(var pair in tx.Links)Require(File.Exists(pair[0])&&!File.Exists(pair[1]),"Legacy recovery shortcut readback");
-  tx.ClearJournal();return true;
- }
- static bool LegacyPresent(string dir){
-  if(!Directory.Exists(dir))return false;
-  Plain(dir);
-  return File.Exists(Path.Combine(dir,"server.ps1"))&&File.Exists(Path.Combine(dir,"runtime.ps1"))&&File.Exists(Path.Combine(dir,"dashboard.html"))&&File.Exists(Path.Combine(dir,"release.json"));
- }
- [DllImport("shell32.dll",SetLastError=true)] static extern IntPtr CommandLineToArgvW([MarshalAs(UnmanagedType.LPWStr)] string command,out int count);
- [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
- static string[] SplitCommand(string command){
-  if(String.IsNullOrWhiteSpace(command))return new string[0];
-  int count;IntPtr p=CommandLineToArgvW(command,out count);
-  if(p==IntPtr.Zero)return new string[0];
-  try{var a=new string[count];for(int i=0;i<count;i++)a[i]=Marshal.PtrToStringUni(Marshal.ReadIntPtr(p,i*IntPtr.Size));return a;}
-  finally{LocalFree(p);}
- }
- static bool LegacyScript(string value,string dir,string extension){
-  try{
-   if(!Path.IsPathRooted(value))return false;
-   string path=Path.GetFullPath(value);
-   if(!String.Equals(Path.GetDirectoryName(path),dir,StringComparison.OrdinalIgnoreCase)||!String.Equals(Path.GetExtension(path),extension,StringComparison.OrdinalIgnoreCase)||!File.Exists(path))return false;
-   Plain(path);return true;
-  }catch(ArgumentException){return false;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
- }
- static int LegacyProcessKind(string name,string command,string dir){
-  string[] a=SplitCommand(command);
-  if(name.Equals("powershell.exe",StringComparison.OrdinalIgnoreCase)||name.Equals("pwsh.exe",StringComparison.OrdinalIgnoreCase)){
-   for(int i=1;i+1<a.Length;i++)if(a[i].Equals("-File",StringComparison.OrdinalIgnoreCase)&&LegacyScript(a[i+1],dir,".ps1"))
-    return SamePath(a[i+1],Path.Combine(dir,"server.ps1"))?3:1;
-  }
-  if(name.Equals("wscript.exe",StringComparison.OrdinalIgnoreCase)||name.Equals("cscript.exe",StringComparison.OrdinalIgnoreCase)){
-   for(int i=1;i<a.Length;i++)if(LegacyScript(a[i],dir,".vbs"))return 1;
-  }
-  if(name.Equals("chrome.exe",StringComparison.OrdinalIgnoreCase)||name.Equals("msedge.exe",StringComparison.OrdinalIgnoreCase)){
-   for(int i=1;i<a.Length;i++){
-    string v=a[i],profile=null;
-    if(v.StartsWith("--user-data-dir=",StringComparison.OrdinalIgnoreCase))profile=v.Substring(16);
-    else if(v.Equals("--user-data-dir",StringComparison.OrdinalIgnoreCase)&&i+1<a.Length)profile=a[i+1];
-    if(profile!=null&&(SamePath(profile,Path.Combine(dir,"ChromeProfile"))||SamePath(profile,Path.Combine(dir,"EdgeProfile"))))return 2;
-   }
-  }
-  return 0;
- }
- static int LegacyKind(int pid,string dir){
-  using(var query=new ManagementObjectSearcher("SELECT Name,CommandLine FROM Win32_Process WHERE ProcessId="+pid))
-  using(var rows=query.Get())foreach(ManagementObject row in rows)using(row)
-   return LegacyProcessKind(Convert.ToString(row["Name"]),Convert.ToString(row["CommandLine"]),dir);
-  return 0;
- }
- static List<int[]> LegacyProcesses(string dir){
-  var result=new List<int[]>();
-  using(var query=new ManagementObjectSearcher("SELECT ProcessId,Name,CommandLine FROM Win32_Process WHERE Name='powershell.exe' OR Name='pwsh.exe' OR Name='wscript.exe' OR Name='cscript.exe' OR Name='chrome.exe' OR Name='msedge.exe'"))
-  using(var rows=query.Get())foreach(ManagementObject row in rows)using(row){
-   int kind=LegacyProcessKind(Convert.ToString(row["Name"]),Convert.ToString(row["CommandLine"]),dir);
-   if(kind!=0)result.Add(new[]{kind,Convert.ToInt32(row["ProcessId"])});
-  }
-  result.Sort((a,b)=>a[0].CompareTo(b[0]));return result;
- }
- static bool LegacyLink(string file,string dir){
-  Plain(file);var obj=new ShellLink();
-  try{
-   var link=(IShellLinkW)obj;
-   ((System.Runtime.InteropServices.ComTypes.IPersistFile)obj).Load(file,0);
-   var target=new StringBuilder(32768);var args=new StringBuilder(4096);var work=new StringBuilder(32768);
-   link.GetPath(target,target.Capacity,IntPtr.Zero,4);link.GetArguments(args,args.Capacity);link.GetWorkingDirectory(work,work.Capacity);
-   string exe=Path.GetFileName(target.ToString());
-   return LegacyProcessKind(exe,"\""+target+"\" "+args,dir)!=0||LegacyScript(target.ToString(),dir,".cmd")||LegacyScript(target.ToString(),dir,".vbs");
-  }finally{Marshal.FinalReleaseComObject(obj);}
- }
- // BUG-005 first gate: read only from the verified legacy server and compare
- // the export against the exact five legacy files. This is not a browser
- // profile migration. Do not retire the real installation at this stage.
- static readonly string[] LegacyServerFiles={"school.json","weather-place.json","seating.json","coins.log","notice.log"};
- static JavaScriptSerializer LegacyBackupSerializer(){return new JavaScriptSerializer(){MaxJsonLength=40*1024*1024,RecursionLimit=100};}
- static Dictionary<string,byte[]> ValidateLegacyExport(byte[] raw,string dir){
-  Require(raw!=null&&raw.Length>0&&raw.Length<=40*1024*1024,"Legacy backup size");
-  var serializer=LegacyBackupSerializer();
-  var doc=serializer.Deserialize<Dictionary<string,object>>(new UTF8Encoding(false,true).GetString(raw).TrimStart('\uFEFF'));
-  Require(doc!=null&&doc.Count==3&&Text(doc,"format")=="teacher-tools-server-files"&&doc.ContainsKey("version")&&doc["version"] is int&&(int)doc["version"]==1,"Legacy backup envelope");
-  object value;Require(doc.TryGetValue("files",out value),"Legacy backup files missing");
-  var files=value as Dictionary<string,object>;
-  Require(files!=null&&files.Count<=LegacyServerFiles.Length,"Legacy backup files");
-  var decoded=new Dictionary<string,byte[]>(StringComparer.Ordinal);long total=0;
-  foreach(var pair in files){
-   Require(Array.IndexOf(LegacyServerFiles,pair.Key)>=0&&pair.Value is string,"Legacy backup contains unknown file");
-   byte[] bytes=Convert.FromBase64String((string)pair.Value);total+=bytes.LongLength;
-   Require(bytes.Length<=16777216&&total<=25165824,"Legacy backup decoded size");
-   string body=new UTF8Encoding(false,true).GetString(bytes).TrimStart('\uFEFF');
-   if(pair.Key.EndsWith(".json",StringComparison.Ordinal))Require(serializer.DeserializeObject(body) is Dictionary<string,object>,"Legacy backup JSON object");
-   else foreach(string line in body.Split('\n'))if(!String.IsNullOrWhiteSpace(line))Require(serializer.DeserializeObject(line.TrimStart('\uFEFF')) is Dictionary<string,object>,"Legacy backup log object");
-   decoded.Add(pair.Key,bytes);
-  }
-  Plain(dir);
-  foreach(string name in LegacyServerFiles){
-   string path=Path.Combine(dir,name);byte[] bytes;
-   bool exported=decoded.TryGetValue(name,out bytes);
-   FileAttributes attr;
-   try{attr=File.GetAttributes(path);}catch(FileNotFoundException){Require(!exported,"Legacy backup file disappeared: "+name);continue;}
-   Require(exported&&(attr&(FileAttributes.Directory|FileAttributes.ReparsePoint))==0,"Legacy backup file mismatch: "+name);
-   Require(new FileInfo(path).Length==bytes.LongLength&&Hash(path)==HashBytes(bytes),"Legacy data changed during backup: "+name);
-  }
-  return decoded;
- }
- static string PrepareLegacyServerBackup(string dir,string parent){
-  int pid=ListenerPid();Require(LegacyKind(pid,dir)==3,"Legacy server ownership not verified");
-  byte[] raw;
-  using(var owner=Process.GetProcessById(pid)){
-   IntPtr handle=owner.Handle;
-   Require(!owner.HasExited&&LegacyKind(pid,dir)==3,"Legacy server exited");
-   string origin="http://127.0.0.1:"+Port;
-   var request=(HttpWebRequest)WebRequest.Create(origin+"/api/backup/export");
-   request.Method="GET";request.Proxy=null;request.AllowAutoRedirect=false;request.Timeout=10000;request.ReadWriteTimeout=10000;
-   request.Headers["Sec-Fetch-Site"]="same-origin";request.Headers["Origin"]=origin;
-   using(var response=(HttpWebResponse)request.GetResponse()){
-    Require(response.StatusCode==HttpStatusCode.OK&&response.ContentLength<=40*1024*1024,"Legacy backup response");
-    using(var input=response.GetResponseStream())using(var output=new MemoryStream()){
-     var buf=new byte[8192];int n;var timer=Stopwatch.StartNew();
-     while((n=input.Read(buf,0,buf.Length))>0){Require(output.Length+n<=40*1024*1024&&timer.ElapsedMilliseconds<30000,"Legacy backup limit");output.Write(buf,0,n);}
-     raw=output.ToArray();
-    }
-   }
-   Require(!owner.HasExited&&ListenerPid()==pid&&LegacyKind(pid,dir)==3,"Legacy server changed during backup");
-   ValidateLegacyExport(raw,dir);
-  }
-  string folder=Path.Combine(parent,"legacy-preflight-"+Guid.NewGuid().ToString("N"));Dir(folder);
-  string path=Path.Combine(folder,"server-files.json");
-  using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(raw,0,raw.Length);stream.Flush(true);}
-  Require(Hash(path)==HashBytes(raw),"Legacy backup readback mismatch");
-  return path;
- }
- // Restore only through the exact owned native server, then independently
- // compare both the exported bytes and the actual destination files.
- static byte[] NativeBackupRequest(Process owner,string path,string method,byte[] body=null,string token=null){
-  Require(path=="/api/backup/token"||path=="/api/backup/restore"||path=="/api/backup/export","Backup endpoint");
-  Require(!owner.HasExited&&ListenerPid()==owner.Id,"Native backup server ownership");
-  string origin="http://127.0.0.1:"+Port;
-  var req=(HttpWebRequest)WebRequest.Create(origin+path);
-  req.Method=method;req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=10000;req.ReadWriteTimeout=10000;
-  req.Headers["Sec-Fetch-Site"]="same-origin";req.Headers["Origin"]=origin;
-  if(token!=null)req.Headers["X-TT-Backup-Token"]=token;
-  if(body!=null){req.ContentType="application/json";req.ContentLength=body.Length;using(var output=req.GetRequestStream())output.Write(body,0,body.Length);}
-  byte[] raw;
-  using(var res=(HttpWebResponse)req.GetResponse()){
-   Require(res.StatusCode==HttpStatusCode.OK&&res.ContentLength<=40*1024*1024,"Native backup response");
-   using(var input=res.GetResponseStream())using(var output=new MemoryStream()){
-    var buf=new byte[8192];int n;var timer=Stopwatch.StartNew();
-    while((n=input.Read(buf,0,buf.Length))>0){Require(output.Length+n<=40*1024*1024&&timer.ElapsedMilliseconds<30000,"Native backup limit");output.Write(buf,0,n);}
-    raw=output.ToArray();
-   }
-  }
-  Require(!owner.HasExited&&ListenerPid()==owner.Id,"Native backup server changed");
-  return raw;
- }
- static void RestoreVerifiedLegacyServer(Process server,byte[] raw,string source,string destination){
-  var expected=ValidateLegacyExport(raw,source);
-  var serializer=LegacyBackupSerializer();
-  var tokenDoc=serializer.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(NativeBackupRequest(server,"/api/backup/token","GET")));
-  string token=Text(tokenDoc,"token");Require(token!=null&&Regex.IsMatch(token,@"\A[a-f0-9]{32}\z"),"Native backup token");
-  var envelope=serializer.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(raw).TrimStart('\uFEFF'));
-  envelope.Add("mode","with-students");
-  byte[] body=Encoding.UTF8.GetBytes(serializer.Serialize(envelope));
-  var response=serializer.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(NativeBackupRequest(server,"/api/backup/restore","POST",body,token)));
-  Require(response!=null&&response.ContainsKey("ok")&&Object.Equals(response["ok"],true),"Native backup restore");
-  var actual=ValidateLegacyExport(NativeBackupRequest(server,"/api/backup/export","GET"),destination);
-  Require(expected.Count==actual.Count,"Native backup count mismatch");
-  foreach(var item in expected){byte[] bytes;Require(actual.TryGetValue(item.Key,out bytes)&&HashBytes(item.Value)==HashBytes(bytes),"Native restore readback mismatch: "+item.Key);}
-  ValidateLegacyExport(raw,source);
- }
- static void RestoreLegacyServer(Process server,string root,string source,string export,bool fixture){
-  if(fixture)Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI restore fixture");
-  Plain(export);Require(new FileInfo(export).Length<=40*1024*1024,"Legacy export limit");
-  byte[] raw=File.ReadAllBytes(export);
-  if(fixture)Require(ValidateLegacyExport(raw,source).Count==LegacyServerFiles.Length,"Five-file migration fixture required");
-  RestoreVerifiedLegacyServer(server,raw,source,LocalPath(root,"local/TeacherToolsLocal"));
-  File.WriteAllText(Path.Combine(root,"native-legacy-server-restore.result"),fixture?"PASS five legacy server files exact restore and readback":"PASS available legacy server files exact restore and readback");
- }
- // Source selection and storage-only staging for the eventual native exporter.
- // Never start a browser against the original profile, or migrate login state.
- static string SelectLegacyBrowser(string dir){
-  Plain(dir);
-  var candidates=new List<string>();
-  foreach(string name in new[]{"chrome","edge"}){
-   string profile=Path.Combine(dir,name=="chrome"?"ChromeProfile":"EdgeProfile");
-   if(!Directory.Exists(profile))continue;
-   Plain(profile);
-   string def=Path.Combine(profile,"Default");if(!Directory.Exists(def))continue;
-   Plain(def);
-   string local=Path.Combine(def,"Local Storage");
-   if(Directory.Exists(local)){Plain(local);candidates.Add(name);}
-  }
-  string pin=Path.Combine(dir,"browser.txt");
-  if(File.Exists(pin)){
-   Plain(pin);Require(new FileInfo(pin).Length<=32,"Legacy browser preference size");
-   string name=File.ReadAllText(pin).Trim();
-   Require(candidates.Contains(name),"Pinned legacy browser storage missing or invalid");
-   return name;
-  }
-  Require(candidates.Count==1,"Legacy browser storage missing or ambiguous");
-  return candidates[0];
- }
- // Read-only staging feasibility: reject linked storage and over-budget
- // profiles before taking an old board offline. Recheck the closed copy later.
- static long EstimateMigrationStorage(string path,int depth,ref int count){
-  Require(depth<=128&&++count<=200000,"Migration storage traversal limit");
-  uint attrs=LongPlain(path,"migration storage");
-  if((attrs&0x10)==0){
-   LongFindData data;IntPtr file=FindFirstFileW(path,out data);
-   if(file==new IntPtr(-1))LongError("Migration storage size","file",Marshal.GetLastWin32Error());
-   try{return ((long)data.SizeHigh<<32)|data.SizeLow;}finally{FindClose(file);}
-  }
-  LongFindData entry;IntPtr search=FindFirstFileW(path+@"\*",out entry);
-  if(search==new IntPtr(-1)){
-   int error=Marshal.GetLastWin32Error();if(error==2)return 0;LongError("Migration storage scan","directory",error);
-  }
-  long size=0;
-  try{
-   do{
-    if(entry.Name=="."||entry.Name=="..")continue;
-    size=checked(size+EstimateMigrationStorage(path+@"\"+entry.Name,depth+1,ref count));
-    Require(size<=4L*1024*1024*1024,"Migration storage exceeds staging safety limit");
-   }while(FindNextFileW(search,out entry));
-   int last=Marshal.GetLastWin32Error();if(last!=18)LongError("Migration storage scan","directory",last);
-  }finally{FindClose(search);}
-  return size;
- }
- static long PreflightMigrationStorage(string dir,string parent,string selected){
-  string profile=Path.Combine(dir,selected=="chrome"?"ChromeProfile":"EdgeProfile","Default");Plain(profile);
-  int count=0;long bytes=EstimateMigrationStorage(ExtendedPath(Path.Combine(profile,"Local Storage")),0,ref count);
-  string idb=Path.Combine(profile,"IndexedDB");
-  if(Directory.Exists(idb)){
-   Plain(idb);
-   foreach(string name in new[]{"http_127.0.0.1_17439.indexeddb.leveldb","http_127.0.0.1_17439.indexeddb.blob"}){
-    string folder=Path.Combine(idb,name);
-    if(Directory.Exists(folder))bytes=checked(bytes+EstimateMigrationStorage(ExtendedPath(folder),0,ref count));
-    else Require(!File.Exists(folder),"Unexpected IndexedDB file");
-   }
-  }else Require(!File.Exists(idb),"Unexpected IndexedDB path");
-  Require(bytes<=4L*1024*1024*1024,"Migration storage exceeds staging safety limit");
-  // Raw staging + export + attached copy + imported profile, with free
-  // reserve for program/temporary files. A conservative preflight, not a quota.
-  long reserve=checked(bytes*5+512L*1024*1024);
-  Require(new DriveInfo(Path.GetPathRoot(parent)).AvailableFreeSpace>=reserve,"기존 호자보드 자료 이전에 필요한 디스크 여유 공간이 부족합니다. 기존 자료는 변경하지 않았습니다.");
-  return bytes;
- }
- static void RequireLegacyBrowserClosed(string dir){
-  foreach(var proc in LegacyProcesses(dir))Require(proc[0]!=2,"Legacy browser must be closed before copying");
- }
- static string PrepareLegacyBrowserStage(string dir,string parent){
-  RequireLegacyBrowserClosed(dir);
-  string selected=SelectLegacyBrowser(dir);
-  string profile=Path.Combine(dir,selected=="chrome"?"ChromeProfile":"EdgeProfile");
-  string source=Path.Combine(profile,"Default");
-  string stage=Path.Combine(parent,"m-"+Guid.NewGuid().ToString("N"));
-  Require(!Directory.Exists(stage)&&!File.Exists(stage),"Browser staging already exists");
-  Dir(stage);string target=Path.Combine(stage,"Default");Dir(target);
-  var skip=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-  CopyBetaData(Path.Combine(source,"Local Storage"),Path.Combine(target,"Local Storage"),"Local Storage/",skip);
-  string idb=Path.Combine(source,"IndexedDB");
-  if(Directory.Exists(idb)){
-   Plain(idb);string dest=Path.Combine(target,"IndexedDB");Dir(dest);
-   foreach(string name in new[]{"http_127.0.0.1_17439.indexeddb.leveldb","http_127.0.0.1_17439.indexeddb.blob"}){
-    string folder=Path.Combine(idb,name);
-    if(Directory.Exists(folder)){Plain(folder);CopyBetaData(folder,Path.Combine(dest,name),"IndexedDB/"+name+"/",skip);}
-    else Require(!File.Exists(folder),"Unexpected IndexedDB file");
-   }
-  }
-  RequireLegacyBrowserClosed(dir);
-  File.WriteAllText(Path.Combine(stage,"source.txt"),selected,new UTF8Encoding(false));
-  return stage;
- }
- static LegacyRetirement RetireLegacy(string dir,string parent,bool ci){
-  Require(LegacyPresent(dir),"Legacy installation identity not verified");
-  // Refuse an unrelated listener before moving links or terminating anything.
-  bool busy=false;foreach(var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())if(ep.Port==Port)busy=true;
-  if(busy)Require(LegacyKind(ListenerPid(),dir)==3,"Port occupied by a different service; no changes made.");
-  string baseBackup=Path.Combine(parent,"legacy-retired-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
-  Dir(baseBackup);
-  var tx=new LegacyRetirement{Original=dir,Backup=Path.Combine(baseBackup,"TeacherToolsLocal"),Journal=Path.Combine(parent,"legacy-retirement.pending.json")};
-  Require(!File.Exists(tx.Journal),"Unresolved legacy retirement journal");tx.Persist();
-  try{
-   string[] folders=ci?new[]{Path.Combine(parent,"legacy-test-desktop"),Path.Combine(parent,"legacy-test-startup")}:
-    new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.Startup)};
-   for(int i=0;i<folders.Length;i++){
-    string folder=folders[i];if(String.IsNullOrEmpty(folder)||!Directory.Exists(folder))continue;
-    Plain(folder);string saved=Path.Combine(baseBackup,"shortcuts-"+i);Dir(saved);
-    foreach(string file in Directory.GetFiles(folder,"*.lnk")){
-     if(!LegacyLink(file,dir))continue;
-     string dest=Path.Combine(saved,Path.GetFileName(file));Require(!File.Exists(dest),"Legacy shortcut backup collision");tx.Links.Add(new[]{file,dest});tx.Persist();File.Move(file,dest);
-    }
-   }
-   // Launchers first, then dedicated browser, then exact local server.
-   for(int attempt=0;attempt<5;attempt++){
-    var processes=LegacyProcesses(dir);if(processes.Count==0)break;
-    foreach(var item in processes){
-     try{using(var p=Process.GetProcessById(item[1])){
-      IntPtr handle=p.Handle; // pin identity before rechecking the command line
-      if(p.HasExited||LegacyKind(p.Id,dir)!=item[0])continue;
-      if(item[0]==2&&p.CloseMainWindow()&&p.WaitForExit(1500))continue;
-      if(!p.HasExited)p.Kill();
-      Require(p.WaitForExit(10000),"Legacy process did not exit");
-     }}catch(ArgumentException){}
-    }
-    Thread.Sleep(300);
-   }
-   Require(LegacyProcesses(dir).Count==0,"Legacy background process still active");
-   PortFree();
-   Directory.Move(dir,tx.Backup);
-   if(ci&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="kill-after-retirement")Process.GetCurrentProcess().Kill();
-   // The original directory is no longer executable from legacy shortcuts.
-   // Never remove a teacher's original photos, videos or general browser data.
-   File.WriteAllText(Path.Combine(baseBackup,"RESTORE.txt"),"Legacy HOJA was retired. After closing the native board, restore TeacherToolsLocal to "+dir+" and restore the saved shortcuts to their original folders if needed.",new UTF8Encoding(false));
-   return tx;
-  }catch{tx.Restore();tx.ClearJournal();throw;}
- }
  static void PortFree(){foreach(var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())Require(ep.Port!=Port,"Port 17439 already in use. No existing process was stopped.");}
  static int ListenerPid(){
   using(var p=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"netstat.exe"),"-ano -p TCP"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true})){
@@ -962,7 +567,7 @@ internal static class OnlineNativeStart {
    finally{try{Stop(server,Path.Combine(root,"native-read-server.stop"),15000);}finally{CloseHandle(job);}}
   }
  }
- // Stable link name, isolated from existing legacy shortcuts until field approval.
+ // Stable native shortcut name.
  const string LinkName="호자보드 WebView2.lnk";
  // Use the Windows Shell Link interface directly, avoiding late-bound WScript
  // property setters. The file is loaded back before it becomes the live link.
@@ -1027,187 +632,6 @@ internal static class OnlineNativeStart {
    VerifyShortcut(file,exe,root,true);
   }finally{if(File.Exists(temp))File.Delete(temp);}
  }
- // Use the actual installer staging implementation with a real browser-created
- // fixture profile, rather than merely synthetic storage files.
- static int CiStageBrowser(){
-  try{
-   string lab=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"));
-   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
-   Require(lab.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(lab).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable staging lab");
-   Require(SamePath(Environment.GetEnvironmentVariable("LOCALAPPDATA"),Path.Combine(lab,"local")),"Disposable local profile");
-   Plain(lab);
-   string source=Path.Combine(lab,"migration-legacy");
-   Plain(source);
-   string parent=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(lab)),ParentName);Dir(parent);
-   string stage=PrepareLegacyBrowserStage(source,parent);
-   Console.WriteLine(stage);
-   File.WriteAllText(Path.Combine(lab,"ci-real-browser-stage.result"),stage,new UTF8Encoding(false));
-   return 0;
-  }catch(Exception e){Console.Error.WriteLine("CI staging failed: "+e.GetType().Name+": "+e.Message);return 1;}
- }
- // Import controller for the disposable CI lab. The ordinary installer
- // remains on the read-only preflight path until this combined gate passes.
- static int CiImportBrowser(string source){
-  try{
-   Require(source=="chrome"||source=="edge","Browser source");
-   string lab=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"));
-   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
-   Require(lab.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(lab).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable import lab");
-   Require(SamePath(Environment.GetEnvironmentVariable("LOCALAPPDATA"),Path.Combine(lab,"local")),"Disposable local profile");
-   Plain(lab);
-   string package=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);Plain(package);
-   var manifest=Load(Path.Combine(package,"manifest.json"));
-   Verify(lab,manifest);
-   ImportAndPromote(lab,source);
-   return 0;
-  }catch(Exception e){Console.Error.WriteLine("CI import failed: "+e.GetType().Name+": "+e.Message);return 1;}
- }
- static void ImportAndPromote(string lab,string source,string transaction=null){
-   Require(source=="chrome"||source=="edge","Browser source");
-   string host=Path.Combine(lab,"bin","HOJA-Migration.exe");Plain(host);
-   string snapshot=Path.Combine(lab,"migration-"+source+".json"),marker=Path.Combine(lab,"migration-"+source+".done");
-   string result=Path.Combine(lab,"native-launch.result"),shutdown=Path.Combine(lab,"native-browser-shutdown.result");
-   Plain(snapshot);Require(new FileInfo(snapshot).Length<=32L*1024*1024,"Import envelope size");
-   Require(!File.Exists(marker)&&!File.Exists(result)&&!File.Exists(shutdown)&&!File.Exists(Path.Combine(lab,"native-launch.ready")),"Stale import receipt");
-   string before=Hash(snapshot);
-   int server=ListenerPid();
-   string serverReady=Path.Combine(lab,"native-read-server.ready");Plain(serverReady);
-   Require(File.ReadAllText(serverReady).Trim()==server.ToString(),"Import server identity");
-   IntPtr job=CreateJobObject(IntPtr.Zero,null);Require(job!=IntPtr.Zero,"Import job");
-   Process child=null;
-   try{
-    var info=new Extended();info.Basic.Flags=0x2000;
-    Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Import job limits");
-    var start=new ProcessStartInfo(host,"--lab-launch-import window "+source){UseShellExecute=false,WorkingDirectory=lab};
-    start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
-    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null){start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;start.EnvironmentVariables.Remove("GITHUB_ACTIONS");}
-    child=Process.Start(start);
-    Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Import child ownership");
-    Require(child.WaitForExit(180000)&&child.ExitCode==0,"Generic import child failed");
-    Plain(marker);Plain(result);Plain(shutdown);
-    Require(File.ReadAllText(result).Trim()=="PASS import-only exact storage readback"&&File.ReadAllText(shutdown).Trim()=="PASS owned WebView2 browser exited","Generic import evidence");
-    string profile=File.ReadAllText(marker).Trim();
-    Require(Regex.IsMatch(profile,@"\A"+(source=="chrome"?"mc-":"me-")+@"[a-f0-9]{32}\z"),"Imported profile identity");
-    Plain(Path.Combine(lab,profile));
-    Require(Hash(snapshot)==before&&ListenerPid()==server&&!File.Exists(Path.Combine(lab,"native-launch.ready")),"Import altered source or server");
-    // Never replace a populated destination. The disposable test harness
-    // preserves its prior smoke profile outside this path before invoking us.
-    string staged=Path.Combine(lab,profile),normal=Path.Combine(lab,"native-profile");
-    Require(!Directory.Exists(normal)&&!File.Exists(normal),"Ordinary profile already exists; refusing promotion");
-    child.Dispose();child=null;
-    Directory.Move(staged,normal);
-    foreach(string receipt in new[]{result,shutdown}){Plain(receipt);File.Delete(receipt);}
-    start=new ProcessStartInfo(host,"--lab-launch-verify-promoted window "+source){UseShellExecute=false,WorkingDirectory=lab};
-    start.EnvironmentVariables["HOJA_LAB_ROOT"]=lab;start.EnvironmentVariables["LOCALAPPDATA"]=Path.Combine(lab,"local");
-    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null){start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;start.EnvironmentVariables.Remove("GITHUB_ACTIONS");}
-    child=Process.Start(start);
-    Require(child!=null&&AssignProcessToJobObject(job,child.Handle),"Promoted verification child ownership");
-    Require(child.WaitForExit(180000)&&child.ExitCode==0,"Promoted profile verification failed");
-    Plain(result);Plain(shutdown);
-    Require(File.ReadAllText(result).Trim()=="PASS promoted profile exact storage readback"&&File.ReadAllText(shutdown).Trim()=="PASS owned WebView2 browser exited","Promoted profile evidence");
-    Require(Directory.Exists(normal)&&!Directory.Exists(staged)&&File.ReadAllText(marker).Trim()==profile&&Hash(snapshot)==before&&ListenerPid()==server&&!File.Exists(Path.Combine(lab,"native-launch.ready")),"Promoted profile changed source or server");
-    File.WriteAllText(Path.Combine(lab,"ci-installer-import-"+source+".result"),"PASS installer-controlled import and promotion "+source,new UTF8Encoding(false));
-   }finally{
-    if(child!=null){try{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}finally{child.Dispose();}}
-    CloseHandle(job);
-   }
- }
- // CI gate for the actual package-contained exporter, with no browser or
- // executable path supplied by the caller. Keep source and output isolated.
- static string FindLegacyBrowser(string source){
-  Require(source=="chrome"||source=="edge","Legacy browser identity");
-  string relative=source=="chrome"?Path.Combine("Google","Chrome","Application","chrome.exe"):Path.Combine("Microsoft","Edge","Application","msedge.exe");
-  foreach(string basePath in new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)}){
-   if(String.IsNullOrEmpty(basePath))continue;
-   string exe=Path.Combine(basePath,relative);
-   if(File.Exists(exe)){Plain(exe);return exe;}
-  }
-  throw new IOException("기존 호자보드에서 사용한 브라우저를 찾을 수 없습니다.");
- }
- static int CiExportBrowser(string source){
-  try{
-   Require(source=="chrome"||source=="edge","Browser source");
-   string lab=Path.GetFullPath(Environment.GetEnvironmentVariable("HOJA_LAB_ROOT"));
-   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
-   Require(lab.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(lab).StartsWith("hoja-webview-lab-",StringComparison.Ordinal),"Disposable export lab");
-   Require(SamePath(Environment.GetEnvironmentVariable("LOCALAPPDATA"),Path.Combine(lab,"local")),"Disposable local profile");
-   Plain(lab);
-   string package=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);Plain(package);
-   var manifest=Load(Path.Combine(package,"manifest.json"));Verify(lab,manifest);
-   string receipt=Path.Combine(lab,"ci-real-browser-stage.result");Plain(receipt);
-   Require(new FileInfo(receipt).Length<=4096,"Staging receipt size");
-   string stage=Path.GetFullPath(File.ReadAllText(receipt).Trim());
-   string parent=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(lab)),ParentName);
-   Require(SamePath(Path.GetDirectoryName(stage),parent)&&Regex.IsMatch(Path.GetFileName(stage),@"\Am-[a-f0-9]{32}\z"),"Staged browser path");
-   Plain(parent);Plain(stage);
-   string pin=Path.Combine(stage,"source.txt");Plain(pin);Require(new FileInfo(pin).Length<=32&&File.ReadAllText(pin).Trim()==source,"Staged browser identity");
-   ExportStagedBrowser(lab,stage,source);
-   return 0;
-  }catch(Exception e){Console.Error.WriteLine("CI export failed: "+e.GetType().Name+": "+e.Message);return 1;}
- }
- static string ExportStagedBrowser(string lab,string stage,string source,string transaction=null){
-   Require(source=="chrome"||source=="edge","Browser source");
-   string parent=Path.GetDirectoryName(stage);Plain(parent);Plain(stage);
-   Require(Path.GetFileName(parent)==ParentName&&Regex.IsMatch(Path.GetFileName(stage),@"\Am-[a-f0-9]{32}\z"),"Staged export identity");
-   string pin=Path.Combine(stage,"source.txt");Plain(pin);Require(new FileInfo(pin).Length<=32&&File.ReadAllText(pin).Trim()==source,"Staged export pin");
-   string output=Path.Combine(parent,"e-"+Path.GetFileName(stage).Substring(2));
-   Require(!Directory.Exists(output)&&!File.Exists(output),"Export output already exists");
-   string exe=FindLegacyBrowser(source);
-   string helper=Path.Combine(lab,"bin","HOJA-Legacy-Export.exe");Plain(helper);
-   string args=source+" \""+exe+"\" \""+stage+"\" \""+output+"\"";
-   IntPtr job=CreateJobObject(IntPtr.Zero,null);Require(job!=IntPtr.Zero,"Export job");
-   Process child=null;
-   try{
-    var info=new Extended();info.Basic.Flags=0x2000;
-    Require(SetInformationJobObject(job,9,ref info,(uint)Marshal.SizeOf(typeof(Extended))),"Export job limits");
-    // Drain both pipes concurrently: a failed hidden exporter previously
-    // lost the actual error and a noisy child must not deadlock its parent.
-    var start=new ProcessStartInfo(helper,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=lab,RedirectStandardOutput=true,RedirectStandardError=true};
-    start.EnvironmentVariables.Remove("HOJA_MIGRATION_TRANSACTION");if(transaction!=null){start.EnvironmentVariables["HOJA_MIGRATION_TRANSACTION"]=transaction;start.EnvironmentVariables.Remove("GITHUB_ACTIONS");}
-    var diagnostic=new StringBuilder();var diagnosticLock=new object();
-    Action<string> collect=line=>{
-     if(String.IsNullOrEmpty(line))return;
-     // The helper emits phase/error summaries only. Bound stored diagnostics.
-     lock(diagnosticLock){int remaining=4096-diagnostic.Length;if(remaining>0)diagnostic.AppendLine(line.Substring(0,Math.Min(line.Length,Math.Max(0,remaining-2))));}
-    };
-    child=new Process(){StartInfo=start};
-    child.OutputDataReceived+=(sender,e)=>collect(e.Data);
-    child.ErrorDataReceived+=(sender,e)=>collect(e.Data);
-    Require(child.Start(),"Export child start");
-    Require(AssignProcessToJobObject(job,child.Handle),"Export child ownership");
-    child.BeginOutputReadLine();child.BeginErrorReadLine();
-    Require(child.WaitForExit(240000),"Native export child timeout");
-    child.WaitForExit(); // drain asynchronous pipe events after confirmed exit
-    string report;lock(diagnosticLock)report=diagnostic.ToString().Trim();
-    if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&report.Length>0)Console.Error.WriteLine(report);
-    Require(child.ExitCode==0,"Native export child failed (exit "+child.ExitCode+"): "+(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"?report:"기존 브라우저 자료 내보내기를 완료하지 못했습니다."));
-    Plain(output);
-    string snapshot=Path.Combine(output,"snapshot.json"),chunks=Path.Combine(output,"blobs");Plain(snapshot);Plain(chunks);
-    Require(new FileInfo(snapshot).Length>0&&new FileInfo(snapshot).Length<=32L*1024*1024,"Native export envelope size");
-    long total=0;int count=0;
-    foreach(string file in Directory.GetFiles(chunks)){
-     Plain(file);Require(Regex.IsMatch(Path.GetFileName(file),@"\A[a-f0-9]{64}\.bin\z")&&Hash(file)==Path.GetFileNameWithoutExtension(file),"Export chunk identity");
-     long size=new FileInfo(file).Length;Require(size>0&&size<=4*1024*1024&&++count<=4096&&(total+=size)<=1024L*1024*1024,"Export chunk limits");
-    }
-    Require(Directory.GetDirectories(chunks).Length==0,"Unexpected export subdirectory");
-    File.WriteAllText(Path.Combine(lab,"ci-installer-export-"+source+".result"),"PASS installer-controlled export "+source,new UTF8Encoding(false));
-   }finally{
-    if(child!=null){try{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}finally{child.Dispose();}}
-    CloseHandle(job);
-   }
-   return output;
- }
- static void AttachBrowserExport(string root,string source,string output){
-  string snapshot=Path.Combine(output,"snapshot.json"),chunks=Path.Combine(output,"blobs");Plain(snapshot);Plain(chunks);
-  string target=Path.Combine(root,"migration-"+source+".json"),targetChunks=Path.Combine(root,"migration-"+source+"-blobs");
-  Require(!File.Exists(target)&&!Directory.Exists(target)&&!File.Exists(targetChunks)&&!Directory.Exists(targetChunks),"Existing migration export");
-  File.Copy(snapshot,target);Require(Hash(snapshot)==Hash(target),"Snapshot copy mismatch");
-  Dir(targetChunks);
-  foreach(string file in Directory.GetFiles(chunks)){
-   Plain(file);string name=Path.GetFileName(file);Require(Regex.IsMatch(name,@"\A[a-f0-9]{64}\.bin\z"),"Export chunk filename");
-   string dest=Path.Combine(targetChunks,name);File.Copy(file,dest);Require(Hash(dest)==Path.GetFileNameWithoutExtension(name),"Export chunk copy mismatch");
-  }
- }
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
  static bool SignalExistingBoard(string root){
   try{
@@ -1233,9 +657,6 @@ internal static class OnlineNativeStart {
   }catch(Exception){return false;}
  }
  [STAThread] static int Main(string[] args){
-  if(args.Length==2&&args[0]=="--ci-export-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiExportBrowser(args[1]);
-  if(args.Length==2&&args[0]=="--ci-import-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiImportBrowser(args[1]);
-  if(args.Length==1&&args[0]=="--ci-stage-browser"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")return CiStageBrowser();
   bool ci=args.Length==2&&args[0]=="--ci-smoke"&&(args[1]=="window"||args[1]=="wallpaper")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciUpdate=args.Length==1&&args[0]=="--ci-update-cycle"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
   bool ciReset=args.Length==1&&args[0]=="--ci-privacy-reset"&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
@@ -1252,7 +673,7 @@ internal static class OnlineNativeStart {
   bool manualUpdate=args.Length==1&&args[0]=="--manual-update";
   bool installed=ciInstalled||ciShortcut||ciReset||userReset||shortcut||selectDisplay||manualUpdate||(args.Length==1&&args[0]=="--start");
   if(!ci&&!ciUpdate&&!installed&&!ciReplace&&!replaceBeta&&args.Length!=0)return 2;
-  string root=null;LegacyRetirement legacyTx=null;
+  string root=null;
   try{
    string package=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
    string manifest=Path.Combine(package,"manifest.json");Plain(package);var m=Load(manifest);
@@ -1271,39 +692,6 @@ internal static class OnlineNativeStart {
    }
    using(guard){
     bool fresh=false;
-    string fullBrowserStage=null,fullBrowserSource=null;
-    try{
-    string legacy=Path.Combine(local,"TeacherToolsLocal");
-    if(RecoverLegacyJournal(parent,legacy,root,ciDoubleClick||ci||ciInstalled||ciShortcut||ciReset||ciReplace)){
-     if(!ciDoubleClick&&!ci&&!ciInstalled&&!ciShortcut&&!ciReset&&!ciReplace)MessageBox.Show("중단된 이전 작업을 복구했습니다. 기존 호자보드를 다시 실행한 뒤 설치를 재시도하세요.","호자보드 이전 복구",MessageBoxButtons.OK,MessageBoxIcon.Information);
-     return 0;
-    }
-    bool migrateLegacy=!installed&&(args.Length==0||replaceBeta)&&LegacyPresent(legacy);
-    if(migrateLegacy){
-     // Two populated installations are not a fresh migration. Do not stop,
-     // retire, export over or silently choose either version's classroom data.
-     string priorNative=Path.Combine(parent,"previous-beta-backup");
-     Require(!Directory.Exists(root)&&!File.Exists(root)&&!Directory.Exists(priorNative)&&!File.Exists(priorNative),"기존 WebView2 호자보드 또는 복구 백업이 있습니다. 두 버전의 자료를 보존하기 위해 자동 이전을 중단합니다.");
-     Verify(Path.Combine(package,"payload"),m);
-     // Resolve the exact browser before any server export, shortcut retirement
-     // or process shutdown. Recheck after retirement, never silently switch.
-     string selectedBrowser=SelectLegacyBrowser(legacy);
-     PreflightMigrationStorage(legacy,parent,selectedBrowser);
-     if(!ciDoubleClick){
-      FindLegacyBrowser(selectedBrowser);
-      if(MessageBox.Show("기존 호자보드 자료를 WebView2판으로 이전할까요?\n먼저 수업을 종료하고 저장을 마친 뒤 진행하세요. 기존 호자보드가 종료되며, 학생 정보·코인·메모와 지원되는 교실 설정을 이전합니다.\n원본은 복구용으로 보존됩니다. 브라우저 로그인 정보는 이전하지 않습니다. 실패하면 기존 설치와 바로가기를 복구합니다.","호자보드 자료 이전",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 0;
-     }
-     string serverExport=PrepareLegacyServerBackup(legacy,parent);
-     legacyTx=RetireLegacy(legacy,parent,ciDoubleClick);
-     legacyTx.ServerExport=serverExport;
-     Require(SelectLegacyBrowser(legacyTx.Backup)==selectedBrowser,"Legacy browser changed during migration; original preserved");
-     PreflightMigrationStorage(legacyTx.Backup,parent,selectedBrowser);
-     string browserStage=PrepareLegacyBrowserStage(legacyTx.Backup,parent);
-     if(ciDoubleClick)File.WriteAllText(Path.Combine(parent,"ci-legacy-browser-stage.result"),Path.GetFileName(browserStage));
-     if(!ciDoubleClick||Environment.GetEnvironmentVariable("HOJA_CI_FULL_MIGRATION")=="true"){
-      fullBrowserStage=browserStage;fullBrowserSource=selectedBrowser;
-     }
-    }
     if(!shortcut&&!ciShortcut)PortFree();
     string betaBackup=Path.Combine(parent,"previous-beta-backup");
     if(!Directory.Exists(root)&&Directory.Exists(betaBackup)){Plain(betaBackup);Directory.Move(betaBackup,root);}
@@ -1369,103 +757,30 @@ internal static class OnlineNativeStart {
      return 0;
     }
     if(selectDisplay){SelectDisplay(root,false,true);return 0;}
-    if(fresh&&legacyTx==null){
+    if(fresh){
      SetShortcut(root,false,true,ci||ciDoubleClick);
      if(!ci&&!ciDoubleClick){
       var choice=MessageBox.Show("Windows 로그인 시 호자보드를 자동으로 실행할까요?","호자보드 WebView2",MessageBoxButtons.YesNo,MessageBoxIcon.Question);
       SetShortcut(root,true,choice==DialogResult.Yes,false);
      }
     }
-    if(legacyTx!=null)RestoreLegacyDisplayPreference(root,legacyTx.Backup);
     if(!SelectDisplay(root,ci||ciInstalled||ciUpdate||ciReplace||ciDoubleClick,false))return 0;
-    if(ciReplace||ciDoubleClick||legacyTx!=null){
-     bool fixture=ciReplace||ciDoubleClick;
-     Action commitReady=fullBrowserStage==null?(Action)null:()=>{
-      if(fixture){
-       string receipt=Path.Combine(root,"field-promoted-profile.result");Plain(receipt);
-       Require(File.ReadAllText(receipt).Trim()=="PASS ordinary board reads promoted "+fullBrowserSource+" profile","Migrated dashboard readback");
-      }
-      // Commit only after exact neutral import/reopen and ordinary board
-      // readiness. Do not leave a rollback journal pending during a lesson.
-      legacyTx.Complete();
-      try{
-       SetShortcut(root,false,true,fixture);
-       if(!fixture){
-        string startup=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
-        bool wasAuto=legacyTx.Links.Exists(pair=>SamePath(Path.GetDirectoryName(pair[0]),startup));
-        if(wasAuto)SetShortcut(root,true,true,false);
-       }
-      }catch(Exception shortcutError){
-       if(fixture)throw;
-       MessageBox.Show("자료 이전은 완료됐지만 바로가기 설정을 완료하지 못했습니다. 설치된 Setup.exe를 직접 실행할 수 있습니다.\n"+shortcutError.Message,"호자보드 자료 이전",MessageBoxButtons.OK,MessageBoxIcon.Warning);
-      }
-     };
-     Run(root,fixture,ciReplace?"window":"wallpaper",commitReady,legacyTx==null?(Action<Process>)null:(server)=>{
-      RestoreLegacyServer(server,root,legacyTx.Backup,legacyTx.ServerExport,fixture);
-      if(fullBrowserStage!=null){
-       // Authorize only this installed transaction's two helper phases.
-       // Exercise the same authorization in the full disposable migration,
-       // not merely the standalone CI bypass used by earlier fixtures.
-       string authorization=Guid.NewGuid().ToString("N");
-       string authorizationFile=Path.Combine(root,"migration-transaction.json");
-       Require(!File.Exists(authorizationFile)&&!Directory.Exists(authorizationFile),"Existing migration authorization");
-       using(var owner=Process.GetCurrentProcess()){
-        var proof=new Dictionary<string,object>{{"schema","hoja-migration-transaction-v1"},{"token",authorization},{"source",fullBrowserSource},{"stage",fullBrowserStage},{"pid",owner.Id},{"startTicks",owner.StartTime.ToUniversalTime().Ticks.ToString()}};
-        using(var f=new FileStream(authorizationFile,FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] raw=JsonBytes(proof);f.Write(raw,0,raw.Length);f.Flush(true);}
-       }
-       try{
-        string output=ExportStagedBrowser(root,fullBrowserStage,fullBrowserSource,authorization);
-        AttachBrowserExport(root,fullBrowserSource,output);
-        ImportAndPromote(root,fullBrowserSource,authorization);
-       }finally{if(File.Exists(authorizationFile)){Plain(authorizationFile);File.Delete(authorizationFile);}}
-       if(fixture)File.WriteAllText(Path.Combine(root,"field-promoted-profile.verify"),fullBrowserSource+"-original",new UTF8Encoding(false));
-      }
-      if(ciDoubleClick&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_CI_MIGRATION_FAIL")=="after-server-restore")throw new IOException("CI injected failure after verified server restore");
-     });
-     if(fixture&&fullBrowserStage!=null){
-      string probe=Path.Combine(root,"field-promoted-profile.verify"),receipt=Path.Combine(root,"field-promoted-profile.result");
-      Plain(receipt);Require(File.ReadAllText(receipt).Trim()=="PASS ordinary board reads promoted "+fullBrowserSource+" profile","Migrated dashboard readback");
-      string shutdown=Path.Combine(root,"native-browser-shutdown.result");Plain(shutdown);Require(File.ReadAllText(shutdown).Trim()=="PASS owned WebView2 browser exited","Migrated board graceful exit");
-      Plain(probe);File.Delete(probe);
-     }
-     if(fixture)File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");
-     if(legacyTx!=null&&!legacyTx.Committed){
-      Require(fixture&&fullBrowserStage==null,"Full migration did not commit at readiness");
-      // Legacy synthetic server-only fixture, never a real migration.
-      legacyTx.Complete();
-      SetShortcut(root,false,true,true);
-     }
+    if(ciReplace||ciDoubleClick){
+     Run(root,true,ciReplace?"window":"wallpaper");
+     File.WriteAllText(Path.Combine(root,"native-replace-smoke.result"),ciDoubleClick?"PASS double-click replacement startup":"PASS explicit replacement startup");
      return 0;
     }
     if(ciUpdate)CiUpdateCycle(root,installedInventory);
     else if(installed&&!ciInstalled&&ShouldCheckUpdate(root,ConsumeManualUpdate(root)||manualUpdate))StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,"wallpaper",
      ()=>FeedGet("latest.json",524288),(sha,length)=>FeedGet("blobs/"+sha+".bin",length));
-    else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper",()=>{if(legacyTx!=null)legacyTx.Committed=true;});
+    else Run(root,ci||ciInstalled,(ci||ciInstalled)?args[1]:"wallpaper");
     if(ci||ciInstalled)File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"PASS native install/start/close "+args[1]);
-    }finally{
-     // Restore while holding the installer lock. Preserve, never delete, a
-     // freshly created candidate if migration did not commit.
-     if(legacyTx!=null&&!legacyTx.Committed){
-      string failed=null;
-      try{
-       if(fresh&&Directory.Exists(root)){
-        PortFree();Plain(root);
-        failed=Path.Combine(parent,"failed-migration-"+Guid.NewGuid().ToString("N"));
-        Directory.Move(root,failed);
-       }
-      }finally{legacyTx.Restore();}
-      Require(Directory.Exists(legacyTx.Original)&&!Directory.Exists(legacyTx.Backup),"Legacy rollback directory verification");
-      foreach(var pair in legacyTx.Links)Require(File.Exists(pair[0])&&!File.Exists(pair[1]),"Legacy rollback shortcut verification");
-      if(ciDoubleClick&&failed!=null)File.WriteAllText(Path.Combine(parent,"ci-legacy-rollback.result"),Path.GetFileName(failed),new UTF8Encoding(false));
-      legacyTx.ClearJournal();legacyTx=null;
-     }
-    }
    }
    return 0;
   }catch(Exception e){
    if(ci||ciUpdate||ciInstalled||ciShortcut||ciReset||ciReplace||ciDoubleClick){if(root!=null&&Directory.Exists(root))try{File.WriteAllText(Path.Combine(root,"native-start-smoke.result"),"FAIL "+e.GetType().Name+": "+e.Message);}catch{}}
    else MessageBox.Show(e.Message,"HOJA WebView2 online pilot",MessageBoxButtons.OK,MessageBoxIcon.Error);
    return 1;
-  }finally{if(legacyTx!=null&&!legacyTx.Committed)try{legacyTx.Restore();}catch(Exception restore){if(!ciDoubleClick)MessageBox.Show("기존 호자보드 복구를 확인하세요: "+restore.Message,"호자보드",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
+  }
  }
 }
