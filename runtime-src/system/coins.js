@@ -49,7 +49,7 @@
   const events=[],results=[];
   for(const s of students){
    const before=balanceOf(st,s.id);
-   const given=amount>0?Math.min(amount,Math.max(0,st.settings.cap-before)):Math.max(amount,-Math.max(0,before));
+   const given=amount>0?Math.min(amount,Math.max(0,st.settings.cap-before)):(before<=0?0:Math.max(amount,-before));
    results.push({id:s.id,name:s.name,given,balance:before+given,capped:given!==amount});
    if(given!==0)events.push({at,cls,type:'grant',id:s.id,name:s.name,amount:given,source});
   }
