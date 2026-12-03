@@ -96,26 +96,11 @@ a {
 }
 
 .brand-mark {
-  width: 38px;
-  height: 38px;
-
-  display: flex;
-  justify-content: center;
-  align-items: center;
-
-  border-radius: 12px;
-
-  background: var(--brand);
-  color: #fff;
-
-  font-family: Georgia, serif;
-  font-size: 27px;
-  line-height: 1;
-}
-
-.brand-mark span {
-  margin: 5px 0 0 -3px;
-  font-size: 20px;
+  width: 44px;
+  height: 44px;
+  display: block;
+  flex: none;
+  object-fit: contain;
 }
 
 .header-note {
@@ -993,8 +978,6 @@ button:focus-visible {
   .brand-mark {
     width: 35px;
     height: 35px;
-
-    font-size: 25px;
   }
 
   .header-note {
@@ -1066,48 +1049,3 @@ button:focus-visible {
 }
 
 
-/* Owner TEST download access: behavior is not authorization. */
-.brand-name { color: inherit; text-decoration: none; }
-button.brand-mark {
-  border: 0;
-  padding: 0;
-  flex: none;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-}
-button.brand-mark:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 4px;
-}
-.tt-test-download-notice {
-  position: fixed;
-  z-index: 1000;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(17, 29, 28, .55);
-}
-.tt-test-download-card {
-  width: min(100%, 440px);
-  padding: 25px;
-  border-radius: 18px;
-  background: var(--surface);
-  box-shadow: 0 18px 45px rgba(0,0,0,.18);
-}
-.tt-test-download-card h2 { margin: 0 0 13px; font-size: 21px; }
-.tt-test-download-card p { margin: 0 0 22px; line-height: 1.7; color: var(--muted); }
-.tt-test-download-card button {
-  min-width: 94px;
-  min-height: 44px;
-  padding: 9px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--brand);
-  color: white;
-  cursor: pointer;
-}
