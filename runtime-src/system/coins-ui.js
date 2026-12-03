@@ -3,7 +3,7 @@
  'use strict';
  const C=window.TTCoins,GAME_ORIGIN='https://xkdtndbrwk111-prog.github.io';
  const $=id=>document.getElementById(id);
- const SOURCE={dashboard:'대시보드 지급',manager:'교실 매니저',weekly:'주급',game:'게임',refund:'환불',hofweek:'명예의 전당 주간 결산',year:'학년도 초기화',settings:'설정 변경',routine:'루틴 달성'};
+ const SOURCE={dashboard:'대시보드 지급',manager:'교실 매니저',weekly:'주급',game:'게임',refund:'환불',hofweek:'명예의 전당 주간 결산',year:'학년도 초기화',settings:'설정 변경',routine:'루틴 달성','nonnegative-migration':'기존 음수 잔액 정정'};
  const WEEKDAYS=['일','월','화','수','목','금','토'];
  const coin=n=>String(n);
  const signed=n=>(n>0?'+':'')+coin(n);
@@ -141,7 +141,7 @@ body[data-theme=black] #coinGrid .coin-student.minus b{color:var(--text-alert)}
    const {events:list,results}=C.grant(state(),{cls:roster.cls,students,amount,source:'dashboard',at:new Date().toISOString()});
    await append(list);
    const capped=results.filter(r=>r.capped);
-   say(capped.length?`상한 때문에 덜 받은 학생: ${capped.map(r=>r.name+' '+signed(r.given)).join(', ')}`:`${students.length}명 ${signed(amount)}`);
+   say(capped.length?`${amount<0?'0코인 하한으로 차감 조정':'상한 때문에 덜 받은 학생'}: ${capped.map(r=>r.name+' '+signed(r.given)).join(', ')}`:`${students.length}명 ${signed(amount)}`);
    render();
   }catch(error){say(error.message)}
  }

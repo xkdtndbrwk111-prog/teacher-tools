@@ -2,7 +2,7 @@
 (function(root){
  'use strict';
  const COIN_UNIT=2;
- // New game spending may never create debt; historical events and teacher corrections are unchanged.
+ // All new debits stop at zero; the native server migrates historical negative balances.
  const FLOOR=0;
  const DEFAULTS=Object.freeze({enabled:false,cap:40,weeklyOn:true,weeklyAmount:10,weeklyDay:1});
  const REFUND_MS=10000;
@@ -43,13 +43,13 @@
   return st;
  }
  const balanceOf=(st,id)=>st.balances[id]||0;
- // A grant stops at the upper limit; removing coins is the teacher's correction, so it has no floor.
+ // Grants respect the upper cap; teacher corrections stop at zero.
  function grant(st,{cls,students,amount,source,at}){
   if(!Number.isSafeInteger(amount))throw Error('정수 코인만 사용할 수 있어요.');
   const events=[],results=[];
   for(const s of students){
    const before=balanceOf(st,s.id);
-   const given=amount>0?Math.min(amount,Math.max(0,st.settings.cap-before)):amount;
+   const given=amount>0?Math.min(amount,Math.max(0,st.settings.cap-before)):Math.max(amount,-Math.max(0,before));
    results.push({id:s.id,name:s.name,given,balance:before+given,capped:given!==amount});
    if(given!==0)events.push({at,cls,type:'grant',id:s.id,name:s.name,amount:given,source});
   }
@@ -120,7 +120,7 @@
  }
  const schoolYear=date=>date.getMonth()<2?date.getFullYear()-1:date.getFullYear();
  function yearReset(events,{cls,now}){
-  const mine=events.filter(e=>e.cls===cls);
+  const mine=events.filter(e=>e.cls===cls&&e.source!=='nonnegative-migration');
   if(!mine.length)return[];
   const last=new Date(mine[mine.length-1].at);
   if(Number.isNaN(+last)||schoolYear(last)>=schoolYear(now))return[];
@@ -173,6 +173,7 @@
   const headers={'Content-Type':'text/plain','X-TT-Coin-Revision':s.revision};if(s.seatRevision)headers['X-TT-Seating-Revision']=s.seatRevision;
   const r=await fetch('/api/coins',{method:'POST',headers,body:btoa(b)});
   if(r.status===409)throw Error('다른 코인 작업 또는 학급 변경이 있었어요. 다시 확인해 주세요.');
+  if(r.status===422)throw Error('코인이 모자라거나 잘못된 코인 기록이에요. 다시 확인해 주세요.');
   if(!r.ok)throw Error('코인 기록을 저장하지 못했어요.');
   const rev=r.headers.get('X-TT-Coin-Revision');if(!/^[a-f0-9]{64}$/.test(rev||''))throw Error('코인 저장 결과를 확인할 수 없어요.');
   s.revision=rev;s.events.push(...list);

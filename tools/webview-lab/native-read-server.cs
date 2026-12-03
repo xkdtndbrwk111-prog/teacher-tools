@@ -149,8 +149,61 @@ internal static class NativeReadServer {
   }catch(Exception e){if(!(e is FormatException||e is ArgumentException||e is InvalidOperationException))throw;Json(s,"502 Bad Gateway","{\"code\":\"UPSTREAM_ERROR\",\"error\":\"온라인 자료를 가져오지 못했습니다. 인터넷 연결 및 나이스 API 상태를 확인하세요.\"}");return;}
   AtomicWrite("notice.log",next);Json(s,"200 OK","{\"ok\":true}");
  }
+ // Amounts are stored in the legacy denomination (one displayed coin = 0.5).
+ // Replay historical rows exactly; correct only final negative balances, preserving original rows.
+ static bool CoinApplyRow(Dictionary<string,Dictionary<string,decimal>> balances,Dictionary<string,object> row,bool strict){
+  string cls=TextVal(row,"cls"),type=TextVal(row,"type");
+  if(type=="setting"||type=="hof")return true;
+  if(type=="reset"){balances.Remove(cls);return true;}
+  object raw=Val(row,"amount"),idRaw=Val(row,"id");
+  if(raw==null||idRaw==null)return !strict||raw==null;
+  if(!(raw is int||raw is long||raw is decimal||raw is double))return !strict;
+  if(String.IsNullOrEmpty(cls)||!(idRaw is string||idRaw is int||idRaw is long))return !strict;
+  string id=Convert.ToString(idRaw,CultureInfo.InvariantCulture);
+  decimal amount=Convert.ToDecimal(raw,CultureInfo.InvariantCulture);
+  if(strict&&(String.IsNullOrEmpty(id)||amount>4503599627370495m||amount< -4503599627370495m||amount*2!=Decimal.Truncate(amount*2)))return false;
+  Dictionary<string,decimal> people;
+  if(!balances.TryGetValue(cls,out people)){people=new Dictionary<string,decimal>(StringComparer.Ordinal);balances.Add(cls,people);}
+  decimal before;people.TryGetValue(id,out before);
+  decimal after=before+amount;
+  if(strict&&(after<0||after>4503599627370495m))return false;
+  people[id]=after;return true;
+ }
+ static Dictionary<string,Dictionary<string,decimal>> CoinLedgerBalances(byte[] bytes){
+  var balances=new Dictionary<string,Dictionary<string,decimal>>(StringComparer.Ordinal);
+  var json=Serializer();
+  foreach(string line in Utf8.GetString(bytes).Split('\n')){
+   if(String.IsNullOrWhiteSpace(line))continue;
+   Dictionary<string,object> row;
+   try{row=Obj(json.DeserializeObject(line));}
+   catch(ArgumentException){continue;}
+   catch(InvalidOperationException){continue;}
+   if(row!=null)CoinApplyRow(balances,row,false);
+  }
+  return balances;
+ }
+ static byte[] NormalizeCoinLedger(byte[] old){
+  if(old==null)return null;
+  var rows=new List<string>();var json=Serializer();
+  string at=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture);
+  foreach(var cls in CoinLedgerBalances(old))foreach(var person in cls.Value){
+   if(person.Value>=0)continue;
+   rows.Add(json.Serialize(new Dictionary<string,object>{{"at",at},{"cls",cls.Key},{"type","grant"},{"id",person.Key},{"name",person.Key},{"amount",-person.Value},{"source","nonnegative-migration"}}));
+  }
+  if(rows.Count==0)return old;
+  using(var m=new MemoryStream()){
+   m.Write(old,0,old.Length);if(old.Length>0&&old[old.Length-1]!=10)m.WriteByte(10);
+   byte[] append=Utf8.GetBytes(String.Join("\n",rows.ToArray())+"\n");m.Write(append,0,append.Length);
+   if(m.Length>64L*1024*1024)throw new IOException("Coin ledger limit");
+   return m.ToArray();
+  }
+ }
+ static void MigrateCoinLedger(){
+  byte[] old=Read("coins.log"),next=NormalizeCoinLedger(old);
+  if(old!=null&&!Object.ReferenceEquals(old,next))AtomicWrite("coins.log",next);
+ }
  static void AppendCoins(Stream s,Dictionary<string,string> h,byte[] payload){
-  // One accept loop serializes the revision comparison and the durable atomic replacement.
+  // LocalGate serializes revision comparison, full-batch balance validation and durable replacement.
   byte[] old=Read("coins.log")??new byte[0];
   string revision=Get(h,"X-TT-Coin-Revision"),seat=Get(h,"X-TT-Seating-Revision");
   if(!Regex.IsMatch(revision,"^[a-f0-9]{64}$")){Json(s,"428 Precondition Required","{\"error\":\"revision_required\"}");return;}
@@ -159,9 +212,11 @@ internal static class NativeReadServer {
   try{
    string text=Utf8.GetString(Convert.FromBase64String(Encoding.ASCII.GetString(payload)));
    var lines=new List<string>();var json=new JavaScriptSerializer(){MaxJsonLength=8388608,RecursionLimit=100};
+   var balances=CoinLedgerBalances(old);
    foreach(string line in text.Split('\n')){
     if(String.IsNullOrWhiteSpace(line))continue;
-    if(!(json.DeserializeObject(line) is Dictionary<string,object>))throw new FormatException("Coin row");
+    var row=Obj(json.DeserializeObject(line));if(row==null)throw new FormatException("Coin row");
+    if(!CoinApplyRow(balances,row,true)){Json(s,"422 Unprocessable Entity","{\"error\":\"coin_balance\"}");return;}
     lines.Add(line);if(lines.Count>1000)throw new FormatException("Batch size");
    }
    if(lines.Count==0)throw new FormatException("Empty batch");
@@ -1426,6 +1481,7 @@ internal static class NativeReadServer {
    string mode=TextVal(doc,"mode");
    if(doc==null||doc.Count!=4||TextVal(doc,"format")!="teacher-tools-server-files"||!IntValue(Val(doc,"version"),1,1)||(mode!="with-students"&&mode!="settings-only"))throw new FormatException("Backup envelope");
    next=DecodeBackupFiles(Obj(Val(doc,"files")),true);
+    byte[] coinBackup;if(next.TryGetValue("coins.log",out coinBackup))next["coins.log"]=NormalizeCoinLedger(coinBackup);
    if(mode=="settings-only"&&next.Count!=0)throw new FormatException("Settings only");
    old=SnapshotBackup();
    if(Read(BackupJournal)!=null||Directory.Exists(Path.Combine(root,BackupJournal)))throw new IOException("Pending restore");
@@ -2836,7 +2892,7 @@ internal static class NativeReadServer {
   release=(string)j["release"];if(!Regex.IsMatch(release,"^[0-9-]+-V[0-9.]+-STABLE-PILOT$"))return 2;
   var l=new TcpListener(IPAddress.Loopback,Port);l.ExclusiveAddressUse=true;
   try{ThreadPool.SetMinThreads(20,20);NoInherit(l.Server);l.Start();NoInherit(l.Server);
-   if(coinWrites){ClearAbandonedWrites();RecoverBackup();}
+   if(coinWrites){ClearAbandonedWrites();RecoverBackup();MigrateCoinLedger();}
    File.WriteAllText(Path.Combine(lab,"native-read-server.ready"),Process.GetCurrentProcess().Id.ToString());
    var maintenance=Stopwatch.StartNew();long nextMaintenance=0;
    while(!File.Exists(Path.Combine(lab,"native-read-server.stop"))){
