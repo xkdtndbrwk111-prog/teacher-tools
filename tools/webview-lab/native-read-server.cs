@@ -1727,8 +1727,7 @@ internal static class NativeReadServer {
   }catch(Exception e){if(!(e is IOException||e is UnauthorizedAccessException||e is ArgumentException||e is InvalidOperationException||e is FormatException))throw;}
   return result;
  }
- // 5C-1: read-only legacy media status and library in the disposable lab.
- // Never execute a downloader, touch the real media directory, or expose absolute paths.
+  // Native media status and library. Never expose absolute paths.
  static readonly string MediaToken=Guid.NewGuid().ToString("N");
  static bool MediaSafeDirectory(string p){return Directory.Exists(p)&&(File.GetAttributes(p)&FileAttributes.ReparsePoint)==0;}
  static bool MediaSafeFile(string p){return File.Exists(p)&&(File.GetAttributes(p)&(FileAttributes.ReparsePoint|FileAttributes.Directory))==0;}
@@ -1743,32 +1742,7 @@ internal static class NativeReadServer {
   return s.Trim();
  }
  static bool MediaChoice(string s,params string[] choices){return Array.IndexOf(choices,s)>=0;}
- static string LegacyMediaRoot(string media){
-#if NATIVE_ONLINE_PILOT
-  string local=Path.GetDirectoryName(media),install=Path.GetDirectoryName(local),parent=Path.GetDirectoryName(install);
-  if(Path.GetFileName(media)!="TeacherToolsMedia"||Path.GetFileName(local)!="local"||Path.GetFileName(install)!="hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1"||Path.GetFileName(parent)!="TeacherToolsWebView2OnlinePilotNative")return null;
-  string basePath=Path.GetDirectoryName(parent);
-  if(!MediaSafeDirectory(basePath)||!MediaSafeDirectory(parent)||!MediaSafeDirectory(install)||!MediaSafeDirectory(local))return null;
-  string legacy=Path.Combine(basePath,"TeacherToolsMedia");
-  return MediaSafeDirectory(legacy)&&MediaSafeDirectory(Path.Combine(legacy,"library"))?legacy:null;
-#else
-  return null;
-#endif
- }
- static List<object> MediaLibrary(string media){
-  var list=MediaLibrarySingle(media);
-  var seen=new HashSet<string>(StringComparer.Ordinal);
-  foreach(var item in list){var d=Obj(item);seen.Add(TextVal(d,"id")+":"+TextVal(d,"quality"));}
-  string legacy=LegacyMediaRoot(media);
-  if(legacy!=null)foreach(var item in MediaLibrarySingle(legacy)){
-   var d=Obj(item);
-   if(seen.Add(TextVal(d,"id")+":"+TextVal(d,"quality"))){
-    if(list.Count>=2000)throw new IOException("Media library limit");
-    d["legacyReadOnly"]=true;list.Add(d);
-   }
-  }
-  return list;
- }
+  static List<object> MediaLibrary(string media){return MediaLibrarySingle(media);}
  static List<object> MediaLibrarySingle(string media){
   var list=new List<object>();if(!Directory.Exists(media))return list;
   if(!MediaSafeDirectory(media))throw new IOException("Media root link");
@@ -1889,8 +1863,6 @@ internal static class NativeReadServer {
    if(mediaDownload!=null||TextVal(MediaJob(media),"state")=="running")throw new IOException("Download busy");
    MediaEnsureDirectory(media);string jobs=Path.Combine(media,"jobs");MediaEnsureDirectory(jobs);
    if(MediaEntry(media,id,q))throw new IOException("Duplicate media");
-   string legacyMedia=LegacyMediaRoot(media);
-   if(legacyMedia!=null&&MediaAlreadyStored(Path.Combine(legacyMedia,"library"),id,q))throw new IOException("Duplicate legacy media");
    string lib=Path.Combine(media,"library");if(Directory.Exists(lib)){
     if(!MediaSafeDirectory(lib))throw new IOException("Media library");
     if(File.Exists(Path.Combine(lib,id+"-"+q,"video.mp4")))throw new IOException("Duplicate media");
@@ -2749,17 +2721,16 @@ internal static class NativeReadServer {
    var state=MediaJson(Path.Combine(job,"state.json"));if(TextVal(state,"state")!="cancelled")throw new IOException("native state contract");
    if(MediaDownloadName("bad: name","abcdefghijk","720")!="bad_ name [abcdefghijk-720].mp4"||MediaQuote("a b")!="\"a b\"")throw new IOException("native argument contract");
 #if NATIVE_ONLINE_PILOT
-   string legacy=Path.Combine(root,"TeacherToolsMedia"),legacyLib=Path.Combine(legacy,"library");
+   string outside=Path.Combine(root,"TeacherToolsMedia","library");
    string installedMedia=Path.Combine(root,"TeacherToolsWebView2OnlinePilotNative","hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1","local","TeacherToolsMedia");
-   MediaEnsureDirectory(legacyLib);MediaEnsureDirectory(installedMedia);
-   string oldFile=Path.Combine(legacyLib,"legacy-video.mp4");File.WriteAllBytes(oldFile,new byte[]{1,2,3,4});
-   var combined=MediaLibrary(installedMedia);
-   if(combined.Count!=1||!True(Val(Obj(combined[0]),"legacyReadOnly"))||!MediaEntry(installedMedia,Sha(Utf8.GetBytes("LEGACY-VIDEO.MP4")),"local"))throw new IOException("Legacy media read-only list");
+   MediaEnsureDirectory(outside);MediaEnsureDirectory(installedMedia);
+   string oldFile=Path.Combine(outside,"outside-video.mp4");File.WriteAllBytes(oldFile,new byte[]{1,2,3,4});
+   if(MediaLibrary(installedMedia).Count!=0||MediaEntry(installedMedia,Sha(Utf8.GetBytes("OUTSIDE-VIDEO.MP4")),"local"))throw new IOException("Outside media was discovered");
    string nativeLib=Path.Combine(installedMedia,"library");MediaEnsureDirectory(nativeLib);
-   File.WriteAllBytes(Path.Combine(nativeLib,"legacy-video.mp4"),new byte[]{5});
-   combined=MediaLibrary(installedMedia);
-   if(combined.Count!=1||True(Val(Obj(combined[0]),"legacyReadOnly"))||LongVal(Obj(combined[0]),"bytes")!=1||File.ReadAllBytes(oldFile).Length!=4)throw new IOException("Legacy media collision precedence");
-   Console.WriteLine("PASS installed native media library reads legacy video without copying or changing it, native duplicate takes precedence");
+   File.WriteAllBytes(Path.Combine(nativeLib,"outside-video.mp4"),new byte[]{5});
+   var current=MediaLibrary(installedMedia);
+   if(current.Count!=1||LongVal(Obj(current[0]),"bytes")!=1||File.ReadAllBytes(oldFile).Length!=4)throw new IOException("Native-only media inventory");
+   Console.WriteLine("PASS native media lists only current installation and leaves outside files unchanged");
 #endif
    // Repeated live book sessions retain only the two newest explicitly closed
    // sessions. Preserve unmarked, mismatched or still-open directories.
@@ -2818,8 +2789,6 @@ internal static class NativeReadServer {
     if(parent.HasExited||!String.Equals(parent.MainModule.FileName,System.Reflection.Assembly.GetExecutingAssembly().Location,StringComparison.OrdinalIgnoreCase))return 2;
     string media=Path.Combine(local,"TeacherToolsMedia"),lib=Path.Combine(media,"library"),play=Path.Combine(media,"playback"),session=Path.Combine(play,args[1]),id=args[2],q=args[3];
     if(!MediaSafeDirectory(media)||!MediaSafeDirectory(play)||!MediaSafeDirectory(session)||!MediaEntry(media,id,q))return 2;
-    bool native=false;foreach(var item in MediaLibrarySingle(media)){var d=Obj(item);if(TextVal(d,"id")==id&&TextVal(d,"quality")==q){native=true;break;}}
-    if(!native){string legacy=LegacyMediaRoot(media);if(legacy==null)return 2;lib=Path.Combine(legacy,"library");}
     if(!MediaSafeDirectory(lib))return 2;
     string file=null;
     if(q=="local"){
