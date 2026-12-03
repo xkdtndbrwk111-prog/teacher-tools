@@ -30,9 +30,19 @@ jobs:
           $media = Join-Path $root 'media'
           $job = Join-Path $root 'job'
           New-Item -ItemType Directory -Path $media,$job | Out-Null
-          $type = [Reflection.Assembly]::LoadFrom($exe).GetType('NativeReadServer', $true)
-          $method = $type.GetMethod('MediaInstallEngine', [Reflection.BindingFlags]'NonPublic,Static')
-          $engine = [string]$method.Invoke($null, [object[]]@($media,$job))
+          # Use a strongly typed CLR bridge; PowerShell reflection can wrap paths in PSObject.
+          Add-Type -TypeDefinition @'
+          public static class HojaEngineSmoke {
+              public static string Install(string exe, string media, string job) {
+                  var type = System.Reflection.Assembly.LoadFrom(exe).GetType("NativeReadServer", true);
+                  var method = type.GetMethod("MediaInstallEngine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                  if (method == null) throw new System.MissingMethodException("MediaInstallEngine");
+                  try { return (string)method.Invoke(null, new object[] { media, job }); }
+                  catch (System.Reflection.TargetInvocationException e) { throw e.InnerException ?? e; }
+              }
+          }
+          '@
+          $engine = [HojaEngineSmoke]::Install($exe,$media,$job)
           if ((Split-Path -Leaf $engine) -ne 'yt2026.10.26-deno2.9.4-ffmpeg9.0.2-essentials') { throw 'Unexpected engine identity' }
           foreach ($name in @('ffmpeg.exe','ffprobe.exe','yt-dlp.exe','deno.exe')) {
             if (!(Test-Path -LiteralPath (Join-Path $engine $name) -PathType Leaf)) { throw "Missing engine binary: $name" }
@@ -43,6 +53,6 @@ jobs:
             Write-Host ($version | Select-Object -First 1)
           }
           $before = (Get-Item -LiteralPath (Join-Path $engine 'ffmpeg.exe')).LastWriteTimeUtc
-          $again = [string]$method.Invoke($null, [object[]]@($media,$job))
+          $again = [HojaEngineSmoke]::Install($exe,$media,$job)
           if ($engine -cne $again -or $before -ne (Get-Item -LiteralPath (Join-Path $engine 'ffmpeg.exe')).LastWriteTimeUtc) { throw 'Engine cache reuse failed' }
           Write-Host 'PASS real upstream download, pinned SHA-256, native extraction, FFmpeg/FFprobe execution and installed engine reuse'
