@@ -30,6 +30,48 @@
   <script src="./feedback-board.js?v=fb-hub-1" defer></script>
   -->
   <script src="./usage-stats.js?v=launch-v2-standby" data-usage-display="usageStatsLine" defer></script>
+  <style>
+    /* Static pre-launch display; no metrics requests or recording. */
+    .usage-stats-preview {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px 0;
+      margin: 24px 2px 0;
+      font-size: 12px;
+      line-height: 1.8;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .usage-stats-preview .usage-group {
+      display: inline-flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      justify-content: center;
+      column-gap: 8px;
+      padding: 0 16px;
+    }
+    .usage-stats-preview .usage-group + .usage-group {
+      border-inline-start: 1px solid var(--line, #d8ded8);
+    }
+    .usage-stats-preview .usage-classroom { color: #376e47; }
+    .usage-stats-preview .usage-hoja { color: #2f5f94; }
+    .usage-stats-preview .usage-mini { color: #a3472e; }
+    .usage-stats-preview strong { font-weight: 700; }
+    .usage-stats-preview b { font-weight: 720; }
+    .usage-stats-preview .usage-standby {
+      flex-basis: 100%;
+      color: #68736e;
+      font-size: 11px;
+    }
+    #usageStatsLine:not([hidden]) + .usage-stats-preview { display: none; }
+    @media (max-width: 640px) {
+      .usage-stats-preview { flex-direction: column; }
+      .usage-stats-preview .usage-group { padding: 0 4px; }
+      .usage-stats-preview .usage-group + .usage-group { border-inline-start: 0; }
+    }
+  </style>
 </head>
 
 <body>
@@ -407,6 +449,24 @@
       </section>
 
       <p id="usageStatsLine" class="usage-stats-line" hidden></p>
+      <!-- Standby preview only. Keep launch metrics disabled until owner approval. -->
+      <section class="usage-stats-preview" aria-label="서비스 이용 현황 (집계 시작 전)">
+        <span class="usage-group usage-classroom">
+          <strong>교실매니저</strong>
+          <span>오늘 <b>0</b></span>
+          <span>누적 <b>0</b></span>
+        </span>
+        <span class="usage-group usage-hoja">
+          <strong>호자보드</strong>
+          <span>다운로드 <b>0</b></span>
+          <span>자동 업데이트 <b>0</b></span>
+        </span>
+        <span class="usage-group usage-mini">
+          <strong>미니게임</strong>
+          <span>실행 <b>0</b></span>
+        </span>
+        <span class="usage-standby">공식 공개 후 집계 예정</span>
+      </section>
 
     </main>
 
