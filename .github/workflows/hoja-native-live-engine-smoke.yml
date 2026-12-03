@@ -1,0 +1,58 @@
+name: HOJA native live engine install verification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hoja-native-live-engine-smoke.yml'
+      - 'tools/webview-lab/native-read-server.cs'
+permissions:
+  contents: read
+jobs:
+  live-engine:
+    if: github.head_ref == 'research/hoja-webview2-phase1'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile native online server and exercise real engine installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $root = Join-Path $env:RUNNER_TEMP ('hoja-live-engine-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $exe = Join-Path $root 'HOJA-Native-Server.exe'
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $source = (Resolve-Path -LiteralPath 'tools/webview-lab/native-read-server.cs').Path
+          & $csc /nologo /codepage:65001 /define:NATIVE_FIELD_PILOT,NATIVE_ONLINE_PILOT /target:exe /platform:x64 "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll $source
+          if ($LASTEXITCODE -ne 0) { throw 'Native server compile failed' }
+          $media = Join-Path $root 'media'
+          $job = Join-Path $root 'job'
+          New-Item -ItemType Directory -Path $media,$job | Out-Null
+          # Use a strongly typed CLR bridge; PowerShell reflection can wrap paths in PSObject.
+          Add-Type -TypeDefinition @'
+          public static class HojaEngineSmoke {
+              public static string Install(string exe, string media, string job) {
+                  var type = System.Reflection.Assembly.LoadFrom(exe).GetType("NativeReadServer", true);
+                  var method = type.GetMethod("MediaInstallEngine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                  if (method == null) throw new System.MissingMethodException("MediaInstallEngine");
+                  try { return (string)method.Invoke(null, new object[] { media, job }); }
+                  catch (System.Reflection.TargetInvocationException e) { throw e.InnerException ?? e; }
+              }
+          }
+          '@
+          $engine = [HojaEngineSmoke]::Install($exe,$media,$job)
+          if ((Split-Path -Leaf $engine) -ne 'yt2026.10.26-deno2.9.4-ffmpeg9.0.2-essentials') { throw 'Unexpected engine identity' }
+          foreach ($name in @('ffmpeg.exe','ffprobe.exe','yt-dlp.exe','deno.exe')) {
+            if (!(Test-Path -LiteralPath (Join-Path $engine $name) -PathType Leaf)) { throw "Missing engine binary: $name" }
+          }
+          foreach ($name in @('ffmpeg.exe','ffprobe.exe')) {
+            $version = & (Join-Path $engine $name) -version
+            if ($LASTEXITCODE -ne 0 -or ($version -join ' ') -notmatch 'version 9\.0\.2') { throw "Incorrect FFmpeg version: $name" }
+            Write-Host ($version | Select-Object -First 1)
+          }
+          $before = (Get-Item -LiteralPath (Join-Path $engine 'ffmpeg.exe')).LastWriteTimeUtc
+          $again = [HojaEngineSmoke]::Install($exe,$media,$job)
+          if ($engine -cne $again -or $before -ne (Get-Item -LiteralPath (Join-Path $engine 'ffmpeg.exe')).LastWriteTimeUtc) { throw 'Engine cache reuse failed' }
+          Write-Host 'PASS real upstream download, pinned SHA-256, native extraction, FFmpeg/FFprobe execution and installed engine reuse'

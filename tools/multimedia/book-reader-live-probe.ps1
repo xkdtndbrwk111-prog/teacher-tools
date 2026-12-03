@@ -37,13 +37,14 @@ if(!$state.closed -or !$state.bookmarkValid -or $state.saved -ne 125 -or $state.
 Write-Host 'PASS actual new Windows host process restores persisted page 125'
 
 
-# Fresh Korean-language profile: diagnostic only; never accepts terms or signs in.
+# Fresh profile with Korean host culture; production provider locale stays en-US.
+# All actual presentation, click, ESC and bookmark assertions still apply.
 $ko=Join-Path $env:RUNNER_TEMP ('tt-live-ko-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $ko | Out-Null
 $env:TT_LIVE_LANGUAGE='ko-KR'
 try{
  & $exe --live-probe $ko
  $code=$LASTEXITCODE
- Write-Host "WINDOWS_ANONYMOUS_KO_EXIT=$code"
- if($code -ne 0){throw 'Fresh Korean locale anonymous presentation not verified'}
+ Write-Host "WINDOWS_KOREAN_HOST_PRODUCTION_LOCALE_EXIT=$code"
+ if($code -ne 0){throw 'Fresh Korean host with shipping provider locale presentation not verified'}
 }finally{Remove-Item Env:TT_LIVE_LANGUAGE -ErrorAction SilentlyContinue}

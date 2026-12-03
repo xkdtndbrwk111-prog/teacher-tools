@@ -13,15 +13,18 @@ test('legacy ledger doubled exactly once, including historic payments and settin
  const raw=[{cls,at,type:'setting',enabled:true,cap:20,weeklyAmount:5},{cls,at,type:'grant',id:'s1',amount:3.5},{cls,at,type:'spend',id:'s1',amount:-.5,charge:'x'}].map(JSON.stringify).join('\n');
  const e=C.parse(raw),s=C.stateOf(e,cls);a.equal(s.balances.s1,6);a.equal(s.settings.cap,40);a.equal(s.settings.weeklyAmount,10);
  a.deepEqual(C.parse(e.map(x=>JSON.stringify(C.encodeEvent(x))).join('\n')),e);
- a.equal(C.DEFAULTS.weeklyAmount,10);a.equal(C.FLOOR,-6);
+ a.equal(C.DEFAULTS.weeklyAmount,10);a.equal(C.FLOOR,0);
  a.throws(()=>C.encodeEvent({amount:.5}));a.throws(()=>C.grant(s,{cls,students:[people[0]],amount:.5,at}));
 });
 test('single/multiplayer costs, old debit refund and no duplicate refund',()=>{
  const e=C.parse(JSON.stringify({cls,at,type:'spend',id:'s1',name:'s1',amount:-.5,charge:'old'}));
  const s=C.stateOf(e,cls);
  a.equal(C.priceFor(1),2);a.equal(C.priceFor(4),1);
- a.equal(C.spend(s,{cls,players:[people[0]],game:'solo',charge:'new',at}).events[0].amount,-2);
- a.equal(C.spend(s,{cls,players:people,game:'multi',charge:'new',at}).events[0].amount,-1);
+ a.equal(C.spend(s,{cls,players:[people[0]],game:'solo',charge:'new',at}).ok,false);
+ a.equal(C.spend(s,{cls,players:people,game:'multi',charge:'new',at}).ok,false);
+ const funded=C.stateOf(people.map(p=>({cls,id:p.id,type:'grant',amount:2})),cls);
+ a.equal(C.spend(funded,{cls,players:[people[0]],game:'solo',charge:'new',at}).events[0].amount,-2);
+ a.equal(C.spend(funded,{cls,players:people,game:'multi',charge:'new',at}).events[0].amount,-1);
  const refund=C.refund(e,{cls,charge:'old',at});a.equal(refund[0].amount,1);a.equal(C.refund([...e,...refund],{cls,charge:'old',at}).length,0);
  a.deepEqual(C.HOF_PRIZE,{1:2,2:1,3:1});
 });
@@ -59,4 +62,20 @@ test('coin disabled and cap respected, no duplicate after restart',()=>{
  const e=ledger();check(e,people.map(s=>s.id),'morning',now(8));check(e,people.map(s=>s.id),'afternoon',now(13));
  e.push({cls,at,type:'grant',id:'s1',amount:39});const paid=C.routineSettle(e,day(e),now(13,10));a.equal(paid.find(x=>x.id==='s1').amount,1);
  const disabled=[...e,{cls,at,type:'setting',enabled:false}];const out=C.routineSettle(disabled,day(disabled),now(13,10));a.equal(out.length,1);a.equal(out[0].coinEnabled,false);
+});
+
+test('Phase 9B new game spending has zero floor without rewriting historical balances or teacher corrections',()=>{
+ const roster={cls,students:people};
+ const charge='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002';
+ const seed=(x,y)=>[{cls,type:'setting',enabled:true},{cls,type:'grant',id:'s1',amount:x},{cls,type:'grant',id:'s2',amount:y}];
+ const pay=(events,ids,id=charge)=>C.checkedSpend(events,roster,{cls,ids,game:'solo',charge:id,at});
+ for(const n of [-3,0,1])a.equal(pay(seed(n,0),['s1']).ok,false);
+ const events=seed(2,1),debit=pay(events,['s1']);a.equal(debit.ok,true);
+ const paid=[...events,...debit.events];a.equal(C.balanceOf(C.stateOf(paid,cls),'s1'),0);
+ a.equal(pay(paid,['s1'],other).ok,false);a.equal(pay(paid,['s1']).duplicate,true);a.equal(pay(paid,['s1']).events.length,0);
+ const back=C.originalRefund(paid,charge,at);a.equal(C.balanceOf(C.stateOf([...paid,...back.events],cls),'s1'),2);
+ a.equal(C.originalRefund([...paid,...back.events],charge,at).events.length,0);
+ a.equal(pay(seed(1,0),['s1','s2']).ok,false);a.equal(pay(seed(1,1),['s1','s2']).events.length,2);
+ a.equal(C.balanceOf(C.stateOf(seed(-3,0),cls),'s1'),-3);
+ a.equal(C.grant(C.stateOf(seed(0,0),cls),{cls,students:[people[0]],amount:-2,source:'teacher',at}).results[0].balance,-2);
 });

@@ -1,0 +1,55 @@
+name: Phase 10 pinned installer repeat measurement
+on:
+  pull_request:
+    paths: ['.github/workflows/hoja-phase10-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hoja-phase10-pinned-measurement
+  cancel-in-progress: true
+jobs:
+  repeat:
+    if: github.head_ref == 'research/hoja-webview2-phase1' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download exact previously tested native installer archives
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          # Historical A/B experiment, not an assertion that future HEADs were benchmarked.
+          $items=@(
+            @{label='baseline';id='15668954009';sha='ab8aa4709b8c14ebac047d0eea93868f484697cb50dc7cff1261cff99cefe69c';source='7cfe48b858817e4c6c4ace792ba018030f3048d4'},
+            @{label='candidate';id='15670929870';sha='19a77136a50fe8bb83383074e6dc8832be71d885835834beb7ebfa59c619bf97';source='b7c1f0f0b54a659a43d0178b58838a79a7f67640'}
+          )
+          foreach($item in $items){
+            $archive=Join-Path $env:RUNNER_TEMP ('phase10-'+$item.label+'.zip')
+            $dest=Join-Path $env:RUNNER_TEMP ('phase10-'+$item.label)
+            $url="https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($item.id)/zip"
+            & curl.exe --fail --silent --show-error --location --retry 2 --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/vnd.github+json' --output $archive $url
+            if($LASTEXITCODE -ne 0){throw 'Pinned artifact download failed'}
+            if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $item.sha){throw 'Pinned archive digest mismatch'}
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive,$dest)
+            $manifest=Get-Content -LiteralPath (Join-Path $dest 'manifest.json') -Raw|ConvertFrom-Json
+            if($manifest.source -cne $item.source -or $manifest.profile -cne 'online'){throw 'Pinned manifest source/profile mismatch'}
+            if(!(Test-Path -LiteralPath (Join-Path $dest 'Setup.exe'))){throw 'Pinned installer missing'}
+            Write-Host ('PASS pinned artifact '+$item.id+' source '+$item.source)
+          }
+      - name: Repeat eight counterbalanced CPU and memory measurements
+        shell: powershell
+        run: tools/webview-lab/phase10-perf-probe.ps1 -Baseline (Join-Path $env:RUNNER_TEMP 'phase10-baseline') -Candidate (Join-Path $env:RUNNER_TEMP 'phase10-candidate') -Output (Join-Path $env:RUNNER_TEMP 'phase10-pinned-perf.json')
+      - name: Preserve raw evidence, not a release
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Phase10-pinned-repeat-evidence
+          path: ${{ runner.temp }}/phase10-pinned-perf.json
+          if-no-files-found: warn
+          retention-days: 30
