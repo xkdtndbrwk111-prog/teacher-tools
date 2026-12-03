@@ -2,7 +2,8 @@
 (function(root){
  'use strict';
  const COIN_UNIT=2;
- const FLOOR=-6;
+ // New game spending may never create debt; historical events and teacher corrections are unchanged.
+ const FLOOR=0;
  const DEFAULTS=Object.freeze({enabled:false,cap:40,weeklyOn:true,weeklyAmount:10,weeklyDay:1});
  const REFUND_MS=10000;
  // Keep the append-only disk ledger in the legacy denomination. All public domain
