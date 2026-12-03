@@ -25,7 +25,6 @@ internal sealed class NativeUpdateKernel {
  static bool VersionValid(string s){return Match(s,@"\A[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}\z");}
  static bool ProgramPath(string s){
   if(s==null||s.Contains("..")||!Match(s,@"\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z"))return false;
-  if(s=="bin/HOJA-Migration.exe"||s=="bin/HOJA-Legacy-Export.exe"||s=="bin/migration-transfer.js")return true;
   if(Match(s,@"\Abin/(HOJA-Native-(Server|Launch-Lab)\.exe|Microsoft\.Web\.WebView2\.(Core|WinForms)\.dll|WebView2Loader\.dll|LICENSE[^/]*|ThirdPartyNotices[^/]*)\z"))return true;
   const string prefix="local/TeacherToolsLocal/";
   if(!s.StartsWith(prefix,StringComparison.Ordinal))return false;
@@ -218,13 +217,12 @@ internal sealed class NativeUpdateKernel {
    string exe=Path.Combine(root,"bin","HOJA-Native-Server.exe"),book=Path.Combine(root,"local","TeacherToolsLocal","asset-book-reader-host.zip");
    byte[] fixedBytes=Encoding.UTF8.GetBytes("immutable native baseline");
    File.WriteAllBytes(exe,fixedBytes);File.WriteAllBytes(book,fixedBytes);
-   string[] migrationFiles={"bin/HOJA-Migration.exe","bin/HOJA-Legacy-Export.exe","bin/migration-transfer.js"};
-   foreach(string name in migrationFiles){Require(ProgramPath(name)&&!MutablePath(name),"Migration helper must be immutable");File.WriteAllBytes(Path.Combine(root,name.Replace('/',Path.DirectorySeparatorChar)),fixedBytes);}
+    foreach(string name in new[]{"bin/HOJA-Migration.exe","bin/HOJA-Legacy-Export.exe","bin/migration-transfer.js"})Require(!ProgramPath(name)&&!MutablePath(name),"Retired helper must be rejected");
    byte[] oldProgram=Encoding.UTF8.GetBytes("old native bytes"),newProgram=Encoding.UTF8.GetBytes("new native bytes"),oldRelease=Encoding.UTF8.GetBytes("{\"version\":\"1.66.43\"}"),newRelease=Encoding.UTF8.GetBytes("{\"version\":\"1.66.44\"}");
    File.WriteAllBytes(p,oldProgram);File.WriteAllBytes(r,oldRelease);File.WriteAllText(data,"classroom-sentinel");
    using(var rsa=new RSACryptoServiceProvider(2048)){
     rsa.PersistKeyInCsp=false;
-    var inventory=new List<string>{program,release,fixedExe,fixedBook};inventory.AddRange(migrationFiles);
+     var inventory=new List<string>{program,release,fixedExe,fixedBook};
     var k=new NativeUpdateKernel(root,inventory);
     Require(!ProgramPath(@"bin/LICENSE\seating.json")&&!ProgramPath("local/TeacherToolsLocal/seating.json"),"Unsafe program path accepted");
     var files=new List<object>{new Dictionary<string,object>{{"path",program},{"sha256",Hash(newProgram)},{"bytes",newProgram.Length}},new Dictionary<string,object>{{"path",release},{"sha256",Hash(newRelease)},{"bytes",newRelease.Length}}};
@@ -245,9 +243,8 @@ internal sealed class NativeUpdateKernel {
      fixedEntry["sha256"]=Hash(fixedBytes);fixedEntry["bytes"]=fixedBytes.Length;
     }
     Require(!Directory.Exists(k.tx)&&FileHash(exe)==Hash(fixedBytes)&&FileHash(book)==Hash(fixedBytes),"Fixed executable or book bundle changed");
-    foreach(string name in migrationFiles)Require(FileHash(Path.Combine(root,name.Replace('/',Path.DirectorySeparatorChar)))==Hash(fixedBytes),"Migration helper changed");
     Console.WriteLine("PASS signed native binary and book bundle changes rejected");
-    Console.WriteLine("PASS signed migration helper changes rejected");
+     Console.WriteLine("PASS retired helper paths rejected");
     var bad=Json().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(good));byte[] sig=Convert.FromBase64String((string)bad["signature"]);sig[0]^=1;bad["signature"]=Convert.ToBase64String(sig);
     reject(()=>k.Prepare(Encoding.UTF8.GetBytes(Json().Serialize(bad)),key,"1.66.43",fetch));
     using(var wrong=new RSACryptoServiceProvider(2048)){wrong.PersistKeyInCsp=false;reject(()=>k.Prepare(good,wrong.ToXmlString(false),"1.66.43",fetch));}
