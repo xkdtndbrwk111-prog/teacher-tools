@@ -2510,7 +2510,7 @@ internal static class NativeReadServer {
   for(Exception e=ex;e!=null;e=e.InnerException){var w=e as WebException;var response=w==null?null:w.Response as HttpWebResponse;if(response!=null&&(response.StatusCode==HttpStatusCode.NotFound||response.StatusCode==HttpStatusCode.Gone))return true;}
   return false;
  }
- static sealed class MediaSourceUnavailableException : IOException {
+ sealed class MediaSourceUnavailableException : IOException {
   public MediaSourceUnavailableException(string component,Exception inner=null):base("engine source missing: "+component,inner){}
  }
  static string MediaMissingReceipt(MediaPin pin){return "missing-"+pin.Hash+".json";}
