@@ -2510,7 +2510,11 @@ internal static class NativeReadServer {
   for(Exception e=ex;e!=null;e=e.InnerException){var w=e as WebException;var response=w==null?null:w.Response as HttpWebResponse;if(response!=null&&(response.StatusCode==HttpStatusCode.NotFound||response.StatusCode==HttpStatusCode.Gone))return true;}
   return false;
  }
- static string MediaCachedPin(string cache,MediaPin pin,string job,int index){
+ static sealed class MediaSourceUnavailableException : IOException {
+  public MediaSourceUnavailableException(string component,Exception inner=null):base("engine source missing: "+component,inner){}
+ }
+ static string MediaMissingReceipt(MediaPin pin){return "missing-"+pin.Hash+".json";}
+ static string MediaCachedPin(string cache,MediaPin pin,string job,int index,Action<MediaPin,string,string,int> receive=null){
   string verified=Path.Combine(cache,pin.Name),part=verified+".part";
   if(File.Exists(verified)){
    if(!MediaSafeFile(verified))throw new IOException("engine cache integrity");
@@ -2521,11 +2525,17 @@ internal static class NativeReadServer {
    MediaCancel(job);
    if(File.Exists(part)&&!MediaSafeFile(part))throw new IOException("engine cache integrity");
    if(!MediaVerifiedPin(part,pin)){
+    // A verified archive or partial always wins over a missing-source receipt. A changed pin uses a new receipt key.
+    string receipt=Path.Combine(cache,MediaMissingReceipt(pin));
+    if(MediaSafeFile(receipt)&&new FileInfo(receipt).Length<=4096){var m=MediaJson(receipt);if(m!=null&&TextVal(m,"hash")==pin.Hash&&TextVal(m,"repo")==pin.Repo&&TextVal(m,"tag")==pin.Tag&&TextVal(m,"name")==pin.Name)throw new MediaSourceUnavailableException(pin.Component);}
     try{
-     MediaInstallState(job,pin,index,"connect");MediaReceivePin(pin,part,job,index);
+     MediaInstallState(job,pin,index,"connect");if(receive==null)MediaReceivePin(pin,part,job,index);else receive(pin,part,job,index);
     }catch(Exception ex){
      MediaCancel(job);
-     if(MediaSourceMissing(ex))throw new IOException("engine source missing: "+pin.Component,ex);
+     if(MediaSourceMissing(ex)||ex is MediaSourceUnavailableException){
+      MediaWrite(cache,MediaMissingReceipt(pin),new Dictionary<string,object>{{"hash",pin.Hash},{"repo",pin.Repo},{"tag",pin.Tag},{"name",pin.Name}});
+      throw new MediaSourceUnavailableException(pin.Component,ex);
+     }
      if(!(ex is IOException||ex is WebException||ex is AggregateException))throw;
      // A rejected range must restart, rather than repeat the same invalid range.
      if(ex.ToString().IndexOf("416",StringComparison.OrdinalIgnoreCase)>=0||ex.Message.IndexOf("resume range",StringComparison.OrdinalIgnoreCase)>=0){
@@ -2569,15 +2579,20 @@ internal static class NativeReadServer {
    string cache=Path.Combine(root,"cache-"+MediaCacheId);MediaEnsureDirectory(cache);
    string stage=Path.Combine(root,"stage-"+Guid.NewGuid().ToString("N"));MediaEnsureDirectory(stage);
    try{
+    var missing=new List<string>();
     for(int i=0;i<MediaPins.Length;i++){
      var pin=MediaPins[i];int index=i+1;MediaCancel(job);
-     string archive=MediaCachedPin(cache,pin,job,index);
+     string archive;
+     try{archive=MediaCachedPin(cache,pin,job,index);}catch(MediaSourceUnavailableException){missing.Add(pin.Component);continue;}
      MediaCancel(job);MediaInstallState(job,pin,index,"verify");
      if(!MediaVerifiedPin(archive,pin))throw new IOException("engine archive integrity");
      if(pin.Name.EndsWith(".zip",StringComparison.Ordinal)){MediaInstallState(job,pin,index,"extract");MediaExtractPin(archive,stage,pin,job);}
      else File.Copy(archive,Path.Combine(stage,pin.Name),false);
     }
-    MediaCancel(job);MediaInstallState(job,MediaPins[2],3,"finalize");
+    MediaCancel(job);
+    // Keep verified archives for later installation, but never publish an incomplete engine or bypass FFprobe.
+    if(missing.Count>0)throw new MediaSourceUnavailableException(String.Join(", ",missing.ToArray()));
+    MediaInstallState(job,MediaPins[2],3,"finalize");
     var files=new List<object>();foreach(string name in MediaEngineFiles)files.Add(new Dictionary<string,object>{{"name",name},{"sha",MediaHashFile(Path.Combine(stage,name))}});
     MediaWrite(stage,"manifest.json",new Dictionary<string,object>{{"id",MediaEngineId},{"files",files}});
     MediaEngineVerify(stage);MediaCancel(job);Directory.Move(stage,target);MediaEngineVerify(target);return target;
@@ -2720,7 +2735,13 @@ internal static class NativeReadServer {
    }
    if(MediaCacheId!=MediaPreviousEngineId||MediaEngineId==MediaPreviousEngineId||MediaPins[2].Repo!="GyanD/codexffmpeg"||MediaPins[2].Tag!="9.0.2")throw new IOException("native stable engine pin/cache contract");
    if(MediaNativeError(job,"install",new IOException("engine source missing: FFmpeg"))!="engine_source_missing")throw new IOException("native missing source classification");
-   Console.WriteLine("PASS native pinned cache promotion/reuse and strict resume ranges; stable FFmpeg release and missing source classification");
+   string missingCache=Path.Combine(root,"missing-cache");MediaEnsureDirectory(missingCache);int calls=0;
+   Action<MediaPin,string,string,int> unavailable=(p,a,j,i)=>{calls++;throw new MediaSourceUnavailableException(p.Component);};
+   for(int i=0;i<2;i++){bool rejected=false;try{MediaCachedPin(missingCache,fake,job,2,unavailable);}catch(MediaSourceUnavailableException){rejected=true;}if(!rejected)throw new IOException("native missing source accepted");}
+   if(calls!=1||!MediaSafeFile(Path.Combine(missingCache,MediaMissingReceipt(fake))))throw new IOException("native missing source repeated");
+   File.Copy(archive,Path.Combine(missingCache,fake.Name)+".part");
+   if(!MediaVerifiedPin(MediaCachedPin(missingCache,fake,job,2,unavailable),fake)||calls!=1)throw new IOException("native missing source overrides verified cache");
+   Console.WriteLine("PASS native pinned cache promotion/reuse and strict resume ranges; stable FFmpeg release and missing source classification; persistent 404 skip and cache override");
    File.WriteAllText(Path.Combine(job,"cancel"),"1");bool cancelled=false;
    try{MediaCancel(job);}catch(OperationCanceledException){cancelled=true;}
    if(!cancelled)throw new IOException("native cancellation");
