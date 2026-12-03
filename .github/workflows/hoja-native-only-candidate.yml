@@ -1,0 +1,43 @@
+name: HOJA native-only installer candidate
+on:
+  push:
+    branches: ['candidate/native-only-20261203']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-only:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and stage native-only installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $package=Join-Path $env:RUNNER_TEMP 'HOJA-NativeOnly'
+          tools/webview-lab/field-pilot-build.ps1 -OnlineCandidate -Output $package
+          foreach($name in @('HOJA-Migration.exe','HOJA-Legacy-Export.exe','migration-transfer.js')){
+            if(Test-Path -LiteralPath (Join-Path $package ('payload/bin/'+$name))){throw "Retired helper packaged: $name"}
+          }
+          $manifest=Get-Content -LiteralPath (Join-Path $package 'manifest.json') -Raw|ConvertFrom-Json
+          foreach($entry in $manifest.files){
+            $f=Join-Path $package ('payload/'+$entry.path)
+            if((Get-Item -LiteralPath $f).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256){throw "Inventory mismatch: $($entry.path)"}
+          }
+      - name: Native installer lifecycle and data preservation
+        shell: powershell
+        run: tools/webview-lab/online-native-start-test.ps1 -Package (Join-Path $env:RUNNER_TEMP 'HOJA-NativeOnly')
+      - name: Upload native-only research artifact (not background integration or production)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: HOJA-NativeOnly-RESEARCH-NOT-RELEASE
+          path: |
+            ${{ runner.temp }}/HOJA-NativeOnly/Setup.exe
+            ${{ runner.temp }}/HOJA-NativeOnly/manifest.json
+            ${{ runner.temp }}/HOJA-NativeOnly/payload/
+            ${{ runner.temp }}/HOJA-NativeOnly/READ-ME.md
+          if-no-files-found: error
+          retention-days: 14
