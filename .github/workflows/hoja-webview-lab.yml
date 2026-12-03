@@ -19,6 +19,8 @@ jobs:
           ref: 941a25ed5a5f26994670664bbdd31fa251a188e8
           path: phase10-baseline
           persist-credentials: false
+      - name: Verify idle sprite and emote rendering contract
+        run: node tools/webview-lab/phase10-render-test.cjs
       - name: Build exact Phase 9 baseline and current research candidate
         shell: powershell
         run: |

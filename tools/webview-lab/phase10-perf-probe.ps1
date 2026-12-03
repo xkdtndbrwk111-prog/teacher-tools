@@ -49,9 +49,9 @@ function Run-Probe([string]$Package,[string]$Label,[int]$Round){
   $last=Snapshot $p.Id
   $elapsed=$watch.Elapsed.TotalSeconds
   $shared=@($first.Keys|Where-Object {$last.ContainsKey($_)})
-  $cpu=0.0;foreach($key in $shared){$cpu+=$last[$key].cpu-$first[$key].cpu}
+  $cpu=0.0; $deltas=@();foreach($key in $shared){$delta=$last[$key].cpu-$first[$key].cpu;$cpu+=$delta;$deltas+=[pscustomobject]@{name=$last[$key].name;cpuSeconds=$delta;cpuOneCorePct=[Math]::Round(100*$delta/$elapsed,2);privateBytes=$last[$key].privateBytes;workingBytes=$last[$key].workingBytes}}
   $stable=$shared.Count -eq $first.Count -and $shared.Count -eq $last.Count
-  $row=[pscustomobject]@{variant=$Label;round=$Round;freshInstallAndCloseMs=$freshMs;warmReadyMs=$warmMs;sampleSeconds=$elapsed;stableProcessSet=$stable;processCount=$last.Count;logicalProcessors=[Environment]::ProcessorCount;cpuOneCorePct=[Math]::Round(100*$cpu/$elapsed,2);privateBytes=($last.Values|Measure-Object privateBytes -Sum).Sum;workingBytes=($last.Values|Measure-Object workingBytes -Sum).Sum;width=$bounds.Width;height=$bounds.Height;processes=@($last.Values);scope='isolated default board; short idle sample; not classroom soak'}
+  $row=[pscustomobject]@{variant=$Label;round=$Round;freshInstallAndCloseMs=$freshMs;warmReadyMs=$warmMs;sampleSeconds=$elapsed;stableProcessSet=$stable;processCount=$last.Count;logicalProcessors=[Environment]::ProcessorCount;cpuOneCorePct=[Math]::Round(100*$cpu/$elapsed,2);privateBytes=($last.Values|Measure-Object privateBytes -Sum).Sum;workingBytes=($last.Values|Measure-Object workingBytes -Sum).Sum;width=$bounds.Width;height=$bounds.Height;processes=@($last.Values);processDeltas=$deltas;scope='isolated default board; short idle sample; not classroom soak'}
   if($first.Count -lt 3 -or $last.Count -lt 3){throw 'Owned process tree missing'}
   $rows.Add($row)
   Write-Host ('PHASE10 PERF '+($row|ConvertTo-Json -Depth 6 -Compress))

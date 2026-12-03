@@ -146,5 +146,21 @@
   {
     "old": "setInterval(()=>cloudTick(performance.now()),80);",
     "new": "// Keep only one outstanding cloud timer; slow down while the board is covered.\n function scheduleCloudTick(){setTimeout(()=>{cloudTick(performance.now());scheduleCloudTick()},window.ttMediaFocusActive?.()?250:80)}\n scheduleCloudTick();"
+  },
+  {
+    "old": " function emoteAt(name,x,y){const c=emo[name];if(!c){pop.hidden=true;return}const p=pop.getContext('2d');p.clearRect(0,0,18,18);p.drawImage(c,0,0);pop.style.left=snap(x)+'px';pop.style.top=snap(y)+'px';pop.hidden=false;pop.classList.remove('bounce');void pop.offsetWidth;pop.classList.add('bounce')}",
+    "new": " let lastEmoteCanvas=null,lastHojaCanvas=null,lastHojaFace=null;\n function setPixelPosition(el,x,y){\n  const left=snap(x)+'px',top=snap(y)+'px';\n  if(el.style.left!==left)el.style.left=left;\n  if(el.style.top!==top)el.style.top=top;\n }\n function drawHojaIfChanged(c,face){\n  const right=face>0;\n  if(lastHojaCanvas===c&&lastHojaFace===right)return;\n  g.clearRect(0,0,64,64);g.save();if(right){g.translate(64,0);g.scale(-1,1)}g.drawImage(c,0,0);g.restore();\n  lastHojaCanvas=c;lastHojaFace=right;\n }\n // Speech emotes retain their bounce. The sleeping indicator is deliberately static.\n function emoteAt(name,x,y,bounce=true){\n  const c=emo[name];if(!c){pop.hidden=true;return}\n  if(lastEmoteCanvas!==c){const p=pop.getContext('2d');p.clearRect(0,0,18,18);p.drawImage(c,0,0);lastEmoteCanvas=c}\n  setPixelPosition(pop,x,y);if(pop.hidden)pop.hidden=false;\n  if(bounce){pop.classList.remove('bounce');void pop.offsetWidth;pop.classList.add('bounce')}\n  else if(pop.classList.contains('bounce'))pop.classList.remove('bounce');\n }"
+  },
+  {
+    "old": "  g.clearRect(0,0,64,64);g.save();if(st.face>0){g.translate(64,0);g.scale(-1,1)}g.drawImage(c,0,0);g.restore();\n  cv.style.left=snap(st.x)+'px';cv.style.top=snap(st.feet-61*S)+'px';",
+    "new": "  drawHojaIfChanged(c,st.face);\n  setPixelPosition(cv,st.x,st.feet-61*S);"
+  },
+  {
+    "old": "emoteAt('sleeps',h.x+(st.face<0?-6*S:10*S),st.feet-40*S+(SLEEPTOP[i]-SLEEPTOP[0])*S);pop.classList.remove('bounce')",
+    "new": "emoteAt('sleeps',h.x+(st.face<0?-6*S:10*S),st.feet-40*S+(SLEEPTOP[i]-SLEEPTOP[0])*S,false)"
+  },
+  {
+    "old": "cv.hidden=hide;if(hide){return}",
+    "new": "if(cv.hidden!==hide)cv.hidden=hide;if(hide){return}"
   }
 ]
