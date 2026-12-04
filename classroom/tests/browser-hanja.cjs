@@ -175,6 +175,22 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   assert.equal(participantsSeen.size,2);
   await page.locator('#endGame').click();
   pass('Two students each receive four distinct questions, duplicate imports do not add capacity, and shortage blocks start');
+  await page.locator('#perStudent').fill('2');
+  await page.locator('#perStudent').press('Tab');
+  await page.locator('#start').click();
+  const adjacent=new Set();
+  for(let student=1;student<=2;student++)for(let i=1;i<=2;i++){
+    await page.waitForFunction(([student,i])=>document.querySelector('#progress').textContent.includes('학생 '+student+'/2')&&document.querySelector('#questionCounter').textContent==='문제 '+i+' / 2',[student,i]);
+    const prompt=await page.locator('#questionPrompt').textContent();
+    assert(!adjacent.has(prompt),'Adjacent students received the same question: '+prompt);
+    adjacent.add(prompt);
+    await page.locator('#reveal').click();
+    await page.locator('#correct').click();
+  }
+  await page.waitForFunction(()=>document.querySelector('#progress').textContent.includes('수업 완료'));
+  await page.locator('#endGame').click();
+  assert.equal(adjacent.size,4);
+  pass('Adjacent students receive disjoint questions whenever enough entries exist');
   const savedRoster=await page.evaluate(key=>localStorage.getItem(key),rosterKey);
   const savedHanja=await page.evaluate(key=>localStorage.getItem(key),dataKey);
   await house.click();
