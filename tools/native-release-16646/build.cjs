@@ -52,7 +52,7 @@ vm.runInContext(read('function ttRankSpecialSubjects(',' function refresh(){')+'
 const rank=(rows,selected=[])=>Array.from(c.rank(rows===null?null:{rows:rows.map(cells=>({cells}))},new Set(selected)));
 assert.deepEqual(rank([['영어','수학','수학','국어','영어'],['수학','영어','국어','수학','체육(꿈)']]),['수학','영어','국어','체육(꿈)']);
 assert.deepEqual(rank([['영어','국어','수학']]),['국어','수학','영어']);
-assert.deepEqual(rank([[' 영어\\n준비물','영어','—','',null,'체육(꿈)','체육(다)']],['과학']),['영어','체육(꿈)','체육(다)','과학']);
+assert.deepEqual(rank([[' 영어\n준비물','영어','—','',null,'체육(꿈)','체육(다)']],['과학']),['영어','체육(꿈)','체육(다)','과학']);
 assert.deepEqual(rank(null,['영어','국어']),['국어','영어']);
 assert.deepEqual(rank(null),[]);
 assert.deepEqual(rank([['영어','수학','수학']],['영어']),['수학','영어']);
