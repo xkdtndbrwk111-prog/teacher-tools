@@ -104,7 +104,10 @@ jobs:
           python tools/native-release-16645/release.py $d stage
           if($LASTEXITCODE -ne 0){throw 'independent stage'}
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          & $csc /nologo /target:exe /main:ExactNativeUpdateTest /r:System.Web.Extensions.dll "/out:$d/kernel-test.exe" native-source/tools/webview-lab/native-update-kernel.cs tools/native-release-16645/ExactNativeUpdateTest.cs
+          $kernelSource=(Resolve-Path -LiteralPath 'native-source\tools\webview-lab\native-update-kernel.cs').Path
+          $harnessSource=(Resolve-Path -LiteralPath 'tools\native-release-16645\ExactNativeUpdateTest.cs').Path
+          $outFile=Join-Path $d 'kernel-test.exe'
+          & $csc /nologo /target:exe /main:ExactNativeUpdateTest /r:System.Web.Extensions.dll "/out:$outFile" $kernelSource $harnessSource
           if($LASTEXITCODE -ne 0){throw 'kernel compile'}
           & "$d/kernel-test.exe" "$d/base/payload" "$d/base/manifest.json" "$d/candidate/unsigned-native-v1/payload.json" "$d/signed.json" "native-source/tools/r8-publisher/public-key.xml" "$d/candidate/unsigned-native-v1/blobs"
           if($LASTEXITCODE -ne 0){throw 'exact signed update test'}
