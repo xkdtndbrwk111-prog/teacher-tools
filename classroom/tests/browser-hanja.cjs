@@ -140,6 +140,41 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     assert.ok(layout.svgWidth>=23.5,'House icon matches Classroom Manager 24px: '+width);
     assert.ok(Math.abs(layout.brandFont-22)<0.1,'Hanja title matches Classroom Manager actual 22px: '+width);
   }
+  // Exercise the real UI using a high-weight entry and a duplicate imported row.
+  await page.evaluate(key=>{
+    const state=JSON.parse(localStorage.getItem(key));
+    state.entries=[['山','뫼','산',100],['水','물','수',1],['火','불','화',1],['木','나무','목',1],['山','뫼','산',80]].map(([text,meaning,reading,weight],i)=>({id:'test-'+i,type:'single',text,meaning,reading,weight,enabled:true}));
+    state.settings={target:'single',direction:'forward',mode:'manual',gameMode:'normal',perStudent:5,choices:4};
+    localStorage.setItem(key,JSON.stringify(state));
+  },dataKey);
+  await page.reload();
+  await page.locator('[data-panel=questions]').click();
+  await page.locator('#includeAllStudents').click();
+  await page.locator('#start').click();
+  await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('중복 없이 출제할 수 있는 문제는 4개'));
+  assert(await page.locator('#manager').isVisible(),'Insufficient unique pool must prevent start');
+  await page.locator('#perStudent').fill('4');
+  await page.locator('#perStudent').press('Tab');
+  await page.locator('#start').click();
+  await page.locator('#game').waitFor({state:'visible'});
+  const participantsSeen=new Set();
+  for(let student=1;student<=2;student++){
+    const prompts=new Set();
+    for(let i=1;i<=4;i++){
+      await page.waitForFunction(([student,i])=>document.querySelector('#progress').textContent.includes('학생 '+student+'/2')&&document.querySelector('#questionCounter').textContent==='문제 '+i+' / 4',[student,i]);
+      const prompt=await page.locator('#questionPrompt').textContent();
+      assert(!prompts.has(prompt),'Same student received a repeated Hanja: '+prompt);
+      prompts.add(prompt);
+      await page.locator('#reveal').click();
+      await page.locator('#correct').click();
+    }
+    participantsSeen.add(student);
+    assert.equal(prompts.size,4);
+  }
+  await page.waitForFunction(()=>document.querySelector('#progress').textContent.includes('수업 완료'));
+  assert.equal(participantsSeen.size,2);
+  await page.locator('#endGame').click();
+  pass('Two students each receive four distinct questions, duplicate imports do not add capacity, and shortage blocks start');
   const savedRoster=await page.evaluate(key=>localStorage.getItem(key),rosterKey);
   const savedHanja=await page.evaluate(key=>localStorage.getItem(key),dataKey);
   await house.click();
