@@ -58,17 +58,16 @@ function renderWeek(d){`);
  void resetAction();`+s.slice(finish+4);
  one('"x":230,"y":0,"w":250,"h":176,"cols":4,', '"x":-75,"y":0,"w":250,"h":176,"cols":4,');
  const extra=`<style id="tt-special-subject-style">
- #week .schedule td:has(>.tt-special-tag){position:relative;padding-inline:1.08em!important}
- #week .schedule .tt-special-subject{color:inherit;font-weight:inherit}
- #week .schedule .tt-special-tag{position:absolute;inset-inline-end:.16em;top:50%;transform:translateY(-50%);display:block;margin:0;padding:0;font-size:.42em;font-weight:500;line-height:1.05;white-space:nowrap;color:inherit;opacity:.67;border:0;pointer-events:none}
- #week .schedule td.current .tt-special-tag{color:inherit;opacity:.8}
+ .schedule .tt-special-subject{color:color-mix(in srgb,var(--text,#333) 65%,#7464bf 35%);font-weight:750}
+ .schedule .tt-special-tag{display:inline-block;margin-inline-start:.24em;padding:0 .28em;border-radius:.35em;font-size:.66em;line-height:1.35;color:inherit;border:1px solid currentColor;opacity:.78;vertical-align:middle}
+ .schedule td.current .tt-special-subject,.schedule td.current .tt-special-tag{color:inherit}
  #ttSpecialChoices{display:flex;flex-wrap:wrap;gap:8px 14px}#ttSpecialChoices label{display:inline-flex;align-items:center;gap:5px}
  </style><script>
  (()=>{const pane=document.querySelector('.settings-pane[data-pane="lesson"]');if(!pane)return;
  const section=document.createElement('section');section.className='settings-section';section.innerHTML='<h3>교과시간 지정</h3><p class="sub">선택한 과목은 수업 예고와 미니게임 종료를 1분 앞당깁니다. 시간표 시각은 바뀌지 않습니다.</p><div id="ttSpecialChoices"></div><p class="sub" id="ttSpecialInfo"></p>';pane.append(section);
  const choices=section.querySelector('#ttSpecialChoices'),info=section.querySelector('#ttSpecialInfo');let signature='';
- function ttRankSpecialSubjects(week,selected){const counts=new Map([...selected].map(name=>[name,0]));for(const row of week?.rows||[])for(const value of row.cells||[]){const name=ttSubjectName(value);if(name&&name!=='—')counts.set(name,(counts.get(name)||0)+1)}return [...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||a.localeCompare(b,'ko'))}
- function refresh(){const list=ttRankSpecialSubjects(lastWeek,ttSpecialSubjects);const next=JSON.stringify([list,[...ttSpecialSubjects].sort()]);if(next===signature)return;signature=next;choices.replaceChildren();
+ function refresh(){const names=new Set(ttSpecialSubjects);for(const row of lastWeek?.rows||[])for(const value of row.cells||[]){const name=ttSubjectName(value);if(name&&name!=='—')names.add(name)}
+ const list=[...names].sort((a,b)=>a.localeCompare(b,'ko'));const next=JSON.stringify([list,[...ttSpecialSubjects].sort()]);if(next===signature)return;signature=next;choices.replaceChildren();
  for(const name of list){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.style.width='auto';input.checked=ttSpecialSubjects.has(name);label.append(input,document.createTextNode(name));choices.append(label);
  input.onchange=()=>{const copy=new Set(ttSpecialSubjects);if(input.checked)copy.add(name);else copy.delete(name);try{localStorage.setItem(ttSpecialSubjectKey,JSON.stringify([...copy]));ttSpecialSubjects=copy;signature='';refresh();if(lastWeek)renderWeek(lastWeek)}catch{input.checked=ttSpecialSubjects.has(name);info.textContent='교과 설정 저장 실패'}}}
  info.textContent=list.length?(ttSpecialSubjects.size?'지정: '+[...ttSpecialSubjects].join(', '):'지정된 과목 없음'):'시간표가 확인되면 과목을 선택할 수 있습니다.'}
