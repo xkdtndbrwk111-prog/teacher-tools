@@ -58,11 +58,13 @@ test("new SQL initializes zero and denies anonymous writes before release",()=>{
  assert.match(privacy,/revoke execute on function public.get_launch_metrics_v2\(\) from public, anon, authenticated;/i);
 });
 
-test("official Hoja download is not linked before launch",()=>{
+test("Hoja hub links only to the public install-info page, not a direct download",()=>{
  const hub=read("hub.js");
- assert.match(hub,/id:\s*"dashboard"/);
- assert.match(hub,/url:\s*null,\s*\/\/ Stable release only/);
- assert.match(hub,/download:\s*false/);
+ const card=hub.slice(hub.indexOf('id: "dashboard"'),hub.indexOf('id: "mario-game"'));
+ assert.match(card,/^id:\s*"dashboard"/);
+ assert.match(card,/url:\s*"\.\/hoja-board\/"/);
+ assert.match(card,/download:\s*false/);
+ assert.doesNotMatch(card,/url:\s*"[^"]*\.(zip|exe)"/i);
  assert.ok(hub.includes("TTLaunchMetrics?.recordOfficialDownload?.()"));
 });
 

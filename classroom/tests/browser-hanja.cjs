@@ -118,7 +118,7 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   assert.deepEqual(await page.locator('.hanja-header-modes [data-type]').evaluateAll(nodes=>nodes.map(x=>x.dataset.type)),['single','word']);
   const house=page.locator('#hanja-workshop-home-link');
   assert.equal(await house.getAttribute('href'),'../');
-  assert.equal(await house.getAttribute('aria-label'),'역사보리꼬리 공작소로 이동');
+  assert.equal(await house.getAttribute('aria-label'),'호자 마을로 이동');
   assert.deepEqual(await house.locator('svg path').evaluateAll(nodes=>nodes.map(x=>x.getAttribute('d'))),['m3 10 9-7 9 7v10H3z','M9 20v-7h6v7']);
   assert.equal(await page.locator('#manager #saveStatus').count(),1,'Storage warning node remains intact');
   assert.doesNotMatch(await page.locator('#manager #saveStatus').textContent(),/한자와 한자어로 만드는 우리 반 수업/,'Decorative subtitle removed');
@@ -140,11 +140,62 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     assert.ok(layout.svgWidth>=23.5,'House icon matches Classroom Manager 24px: '+width);
     assert.ok(Math.abs(layout.brandFont-22)<0.1,'Hanja title matches Classroom Manager actual 22px: '+width);
   }
+  // Exercise the real UI using a high-weight entry and a duplicate imported row.
+  await page.evaluate(key=>{
+    const state=JSON.parse(localStorage.getItem(key));
+    state.entries=[['山','뫼','산',100],['水','물','수',1],['火','불','화',1],['木','나무','목',1],['山','뫼','산',80]].map(([text,meaning,reading,weight],i)=>({id:'test-'+i,type:'single',text,meaning,reading,weight,enabled:true}));
+    state.settings={target:'single',direction:'forward',mode:'manual',gameMode:'normal',perStudent:5,choices:4};
+    localStorage.setItem(key,JSON.stringify(state));
+  },dataKey);
+  await page.reload();
+  await page.locator('[data-panel=questions]').click();
+  await page.locator('#includeAllStudents').click();
+  await page.locator('#start').click();
+  await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('중복 없이 출제할 수 있는 문제는 4개'));
+  assert(await page.locator('#manager').isVisible(),'Insufficient unique pool must prevent start');
+  await page.locator('#perStudent').fill('4');
+  await page.locator('#perStudent').press('Tab');
+  await page.locator('#start').click();
+  await page.locator('#game').waitFor({state:'visible'});
+  const participantsSeen=new Set();
+  for(let student=1;student<=2;student++){
+    const prompts=new Set();
+    for(let i=1;i<=4;i++){
+      await page.waitForFunction(([student,i])=>document.querySelector('#progress').textContent.includes('학생 '+student+'/2')&&document.querySelector('#questionCounter').textContent==='문제 '+i+' / 4',[student,i]);
+      const prompt=await page.locator('#questionPrompt').textContent();
+      assert(!prompts.has(prompt),'Same student received a repeated Hanja: '+prompt);
+      prompts.add(prompt);
+      await page.locator('#reveal').click();
+      await page.locator('#correct').click();
+    }
+    participantsSeen.add(student);
+    assert.equal(prompts.size,4);
+  }
+  await page.waitForFunction(()=>document.querySelector('#progress').textContent.includes('수업 완료'));
+  assert.equal(participantsSeen.size,2);
+  await page.locator('#endGame').click();
+  pass('Two students each receive four distinct questions, duplicate imports do not add capacity, and shortage blocks start');
+  await page.locator('#perStudent').fill('2');
+  await page.locator('#perStudent').press('Tab');
+  await page.locator('#start').click();
+  const adjacent=new Set();
+  for(let student=1;student<=2;student++)for(let i=1;i<=2;i++){
+    await page.waitForFunction(([student,i])=>document.querySelector('#progress').textContent.includes('학생 '+student+'/2')&&document.querySelector('#questionCounter').textContent==='문제 '+i+' / 2',[student,i]);
+    const prompt=await page.locator('#questionPrompt').textContent();
+    assert(!adjacent.has(prompt),'Adjacent students received the same question: '+prompt);
+    adjacent.add(prompt);
+    await page.locator('#reveal').click();
+    await page.locator('#correct').click();
+  }
+  await page.waitForFunction(()=>document.querySelector('#progress').textContent.includes('수업 완료'));
+  await page.locator('#endGame').click();
+  assert.equal(adjacent.size,4);
+  pass('Adjacent students receive disjoint questions whenever enough entries exist');
   const savedRoster=await page.evaluate(key=>localStorage.getItem(key),rosterKey);
   const savedHanja=await page.evaluate(key=>localStorage.getItem(key),dataKey);
   await house.click();
   await page.waitForURL(BASE+'/');
-  assert.equal(await page.locator('.brand-name').textContent(),'역사보리꼬리 공작소');
+  assert.equal(await page.locator('.brand-name').textContent(),'호자 마을');
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),rosterKey),savedRoster);
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),dataKey),savedHanja);
   pass('Workshop house matches Classroom Manager SVG and preserves roster and Hanja data');

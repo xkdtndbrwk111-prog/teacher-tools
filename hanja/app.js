@@ -1,5 +1,6 @@
 import {readStudents,isStudentStorageKey} from '../shared/student-registry.js';
 import {renderHanjaRoster,bindHanjaRosterScrollbar,syncHanjaRosterScrollbar} from './roster-view.js?v=20261121-wheel1';
+import {buildQuestionPool,assertCapacity,drawQuestion} from "./question-pool.js?v=20261204-adjacent";
 "use strict";
 const $=id=>document.getElementById(id);
 const KEY="teacher-tools.hanja.data.v1";
@@ -358,17 +359,7 @@ function questionLabel(e,d){if(e.type==="single")return d==="forward"?"단일 �
 function instructionFor(e,d){if(e.type==="single")return d==="forward"?"이 한자의 올바른 훈음을 고르세요.":"이 훈음에 해당하는 한자를 고르세요.";return d==="forward"?"이 한자어의 올바른 읽기를 고르세요.":"이 읽기에 해당하는 한자어를 고르세요."}
 function revealAnswerText(q){if(q.entry.type!=="word")return q.answer;return `${q.answer} — ${q.entry.meaning}`}
 function showWordMeaning(button,q){if(!q||q.entry.type!=="word")return;if(button)button.classList.add("correct-choice");$("meaningOverlayText").textContent=q.entry.meaning;$("meaningOverlay").classList.remove("hidden")}
-function eligible(data,s){return data.filter(e=>e.enabled&&(s.target==="mixed"||e.type===s.target))}
-function makeQuestion(data,s,lastId=null){
- let pool=eligible(data,s);if(!pool.length)throw Error("출제할 활성 한자/한자어가 없습니다.");if(pool.some(e=>e.id!==lastId))pool=pool.filter(e=>e.id!==lastId);
- let n=Math.random()*pool.reduce((sum,e)=>sum+e.weight,0),entry=pool[pool.length-1];for(const e of pool){n-=e.weight;if(n<0){entry=e;break}}
- const direction=s.direction==="both"?(Math.random()<.5?"forward":"reverse"):s.direction,answer=answerFor(entry,direction);
- const distractors=[...new Set(data.filter(e=>e.enabled&&e.type===entry.type&&e.id!==entry.id).map(e=>answerFor(e,direction)))].filter(a=>a!==answer);
- const options=shuffle([answer,...shuffle(distractors).slice(0,s.choices-1)]);
- if(s.mode==="choice"&&options.length<2)throw Error("같은 종류의 서로 다른 답이 2개 이상 필요합니다.");
- return {id:entry.id,entry,direction,prompt:promptFor(entry,direction),answer,options};
-}
-function checkReady(data,s){validateSettings(s);const pool=eligible(data,s);if(!pool.length)throw Error("활성 한자/한자어를 등록해 주세요.");if(s.mode==="choice"){const types=[...new Set(pool.map(e=>e.type))];for(const t of types)if(data.filter(e=>e.enabled&&e.type===t).length<2)throw Error("객관식은 같은 종류의 활성 항목이 2개 이상 필요합니다.")}}
+function checkReady(data,s){validateSettings(s);const pool=buildQuestionPool(data,s);assertCapacity(pool,s);return pool}
 function sound(success){try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();o.type="sine";o.frequency.setValueAtTime(success?660:180,t);o.frequency.exponentialRampToValueAtTime(success?990:110,t+.16);g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.26)}catch{}}
 function fanfare(){try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});const start=audio.currentTime+.03;const notes=[[523.25,0,.20],[659.25,.16,.22],[783.99,.32,.24],[1046.5,.50,.55],[783.99,.50,.55],[659.25,.50,.55]];for(const [freq,offset,dur] of notes){const o=audio.createOscillator(),g=audio.createGain();o.type="triangle";o.frequency.setValueAtTime(freq,start+offset);g.gain.setValueAtTime(.0001,start+offset);g.gain.exponentialRampToValueAtTime(.10,start+offset+.025);g.gain.exponentialRampToValueAtTime(.0001,start+offset+dur);o.connect(g);g.connect(audio.destination);o.start(start+offset);o.stop(start+offset+dur+.03)}}catch{}}
 
@@ -464,7 +455,7 @@ function fitHanjaRoom(){
 function startGame(){
  try{
   settings=readSettings();
-  checkReady(db,settings);
+  const questionPool=checkReady(db,settings);
   if(!save())throw Error("설정을 저장하지 못했습니다.");
   refreshRoster();
   const participants=students.filter(s=>!excluded.has(s.id));
@@ -476,7 +467,12 @@ function startGame(){
    db:db.map(e=>({...e})),
    studentIndex:0,
    solved:0,
-   lastId:null,
+   questionPool,
+   lastKey:null,
+   lastStudentId:null,
+   previousStudentUsed:null,
+   usedByStudent:new Map(),
+   firstRoundUsed:new Map(),
    locked:false,
    revealed:false,
    q:null,
@@ -576,8 +572,15 @@ function nextQuestion(){
   else finishNormalGame();
   return;
  }
- session.q=makeQuestion(session.db,session.settings,session.lastId);
- session.lastId=session.q.id;
+ const student=session.students[session.studentIndex],id=student.id;
+ if(session.lastStudentId!==id){
+  if(session.lastStudentId!==null)session.previousStudentUsed=session.usedByStudent.get(session.lastStudentId)||null;
+  session.lastStudentId=id;
+ }
+ if(!session.usedByStudent.has(id))session.usedByStudent.set(id,{entries:new Set(),prompts:new Set()});
+ const used=session.usedByStudent.get(id);
+ session.q=drawQuestion(session.db,session.settings,session.questionPool,used,session.lastKey,session.firstRoundUsed.get(id),Math.random,session.previousStudentUsed);
+ session.lastKey=session.q.key;
  session.locked=false;
  session.revealed=false;
  renderQuestion();
@@ -689,7 +692,11 @@ function startSuddenRetest(){
  session.students=[...session.firstRoundFailed];
  session.studentIndex=0;
  session.solved=0;
- session.lastId=null;
+ session.previousStudentUsed=session.usedByStudent.get(session.lastStudentId)||null;
+ session.lastStudentId=null;
+ session.lastKey=null;
+ session.firstRoundUsed=new Map([...session.usedByStudent].map(([id,used])=>[id,new Set(used.entries)]));
+ session.usedByStudent=new Map();
  session.locked=false;
  session.revealed=false;
  session.q=null;

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'hanja/**'
+      - 'tests/hanja-question-pool.mjs'
       - 'shared/student-registry.js'
       - 'classroom/host/class-store.js'
       - 'classroom/tests/browser-hanja.cjs'
@@ -20,5 +21,7 @@ jobs:
       - run: |
           node --input-type=module --check < hanja/app.js
           node --input-type=module --check < hanja/roster-view.js
+          node --input-type=module --check < hanja/question-pool.js
+          node tests/hanja-question-pool.mjs
       - run: npm install --prefix /tmp/tt-hanja-regression --no-audit --no-fund --no-package-lock playwright@1.55.0
       - run: NODE_PATH=/tmp/tt-hanja-regression/node_modules node classroom/tests/browser-hanja.cjs
