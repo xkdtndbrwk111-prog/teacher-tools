@@ -28,9 +28,18 @@ export function buildQuestionPool(data,s){
 
 export function assertCapacity(pool,s){if(!pool.length)throw Error('출제 가능한 활성 한자/한자어가 없습니다. 객관식은 서로 다른 답이 2개 이상 필요합니다.');if(pool.length<s.perStudent)throw Error(`중복 없이 출제할 수 있는 문제는 ${pool.length}개입니다. 학생당 문제 수(${s.perStudent}개)를 줄이거나 한자/한자어를 추가해 주세요.`)}
 
-export function drawQuestion(data,s,pool,used,lastKey=null,previous=new Set(),random=Math.random){
+export function drawQuestion(data,s,pool,used,lastKey=null,previous=new Set(),random=Math.random,previousStudent=null){
  let candidates=pool.filter(x=>!used.entries.has(x.key)).map(x=>({...x,dirs:x.dirs.filter(d=>!used.prompts.has(promptKey(x.entry,d)))})).filter(x=>x.dirs.length);
  if(!candidates.length)throw Error('학생에게 중복 없이 출제할 문제가 부족합니다.');
+ // The immediate previous student's entire turn is the primary exclusion.
+ if(previousStudent){
+  const fresh=candidates.filter(x=>!previousStudent.entries.has(x.key)).map(x=>({...x,dirs:x.dirs.filter(d=>!previousStudent.prompts.has(promptKey(x.entry,d)))})).filter(x=>x.dirs.length);
+  if(fresh.length)candidates=fresh;
+  else{
+   const different=candidates.filter(x=>!previousStudent.entries.has(x.key));
+   if(different.length)candidates=different;
+  }
+ }
  if(candidates.some(x=>!previous.has(x.key)))candidates=candidates.filter(x=>!previous.has(x.key));
  if(candidates.some(x=>x.key!==lastKey))candidates=candidates.filter(x=>x.key!==lastKey);
  let n=random()*candidates.reduce((sum,x)=>sum+x.entry.weight,0),item=candidates[candidates.length-1];for(const x of candidates){n-=x.entry.weight;if(n<0){item=x;break}}
