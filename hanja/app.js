@@ -1,6 +1,6 @@
 import {readStudents,isStudentStorageKey} from '../shared/student-registry.js';
 import {renderHanjaRoster,bindHanjaRosterScrollbar,syncHanjaRosterScrollbar} from './roster-view.js?v=20261121-wheel1';
-import {buildQuestionPool,assertCapacity,drawQuestion} from "./question-pool.js?v=20261204-norepeat";
+import {buildQuestionPool,assertCapacity,drawQuestion} from "./question-pool.js?v=20261204-adjacent";
 "use strict";
 const $=id=>document.getElementById(id);
 const KEY="teacher-tools.hanja.data.v1";
@@ -469,6 +469,8 @@ function startGame(){
    solved:0,
    questionPool,
    lastKey:null,
+   lastStudentId:null,
+   previousStudentUsed:null,
    usedByStudent:new Map(),
    firstRoundUsed:new Map(),
    locked:false,
@@ -571,9 +573,13 @@ function nextQuestion(){
   return;
  }
  const student=session.students[session.studentIndex],id=student.id;
+ if(session.lastStudentId!==id){
+  if(session.lastStudentId!==null)session.previousStudentUsed=session.usedByStudent.get(session.lastStudentId)||null;
+  session.lastStudentId=id;
+ }
  if(!session.usedByStudent.has(id))session.usedByStudent.set(id,{entries:new Set(),prompts:new Set()});
  const used=session.usedByStudent.get(id);
- session.q=drawQuestion(session.db,session.settings,session.questionPool,used,session.lastKey,session.firstRoundUsed.get(id));
+ session.q=drawQuestion(session.db,session.settings,session.questionPool,used,session.lastKey,session.firstRoundUsed.get(id),Math.random,session.previousStudentUsed);
  session.lastKey=session.q.key;
  session.locked=false;
  session.revealed=false;
@@ -686,6 +692,8 @@ function startSuddenRetest(){
  session.students=[...session.firstRoundFailed];
  session.studentIndex=0;
  session.solved=0;
+ session.previousStudentUsed=session.usedByStudent.get(session.lastStudentId)||null;
+ session.lastStudentId=null;
  session.lastKey=null;
  session.firstRoundUsed=new Map([...session.usedByStudent].map(([id,used])=>[id,new Set(used.entries)]));
  session.usedByStudent=new Map();
