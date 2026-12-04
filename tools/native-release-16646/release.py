@@ -17,11 +17,18 @@ if sys.argv[2]=='prepare':
         z.extractall(base)
     version,files=read_package(base);assert version=='1.66.45' and len(files)==33
     assert {x['path']:x['sha256'] for x in manifest['files']}=={n:digest(v) for n,v in files.items()}
+    legacy=feed/'HOJA-NativeOnly-1.66.44.zip'
+    assert digest(legacy.read_bytes())=='0e6753b9bf1dabd1d5395755ade9082291c9ef02e6004f7637005070c277bc03'
+    with zipfile.ZipFile(legacy) as z:
+        assert z.testzip() is None and all(not Path(n).is_absolute() and '..' not in Path(n).parts for n in z.namelist())
+        z.extractall(root/'base44')
+    legacy_version,legacy_files=read_package(root/'base44')
+    assert legacy_version=='1.66.44' and len(legacy_files)==33
 elif sys.argv[2]=='build':
-    report=prepare(base,root/'overlay',root/'candidate')
+    report=prepare(base,root/'overlay',root/'candidate',extra=(root/'base44',))
     assert report['target']=='1.66.46'
     assert set(report['changed_files'])=={'local/TeacherToolsLocal/dashboard.html','local/TeacherToolsLocal/update-ui.js','local/TeacherToolsLocal/release.json'}
-    assert report['bases']==[digest((base/'payload/local/TeacherToolsLocal/release.json').read_bytes())]
+    assert set(report['bases'])=={digest((p/'payload/local/TeacherToolsLocal/release.json').read_bytes()) for p in (base,root/'base44')}
     print('PASS exact 33-file baseline; only three approved mutable files changed; setup and all fixed native bytes unchanged')
 elif sys.argv[2]=='stage':
     candidate=root/'candidate'
