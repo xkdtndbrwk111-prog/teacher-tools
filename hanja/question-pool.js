@@ -21,6 +21,8 @@ export function buildQuestionPool(data,s){
   if(dirs.length===1&&dirs[0]==='reverse'){const k=promptKey(entry,'reverse');if(!reverseOnly.has(k)||reverseOnly.get(k).entry.weight<entry.weight)reverseOnly.set(k,item)}
   else pool.push(item);
  }
+ // Reserve prompts for entries that have no valid forward alternative.
+ for(const item of pool)if(item.dirs.includes('forward')&&reverseOnly.has(promptKey(item.entry,'reverse')))item.dirs=item.dirs.filter(d=>d!=='reverse');
  return [...pool,...reverseOnly.values()];
 }
 
