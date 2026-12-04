@@ -16,23 +16,24 @@ class ExactNativeUpdateTest {
  }
  public static int Main(string[] args){
   // The caller supplies a disposable exact copy of the 1.66.45 payload.
+  var baseline=args.Length>6?args[6]:"1.66.45";
   var root=args[0];var old=Entries(args[1]);var target=Entries(args[2]);
   var envelope=File.ReadAllBytes(args[3]);var key=File.ReadAllText(args[4]);var blobs=args[5];
   var k=new NativeUpdateKernel(root,old.Select(f=>(string)f["path"]));
   var sentinel=Path.Combine(root,"local","TeacherToolsLocal","release-test-sentinel.txt");
   File.WriteAllText(sentinel,"classroom-data");
-  Verify(root,old);Check(k.TargetVersion(envelope,key,"1.66.45")=="1.66.46","target");
+  Verify(root,old);Check(k.TargetVersion(envelope,key,baseline)=="1.66.46","target");
   Func<string,int,byte[]> fetch=(sha,len)=>File.ReadAllBytes(Path.Combine(blobs,sha+".bin"));
   bool rejected=false;
-  try{k.Prepare(envelope,key,"1.66.45",(sha,len)=>new byte[len]);}catch(IOException){rejected=true;}
+  try{k.Prepare(envelope,key,baseline,(sha,len)=>new byte[len]);}catch(IOException){rejected=true;}
   Check(rejected,"tamper accepted");Verify(root,old);k.ClearCompleted();
-  var token=k.Prepare(envelope,key,"1.66.45",fetch);k.Apply(token);Verify(root,target);
+  var token=k.Prepare(envelope,key,baseline,fetch);k.Apply(token);Verify(root,target);
   Check(k.Recover(),"rollback missing");Verify(root,old);
   Check(File.ReadAllText(sentinel)=="classroom-data","rollback lost data");
-  token=k.Prepare(envelope,key,"1.66.45",fetch);k.Apply(token);k.Confirm(token,"1.66.46");
+  token=k.Prepare(envelope,key,baseline,fetch);k.Apply(token);k.Confirm(token,"1.66.46");
   Check(!k.Recover()&&k.VerifyInstalledSnapshot(key)=="1.66.46","commit invalid");
   Verify(root,target);Check(File.ReadAllText(sentinel)=="classroom-data","commit lost data");
-  Console.WriteLine("PASS exact production-signed 1.66.45 -> 1.66.46 update, tamper rejection, rollback, confirmation and data preservation.");
+  Console.WriteLine("PASS exact production-signed "+baseline+" -> 1.66.46 update, tamper rejection, rollback, confirmation and data preservation.");
   return 0;
  }
 }
