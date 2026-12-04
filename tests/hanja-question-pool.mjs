@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {buildQuestionPool,assertCapacity,drawQuestion} from '../hanja/question-pool.js';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../hanja/question-pool.js',import.meta.url),'utf8');
+const {buildQuestionPool,assertCapacity,drawQuestion}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const make=(rows,type='single')=>rows.map(([text,meaning,reading,weight=60],i)=>({id:type+i,type,text,meaning,reading,weight,enabled:weight>0}));
 const db=make([['山','메','산',100],['水','물','수',1],['火','불','화',1],['木','나무','목',1],['山','메','산',80],['土','흙','토',0]]);
 const base={target:'single',direction:'both',mode:'choice',perStudent:4,choices:4};
