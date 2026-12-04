@@ -16,4 +16,19 @@ assert.equal(buildQuestionPool(words,rev).length,2);assert.equal(new Set(round(w
 const mixed=[...db,...words];round(mixed,{...base,target:'mixed',perStudent:7});
 const asymmetric=make([['山','메','산',100],['水','메','산',100],['水','물','수',60]]);
 for(let i=0;i<100;i++)round(asymmetric,{...base,perStudent:2});
+// Adjacent students: all available fresh items must be used before any overlap.
+for(const direction of ['forward','reverse','both'])for(const size of [1,2,3,4])for(let run=0;run<100;run++){
+ const s={...base,direction,perStudent:size},pool=buildQuestionPool(db,s);
+ const prev=empty(),current=empty();
+ let last=null;
+ for(let i=0;i<size;i++)last=drawQuestion(db,s,pool,prev,last,new Set(),Math.random).key;
+ for(let i=0;i<size;i++){
+  const q=drawQuestion(db,s,pool,current,last,new Set(),Math.random,prev);
+  if(i<Math.min(size,pool.length-size))assert(!prev.entries.has(q.key),'Fresh question must precede reuse');
+  last=q.key;
+ }
+ assert.equal([...current.entries].filter(k=>prev.entries.has(k)).length,Math.max(0,2*size-pool.length));
+ assert.equal(current.entries.size,size);
+}
+console.log('PASS 1200 adjacent student rounds with minimum necessary overlap');
 console.log('PASS 1800 weighted rounds, duplicate rows, both directions, retest preference, capacity, disabled items, reverse prompts and mixed mode');
