@@ -1,0 +1,3 @@
+# Installer documentation contract
+
+Every future NativeOnly manual installer must keep the SmartScreen section in its root `READ-ME.md` and copy `hoja-board/SmartScreen.webp` to the root of the ZIP as `SmartScreen.webp` (not under `payload/`). The canonical Korean text is in `tools/install-guide/smartscreen.md`. Before publishing, verify the relative image reference resolves inside the ZIP and compare the entire installed payload to the signed manifest. If the release builder only copies READ-ME.md, explicitly copy this image before creating the ZIP. Do not change signed runtime files or disable Windows security protections for documentation-only changes.
