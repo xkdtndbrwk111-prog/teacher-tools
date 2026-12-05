@@ -1,0 +1,38 @@
+name: HojaBoard simplified installation guide and illustration
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/hoja-install-guide-simple.yml']
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: native-v1-release
+  cancel-in-progress: false
+jobs:
+  docs-repack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Repack verified installer with installation guide only
+        run: python tools/install-guide/repack-simple.py
+      - name: Publish documentation-only ZIP and metadata together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git add stable/native-v1/HOJA-NativeOnly-1.66.46.zip stable/native-v1/installer.json
+          git diff --cached --name-only | python -c 'import sys; assert set(sys.stdin.read().splitlines())=={"stable/native-v1/HOJA-NativeOnly-1.66.46.zip","stable/native-v1/installer.json"}'
+          git config user.name teacher-tools-release
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Replace SmartScreen photograph with illustrated guide in 1.66.46 installer'
+          git push origin HEAD:main
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
