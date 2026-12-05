@@ -20,7 +20,7 @@ h2{font-size:21px;margin:0 0 10px}
 .btn[hidden]{display:none}.state{padding:13px 15px;background:#f1f4f8;border-radius:10px;color:#425570;font-size:15px}
 .info{font-size:14px;color:#61718c;overflow-wrap:anywhere;margin:14px 0 0}
 section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
-footer{margin-top:30px;font-size:13px;color:#71819a}
+.details{margin-top:15px;font-size:13px;color:#61718c}.details summary{cursor:pointer}.details .info{margin-top:7px}
 .install-photo{margin:18px 0;text-align:center}.install-photo img{display:block;width:min(100%,420px);height:auto;margin:0 auto;border:1px solid #d9e1ed;border-radius:8px}.install-photo figcaption{margin-top:7px;font-size:13px;color:#60708a}
 </style>
 </head>
@@ -31,13 +31,13 @@ footer{margin-top:30px;font-size:13px;color:#71819a}
 <h1>호자보드</h1>
 <p class="lead">시간표·급식·수업 도구·학급 운영을 연결하는 Windows 전자칠판 프로그램</p>
 <section class="card" aria-labelledby="download-title">
-<p class="eyebrow">WINDOWS · WEBVIEW2</p>
-<h2 id="download-title">수동 설치 파일</h2>
+<p class="eyebrow">WINDOWS</p>
+<h2 id="download-title">설치 파일</h2>
 <p id="version" class="version">설치 파일 배포 상태 확인 중…</p>
 <p id="status" class="state" role="status" aria-live="polite">공식 설치 파일을 확인하고 있습니다.</p>
 <a id="download" class="btn" hidden rel="noopener noreferrer">호자보드 설치파일 내려받기</a>
-<p id="checksum" class="info" hidden></p>
-<p class="info">NativeOnly(WebView2) 일반 설치 파일입니다. 자동 업데이트와 동일한 릴리스에서 함께 게시되며, 서명된 업데이트의 버전과 일치할 때 다운로드 링크를 표시합니다.</p>
+<p class="info">Windows 64비트 지원</p>
+<details class="details"><summary>설치파일 상세 정보</summary><p id="checksum" class="info" hidden></p></details>
 </section>
 <section class="card" aria-labelledby="install-title">
 <h2 id="install-title">설치 방법</h2>
@@ -46,25 +46,24 @@ footer{margin-top:30px;font-size:13px;color:#71819a}
 <li>압축 파일을 마우스 오른쪽 버튼으로 눌러 <strong>모두 압축 풀기</strong>를 선택합니다.</li>
 <li>압축을 푼 폴더의 <strong>Setup.exe</strong>를 실행합니다.</li>
 </ol>
-<p class="info">Windows 64비트 환경과 Microsoft Edge WebView2 Runtime이 필요합니다. 압축을 모두 푼 상태에서 Setup.exe를 실행하세요. 자세한 사항은 동봉된 READ-ME.md를 참고하세요.</p>
-<p class="info">NativeOnly판은 처음 설치한 뒤 실행할 때 자동 업데이트를 확인합니다. 자동 업데이트 설정은 호자보드에서 변경할 수 있습니다. 기존 PowerShell판은 자동으로 전환되지 않으므로 최신 NativeOnly 설치판을 이용하세요.</p>
+<p class="info">설치 후 호자보드를 실행하면 새 버전이 있는지 자동으로 확인합니다.</p>
+<details class="details"><summary>설치가 되지 않을 때</summary><p class="info">Microsoft Edge WebView2 Runtime이 필요합니다. 자세한 사항은 설치파일에 동봉된 설치 안내문을 참고하세요.</p></details>
 </section>
 <section class="card" aria-labelledby="smartscreen-title">
 <h2 id="smartscreen-title">Windows의 PC 보호 화면이 나타나는 경우</h2>
 <p>처음 Setup.exe를 실행할 때 Microsoft Defender SmartScreen에서 인식할 수 없는 앱이라는 경고가 나타날 수 있습니다.</p>
 <figure class="install-photo">
-<img src="SmartScreen.webp" width="533" height="501" alt="Windows의 PC 보호 화면. 왼쪽 위의 추가 정보 링크가 붉은색으로 표시되어 있습니다." loading="lazy">
-<figcaption>실제 SmartScreen 경고 화면 — 빨간색으로 표시된 추가 정보</figcaption>
+<img src="SmartScreen.svg" width="540" height="325" alt="Windows의 PC 보호 경고창 예시. 추가 정보 링크에 붉은 원이 표시되어 있습니다." loading="lazy">
+<figcaption>설치 안내용 화면 예시 · 실제 화면과 조금 다를 수 있습니다.</figcaption>
 </figure>
 <ol class="steps">
-<li>호자 마을 공식 설치 페이지에서 직접 받은 파일인지 확인합니다. 필요한 경우 위 다운로드 안내의 SHA-256과 ZIP 파일의 해시를 대조합니다.</li>
-<li>사진처럼 파란색 화면이 나타나면 <strong>추가 정보</strong>를 누릅니다.</li>
+<li>호자 마을 공식 설치 페이지에서 직접 받은 파일인지 확인합니다.</li>
+<li>위와 같은 파란색 화면이 나타나면 <strong>추가 정보</strong>를 누릅니다.</li>
 <li>표시되는 앱 이름이 <strong>Setup.exe</strong>인지 확인합니다. 출처와 무결성을 확인했고 학교 보안 정책에서 허용되는 경우에만 <strong>실행</strong> 버튼을 누릅니다.</li>
 </ol>
 <p class="info">실행 버튼이 없거나 Smart App Control, 관리자 정책 또는 악성코드 탐지로 차단된 경우에는 설치를 중단하고 학교 전산 담당자에게 문의하세요. Windows 보안 기능을 끄지 마세요. 출처가 불분명하거나 해시가 다른 파일은 실행하지 마세요.</p>
 </section>
 </main>
-<footer>배포 정책: 자동 업데이트와 수동 설치판은 같은 릴리스에서 함께 게시합니다.</footer>
 </div>
 <script>
 (async()=>{
@@ -87,14 +86,14 @@ try{
   if(snapshot.schema!=='TT-NATIVE-SNAPSHOT-1'||snapshot.channel!=='online-pilot'||snapshot.kernel!==1||snapshot.version!==r.version)throw Error('release mismatch');
   const url=new URL(r.file,base);
   if(url.protocol!=='https:'||url.origin!==location.origin||url.pathname!==base.pathname+r.file)throw Error('download path');
-  version.textContent='배포 버전: '+r.version+' · '+(r.bytes/1000000).toFixed(2)+' MB';
+  version.textContent='최신 버전 '+r.version+' · '+(r.bytes/1000000).toFixed(2)+' MB';
   link.href=url.href;link.textContent='호자보드 '+r.version+' 설치파일 내려받기';link.hidden=false;
   checksum.textContent='SHA-256: '+r.sha256;checksum.hidden=false;
-  msg.textContent='공식 NativeOnly 설치 파일이 준비됐습니다.';
+  msg.textContent='공식 설치 파일이 준비됐습니다.';msg.hidden=true;
 }catch(_){
   link.hidden=true;link.removeAttribute('href');checksum.hidden=true;
   version.textContent='배포 상태 확인 필요';
-  msg.textContent='자동 업데이트와 일치하는 공식 설치 파일을 확인하지 못했습니다. 잠시 후 다시 접속해 주세요.';
+  msg.hidden=false;msg.textContent='설치 파일을 확인하지 못했습니다. 다시 접속해 주세요.';
 }
 })();
 </script>
