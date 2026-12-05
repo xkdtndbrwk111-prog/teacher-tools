@@ -1,5 +1,5 @@
 """Documentation-only repack. Preserve all executable and signed snapshot bytes."""
-import base64, hashlib, json, sys, zipfile
+import base64, copy, hashlib, json, sys, zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path("native-source/tools/webview-lab").resolve()))
 from native_dual_track import verify_signature
@@ -41,7 +41,7 @@ with TemporaryDirectory() as tmp:
         candidate=Path(tmp)/"new.zip"
         with zipfile.ZipFile(candidate,"x",zipfile.ZIP_DEFLATED,compresslevel=9) as out:
             for info in z.infolist():
-                out.writestr(info,updated if info.filename=="READ-ME.md" else z.read(info.filename))
+                out.writestr(copy.copy(info),updated if info.filename=="READ-ME.md" else z.read(info.filename))
             out.writestr("SmartScreen.webp",picture)
         with zipfile.ZipFile(candidate) as out:
             assert out.testzip() is None
