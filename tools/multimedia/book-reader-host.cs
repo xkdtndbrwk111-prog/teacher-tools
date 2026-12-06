@@ -19,14 +19,14 @@ internal sealed partial class BookReader : Form {
  // The earlier nested iframe was blocked or noninteractive on the field PC.
  const string AlmondShareUrl="https://canva.link/9qxk3zuhh93ts2s";
  string navigationMode="pending";
- int presentAttempts; DateTime presentRetry=DateTime.MinValue; bool presentationConfirmed;
+ int presentAttempts; DateTime presentRetry=DateTime.MinValue; bool presentationConfirmed,emptyShellRetried;
  const string PageScript="(()=>{if(location.origin!=='https://www.canva.com')return null;const a=[...document.querySelectorAll('[role=slider][aria-valuenow][aria-valuemin][aria-valuemax]')].filter(e=>e.getClientRects().length>0&&e.getAttribute('aria-valuemin')==='1');if(a.length!==1)return null;return {page:Number(a[0].getAttribute('aria-valuenow')),total:Number(a[0].getAttribute('aria-valuemax'))}})()";
  readonly WebView2 web=new WebView2();
  readonly Panel startupCover=new Panel();
  readonly Label startupText=new Label();
  readonly Button startupManual=new Button();
- bool startupCoverActive;
- DateTime startupCoverAt=DateTime.UtcNow;
+ bool startupCoverActive,manualStartup,consentExposed;
+ DateTime startupCoverAt=DateTime.UtcNow,startupReadyAt=DateTime.MinValue;
  readonly Timer placement=new Timer();
  readonly IntPtr owner;
  readonly int ownerPid;
@@ -43,7 +43,7 @@ internal sealed partial class BookReader : Form {
   int actualPages;
  readonly Rectangle screenArea, workingArea;
  int saved,detected,previous,stable,waitingFor,steps,manualMode;
- bool ready,busy,closed,fixture;
+ bool ready,busy,closed,fixture,fixtureFailed;
  bool interactiveBookmarkValid,interactiveSeekFocused,interactiveSeekFailed;
  DateTime interactiveSeekAt=DateTime.MinValue; int interactiveSeekExpected,interactiveSeekKeys;
  bool interactiveFastDisabled,interactiveFastPending;int interactiveFastFrom,interactiveFastKeys;
@@ -80,7 +80,7 @@ internal sealed partial class BookReader : Form {
   if(interactive){
    startupCover.Dock=DockStyle.Fill;startupCover.BackColor=Color.FromArgb(24,24,24);
    startupText.Dock=DockStyle.Fill;startupText.TextAlign=ContentAlignment.MiddleCenter;startupText.ForeColor=Color.White;startupText.Font=new Font("Malgun Gothic",20);startupText.Text=StartupMessage(false,requested);
-   startupManual.Dock=DockStyle.Bottom;startupManual.Height=44;startupManual.Text="직접 열기";startupManual.Click+=(sender,args)=>DismissStartupCover();
+   startupManual.Dock=DockStyle.Bottom;startupManual.Height=44;startupManual.Text="직접 열기";startupManual.Click+=(sender,args)=>{manualStartup=true;DismissStartupCover();};
    startupCover.Controls.Add(startupText);startupCover.Controls.Add(startupManual);Controls.Add(startupCover);startupCover.BringToFront();startupCoverActive=true;
   }
   timer.Interval=350;timer.Tick+=async(s,e)=>await Poll();
@@ -169,7 +169,13 @@ internal sealed partial class BookReader : Form {
  static string StartupMessage(bool presenting,int page){return (presenting?page+"쪽 펼치는 중…":"책 펼치는 중…")+"\n\n조금 오래 걸릴 수 있어요. 잠시만 기다려 주세요.\n\n조작부 표시: ESC";}
  void UpdateStartupCover(){
   if(!startupCoverActive)return;
-  if(interactiveBookmarkValid||interactiveSeekFailed||(!presentationConfirmed&&(DateTime.UtcNow-startupCoverAt).TotalSeconds>15)||(DateTime.UtcNow-startupCoverAt).TotalSeconds>105){DismissStartupCover();return;}
+  if(presentationConfirmed&&(interactiveBookmarkValid||interactiveSeekFailed)){DismissStartupCover();return;}
+  // Loading completion is not editor navigation completion. Never reveal
+  // the editor merely because the network or presentation control is slow.
+  if((DateTime.UtcNow-startupCoverAt).TotalSeconds>105){
+   startupText.Text="Canva 발표 화면에 연결하지 못했어요.\n\n직접 열기를 선택해 발표 버튼을 누르거나, 책을 닫고 다시 열어 주세요.";
+   return;
+  }
   startupText.Text=StartupMessage(presentationConfirmed,requested);
  }
  string State(string status){return Json.Serialize(new{page=detected,saved=saved,status=status,closed=closed,ready=ready,total=actualPages>0?actualPages:pages,manual=manualMode!=0,ack=commandSeq,owned=fixture||GetWindow(Handle,4)==owner,visible=fixture||slotVisible,x=lastSlot.X,y=lastSlot.Y,w=lastSlot.Width,h=lastSlot.Height,placement=placementStatus,ownerError=ownerError,immersive=immersive,exitFull=exitFull,cleanControls=cleanControls,navigationMode=navigationMode,presentationConfirmed=presentationConfirmed,bookmarkValid=interactiveBookmarkValid,seekPage=interactive&&seekTarget>0?seekTarget:0,seekFailed=interactive&&interactiveSeekFailed});}
@@ -214,10 +220,15 @@ internal sealed partial class BookReader : Form {
    // No screen capture, web host objects, or ordinary browser profile access.
    // Legal/cookie choices are made only by the teacher in the actual Canva UI.
    string profile=interactive&&!fixture?InteractiveProfilePath(dir):Path.Combine(dir,"profile");
-   CoreWebView2EnvironmentOptions options=null;
+   // Only this book's isolated provider profile uses a fixed UI locale.
+   // Korean anonymous Canva occasionally loads an empty editor shell without
+   // Present controls; the registered English path has passed real input and
+   // bookmark/resume tests. The native Korean interface remains unchanged.
+   CoreWebView2EnvironmentOptions options=interactive?new CoreWebView2EnvironmentOptions{Language="en-US"}:null;
 #if TT_LIVE_PROBE
-   // CI-only locale reproduction; never alter an installed teacher's language.
-   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("TT_LIVE_LANGUAGE")=="ko-KR")options=new CoreWebView2EnvironmentOptions{Language="ko-KR"};
+   // Optional separate investigation of the provider's localized route, not
+   // an override present in the shipping binary.
+   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("TT_DIAGNOSTIC_PROVIDER_KO")=="true"&&interactive)options=new CoreWebView2EnvironmentOptions{Language="ko-KR"};
 #endif
    var env=await CoreWebView2Environment.CreateAsync(null,profile,options);
    await web.EnsureCoreWebView2Async(env);var core=web.CoreWebView2;
@@ -231,18 +242,19 @@ internal sealed partial class BookReader : Form {
     };
    core.NavigationCompleted+=(s,e)=>{
      if(closed)return;
-     ready=e.IsSuccess;seekStart=DateTime.UtcNow;presentAttempts=0;presentRetry=DateTime.MinValue;presentationConfirmed=false;interactiveBookmarkValid=false;stable=0;previous=0;if(interactive&&seekTarget>0){interactiveSeekFocused=false;interactiveSeekExpected=0;interactiveSeekFailed=false;interactiveSeekAt=DateTime.MinValue;interactiveSeekKeys=0;interactiveFastPending=false;interactiveFastDisabled=false;interactiveFastKeys=0;}
+     ready=e.IsSuccess;if(ready&&startupReadyAt==DateTime.MinValue)startupReadyAt=DateTime.UtcNow;seekStart=DateTime.UtcNow;presentAttempts=0;presentRetry=DateTime.MinValue;presentationConfirmed=false;interactiveBookmarkValid=false;stable=0;previous=0;if(interactive&&seekTarget>0){interactiveSeekFocused=false;interactiveSeekExpected=0;interactiveSeekFailed=false;interactiveSeekAt=DateTime.MinValue;interactiveSeekKeys=0;interactiveFastPending=false;interactiveFastDisabled=false;interactiveFastKeys=0;}
      if(interactive){
       if(fixture)navigationMode="fixture";
-      else{Uri target; bool direct=Uri.TryCreate(core.Source,UriKind.Absolute,out target)&&AllowedInteractiveNavigation(core.Source)&&(target.Host=="www.canva.com"||target.Host=="canva.com")&&target.AbsolutePath.StartsWith("/design/DAHbOZ_XOJI/",StringComparison.Ordinal);navigationMode=direct?"direct":(navigationMode=="blocked"?"blocked":"not-presentation");ready=ready&&direct;if(!direct)DismissStartupCover();}
+      else{Uri target; bool direct=Uri.TryCreate(core.Source,UriKind.Absolute,out target)&&AllowedInteractiveNavigation(core.Source)&&(target.Host=="www.canva.com"||target.Host=="canva.com")&&target.AbsolutePath.StartsWith("/design/DAHbOZ_XOJI/",StringComparison.Ordinal);navigationMode=direct?"direct":(navigationMode=="blocked"?"blocked":"not-presentation");ready=ready&&direct;if(!direct){consentExposed=true;DismissStartupCover();}}
      }
      if(ready&&interactive&&!fixture)BeginInvoke(new Action(()=>{if(!closed&&web.CanFocus)web.Focus();}));
      Publish(ready?(interactive?"Canva 클릭형 책 준비됨":"페이지 판독 중"):"책 연결 실패");
     };
+    startupCoverAt=DateTime.UtcNow;
     if(fixture)core.NavigateToString("<!doctype html><div role=slider aria-valuemin=1 aria-valuemax="+fixtureTotal+" aria-valuenow=1>fixture</div><button aria-label='Previous page'>back</button><button aria-label='Next page'>next</button><script>let s=document.querySelector('[role=slider]');const step=n=>s.setAttribute('aria-valuenow',Math.max(1,Math.min("+fixtureTotal+",+s.getAttribute('aria-valuenow')+n)));for(let b of document.querySelectorAll('button'))b.onclick=()=>step(b.textContent==='next'?1:-1);document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});let reveal=0;let surface=document.createElement('div');surface.id='reveal-surface';surface.textContent='click';document.body.append(surface);for(let i=0;i<3;i++){let t=document.createElement('span');t.className='line';t.hidden=true;t.textContent='line '+i;surface.append(t)}surface.onclick=()=>{let lines=surface.querySelectorAll('.line');if(reveal<lines.length)lines[reveal++].hidden=false}</script>");
     else core.Navigate(url);
     timer.Start();
-  }catch{Publish("WebView2 시작 실패");Close();}
+  }catch(Exception ex){if(fixture){fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE INIT FAIL "+ex.GetType().Name+": "+ex.Message);}Publish("WebView2 시작 실패");Close();}
  }
  const string ImmersiveScript=@"(()=>{const on=MODE;if(location.origin!=='https://www.canva.com'&&location.protocol!=='about:')return {exit:false,clean:false};const key='__ttBookImmersiveV1';let q=window[key];if(!on){if(q){q.remove();delete window[key]}return {exit:false,clean:false}}if(!q){let hidden=null,prior='',ended=false,exit=false,navigated=false,timer=0,canStep=false;const overlay=document.createElement('div');overlay.setAttribute('aria-label','Book fullscreen navigation');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:transparent;touch-action:manipulation;outline:none';overlay.tabIndex=0;const hint=document.createElement('button');hint.type='button';hint.textContent='전체화면 해제 (Esc)';hint.style.cssText='position:absolute;top:12px;right:12px;padding:12px 18px;font:16px sans-serif;color:white;background:#222d;border:1px solid #fff8;border-radius:8px;display:none;cursor:pointer';overlay.append(hint);const reveal=()=>{hint.style.display='block';clearTimeout(timer);timer=setTimeout(()=>hint.style.display='none',2200)};const findButtons=label=>[...document.querySelectorAll('button,[role=button]')].filter(e=>e.getAttribute('aria-label')===label&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&e.getClientRects().length>0);const step=next=>{if(!canStep)return false;const a=findButtons(next?'Next page':'Previous page');if(a.length!==1)return false;navigated=true;a[0].click();return true};const keys=e=>{if(ended||e.altKey||e.ctrlKey||e.metaKey)return;if(!['ArrowLeft','ArrowRight',' ','PageDown','PageUp','Escape'].includes(e.key))return;if(e.key!=='Escape'&&!canStep)return;e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(e.key==='Escape'){exit=true;return}step(e.key!=='ArrowLeft'&&e.key!=='PageUp')};document.addEventListener('keydown',keys,true);overlay.addEventListener('click',e=>{e.stopPropagation();if(e.target===hint){exit=true;return}const x=e.clientX/innerWidth;if(x<.45)step(false);else if(x>.55)step(true);else reveal()});overlay.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.clientY<80)reveal()});document.body.append(overlay);overlay.focus({preventScroll:true});q=window[key]={get exit(){return exit},takeNavigation(){const n=navigated;navigated=false;return n},refresh(){canStep=findButtons('Previous page').length===1&&findButtons('Next page').length===1;overlay.style.pointerEvents=canStep?'auto':'none';hint.style.pointerEvents='auto';const a=[...document.querySelectorAll('[role=slider][aria-valuenow][aria-valuemin][aria-valuemax]')].filter(e=>e.getClientRects().length>0&&e.getAttribute('aria-valuemin')==='1');let bar=null;if(canStep&&a.length===1){for(let p=a[0];p&&p!==document.body;p=p.parentElement){const r=p.getBoundingClientRect();if(r.height>Math.min(240,innerHeight*.28))break;if(r.top>=innerHeight*.70&&r.bottom<=innerHeight+5&&p.querySelector('[aria-label=""Next page""]')&&p.querySelector('[aria-label=""Previous page""]'))bar=p;}}if(bar!==hidden){if(hidden)hidden.style.opacity=prior;hidden=bar;if(bar){prior=bar.style.opacity;bar.style.opacity='0'}}return !!bar},remove(){ended=true;clearTimeout(timer);document.removeEventListener('keydown',keys,true);if(hidden)hidden.style.opacity=prior;overlay.remove()}};reveal();}return {exit:q.exit,clean:q.refresh(),navigated:q.takeNavigation()}})()";
  async Task ApplyImmersive(){
@@ -270,12 +282,13 @@ internal sealed partial class BookReader : Form {
  // without moving the teacher's physical pointer or injecting a click overlay.
  // Never click the public view's generic fullscreen control: it is not proof
  // of interactive sentence animation, and never click consent/login/edit UI.
- const string PresentProbe=@"(()=>{const lab=LAB;if(!lab&&(location.origin!=='https://www.canva.com'||!location.pathname.startsWith('/design/DAHbOZ_XOJI/')||!location.pathname.endsWith('/edit')))return {allowed:false};if(document.fullscreenElement)return {allowed:true,full:true};const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};if([...document.querySelectorAll('[role=dialog],[aria-modal=true]')].some(visible))return {allowed:false,dialog:true};const labels=/^(present|present full screen|present fullscreen|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션|발표|프레젠테이션)$/i;const a=[...document.querySelectorAll('button,[role=button]')].filter(e=>visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&e.getAttribute('aria-expanded')!=='true'&&[e.getAttribute('aria-label'),e.getAttribute('title'),e.innerText].some(t=>labels.test((t||'').trim()))).map(e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,h=document.elementFromPoint(x,y);return {e,x,y,hit:!!h&&(e===h||e.contains(h))}}).filter(c=>c.hit);const unique=a.filter(c=>!a.some(d=>d!==c&&c.e.contains(d.e)));if(unique.length!==1)return {allowed:true};return {allowed:true,hit:true,x:unique[0].x,y:unique[0].y}})()";
+ const string PresentProbe=@"(()=>{const lab=LAB,armed=ARMED;if(!lab&&(location.origin!=='https://www.canva.com'||!location.pathname.startsWith('/design/DAHbOZ_XOJI/')||!location.pathname.endsWith('/edit')))return {allowed:false};if(document.fullscreenElement)return {allowed:true,full:true};const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight};const norm=t=>(t||'').replace(/\s+/g,' ').trim();const dialogs=[...document.querySelectorAll('[role=dialog],[aria-modal=true]')].filter(visible);const menus=[...document.querySelectorAll('[role=menu],[role=listbox]')].filter(visible);const blocked=/(로그인|회원가입|쿠키|이용 약관|개인정보|sign in|log in|sign up|cookies|terms of use|privacy policy)/i;if([...dialogs,...menus].some(e=>blocked.test(e.innerText||'')))return {allowed:false,dialog:true};const labels=/^(present|present full screen|present fullscreen|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션|발표|프레젠테이션)$/i;const fullLabels=/^(full screen|fullscreen|present full screen|present fullscreen|전체 화면|전체 화면으로 발표|전체 화면 발표|전체 화면 프레젠테이션)$/i;const presentationPanel=e=>/프레젠테이션|발표|present/i.test([e.getAttribute('aria-label'),e.innerText].join(' '))&&!blocked.test(e.innerText||'');const panels=[...dialogs,...menus].filter(presentationPanel);const match=(e,rx)=>[e.getAttribute('aria-label'),e.getAttribute('title'),e.innerText].some(t=>rx.test(norm(t)));const leafMatch=(e,rx)=>[...e.querySelectorAll('span,strong,b,p,div')].some(t=>t.childElementCount===0&&visible(t)&&rx.test(norm(t.innerText)));const candidates=[...document.querySelectorAll('button,[role=button],[role=menuitem],[role=option],[role=radio]')].filter(e=>visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');const hits=a=>{const h=a.map(e=>{const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,p=document.elementFromPoint(x,y);return {e,x,y,hit:!!p&&(e===p||e.contains(p))}}).filter(c=>c.hit);return h.filter(c=>!h.some(d=>d!==c&&c.e.contains(d.e)))};const result=c=>({allowed:true,hit:true,x:c.x,y:c.y});let a=[];if(panels.length){const selected=panels.some(p=>[...p.querySelectorAll('[aria-checked=true],[aria-selected=true],[aria-pressed=true]')].some(e=>match(e,fullLabels)||leafMatch(e,fullLabels)));if(selected){a=hits(candidates.filter(e=>panels.some(p=>p.contains(e))&&match(e,/^(present|발표|프레젠테이션)$/i)));if(a.length===1)return result(a[0]);if(a.length>1)return {allowed:false};}a=hits(candidates.filter(e=>panels.some(p=>p.contains(e))&&(match(e,fullLabels)||leafMatch(e,fullLabels))));if(a.length===1)return result(a[0]);return {allowed:false};}if(dialogs.length)return {allowed:false,dialog:true};a=hits(candidates.filter(e=>e.getAttribute('aria-expanded')!=='true'&&match(e,labels)));if(a.length===1)return result(a[0]);if(a.length>1){const top=a.filter(c=>c.y<=Math.max(96,innerHeight*.14)&&c.x>=innerWidth*.55);if(top.length===1)return result(top[0]);}if(armed&&!menus.length){const exact=hits(candidates.filter(e=>(match(e,fullLabels)||leafMatch(e,fullLabels))&&e.getBoundingClientRect().top>=0&&e.getBoundingClientRect().top<innerHeight*.65&&e.getBoundingClientRect().left>=innerWidth*.45&&!blocked.test(e.innerText||'')));if(exact.length===1)return result(exact[0]);}return {allowed:true}})()";
  static bool Flag(Dictionary<string,object> d,string k){return d!=null&&d.ContainsKey(k)&&d[k] is bool&&(bool)d[k];}
  async Task<bool> PresentInput(bool lab){
   var core=web.CoreWebView2;
-  var d=Json.Deserialize<Dictionary<string,object>>(await core.ExecuteScriptAsync(PresentProbe.Replace("LAB",lab?"true":"false")));
-  if(Flag(d,"dialog"))DismissStartupCover();
+  var d=Json.Deserialize<Dictionary<string,object>>(await core.ExecuteScriptAsync(PresentProbe.Replace("LAB",lab?"true":"false").Replace("ARMED",presentAttempts>0?"true":"false")));
+  if(Flag(d,"dialog")){consentExposed=true;DismissStartupCover();}
+  else if(consentExposed&&Flag(d,"allowed")&&!manualStartup&&!presentationConfirmed){consentExposed=false;startupCoverActive=true;startupCover.Visible=true;startupCover.BringToFront();}
   if(!Flag(d,"allowed")||!Flag(d,"hit")||Flag(d,"full"))return false;
   double x=Convert.ToDouble(d["x"]),y=Convert.ToDouble(d["y"]);
   if(x<0||y<0||x>web.Width*4||y>web.Height*4)return false;
@@ -283,24 +296,51 @@ internal sealed partial class BookReader : Form {
   await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",Json.Serialize(new{type="mouseReleased",x=x,y=y,button="left",buttons=0,clickCount=1}));
   return true;
  }
+ // No provider text/credentials collected, no hidden endpoint or embed.
+ // Only the exact known design's empty, fully loaded editor shell is eligible.
+ const string EmptyShellProbe=@"(()=>{const lab=LAB;if(!lab&&(location.origin!=='https://www.canva.com'||!location.pathname.startsWith('/design/DAHbOZ_XOJI/')||!location.pathname.endsWith('/edit')))return false;if(document.readyState!=='complete'||document.fullscreenElement)return false;const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&s.visibility!=='hidden'&&s.display!=='none'};if([...document.querySelectorAll('[role=dialog],[aria-modal=true],[role=menu],[role=listbox],canvas,iframe,input,textarea,select,[contenteditable=true],form')].some(visible))return false;const controls=[...document.querySelectorAll('button,[role=button],[role=menuitem],a')].filter(visible);if(controls.some(e=>/present|full.?screen|log.?in|sign.?in|sign.?up|cookie|terms|privacy|발표|프레젠테이션|전체.?화면|로그인|가입|쿠키|약관|개인정보/i.test([e.getAttribute('aria-label'),e.getAttribute('title'),e.innerText].join(' '))))return false;return controls.length<=1})()";
+ async Task<bool> EmptyPresentationShell(bool lab){
+  return await web.CoreWebView2.ExecuteScriptAsync(EmptyShellProbe.Replace("LAB",lab?"true":"false"))=="true";
+ }
  async Task TryEnterPresentation(){
   if(fixture||presentationConfirmed||closed||!slotVisible)return;
   var core=web.CoreWebView2;
   if(await core.ExecuteScriptAsync("!!document.fullscreenElement")=="true"){presentationConfirmed=true;return;}
-  if(presentAttempts>=2||DateTime.UtcNow<presentRetry)return;
+  if(manualStartup)return;
+  if(!emptyShellRetried&&startupCoverActive&&presentAttempts==0&&startupReadyAt!=DateTime.MinValue&&(DateTime.UtcNow-startupReadyAt).TotalSeconds>=10&&await EmptyPresentationShell(false)){
+   // Preserve the requested/saved bookmark; retry only once before the
+   // native loading cover is dismissed, never after manual open or ESC.
+   emptyShellRetried=true;startupReadyAt=DateTime.MinValue;ready=false;
+   Publish("Canva 발표 화면 다시 연결 중 · 기존 북마크 유지");
+   core.Navigate(AlmondShareUrl);return;
+  }
+  if(presentAttempts>=12||DateTime.UtcNow<presentRetry||(DateTime.UtcNow-startupCoverAt).TotalSeconds>105)return;
   // Wait for a rendered, hit-tested official control. Blocked or absent
   // controls leave the teacher's native interaction untouched.
-  if(await PresentInput(false)){presentAttempts++;presentRetry=DateTime.UtcNow.AddSeconds(4);}
+  if(await PresentInput(false)){presentAttempts++;presentRetry=DateTime.UtcNow.AddSeconds(3);}else presentRetry=DateTime.UtcNow.AddMilliseconds(700);
  }
  async Task VerifyPresentInputFixture(){
   var core=web.CoreWebView2;
+  // Empty-shell retry predicate must not trigger on consent/authentication,
+  // real presentation controls, page canvas or a loaded normal editor.
+  await core.ExecuteScriptAsync("(()=>{const w=document.createElement('div');w.id='empty-shell-fixture';w.style='position:fixed;inset:0';const original=[...document.body.children];for(const e of original)e.style.display='none';document.body.append(w);return true})()");
+  if(!await EmptyPresentationShell(true))throw new InvalidOperationException("empty shell retry predicate");
+  await core.ExecuteScriptAsync("(()=>{const w=document.getElementById('empty-shell-fixture');w.innerHTML='<button aria-label=\"Present\">Present</button>';return true})()");
+  if(await EmptyPresentationShell(true))throw new InvalidOperationException("retry must not intercept presentation control");
+  await core.ExecuteScriptAsync("(()=>{const w=document.getElementById('empty-shell-fixture');w.innerHTML='<div role=\"dialog\" style=\"width:200px;height:100px\">Cookies</div>';return true})()");
+  if(await EmptyPresentationShell(true))throw new InvalidOperationException("retry must not intercept consent dialog");
+  await core.ExecuteScriptAsync("(()=>{document.getElementById('empty-shell-fixture').remove();for(const e of document.body.children)e.style.display='';return true})()");
+  Console.WriteLine("HOST EMPTY SHELL RETRY GUARDS FIXTURE PASS");
   await core.ExecuteScriptAsync("(()=>{const b=document.createElement('button');b.setAttribute('aria-label','전체 화면 프레젠테이션');b.textContent='전체 화면 프레젠테이션';b.style.cssText='position:fixed;left:20px;top:100px;width:180px;height:60px';b.onclick=()=>{document.body.dataset.presented='yes';document.documentElement.requestFullscreen().catch(()=>{})};document.body.append(b);return true})()");
-  if(!startupCoverActive||!startupCover.Visible)throw new InvalidOperationException("startup cover missing");
+  if(!startupCoverActive||!startupCover.Visible)throw new InvalidOperationException("startup cover missing; active="+startupCoverActive+" visible="+startupCover.Visible+" readyAge="+(DateTime.UtcNow-startupReadyAt).TotalSeconds.ToString("F1"));
   if(startupText.Text!=StartupMessage(false,requested)||!StartupMessage(true,170).StartsWith("170쪽 펼치는 중…\n\n")||!StartupMessage(true,170).EndsWith("조금 오래 걸릴 수 있어요. 잠시만 기다려 주세요.\n\n조작부 표시: ESC"))throw new InvalidOperationException("startup wait notice missing");
   if(!await PresentInput(true))throw new InvalidOperationException("fixture official Present input missing");
   await Task.Delay(300);
   if(await core.ExecuteScriptAsync("document.body.dataset.presented==='yes'")!="true")throw new InvalidOperationException("fixture trusted Present input not delivered");
   if(await core.ExecuteScriptAsync("!!document.fullscreenElement")!="true")throw new InvalidOperationException("fixture browser presentation not entered");
+  // Fixture bypasses the normal Poll loop, so mirror its real fullscreen check.
+  presentationConfirmed=await core.ExecuteScriptAsync("!!document.fullscreenElement")=="true";
+  if(!presentationConfirmed)throw new InvalidOperationException("fixture presentation confirmation missing");
   await VerifyInteractiveBookmarkFixture();
   if(!startupCoverActive)throw new InvalidOperationException("startup cover dismissed before confirmed resume");
   UpdateStartupCover();if(startupCoverActive||startupCover.Visible)throw new InvalidOperationException("startup cover not dismissed after resume");
@@ -321,6 +361,39 @@ internal sealed partial class BookReader : Form {
   await Task.Delay(300);
   if(await core.ExecuteScriptAsync("document.body.dataset.presented==='yes'&&!document.body.dataset.wrong&&!!document.fullscreenElement")!="true")throw new InvalidOperationException("editor primary Present not entered");
   await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
+  // The primary button may open a presentation menu rather than fullscreen.
+  await core.ExecuteScriptAsync(@"(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.innerText==='프레젠테이션'&&e.getBoundingClientRect().left>=0);b.onclick=()=>{const menu=document.createElement('div');menu.setAttribute('role','menu');menu.setAttribute('aria-label','프레젠테이션');menu.style.cssText='position:fixed;left:280px;top:80px;width:200px;height:100px;background:white;z-index:999';const item=document.createElement('button');item.setAttribute('role','menuitem');item.textContent='전체 화면';item.style.cssText='width:180px;height:60px';item.onclick=()=>{menu.remove();document.documentElement.requestFullscreen().catch(()=>{})};menu.append(item);document.body.append(menu)};return true})()");
+  if(!await PresentInput(true))throw new InvalidOperationException("presentation menu open");
+  await Task.Delay(300);
+  if(!await PresentInput(true))throw new InvalidOperationException("presentation menu fullscreen item");
+  await Task.Delay(300);
+  if(await core.ExecuteScriptAsync("!!document.fullscreenElement")!="true")throw new InvalidOperationException("presentation menu fullscreen not entered");
+  await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
+  // Signed-in menu cards may contain a title and a description, followed
+  // by a separate confirmation action. Select only the named fullscreen card.
+  await core.ExecuteScriptAsync(@"(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.innerText==='프레젠테이션'&&e.getBoundingClientRect().left>=0);b.onclick=()=>{const menu=document.createElement('div');menu.setAttribute('role','dialog');menu.setAttribute('aria-label','프레젠테이션');menu.style.cssText='position:fixed;left:280px;top:80px;width:320px;height:240px;background:white;z-index:999';const item=document.createElement('button');item.setAttribute('role','radio');item.setAttribute('aria-checked','false');item.innerHTML='<span>전체 화면</span><span>발표 화면을 크게 표시합니다</span>';item.style.cssText='display:block;width:260px;height:60px';item.onclick=()=>{item.setAttribute('aria-checked','true')};const next=document.createElement('button');next.textContent='프레젠테이션';next.style.cssText='display:block;width:260px;height:60px';next.onclick=()=>{if(item.getAttribute('aria-checked')==='true'){menu.remove();document.documentElement.requestFullscreen().catch(()=>{})}};menu.append(item,next);document.body.append(menu)};return true})()");
+  if(!await PresentInput(true))throw new InvalidOperationException("signed-in present menu open");
+  await Task.Delay(300);
+  if(!await PresentInput(true))throw new InvalidOperationException("signed-in fullscreen card missing");
+  await Task.Delay(300);
+  if(!await PresentInput(true))throw new InvalidOperationException("signed-in fullscreen confirm missing");
+  await Task.Delay(300);
+  if(await core.ExecuteScriptAsync("!!document.fullscreenElement")!="true")throw new InvalidOperationException("signed-in presentation not entered");
+  await core.ExecuteScriptAsync("document.exitFullscreen().catch(()=>{})");
+  // This negative scenario must not contaminate the independently verified
+  // bookmark state published to the outer build's final-state assertions.
+  bool oldCover=startupCoverActive,oldVisible=startupCover.Visible,oldConfirmed=presentationConfirmed,oldBookmark=interactiveBookmarkValid,oldSeekFailed=interactiveSeekFailed;
+  DateTime oldCoverAt=startupCoverAt,oldReadyAt=startupReadyAt;
+  string oldStartupText=startupText.Text;
+  try{
+   startupCoverActive=true;startupCover.Visible=true;presentationConfirmed=false;interactiveBookmarkValid=false;interactiveSeekFailed=false;startupReadyAt=DateTime.UtcNow.AddSeconds(-20);startupCoverAt=DateTime.UtcNow.AddSeconds(-106);
+   UpdateStartupCover();if(!startupCoverActive||!startupCover.Visible)throw new InvalidOperationException("editor exposed at startup deadline");
+  }finally{
+   startupCoverAt=oldCoverAt;startupReadyAt=oldReadyAt;startupCoverActive=oldCover;startupCover.Visible=oldVisible;startupText.Text=oldStartupText;
+   presentationConfirmed=oldConfirmed;interactiveBookmarkValid=oldBookmark;interactiveSeekFailed=oldSeekFailed;
+  }
+  Console.WriteLine("HOST SIGNED-IN PRESENTATION CARD AND NO EDITOR TIMEOUT FIXTURE PASS");
+  Console.WriteLine("HOST PRESENTATION MENU FULLSCREEN FIXTURE PASS");
   Console.WriteLine("HOST EDITOR SPLIT PRESENT AND DIALOG GUARD FIXTURE PASS");
   Console.WriteLine("HOST OFFICIAL PRESENT INPUT FIXTURE PASS");
  }
@@ -500,7 +573,12 @@ internal sealed partial class BookReader : Form {
    if(saved!=p)saved=p;
    Publish("자동 저장됨");
    if(fixture&&saved==requested){if(requested==3){try{await VerifyImmersiveFixture();}catch(Exception ex){Console.Error.WriteLine(ex.Message);saved=0;Close();return;}}Console.WriteLine("HOST FIXTURE PASS "+saved);Close();}
-  }catch{Publish("페이지 판독 실패 · 기존 북마크 유지");}finally{busy=false;}
+  }catch(Exception ex){
+   // A fixture assertion may mutate its DOM before throwing. Do not retry a
+   // partially executed fixture or hide its first failure behind a watchdog.
+   if(fixture){fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE FAIL "+ex.GetType().Name+": "+ex.Message);Console.Error.WriteLine("HOST FIXTURE STATE "+State("fixture failure"));Close();}
+   else Publish("페이지 판독 실패 · 기존 북마크 유지");
+  }finally{busy=false;}
  }
  async Task VerifyImmersiveFixture(){
   var core=web.CoreWebView2;
@@ -531,7 +609,7 @@ internal sealed partial class BookReader : Form {
    if(args.Length!=2||args[0]!="--session"&&args[0]!="--self-test")return 2;
    bool lab=args[0]=="--self-test";string dir=Path.GetFullPath(args[1]);
    var d=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(dir,"request.json"),Encoding.UTF8));
-   using(var f=new BookReader(dir,d,lab)){if(lab){var watchdog=new Timer{Interval=25000};watchdog.Tick+=(s,e)=>{watchdog.Stop();f.Close();};watchdog.Start();Application.Run(f);watchdog.Dispose();return f.saved==f.requested&&f.detected==f.requested?0:1;}f.ShowForBoard();Application.Run(f);}
+   using(var f=new BookReader(dir,d,lab)){if(lab){var watchdog=new Timer{Interval=f.interactive?90000:25000};watchdog.Tick+=(s,e)=>{watchdog.Stop();f.fixtureFailed=true;Console.Error.WriteLine("HOST FIXTURE WATCHDOG "+f.State("fixture timeout"));f.Close();};watchdog.Start();Application.Run(f);watchdog.Dispose();return !f.fixtureFailed&&f.saved==f.requested&&f.detected==f.requested?0:1;}f.ShowForBoard();Application.Run(f);}
    return 0;
   }catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name);return 1;}
  }
