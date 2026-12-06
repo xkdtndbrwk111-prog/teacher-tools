@@ -1,0 +1,182 @@
+name: NativeOnly 1.66.47 winter background cleanup dual-track
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-owner-16647-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-v1-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Verify actual 1.66.46 installer and signed baseline, patch and test exact dashboard
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r47"
+          python tools/native-release-16647/release.py "$RUNNER_TEMP/r47" prepare
+          node tools/native-release-16647/build.cjs "$RUNNER_TEMP/r47/base" "$RUNNER_TEMP/r47/overlay"
+          python tools/native-release-16647/release.py "$RUNNER_TEMP/r47" build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-16647-candidate
+          path: ${{ runner.temp }}/r47/candidate/
+          if-no-files-found: error
+          retention-days: 7
+  sign:
+    needs: prepare
+    runs-on: windows-latest
+    environment: teacher-tools-signing
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          persist-credentials: false
+      - name: Retrieve exact tested artifact and check payload
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'r47'
+          New-Item -ItemType Directory $d|Out-Null
+          gh run download $env:GITHUB_RUN_ID --name native-16647-candidate --dir "$d/candidate"
+          if($LASTEXITCODE -ne 0){throw 'artifact download'}
+          $p="$d/candidate/unsigned-native-v1/payload.json"
+          $m=Get-Content -Raw $p|ConvertFrom-Json
+          $r=Get-Content -Raw "$d/candidate/release-report.json"|ConvertFrom-Json
+          if($m.version -cne '1.66.47' -or $m.schema -cne 'TT-NATIVE-SNAPSHOT-1' -or $m.channel -cne 'online-pilot' -or $m.kernel -ne 1 -or $m.files.Count -ne 33 -or $r.base -cne '1.66.46' -or $r.changed_files.Count -ne 3 -or (Get-FileHash $p).Hash.ToLowerInvariant() -cne $r.payload_sha256){throw 'candidate identity'}
+      - name: Sign using pinned production signer
+        shell: pwsh
+        env:
+          TT_PFX: ${{ secrets.TT_SIGNING_PFX_B64 }}
+          TT_PASSWORD: ${{ secrets.TT_SIGNING_PFX_PASSWORD }}
+        run: |
+          $d=Join-Path $env:RUNNER_TEMP 'r47'
+          & tools/r8-publisher/sign.ps1 "$d/candidate/unsigned-native-v1/payload.json" "$d/signature.bin"
+          if($LASTEXITCODE -ne 0){throw 'signature'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-16647-signature
+          path: ${{ runner.temp }}/r47/signature.bin
+          if-no-files-found: error
+          retention-days: 7
+  verify-windows:
+    needs: sign
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Exact signed snapshot compatibility, kernel rollback and confirmation
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'r47'
+          New-Item -ItemType Directory $d|Out-Null
+          python tools/native-release-16647/release.py $d prepare
+          if($LASTEXITCODE -ne 0){throw 'baseline'}
+          gh run download $env:GITHUB_RUN_ID --name native-16647-candidate --dir "$d/candidate"
+          if($LASTEXITCODE -ne 0){throw 'candidate artifact'}
+          gh run download $env:GITHUB_RUN_ID --name native-16647-signature --dir "$d/signature"
+          if($LASTEXITCODE -ne 0){throw 'signature artifact'}
+          python tools/native-release-16647/release.py $d stage
+          if($LASTEXITCODE -ne 0){throw 'independent stage'}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $kernelSource=(Resolve-Path -LiteralPath 'native-source\tools\webview-lab\native-update-kernel.cs').Path
+          $harnessSource=(Resolve-Path -LiteralPath 'tools\native-release-16647\ExactNativeUpdateTest.cs').Path
+          $outFile=Join-Path $d 'kernel-test.exe'
+          & $csc /nologo /target:exe /main:ExactNativeUpdateTest /r:System.Web.Extensions.dll "/out:$outFile" $kernelSource $harnessSource
+          if($LASTEXITCODE -ne 0){throw 'kernel compile'}
+          & "$d/kernel-test.exe" "$d/base/payload" "$d/base/manifest.json" "$d/candidate/unsigned-native-v1/payload.json" "$d/signed.json" "native-source/tools/r8-publisher/public-key.xml" "$d/candidate/unsigned-native-v1/blobs"
+          if($LASTEXITCODE -ne 0){throw 'exact signed update test'}
+          & "$d/kernel-test.exe" "$d/base44/payload" "$d/base44/manifest.json" "$d/candidate/unsigned-native-v1/payload.json" "$d/signed.json" "native-source/tools/r8-publisher/public-key.xml" "$d/candidate/unsigned-native-v1/blobs" "1.66.44"
+          if($LASTEXITCODE -ne 0){throw 'legacy signed update test'}
+          & "$d/kernel-test.exe" "$d/base45/payload" "$d/base45/manifest.json" "$d/candidate/unsigned-native-v1/payload.json" "$d/signed.json" "native-source/tools/r8-publisher/public-key.xml" "$d/candidate/unsigned-native-v1/blobs" "1.66.45"
+          if($LASTEXITCODE -ne 0){throw '1.66.45 signed update test'}
+      - name: Launch exact new manual installer in isolated Windows profile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'r47'
+          Expand-Archive -LiteralPath "$d/candidate/HOJA-NativeOnly-1.66.47.zip" -DestinationPath "$d/new"
+          $env:LOCALAPPDATA=Join-Path $d 'isolated-profile'
+          New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
+          $p=Start-Process -FilePath "$d/new/Setup.exe" -ArgumentList '--ci-smoke window' -PassThru
+          $root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+          try{
+            if(!$p.WaitForExit(120000)){$p.Kill();throw 'new setup timeout'}
+            if($p.ExitCode -ne 0){Get-Content "$root/native-start-smoke.result" -ErrorAction SilentlyContinue;throw 'new setup failed'}
+            $rel=Get-Content "$root/local/TeacherToolsLocal/release.json" -Raw|ConvertFrom-Json
+            if($rel.version -cne '1.66.47'){throw 'installed version'}
+            Get-Content "$root/native-start-smoke.result"
+            Write-Host 'PASS exact new manual installer, actual native host readiness and close'
+          }finally{$p.Dispose()}
+  publish:
+    needs: [sign, verify-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Independently verify and atomically publish both tracks
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/r47"
+          mkdir -p "$d"
+          gh run download "$GITHUB_RUN_ID" --name native-16647-candidate --dir "$d/candidate"
+          gh run download "$GITHUB_RUN_ID" --name native-16647-signature --dir "$d/signature"
+          python tools/native-release-16647/release.py "$d" stage
+          git fetch origin main
+          git checkout -B publish origin/main
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          f=Path('stable/native-v1')
+          m=json.loads((f/'installer.json').read_bytes())
+          assert m['version']=='1.66.46' and m['sha256']=='8639a1e0758ac5be192fd9207d0e3d90b257ba54c1922db9fea9fc45388c20ea'
+          assert hashlib.sha256((f/m['file']).read_bytes()).hexdigest()==m['sha256']
+          PY
+          cp -a "$d/public/stable/native-v1/." stable/native-v1/
+          git add -- stable/native-v1
+          git diff --cached --name-only | python -c 'import sys,re; p=sys.stdin.read().splitlines(); assert p and all(re.fullmatch(r"stable/native-v1/(latest\.json|installer\.json|HOJA-NativeOnly-1\.66\.47\.zip|blobs/[a-f0-9]{64}\.bin)",x) for x in p); assert "stable/native-v1/latest.json" in p and "stable/native-v1/installer.json" in p and "stable/native-v1/HOJA-NativeOnly-1.66.47.zip" in p'
+          git config user.name teacher-tools-release
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish verified NativeOnly 1.66.47 installer and signed update'
+          git push origin HEAD:main
+          echo 'PASS identical manual and automatic update tracks published atomically'
+      - name: Request GitHub Pages build
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
