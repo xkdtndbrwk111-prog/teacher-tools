@@ -1,10 +1,13 @@
-import base64,json,hashlib,zipfile,sys
+import base64,json,hashlib,zipfile,sys,subprocess
 from pathlib import Path
 sys.path.insert(0,str(Path('native-source/tools/webview-lab').resolve()))
 from native_dual_track import verify_signature,prepare,stage
 from native_update_candidate import read_package,digest,mutable
 root=Path(sys.argv[1]);feed=Path('stable/native-v1')
 base=root/'base'
+# Compare canonical Git bytes, not platform-dependent checkout line endings.
+def guide_bytes():
+    return subprocess.check_output(['git','show','HEAD:hoja-board/SmartScreen.svg'])
 if sys.argv[2]=='prepare':
     old=json.loads((feed/'installer.json').read_bytes());assert old['version']=='1.66.46'
     archive=feed/old['file'];assert old['file']=='HOJA-NativeOnly-1.66.46.zip'
@@ -37,7 +40,7 @@ elif sys.argv[2]=='build':
     assert set(report['bases'])=={digest((p/'payload/local/TeacherToolsLocal/release.json').read_bytes()) for p in (base,root/'base44',root/'base45')}
     candidate=root/'candidate'
     installer=candidate/report['installer']
-    guide=Path('hoja-board/SmartScreen.svg').read_bytes()
+    guide=guide_bytes()
     assert (base/'SmartScreen.svg').read_bytes()==guide
     with zipfile.ZipFile(installer,'a',zipfile.ZIP_DEFLATED) as z:
         assert 'SmartScreen.svg' not in z.namelist()
@@ -54,7 +57,7 @@ elif sys.argv[2]=='stage':
     signed.write_text(json.dumps({'payload':base64.b64encode(payload).decode(),'signature':base64.b64encode(signature).decode()},separators=(',',':')),encoding='ascii')
     report=json.loads((candidate/'release-report.json').read_bytes())
     with zipfile.ZipFile(candidate/report['installer']) as z:
-        assert z.testzip() is None and z.read('SmartScreen.svg')==Path('hoja-board/SmartScreen.svg').read_bytes()
+        assert z.testzip() is None and z.read('SmartScreen.svg')==guide_bytes()
         assert b'SmartScreen.svg' in z.read('READ-ME.md') and 'SmartScreen.webp' not in z.namelist()
     stage(candidate,signed,root/'public')
     print('PASS independently verified production signature, identical installer/snapshot and all update blobs')
