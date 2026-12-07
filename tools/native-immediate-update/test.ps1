@@ -15,15 +15,19 @@ node --check "$p/payload/local/TeacherToolsLocal/update-ui.js"
 if($LASTEXITCODE -ne 0){throw 'ui syntax'}
 python tools/native-immediate-update/finalize.py $d
 if($LASTEXITCODE -ne 0){throw 'candidate inventory'}
-function Run-Setup([string]$exe,[string]$args,[string]$root,[int]$seconds=300){
- $proc=Start-Process -FilePath $exe -ArgumentList $args -PassThru
+function Run-Setup([string]$exe,[string]$setupArguments,[string]$root,[int]$seconds=300){
+ Write-Host "Run $exe $setupArguments"
+ $proc=Start-Process -FilePath $exe -ArgumentList $setupArguments -PassThru
  try{
-  if(!$proc.WaitForExit($seconds*1000)){$proc.Kill();throw "setup timeout $args"}
+  if(!$proc.WaitForExit($seconds*1000)){
+   Get-Content "$root/native-start-smoke.result","$root/native-launch.result","$root/native-update-cycle.result","$root/native-update-diagnostic.log" -ErrorAction SilentlyContinue
+   $proc.Kill();throw "setup timeout $setupArguments"
+  }
   if($proc.ExitCode -ne 0){
    Get-Content "$root/native-start-smoke.result" -ErrorAction SilentlyContinue
    Get-Content "$root/native-update-cycle.result" -ErrorAction SilentlyContinue
    Get-Content "$root/native-update-diagnostic.log" -ErrorAction SilentlyContinue
-   throw "setup failed $args : $($proc.ExitCode)"
+   throw "setup failed $setupArguments : $($proc.ExitCode)"
   }
  }finally{$proc.Dispose()}
 }
