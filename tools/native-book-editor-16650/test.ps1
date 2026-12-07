@@ -18,7 +18,7 @@ if($LASTEXITCODE -ne 0){throw 'server update baseline patch'}
 & $csc /nologo /codepage:65001 /define:NATIVE_FIELD_PILOT,NATIVE_ONLINE_PILOT /target:exe /platform:x64 "/out:$server" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $n 'native-read-server.cs')
 if($LASTEXITCODE -ne 0){throw 'server compile'}
 $probe=Join-Path $d 'BookRequestTest.exe'
-& $csc /nologo /target:exe /r:System.Web.Extensions.dll "/out:$probe" tools/native-book-editor-16650/BookRequestTest.cs
+& $csc /nologo /target:exe /r:System.Web.Extensions.dll "/out:$probe" (Join-Path $PWD "tools/native-book-editor-16650/BookRequestTest.cs")
 if($LASTEXITCODE -ne 0){throw 'request test compile'}
 & $probe $server "$d/guard-test"
 if($LASTEXITCODE -ne 0){throw 'request test'}
