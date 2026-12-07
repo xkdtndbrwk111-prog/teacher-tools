@@ -1,0 +1,145 @@
+{
+  "native-update-kernel.cs": [
+    {
+      "old": "  var e=Decode(envelope,MaxEnvelope);\n  string payloadText=Text(e,\"payload\"),signatureText=Text(e,\"signature\");\n  Require(payloadText!=null&&signatureText!=null,\"Signed envelope\");\n  byte[] payload=Convert.FromBase64String(payloadText),sig=Convert.FromBase64String(signatureText);\n  Require(payload.Length<=262144&&sig.Length==256,\"Signature size\");\n  using(var rsa=new RSACryptoServiceProvider()){rsa.PersistKeyInCsp=false;rsa.FromXmlString(publicKey);Require(rsa.KeySize==2048&&rsa.VerifyData(payload,\"SHA256\",sig),\"Signature rejected\");}\n  var m=Decode(payload,262144);\n  string version=Text(m,\"version\");\n  Require(Text(m,\"schema\")==\"TT-NATIVE-SNAPSHOT-1\"&&Text(m,\"channel\")==\"online-pilot\"&&Convert.ToInt32(Val(m,\"kernel\"))==1&&VersionValid(version),\"Manifest contract\");\n  Require(installed?version==currentVersion:new Version(version)>new Version(currentVersion),\"Version mismatch or non-increasing version\");\n",
+      "new": "  var m=VerifiedManifest(envelope,publicKey);\n  string version=Text(m,\"version\");\n  Require(installed?version==currentVersion:new Version(version)>new Version(currentVersion),\"Version mismatch or non-increasing version\");\n",
+      "count": 1
+    },
+    {
+      "old": " public string TargetVersion(byte[] envelope,string publicKey,string currentVersion){",
+      "new": " Dictionary<string,object> VerifiedManifest(byte[] envelope,string publicKey){\n  var e=Decode(envelope,MaxEnvelope);\n  string payloadText=Text(e,\"payload\"),signatureText=Text(e,\"signature\");\n  Require(payloadText!=null&&signatureText!=null,\"Signed envelope\");\n  byte[] payload=Convert.FromBase64String(payloadText),sig=Convert.FromBase64String(signatureText);\n  Require(payload.Length<=262144&&sig.Length==256,\"Signature size\");\n  using(var rsa=new RSACryptoServiceProvider()){rsa.PersistKeyInCsp=false;rsa.FromXmlString(publicKey);Require(rsa.KeySize==2048&&rsa.VerifyData(payload,\"SHA256\",sig),\"Signature rejected\");}\n  var m=Decode(payload,262144);\n  string version=Text(m,\"version\");\n  Require(Text(m,\"schema\")==\"TT-NATIVE-SNAPSHOT-1\"&&Text(m,\"channel\")==\"online-pilot\"&&Convert.ToInt32(Val(m,\"kernel\"))==1&&VersionValid(version),\"Manifest contract\");\n  return m;\n }\n public string InspectTargetVersion(byte[] envelope,string publicKey,string currentVersion){\n  Require(VersionValid(currentVersion),\"Current version\");\n  string version=Text(VerifiedManifest(envelope,publicKey),\"version\");\n  int cmp=new Version(version).CompareTo(new Version(currentVersion));\n  if(cmp>=0)ReadManifest(envelope,publicKey,currentVersion,cmp==0);\n  return version;\n }\n public string TargetVersion(byte[] envelope,string publicKey,string currentVersion){",
+      "count": 1
+    }
+  ],
+  "online-native-start.cs": [
+    {
+      "old": " static void UpdateStatus(string root,string status){\n  string file=Path.Combine(root,\"native-update-status.txt\"),temp=file+\".\"+Guid.NewGuid().ToString(\"N\")+\".tmp\";",
+      "new": " static void UpdateStatus(string root,string status){WriteUpdateRecord(root,\"native-update-status.txt\",status);}\n static void WriteUpdateRecord(string root,string name,string status){\n  string file=Path.Combine(root,name),temp=file+\".\"+Guid.NewGuid().ToString(\"N\")+\".tmp\";",
+      "count": 1
+    },
+    {
+      "old": " static void CiUpdateCycle(string root,Manifest original){",
+      "new": " // Fetch and stage only a verified release. Never stop the active board on an unsuccessful check.\n static string StageLiveUpdate(string root,Manifest baseline,NativeUpdateKernel kernel,string key,Func<byte[]> getEnvelope,Func<string,int,byte[]> getBlob,out string target){\n  target=null;\n  try{\n   UpdateStatus(root,\"checking\");\n   string before=ReadVersion(root);byte[] envelope=getEnvelope();\n   Require(envelope!=null,\"Empty update feed\");\n   target=kernel.InspectTargetVersion(envelope,key,before);\n   WriteUpdateRecord(root,\"native-update-checked.txt\",DateTime.UtcNow.ToString(\"o\"));\n   if(new Version(target)<=new Version(before)){UpdateStatus(root,\"no-update-\"+target);return null;}\n   UpdateStatus(root,\"downloading-\"+target);\n   return kernel.Prepare(envelope,key,before,getBlob);\n  }catch(Exception ex){\n   if(kernel.Recover())UpdateStatus(root,\"rolled-back-before-launch\");\n   else{kernel.ClearCompleted();UpdateStatus(root,ex is WebException?\"update-failed-network\":\"update-failed-\"+ex.GetType().Name);}\n   if(kernel.HasInstalledSnapshot)kernel.VerifyInstalledSnapshot(key);else Verify(root,baseline);\n   try{File.AppendAllText(Path.Combine(root,\"native-update-diagnostic.log\"),DateTime.UtcNow.ToString(\"o\")+\" \"+ex.GetType().Name+\": \"+ex.Message+Environment.NewLine);}catch(IOException){}catch(UnauthorizedAccessException){}\n   target=null;return null;\n  }\n }\n static void RunWithLiveUpdates(string root,Manifest baseline,NativeUpdateKernel kernel,string key,bool ci,string mode,bool check,Func<byte[]> getEnvelope,Func<string,int,byte[]> getBlob,bool manualFixture=false){\n  string target=null,token=check?StageLiveUpdate(root,baseline,kernel,key,getEnvelope,getBlob,out target):null;\n  bool fixtureQueued=false;\n  while(true){\n   string nextTarget=null,nextToken=null;bool confirmed=false;\n   try{\n    if(token!=null){UpdateStatus(root,\"installing-\"+target);kernel.Apply(token);}\n    Run(root,ci,mode,()=>{\n     if(token!=null){\n      Require(ReadVersion(root)==target,\"Updated release mismatch\");\n      kernel.Confirm(token,target);confirmed=true;UpdateStatus(root,\"updated-\"+target);\n     }\n     if(manualFixture&&!fixtureQueued){\n      fixtureQueued=true;File.WriteAllText(Path.Combine(root,\"native-manual-update.once\"),\"once\",new UTF8Encoding(false));\n     }\n    },null,()=>{\n     if(!ConsumeManualUpdate(root))return false;\n     nextToken=StageLiveUpdate(root,baseline,kernel,key,getEnvelope,getBlob,out nextTarget);\n     return nextToken!=null;\n    },ci&&manualFixture&&!fixtureQueued);\n   }catch{\n    if(token!=null&&!confirmed){\n     Require(kernel.Recover(),\"Update rollback missing\");\n     if(kernel.HasInstalledSnapshot)kernel.VerifyInstalledSnapshot(key);else Verify(root,baseline);\n     UpdateStatus(root,\"rolled-back-\"+target);token=null;target=null;continue;\n    }\n    if(nextToken!=null){kernel.Recover();UpdateStatus(root,\"rolled-back-before-launch\");}\n    throw;\n   }\n   if(nextToken==null)return;\n   token=nextToken;target=nextTarget;\n  }\n }\n static void CiUpdateCycle(string root,Manifest original){",
+      "count": 1
+    },
+    {
+      "old": "  string before=(string)meta[\"version\"];Require(before==\"1.66.43\",\"Unexpected CI base\");\n  string after=\"1.66.44\",oldReleaseHash=Hash(originalRelease);",
+      "new": "  string before=(string)meta[\"version\"];var v=new Version(before);\n  string after=new Version(v.Major,v.Minor,v.Build+1).ToString(),oldReleaseHash=Hash(originalRelease);",
+      "count": 1
+    },
+    {
+      "old": "    StartWithUpdate(root,original,kernel,key.ToXmlString(false),true,\"window\",()=>envelope,(sha,length)=>blobs[sha]);",
+      "new": "    RunWithLiveUpdates(root,original,kernel,key.ToXmlString(false),true,\"window\",broken,()=>envelope,(sha,length)=>blobs[sha],!broken);",
+      "count": 1
+    },
+    {
+      "old": "     Verify(root,snapshot);Run(root,true,\"wallpaper\");",
+      "new": "     Verify(root,snapshot);Run(root,true,\"wallpaper\");\n     Require(kernel.InspectTargetVersion(envelope,key.ToXmlString(false),after)==after,\"Signed equal version check\");\n     string equalTarget;Require(StageLiveUpdate(root,original,kernel,key.ToXmlString(false),()=>envelope,(sha,length)=>{throw new IOException(\"Equal version requested download\");},out equalTarget)==null&&equalTarget==after,\"Equal version must not download\");\n     Require(File.Exists(Path.Combine(root,\"native-update-checked.txt\")),\"Last successful server check missing\");\n     File.AppendAllText(Path.Combine(root,\"native-update-cycle.result\"),\"PASS live manual request, owned close/restart, signed equal version check and successful-check timestamp\\r\\n\");",
+      "count": 1
+    },
+    {
+      "old": "  StartWithUpdate(root,original,kernel,File.ReadAllText(Path.Combine(root,\"ci-update-public.xml\")),true,\"window\",",
+      "new": "  RunWithLiveUpdates(root,original,kernel,File.ReadAllText(Path.Combine(root,\"ci-update-public.xml\")),true,\"window\",true,",
+      "count": 1
+    },
+    {
+      "old": " static void Run(string root,bool ci,string mode,Action onReady=null,Action<Process> beforeBoard=null){",
+      "new": " static void Run(string root,bool ci,string mode,Action onReady=null,Action<Process> beforeBoard=null,Func<bool> restartRequested=null,bool awaitManualCi=false){",
+      "count": 1
+    },
+    {
+      "old": "    if(ci&&(!crashTest||attempt==1))File.WriteAllText(stop,\"stop\");\n    var crashDeadline=Stopwatch.StartNew();",
+      "new": "    if(ci&&!awaitManualCi&&(!crashTest||attempt==1))File.WriteAllText(stop,\"stop\");\n    var crashDeadline=Stopwatch.StartNew();Stopwatch updateClose=null;",
+      "count": 1
+    },
+    {
+      "old": "     Require(!server.HasExited,\"Owned server exited\");\n     if(crashTest)",
+      "new": "     Require(!server.HasExited,\"Owned server exited\");\n     if(restartRequested!=null&&!File.Exists(stop)&&restartRequested()){\n      File.WriteAllText(stop,\"stop\");restartRequested=null;updateClose=Stopwatch.StartNew();\n     }\n     if(updateClose!=null)Require(updateClose.ElapsedMilliseconds<15000,\"Update close timeout\");\n     if(awaitManualCi)Require(crashDeadline.ElapsedMilliseconds<90000,\"Live update fixture timeout\");\n     if(crashTest)",
+      "count": 1
+    },
+    {
+      "old": "    else if(installed&&!ciInstalled&&ShouldCheckUpdate(root,ConsumeManualUpdate(root)||manualUpdate))StartWithUpdate(root,installedInventory,kernel,PublisherKey,false,\"wallpaper\",\n     ()=>FeedGet(\"latest.json\",524288),(sha,length)=>FeedGet(\"blobs/\"+sha+\".bin\",length));",
+      "new": "    else if(!ci&&!ciInstalled)RunWithLiveUpdates(root,installedInventory,kernel,PublisherKey,false,\"wallpaper\",ShouldCheckUpdate(root,ConsumeManualUpdate(root)||manualUpdate),\n     ()=>FeedGet(\"latest.json\",524288),(sha,length)=>FeedGet(\"blobs/\"+sha+\".bin\",length));",
+      "count": 1
+    }
+  ],
+  "native-read-server.cs": [
+    {
+      "old": "  bool auto=supported&&NativeStartupUpdatePreference();",
+      "new": "  bool auto=supported&&NativeStartupUpdatePreference();string latest=\"\";\n  string checkedFile=Path.Combine(labRoot,\"native-update-checked.txt\");\n  if(MediaSafeFile(checkedFile)&&new FileInfo(checkedFile).Length<=64){DateTime dt;if(DateTime.TryParse(File.ReadAllText(checkedFile),null,DateTimeStyles.RoundtripKind,out dt))checkedAt=dt.ToUniversalTime().ToString(\"o\");}",
+      "count": 1
+    },
+    {
+      "old": "   string state=File.ReadAllText(file).Trim();checkedAt=File.GetLastWriteTimeUtc(file).ToString(\"o\");",
+      "new": "   string state=File.ReadAllText(file).Trim();\n   var target=Regex.Match(state,@\"^(?:updated|downloading|installing|no-update)-([0-9]+\\.[0-9]+\\.[0-9]+)$\");if(target.Success)latest=target.Groups[1].Value;\n   if(state==\"checking\"){status=\"checking\";message=\"서버에서 최신 버전을 확인하고 있습니다.\";}",
+      "count": 1
+    },
+    {
+      "old": "   if(state.StartsWith(\"updated-\",StringComparison.Ordinal)){status=\"current\";message=\"검증된 업데이트가 적용되었습니다.\";}",
+      "new": "   else if(state.StartsWith(\"downloading-\",StringComparison.Ordinal)){status=\"checking\";message=\"업데이트 파일을 내려받고 검증하고 있습니다.\";}\n   else if(state.StartsWith(\"installing-\",StringComparison.Ordinal)){status=\"installing\";message=\"업데이트를 설치하고 다시 실행합니다.\";}\n   else if(state.StartsWith(\"updated-\",StringComparison.Ordinal)){status=\"current\";message=\"검증된 업데이트가 적용되었습니다.\";}",
+      "count": 1
+    },
+    {
+      "old": "   else if(state.StartsWith(\"update-skipped-\",StringComparison.Ordinal)){status=\"idle\";message=\"시작 시 업데이트 확인이 완료되지 않았거나 새 버전이 없습니다.\";}",
+      "new": "   else if(state==\"update-failed-network\"){status=\"error\";message=\"업데이트 서버에 연결하지 못했습니다. 다시 시도해 주세요.\";}\n   else if(state.StartsWith(\"update-failed-\",StringComparison.Ordinal)||state.StartsWith(\"update-skipped-\",StringComparison.Ordinal)){status=\"error\";message=\"업데이트 확인 또는 파일 검증에 실패했습니다. 기존 버전을 유지합니다.\";}",
+      "count": 1
+    },
+    {
+      "old": "   else if(state==\"no-update\"){status=\"current\";message=\"새 업데이트가 없습니다.\";}",
+      "new": "   else if(state==\"no-update\"||state.StartsWith(\"no-update-\",StringComparison.Ordinal)){status=\"current\";message=\"새 업데이트가 없습니다.\";}",
+      "count": 1
+    },
+    {
+      "old": "  if(manualQueued)message+=\" 다음 정상 실행 시 한 번 업데이트를 확인합니다.\";",
+      "new": "  if(manualQueued){status=\"checking\";message=\"지금 업데이트 확인을 시작합니다.\";}",
+      "count": 1
+    },
+    {
+      "old": "{\"latest\",\"\"}",
+      "new": "{\"latest\",latest}",
+      "count": 1
+    }
+  ],
+  "update-ui.js": [
+    {
+      "old": "↻ 다음 실행 시 업데이트 확인",
+      "new": "↻ 지금 업데이트 확인",
+      "count": 3
+    },
+    {
+      "old": "다음 실행 시 확인 예약됨",
+      "new": "업데이트 확인 중…",
+      "count": 1
+    },
+    {
+      "old": "버튼을 누르면 다음 정상 실행 때 한 번 최신 버전을 확인합니다. 지금 열린 수업 화면은 종료하지 않으며 자동 업데이트 설정도 바뀌지 않습니다.",
+      "new": "지금 최신 버전을 확인합니다. 업데이트가 있으면 다운로드·검증 후 호자보드를 자동으로 재실행합니다. 자동 업데이트 설정은 변경하지 않습니다.",
+      "count": 1
+    },
+    {
+      "old": "꺼짐 · 시작 시 확인하지 않습니다. 아래 버튼으로 다음 정상 실행 때 한 번 확인할 수 있습니다.",
+      "new": "꺼짐 · 시작 시 확인하지 않습니다. 아래 버튼으로 즉시 업데이트할 수 있습니다.",
+      "count": 1
+    },
+    {
+      "old": "마지막 확인: ",
+      "new": "마지막 서버 확인: ",
+      "count": 1
+    },
+    {
+      "old": "아직 확인하지 않았습니다.",
+      "new": "서버 확인 성공 기록이 없습니다.",
+      "count": 1
+    },
+    {
+      "old": "V1.66.47</h3>",
+      "new": "V1.66.48</h3>",
+      "count": 1
+    },
+    {
+      "old": "<li>겨울 배경의 잘린 소나무 장식 제거</li>",
+      "new": "<li>버튼으로 즉시 업데이트 확인·다운로드·설치·재실행</li><li>시작 시 자동 업데이트와 실제 서버 확인 시간 개선</li>",
+      "count": 1
+    }
+  ]
+}
