@@ -45,3 +45,16 @@ if($LASTEXITCODE -ne 0){throw 'geometry test'}
 Remove-Item "$bin/GeometryTest.exe"
 Run-Setup $setup '--ci-update-cycle' $root 420
 Write-Host (Get-Content "$root/native-update-cycle.result" -Raw)
+
+# Use exact released 1.66.51 Setup.exe (not a rebuilt test kernel) for native update.
+$env:LOCALAPPDATA=Join-Path $d 'exact-profile'
+New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
+$old=Join-Path $d 'released'
+Expand-Archive -LiteralPath 'stable/native-v1/HOJA-NativeOnly-1.66.51.zip' -DestinationPath $old
+$root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+Run-Setup "$old/Setup.exe" '--ci-smoke window' $root 120
+$exact=Join-Path $d 'ExactLiveUpdateTest.exe'
+& $csc /nologo /target:exe /r:System.Web.Extensions.dll "/out:$exact" (Join-Path $PWD 'tools/native-workarea-16652/ExactLiveUpdateTest.cs')
+if($LASTEXITCODE -ne 0){throw 'exact fixture compile'}
+& $exact $root $p
+if($LASTEXITCODE -ne 0){throw 'exact released updater fixture'}
