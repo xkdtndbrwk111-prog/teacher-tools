@@ -1,0 +1,2 @@
+# 1.66.52
+Normal window and wallpaper board use monitor working area. Intentional DOM fullscreen uses complete monitor and restores working area on exit. Remove redundant native wallpaper CSS inset; retain legacy lab behavior. Recalculate after WM_SETTINGCHANGE, DPI change, topology changes, and periodic refresh. Keep exact 1.66.51 Setup, server and reader unchanged. Release will use signed automatic update from 1.66.51; physical two-monitor test remains field validation.
