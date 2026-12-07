@@ -1,0 +1,160 @@
+{
+  "host": [
+    {
+      "old": " readonly string dir, url, title;",
+      "new": " readonly string dir, url, title, designId;\n static readonly Regex EditPath=new Regex(@\"\\A/design/([A-Za-z0-9_-]+)/[A-Za-z0-9_-]+/edit\\z\",RegexOptions.CultureInvariant);",
+      "count": 1
+    },
+    {
+      "old": " static bool AllowedInteractiveNavigation(string u) {\n  Uri x; if(!Uri.TryCreate(u,UriKind.Absolute,out x)||x.Scheme!=Uri.UriSchemeHttps||x.Port!=443||x.UserInfo.Length!=0)return false;\n  if(x.Host==\"canva.link\")return x.AbsolutePath==\"/9qxk3zuhh93ts2s\";\n  // An embed viewer plays slide animations together; never force or accept it for the click book.\n  if(Regex.IsMatch(x.Query,@\"(?:^\\?|&)embed(?:=|&|$)\",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return false;\n  return (x.Host==\"www.canva.com\"||x.Host==\"canva.com\")&&\n         (x.AbsolutePath.StartsWith(\"/design/DAHbOZ_XOJI/\",StringComparison.Ordinal)||\n          x.AbsolutePath==\"/login\"||x.AbsolutePath==\"/signup\");\n }\n",
+      "new": " static string EditDesign(string u){\n  Uri x;if(!Uri.TryCreate(u,UriKind.Absolute,out x)||x.Scheme!=Uri.UriSchemeHttps||x.Port!=443||x.UserInfo.Length!=0||(x.Host!=\"www.canva.com\"&&x.Host!=\"canva.com\")||Regex.IsMatch(x.Query,@\"(?:^\\?|&)embed(?:=|&|$)\",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return \"\";\n  var m=EditPath.Match(x.AbsolutePath);return m.Success?m.Groups[1].Value:\"\";\n }\n static bool AllowedInteractiveNavigation(string u,string id,bool almond) {\n  Uri x;if(!Uri.TryCreate(u,UriKind.Absolute,out x)||x.Scheme!=Uri.UriSchemeHttps||x.Port!=443||x.UserInfo.Length!=0)return false;\n  if(x.Host==\"canva.link\")return almond&&u==AlmondShareUrl;\n  if(x.Host!=\"www.canva.com\"&&x.Host!=\"canva.com\")return false;\n  return (id!=\"\"&&EditDesign(u)==id)||x.AbsolutePath==\"/login\"||x.AbsolutePath==\"/signup\";\n }\n bool AllowedInteractiveNavigation(string u){return AllowedInteractiveNavigation(u,designId,url==AlmondShareUrl);}\n",
+      "count": 1
+    },
+    {
+      "old": "  if(!fixture&&!(interactive?url==AlmondShareUrl:ValidUrl(url))||pages<1||pages>4095||requested<1||requested>pages||initialMark<0||initialMark>pages||title.Length>80)throw new ArgumentException(\"invalid book request\");",
+      "new": "  designId=url==AlmondShareUrl?\"DAHbOZ_XOJI\":EditDesign(url);\n  if(!fixture&&!(interactive?designId!=\"\":ValidUrl(url))||pages<1||pages>4095||requested<1||requested>pages||initialMark<0||initialMark>pages||title.Length>80)throw new ArgumentException(\"invalid book request\");",
+      "count": 1
+    },
+    {
+      "old": "target.AbsolutePath.StartsWith(\"/design/DAHbOZ_XOJI/\",StringComparison.Ordinal)",
+      "new": "EditDesign(core.Source)==designId",
+      "count": 1
+    },
+    {
+      "old": "location.pathname.startsWith('/design/DAHbOZ_XOJI/')",
+      "new": "location.pathname.startsWith('/design/'+BOOK_DESIGN_ID+'/')",
+      "count": 3
+    },
+    {
+      "old": "PresentProbe.Replace(\"LAB\",lab?\"true\":\"false\").Replace(\"ARMED\",presentAttempts>0?\"true\":\"false\")",
+      "new": "PresentProbe.Replace(\"LAB\",lab?\"true\":\"false\").Replace(\"ARMED\",presentAttempts>0?\"true\":\"false\").Replace(\"BOOK_DESIGN_ID\",Json.Serialize(designId))",
+      "count": 1
+    },
+    {
+      "old": "EmptyShellProbe.Replace(\"LAB\",lab?\"true\":\"false\")",
+      "new": "EmptyShellProbe.Replace(\"LAB\",lab?\"true\":\"false\").Replace(\"BOOK_DESIGN_ID\",Json.Serialize(designId))",
+      "count": 1
+    },
+    {
+      "old": "InteractiveSliderPrefix.Replace(\"LAB\",fixture?\"true\":\"false\").Replace(\"FAIL\",fail)",
+      "new": "InteractiveSliderPrefix.Replace(\"LAB\",fixture?\"true\":\"false\").Replace(\"FAIL\",fail).Replace(\"BOOK_DESIGN_ID\",Json.Serialize(designId))",
+      "count": 1
+    },
+    {
+      "old": "core.Navigate(AlmondShareUrl);return;",
+      "new": "core.Navigate(url);return;",
+      "count": 1
+    },
+    {
+      "old": "total=actualPages>0?actualPages:pages,manual=",
+      "new": "total=actualPages>0?actualPages:pages,totalKnown=actualPages>0,manual=",
+      "count": 1
+    },
+    {
+      "old": "if(!AllowedInteractiveNavigation(AlmondShareUrl)||AllowedInteractiveNavigation(\"https://www.canva.com/design/DAHbOZ_XOJI/test/view?embed\")||AllowedInteractiveNavigation(\"https://www.canva.com/design/other/test/view\"))throw new InvalidOperationException(\"interactive share URL guard\");",
+      "new": "if(!AllowedInteractiveNavigation(AlmondShareUrl,\"DAHbOZ_XOJI\",true)||AllowedInteractiveNavigation(AlmondShareUrl,\"OTHER\",false)||!AllowedInteractiveNavigation(\"https://www.canva.com/design/OTHER/test/edit\",\"OTHER\",false)||AllowedInteractiveNavigation(\"https://www.canva.com/design/OTHER/test/view?embed\",\"OTHER\",false)||AllowedInteractiveNavigation(\"https://www.canva.com/design/another/test/edit\",\"OTHER\",false)||AllowedInteractiveNavigation(\"https://evil.example/design/OTHER/test/edit\",\"OTHER\",false)||AllowedInteractiveNavigation(\"https://www.canva.com/design/OTHER/test/edit?embed\",\"OTHER\",false))throw new InvalidOperationException(\"interactive design URL guard\");",
+      "count": 1
+    }
+  ],
+  "server": [
+    {
+      "old": "  bool valid=interactive?id==\"DAHbOZ_XOJI\"&&url==\"https://canva.link/9qxk3zuhh93ts2s\":match.Success&&match.Groups[1].Value==id;",
+      "new": "  var edit=Regex.Match(url,@\"\\Ahttps://www\\.canva\\.com/design/([A-Za-z0-9_-]+)/[A-Za-z0-9_-]+/edit\\z\");\n  bool valid=interactive?((id==\"DAHbOZ_XOJI\"&&url==\"https://canva.link/9qxk3zuhh93ts2s\")||(edit.Success&&edit.Groups[1].Value==id)):(!FieldBookLive()&&match.Success&&match.Groups[1].Value==id);",
+      "count": 1
+    },
+    {
+      "old": "{\"total\",b.Pages},{\"status\",",
+      "new": "{\"total\",b.Pages},{\"totalKnown\",false},{\"status\",",
+      "count": 1
+    },
+    {
+      "old": "if(!IntValue(Val(x,\"page\"),0,n)||!IntValue(Val(x,\"saved\"),0,n)||!IntValue(Val(x,\"ack\"),0,1000000))return result;",
+      "new": "if(!IntValue(Val(x,\"page\"),0,n)||!IntValue(Val(x,\"saved\"),0,4095)||!IntValue(Val(x,\"ack\"),0,1000000))return result;\n   if(True(Val(x,\"bookmarkValid\"))&&!IntValue(Val(x,\"saved\"),1,n))return result;",
+      "count": 1
+    },
+    {
+      "old": "if(seek!=null&&!IntValue(seek,0,n))return result;",
+      "new": "if(seek!=null&&!IntValue(seek,0,4095))return result;",
+      "count": 1
+    },
+    {
+      "old": "   result[\"total\"]=n;result[\"page\"]=LongVal(x,\"page\");result[\"saved\"]=LongVal(x,\"saved\");",
+      "new": "   result[\"total\"]=n;result[\"totalKnown\"]=True(Val(x,\"totalKnown\"));result[\"page\"]=LongVal(x,\"page\");result[\"saved\"]=LongVal(x,\"saved\");",
+      "count": 1
+    }
+  ],
+  "dashboard": [
+    {
+      "old": " function cleanBook(raw){const url=canva(raw?.url||''),m=url.match(/^https:\\/\\/(?:www\\.)?canva\\.com\\/design\\/([A-Za-z0-9_-]+)\\/[A-Za-z0-9_-]+\\/view\\?embed$/);const title=String(raw?.title||'').trim().slice(0,80),pages=Number(raw?.pages);return m&&title&&Number.isInteger(pages)&&pages>=1&&pages<=4095?{id:m[1],title,url,pages}:null}",
+      "new": " function editBook(raw){try{const u=new URL(String(raw?.url||'').trim());if(u.protocol!=='https:'||u.username||u.password||u.port||!['canva.com','www.canva.com'].includes(u.hostname))return null;const m=u.pathname.match(/^\\/design\\/([A-Za-z0-9_-]+)\\/([A-Za-z0-9_-]+)\\/edit\\/?$/);const title=String(raw?.title||'').trim().slice(0,80);if(!m||!title||u.searchParams.has('embed'))return null;return {id:m[1],title,url:'https://www.canva.com/design/'+m[1]+'/'+m[2]+'/edit',pages:0,interactive:true}}catch{return null}}\n function cleanBook(raw){const item=editBook(raw);if(item)return item;const url=canva(raw?.url||''),m=url.match(/^https:\\/\\/(?:www\\.)?canva\\.com\\/design\\/([A-Za-z0-9_-]+)\\/[A-Za-z0-9_-]+\\/view\\?embed$/);const title=String(raw?.title||'').trim().slice(0,80),pages=Number(raw?.pages);return m&&title&&Number.isInteger(pages)&&pages>=1&&pages<=4095?{id:m[1],title,url,pages,legacy:true}:null}",
+      "count": 1
+    },
+    {
+      "old": "return x&&Number.isInteger(x.page)&&x.page>=1&&x.page<=bookPages(book)?x.page:null",
+      "new": "return x&&Number.isInteger(x.page)&&x.page>=1&&x.page<=4095&&(!bookPages(book)||x.page<=bookPages(book))?x.page:null",
+      "count": 1
+    },
+    {
+      "old": "progress.textContent=mark?'북마크 '+mark+' / '+bookPages(book)+'쪽':storedMark>bookPages(book)?'기존 북마크 '+storedMark+'쪽 · 현재 '+bookPages(book)+'쪽 (범위 밖, 기록 보존)':bookPages(book)+'쪽 · 읽기 전';",
+      "new": "progress.textContent=book.legacy?'편집용 주소로 변경 필요 · 기존 북마크 보존':mark?'북마크 '+mark+'쪽'+(bookPages(book)?' / 전체 '+bookPages(book)+'쪽':''):bookPages(book)&&storedMark>bookPages(book)?'기존 북마크 '+storedMark+'쪽 · 현재 '+bookPages(book)+'쪽 (범위 밖, 기록 보존)':bookPages(book)?bookPages(book)+'쪽 · 읽기 전':'전체 페이지 수는 책을 열 때 확인';",
+      "count": 1
+    },
+    {
+      "old": " if(mark){row.append(button(mark+'쪽 이어 읽기',()=>readBook(book,true),true),button('처음부터',()=>readBook(book,false)))}else row.append(button('읽기',()=>readBook(book,false),true));",
+      "new": " if(book.legacy){row.append(button('편집용 주소 등록',()=>{add.hidden=true;form.hidden=false;title.value=book.title;url.value='';url.focus()},true))}else if(mark){row.append(button(mark+'쪽 이어 읽기',()=>readBook(book,true),true),button('처음부터',()=>readBook(book,false)))}else row.append(button('읽기',()=>readBook(book,false),true));",
+      "count": 1
+    },
+    {
+      "old": " const title=field('책 제목','text','책 제목'),url=field('캔바 보기용 주소','url','https://www.canva.com/design/…/view'),pages=field('전체 페이지 수','number','예: 32');title.maxLength=80;pages.min=1;pages.max=4095;pages.step=1;",
+      "new": " const title=field('책 제목','text','책 제목'),url=field('캔바 편집용 주소','url','https://www.canva.com/design/…/edit');title.maxLength=80;const hint=document.createElement('small');hint.textContent='캔바 편집 화면의 주소를 복사하세요. 전체 페이지 수는 자동으로 확인합니다.';form.append(hint);",
+      "count": 1
+    },
+    {
+      "old": "const item=cleanBook({title:title.value,url:url.value,pages:pages.value});if(!item){status.textContent='16:9 캔바 보기용 전체 주소와 페이지 수를 입력하세요.';return}const a=catalog();if(a.some(x=>x.id===item.id)){status.textContent='이미 등록된 책입니다.';return}if(a.length>=99)",
+      "new": "const item=editBook({title:title.value,url:url.value});if(!item){status.textContent='애니메이션 재생을 위해 캔바 편집용 주소(/edit)가 필요합니다. 보기용 주소는 등록할 수 없습니다.';return}const a=catalog(),existing=a.find(x=>x.id===item.id);if(existing&&!existing.legacy){status.textContent='이미 등록된 책입니다.';return}if(!existing&&a.length>=99)",
+      "count": 1
+    },
+    {
+      "old": "[...a.filter(x=>x.id!==firstBook.id),item]",
+      "new": "[...a.filter(x=>x.id!==firstBook.id&&x.id!==item.id),item]",
+      "count": 1
+    },
+    {
+      "old": "let pageInput=null,lastPage=resume&&bookMark(book)||1,pageEditing=false,jumpTarget=0,jumpSeq=0;",
+      "new": "let pageInput=null,lastPage=resume&&bookMark(book)||1,pageEditing=false,jumpTarget=0,jumpSeq=0,liveTotal=0;",
+      "count": 1
+    },
+    {
+      "old": "pageInput.min='1';pageInput.max=String(bookPages(book));pageInput.step='1';",
+      "new": "pageInput.min='1';pageInput.max=String(bookPages(book)||4095);pageInput.step='1';pageInput.disabled=true;",
+      "count": 1
+    },
+    {
+      "old": "if(!session||!Number.isInteger(p)||p<1||p>bookPages(book))",
+      "new": "if(!session||!liveTotal||!Number.isInteger(p)||p<1||p>liveTotal)",
+      "count": 1
+    },
+    {
+      "old": "pages:bookPages(book),start:resume&&saved?saved:1",
+      "new": "pages:Math.max(bookPages(book)||4095,saved),start:resume&&saved?saved:1",
+      "count": 1
+    },
+    {
+      "old": "if(x.ready&&x.page>=1&&(!book.interactive||x.bookmarkValid===true)&&Number.isInteger(x.total)&&x.total>=1&&x.total<=4095)rememberBookPages(book,x.total);",
+      "new": "if(x.ready&&x.totalKnown===true&&x.page>=1&&Number.isInteger(x.total)&&x.total>=1&&x.total<=4095){liveTotal=x.total;rememberBookPages(book,x.total);}",
+      "count": 1
+    },
+    {
+      "old": "if(book.interactive&&pageInput){pageInput.max=String(bookPages(book));",
+      "new": "if(book.interactive&&pageInput){pageInput.disabled=!liveTotal;pageInput.max=String(liveTotal||bookPages(book)||4095);",
+      "count": 1
+    }
+  ],
+  "ui": [
+    {
+      "old": "<h3>최신 업데이트 내용 · V1.66.49</h3><ul style=\"padding-inline-start:1.25em;line-height:1.8\"><li>책의 확인된 전체 페이지 수 갱신 개선</li><li>범위를 벗어난 기존 북마크 표시 및 기록 보존</li><li>1.66.48 즉시·시작 자동 업데이트 첫 운영 배포</li></ul>",
+      "new": "<h3>최신 업데이트 내용 · V1.66.50</h3><ul style=\"padding-inline-start:1.25em;line-height:1.8\"><li>책 제목과 캔바 편집용 주소만으로 등록</li><li>모든 편집용 책의 발표 모드 및 페이지 자동 감지</li><li>기존 도서 북마크 및 로그인 보존</li></ul>",
+      "count": 1
+    }
+  ]
+}
