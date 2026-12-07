@@ -17,6 +17,10 @@ python -c "import json,pathlib; p=pathlib.Path('native-source/tools/webview-lab/
 if($LASTEXITCODE -ne 0){throw 'server update baseline patch'}
 & $csc /nologo /codepage:65001 /define:NATIVE_FIELD_PILOT,NATIVE_ONLINE_PILOT /target:exe /platform:x64 "/out:$server" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $n 'native-read-server.cs')
 if($LASTEXITCODE -ne 0){throw 'server compile'}
+python tools/native-book-title-16651/apply-updater.py
+if($LASTEXITCODE -ne 0){throw 'updater patch'}
+& $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$setup" "/win32icon:$p/payload/local/TeacherToolsLocal/hoja.ico" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Management.dll /main:OnlineNativeStart /reference:System.Web.Extensions.dll (Join-Path $n 'online-native-start.cs') (Join-Path $n 'native-update-kernel.cs')
+if($LASTEXITCODE -ne 0){throw 'updater compile'}
 $probe=Join-Path $d 'BookRequestTest.exe'
 & $csc /nologo /target:exe /r:System.Web.Extensions.dll "/out:$probe" (Join-Path $PWD "tools/native-book-title-16651/BookRequestTest.cs")
 if($LASTEXITCODE -ne 0){throw 'request test compile'}
@@ -61,15 +65,17 @@ $env:LOCALAPPDATA=Join-Path $d 'fresh-profile'
 New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
 $root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
 Run-Setup $setup '--ci-smoke window' $root 120
+$old=Join-Path $d 'old'
+Expand-Archive -LiteralPath 'stable/native-v1/HOJA-NativeOnly-1.66.50.zip' -DestinationPath $old
+$env:HOJA_CI_NATIVE_PAIR=Join-Path $old 'payload'
 Run-Setup $setup '--ci-update-cycle' $root 420
+Remove-Item Env:HOJA_CI_NATIVE_PAIR
 $result=Get-Content "$root/native-update-cycle.result" -Raw
 Write-Host $result
-if($result -notmatch 'PASS live manual request, owned close/restart' -or $result -notmatch 'PASS actual broken board rollback' -or $result -notmatch 'PASS automatic startup update path and offline fallback'){throw 'live update contract'}
+if($result -notmatch 'PASS live signed native server and reader pair replacement' -or $result -notmatch 'PASS live manual request, owned close/restart' -or $result -notmatch 'PASS actual broken board rollback' -or $result -notmatch 'PASS automatic startup update path and offline fallback'){throw 'live update contract'}
 # Test migration of a genuine production-signed 1.66.50 state.
 $env:LOCALAPPDATA=Join-Path $d 'migration-profile'
 New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
-$old=Join-Path $d 'old'
-Expand-Archive -LiteralPath 'stable/native-v1/HOJA-NativeOnly-1.66.50.zip' -DestinationPath $old
 $root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
 Run-Setup "$old/Setup.exe" '--ci-smoke window' $root 120
 Copy-Item -LiteralPath 'stable/native-v1/latest.json' -Destination "$root/native-current-signed.json"

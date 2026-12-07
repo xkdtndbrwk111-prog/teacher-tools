@@ -39,7 +39,7 @@
     },
     {
       "old": "   result[\"total\"]=n;result[\"totalKnown\"]=True(Val(x,\"totalKnown\"));",
-      "new": "   string documentTitle=TextVal(x,\"documentTitle\");\n   if(documentTitle.Length<=80&&!documentTitle.Any(Char.IsControl)&&True(Val(x,\"ready\"))&&!closed&&navigation==\"direct\")result[\"documentTitle\"]=documentTitle;\n   result[\"total\"]=n;result[\"totalKnown\"]=True(Val(x,\"totalKnown\"));",
+      "new": "   string documentTitle=TextVal(x,\"documentTitle\");\n   if(documentTitle.Length<=80&&!Regex.IsMatch(documentTitle,@\"\\p{Cc}\")&&True(Val(x,\"ready\"))&&!closed&&navigation==\"direct\")result[\"documentTitle\"]=documentTitle;\n   result[\"total\"]=n;result[\"totalKnown\"]=True(Val(x,\"totalKnown\"));",
       "count": 1
     }
   ],
