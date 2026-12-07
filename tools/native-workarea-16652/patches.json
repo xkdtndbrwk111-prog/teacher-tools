@@ -1,0 +1,67 @@
+[
+  {
+    "old": "        Bounds=screen.Bounds;FormBorderStyle=FormBorderStyle.None;TopMost=false;lastBounds=screen.Bounds;",
+    "new": "        Bounds=BoardArea(screen);FormBorderStyle=FormBorderStyle.None;TopMost=false;lastBounds=Bounds;",
+    "count": 1
+  },
+  {
+    "old": "        if(m.Msg==0x007E||m.Msg==0x0219||m.Msg==0x0218){displayProbeDirty=true;audioProbeDirty=true;}",
+    "new": "        if(m.Msg==0x007E||m.Msg==0x0219||m.Msg==0x0218){displayProbeDirty=true;audioProbeDirty=true;}\n        if(m.Msg==0x001A||m.Msg==0x02E0)displayProbeDirty=true;",
+    "count": 1
+  },
+  {
+    "old": "            }else KeepDesktopLayer();\n            return;",
+    "new": "            }else{RefreshDisplayBounds();KeepDesktopLayer();}\n            return;",
+    "count": 1
+  },
+  {
+    "old": "            var screen=TargetScreen();var area=screen.Bounds;var work=screen.WorkingArea;",
+    "new": "            var screen=TargetScreen();\n#if NATIVE_FIELD_PILOT\n            var area=BoardArea(screen);\n#else\n            var area=screen.Bounds;\n#endif",
+    "count": 1
+  },
+  {
+    "old": "        if(mode==\"wallpaper\"){var s=TargetScreen();var a=s.Bounds;var w=s.WorkingArea;url+=\"?inset=\"+(w.X-a.X)+\",\"+(w.Y-a.Y)+\",\"+(a.Right-w.Right)+\",\"+(a.Bottom-w.Bottom);}",
+    "new": "#if !NATIVE_FIELD_PILOT\n        if(mode==\"wallpaper\"){var s=TargetScreen();var a=s.Bounds;var w=s.WorkingArea;url+=\"?inset=\"+(w.X-a.X)+\",\"+(w.Y-a.Y)+\",\"+(a.Right-w.Right)+\",\"+(a.Bottom-w.Bottom);}\n#endif",
+    "count": 1
+  },
+  {
+    "old": "        if(mode==\"wallpaper\")Require(FormBorderStyle==FormBorderStyle.None&&Bounds==TargetScreen().Bounds&&!ShowInTaskbar,\"wallpaper geometry/frame\");\n#if NATIVE_FIELD_PILOT\n        else Require(FormBorderStyle==FormBorderStyle.None&&Bounds==TargetScreen().Bounds&&!ShowInTaskbar,\"fullscreen tray-only geometry/frame\");",
+    "new": " #if NATIVE_FIELD_PILOT\n        Require(FormBorderStyle==FormBorderStyle.None&&Bounds==BoardArea(TargetScreen())&&!ShowInTaskbar,\"work-area tray-only geometry/frame\");",
+    "count": 1
+  },
+  {
+    "old": "#else\n        else Require(FormBorderStyle==FormBorderStyle.Sizable&&ShowInTaskbar,\"windowed geometry/frame\");",
+    "new": "#else\n        if(mode==\"wallpaper\")Require(FormBorderStyle==FormBorderStyle.None&&Bounds==TargetScreen().Bounds&&!ShowInTaskbar,\"wallpaper geometry/frame\");\n        else Require(FormBorderStyle==FormBorderStyle.Sizable&&ShowInTaskbar,\"windowed geometry/frame\");",
+    "count": 1
+  },
+  {
+    "old": "before==Screen.FromHandle(Handle).Bounds&&!TopMost,\"always fullscreen board\"",
+    "new": "before==BoardArea(Screen.FromHandle(Handle))&&!TopMost,\"always borderless work-area board\"",
+    "count": 1
+  },
+  {
+    "old": "Bounds==Screen.FromHandle(Handle).Bounds&&Handle.ToInt64()==hwnd",
+    "new": "Bounds==BoardArea(Screen.FromHandle(Handle))&&Handle.ToInt64()==hwnd",
+    "count": 1
+  },
+  {
+    "old": "                File.WriteAllText(Path.Combine(root,\"field-fullscreen-smoke.result\"),\"PASS always fullscreen board, screen switch control, cyclic order and no window-mode transition\");",
+    "new": "                Rectangle full=new Rectangle(-1920,0,1920,1080),bottom=new Rectangle(-1920,0,1920,1040),left=new Rectangle(-1870,0,1870,1080),top=new Rectangle(-1920,40,1920,1040),right=new Rectangle(-1920,0,1870,1080);\n                Require(ChooseBoardArea(full,full,false)==full&&ChooseBoardArea(full,bottom,false)==bottom&&ChooseBoardArea(full,left,false)==left&&ChooseBoardArea(full,top,false)==top&&ChooseBoardArea(full,right,false)==right&&ChooseBoardArea(full,bottom,true)==full&&ChooseBoardArea(full,Rectangle.Empty,false)==full,\"work-area selection fixtures\");\n                SyncWebFullscreen(true);Require(Bounds==TargetScreen().Bounds,\"explicit media fullscreen\");SyncWebFullscreen(false);Require(Bounds==BoardArea(TargetScreen())&&!webFullscreen&&desktopLayerActive==layer,\"restore work area after media fullscreen\");\n                File.WriteAllText(Path.Combine(root,\"field-fullscreen-smoke.result\"),\"PASS borderless monitor work area, taskbar edges and no taskbar, screen switch, explicit media fullscreen and restoration\");",
+    "count": 1
+  },
+  {
+    "old": "    void RefreshDisplayBounds(){",
+    "new": "    internal static Rectangle ChooseBoardArea(Rectangle bounds,Rectangle work,bool fullscreen){\n        if(fullscreen)return bounds;\n        Rectangle usable=Rectangle.Intersect(bounds,work);\n        return usable.Width>0&&usable.Height>0?usable:bounds;\n    }\n    Rectangle BoardArea(Screen screen){return ChooseBoardArea(screen.Bounds,screen.WorkingArea,webFullscreen);}\n    void RefreshDisplayBounds(){",
+    "count": 1
+  },
+  {
+    "old": "            Rectangle next=target.Bounds;",
+    "new": "            Rectangle next=BoardArea(target);",
+    "count": 1
+  },
+  {
+    "old": "                if(!SetWindowPos(Handle,IntPtr.Zero,next.X,next.Y,next.Width,next.Height,0x0014))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),\"display resize\");",
+    "new": "                if(!SetWindowPos(Handle,IntPtr.Zero,next.X,next.Y,next.Width,next.Height,0x0014))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),\"display resize\");",
+    "count": 1
+  }
+]

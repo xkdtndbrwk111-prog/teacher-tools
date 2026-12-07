@@ -1,0 +1,4 @@
+{
+  "old": "<h3>최신 업데이트 내용 · V1.66.51</h3><ul style=\"padding-inline-start:1.25em;line-height:1.8\"><li>책 제목 선택 입력: 비워 두면 첫 실행 때 Canva 문서 제목 자동 저장</li><li>직접 입력한 제목과 기존 북마크 유지</li></ul>",
+  "new": "<h3>최신 업데이트 내용 · V1.66.52</h3><ul style=\"padding-inline-start:1.25em;line-height:1.8\"><li>모니터별 작업표시줄을 제외한 화면 영역 자동 적용</li><li>화면 전환·해상도·작업표시줄 변경 시 영역 재계산</li><li>멀티미디어 전체화면 후 기존 영역 복원</li></ul>"
+}
