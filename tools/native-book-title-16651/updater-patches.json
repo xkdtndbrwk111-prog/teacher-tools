@@ -1,0 +1,48 @@
+{
+  "native-update-kernel.cs": [
+    {
+      "old": "// Fixed native executable layer. A signed ordinary update cannot change it.\n internal static bool MutablePath(string path){\n  return ProgramPath(path)&&path.StartsWith(\"local/TeacherToolsLocal/\",StringComparison.Ordinal)&&path!=\"local/TeacherToolsLocal/asset-book-reader-host.zip\";\n }",
+      "new": "// Signed snapshots may replace the existing managed program inventory, including native payloads.\n // Setup.exe is outside this inventory; arbitrary user files remain excluded.\n internal static bool MutablePath(string path){return ProgramPath(path);}",
+      "count": 1
+    },
+    {
+      "old": "     reject(()=>k.Prepare(signed(),key,\"1.66.43\",fetch));\n     fixedEntry[\"sha256\"]=Hash(fixedBytes);",
+      "new": "     string nativeToken=k.Prepare(signed(),key,\"1.66.43\",fetch);k.Apply(nativeToken);\n     Require(FileHash(i==2?exe:book)==Hash(newProgram),\"Native replacement missing\");\n     Require(k.Recover()&&FileHash(exe)==Hash(fixedBytes)&&FileHash(book)==Hash(fixedBytes),\"Native rollback failed\");\n     fixedEntry[\"sha256\"]=Hash(fixedBytes);",
+      "count": 1
+    },
+    {
+      "old": "PASS signed native binary and book bundle changes rejected",
+      "new": "PASS signed native binary and book bundle replacement and rollback",
+      "count": 1
+    },
+    {
+      "old": "\"Fixed native file requires a new manual installer: \"+path",
+      "new": "\"Unmanaged program file: \"+path",
+      "count": 1
+    }
+  ],
+  "online-native-start.cs": [
+    {
+      "old": "    // Even a valid signed web snapshot must not supersede the initial native baseline.",
+      "new": "    // Only unmanaged fixed paths must match the original baseline; signed managed payloads are verified below.",
+      "count": 1
+    },
+    {
+      "old": "     string hash=HashBytes(bytes);blobs[hash]=bytes;",
+      "new": "     string nativeFixture=Environment.GetEnvironmentVariable(\"HOJA_CI_NATIVE_PAIR\");\n     if(!String.IsNullOrEmpty(nativeFixture)&&(e.Path==\"bin/HOJA-Native-Server.exe\"||e.Path==\"local/TeacherToolsLocal/asset-book-reader-host.zip\")){bytes=File.ReadAllBytes(LocalPath(nativeFixture,e.Path));Require(HashBytes(bytes)!=e.Hash,\"Native fixture must change both files\");}\n     string hash=HashBytes(bytes);blobs[hash]=bytes;",
+      "count": 1
+    },
+    {
+      "old": "     File.AppendAllText(Path.Combine(root,\"native-update-cycle.result\"),\"PASS fixed native binaries and book bundle retained exactly\\r\\n\");",
+      "new": "     if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable(\"HOJA_CI_NATIVE_PAIR\"))){foreach(Entry e in snapshot.Files)if(e.Path==\"bin/HOJA-Native-Server.exe\"||e.Path==\"local/TeacherToolsLocal/asset-book-reader-host.zip\")Require(Hash(LocalPath(root,e.Path))==e.Hash,\"Native fixture install\");File.AppendAllText(Path.Combine(root,\"native-update-cycle.result\"),\"PASS live signed native server and reader pair replacement, rollback and restart\\r\\n\");}",
+      "count": 1
+    }
+  ],
+  "native_update_candidate.py": [
+    {
+      "old": "return program(path) and path.startswith(\"local/TeacherToolsLocal/\") and path != \"local/TeacherToolsLocal/asset-book-reader-host.zip\"",
+      "new": "return program(path)",
+      "count": 1
+    }
+  ]
+}

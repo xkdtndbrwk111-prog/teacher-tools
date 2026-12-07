@@ -1,0 +1,80 @@
+{
+  "host": [
+    {
+      "old": " int actualPages;",
+      "new": " int actualPages;\n string providerTitle=\"\",candidateTitle=\"\";\n DateTime titleProbeAt=DateTime.MinValue;\n int titleMatches;",
+      "count": 1
+    },
+    {
+      "old": "totalKnown=actualPages>0,manual=",
+      "new": "totalKnown=actualPages>0,documentTitle=providerTitle,manual=",
+      "count": 1
+    },
+    {
+      "old": " async Task TryEnterPresentation(){",
+      "new": " static string TitleCandidate(string raw){\n  if(String.IsNullOrWhiteSpace(raw))return \"\";\n  string s=Regex.Replace(raw,@\"\\s+\",\" \").Trim();\n  s=Regex.Replace(s,@\"\\s+[-–—|]\\s+Canva\\s*$\",\"\",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant).Trim();\n  if(s.Length==0||s.Length>512||Regex.IsMatch(s,@\"^(Canva|Canva Editor|Canva Design|Editor|Presentation|Design|Loading(?:\\.{0,3}|…)?|Sign in|Log in|Sign up|Create an account|캔바|편집기|디자인|프레젠테이션|불러오는 중|로딩 중|로그인|가입|회원가입)$\",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return \"\";\n  if(Regex.IsMatch(s,@\"^(Canva\\s*[-–—|]|Log in to Canva|Sign in to Canva|Sign up for Canva|Canva에 로그인|Canva에 가입)\",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return \"\";\n  if(s.Length>80)s=s.Substring(0,80);\n  if(s.Length>0&&Char.IsHighSurrogate(s[s.Length-1]))s=s.Substring(0,s.Length-1);\n  return s;\n }\n void CaptureDocumentTitle(bool lab=false){\n  if(!interactive||!ready||(!lab&&(navigationMode!=\"direct\"||designId==\"\"||EditDesign(web.CoreWebView2.Source)!=designId)))return;\n  if(!lab&&DateTime.UtcNow<titleProbeAt)return;\n  titleProbeAt=DateTime.UtcNow.AddSeconds(1);\n  string next=TitleCandidate(web.CoreWebView2.DocumentTitle);\n  if(next==\"\"){candidateTitle=\"\";titleMatches=0;return;}\n  if(next!=candidateTitle){candidateTitle=next;titleMatches=1;return;}\n  if(++titleMatches>=2&&providerTitle!=next){providerTitle=next;Publish(lastStatus);}\n }\n async Task TryEnterPresentation(){",
+      "count": 1
+    },
+    {
+      "old": "ready=e.IsSuccess;if(ready&&startupReadyAt",
+      "new": "candidateTitle=\"\";titleMatches=0;titleProbeAt=DateTime.MinValue;ready=e.IsSuccess;if(ready&&startupReadyAt",
+      "count": 1
+    },
+    {
+      "old": "if(!fixture){if(await RestorePresentationAfterEscape())return;await TryEnterPresentation();",
+      "new": "if(!fixture){CaptureDocumentTitle();if(await RestorePresentationAfterEscape())return;await TryEnterPresentation();",
+      "count": 1
+    },
+    {
+      "old": " async Task VerifyPresentInputFixture(){\n  var core=web.CoreWebView2;",
+      "new": " async Task VerifyPresentInputFixture(){\n  var core=web.CoreWebView2;\n  if(TitleCandidate(\"Canva\")!=\"\"||TitleCandidate(\"Log in - Canva\")!=\"\"||TitleCandidate(\"Loading... - Canva\")!=\"\"||TitleCandidate(\"독서 수업 - Canva\")!=\"독서 수업\")throw new InvalidOperationException(\"document title normalization\");\n  await core.ExecuteScriptAsync(\"document.title='Book title fixture - Canva'\");\n  for(int i=0;i<10&&providerTitle!=\"Book title fixture\";i++){await Task.Delay(150);CaptureDocumentTitle(true);}\n  if(providerTitle!=\"Book title fixture\")throw new InvalidOperationException(\"WebView2 document title capture\");\n  Console.WriteLine(\"HOST DOCUMENT TITLE CAPTURE FIXTURE PASS\");",
+      "count": 1
+    }
+  ],
+  "server": [
+    {
+      "old": "{\"totalKnown\",false},{\"status\",",
+      "new": "{\"totalKnown\",false},{\"documentTitle\",\"\"},{\"status\",",
+      "count": 1
+    },
+    {
+      "old": "   result[\"total\"]=n;result[\"totalKnown\"]=True(Val(x,\"totalKnown\"));",
+      "new": "   string documentTitle=TextVal(x,\"documentTitle\");\n   if(documentTitle.Length<=80&&!Regex.IsMatch(documentTitle,@\"\\p{Cc}\")&&True(Val(x,\"ready\"))&&!closed&&navigation==\"direct\")result[\"documentTitle\"]=documentTitle;\n   result[\"total\"]=n;result[\"totalKnown\"]=True(Val(x,\"totalKnown\"));",
+      "count": 1
+    }
+  ],
+  "dashboard": [
+    {
+      "old": " function editBook(raw){try{const u=new URL(String(raw?.url||'').trim());if(u.protocol!=='https:'||u.username||u.password||u.port||!['canva.com','www.canva.com'].includes(u.hostname))return null;const m=u.pathname.match(/^\\/design\\/([A-Za-z0-9_-]+)\\/([A-Za-z0-9_-]+)\\/edit\\/?$/);const title=String(raw?.title||'').trim().slice(0,80);if(!m||!title||u.searchParams.has('embed'))return null;return {id:m[1],title,url:'https://www.canva.com/design/'+m[1]+'/'+m[2]+'/edit',pages:0,interactive:true}}catch{return null}}",
+      "new": " function editBook(raw){try{const u=new URL(String(raw?.url||'').trim());if(u.protocol!=='https:'||u.username||u.password||u.port||!['canva.com','www.canva.com'].includes(u.hostname))return null;const m=u.pathname.match(/^\\/design\\/([A-Za-z0-9_-]+)\\/([A-Za-z0-9_-]+)\\/edit\\/?$/);const title=String(raw?.title||'').trim().slice(0,80);if(!m||u.searchParams.has('embed'))return null;const pending=raw?.titlePending===true||!title;return {id:m[1],title:pending?'제목 확인 전':title,titlePending:pending,url:'https://www.canva.com/design/'+m[1]+'/'+m[2]+'/edit',pages:0,interactive:true}}catch{return null}}",
+      "count": 1
+    },
+    {
+      "old": " function bookPages(book){",
+      "new": " function rememberBookTitle(book,value){if(!book.titlePending||typeof value!=='string')return false;const title=value.trim().slice(0,80);if(!title||/[\\x00-\\x1f\\x7f]/.test(title))return false;try{const a=catalog(),current=a.find(x=>x.id===book.id);if(!current?.titlePending||current.url!==book.url)return false;current.title=title;current.titlePending=false;localStorage.setItem(BOOKS_KEY,JSON.stringify(a.filter(x=>x.id!==firstBook.id)));book.title=title;book.titlePending=false;return true}catch{return false}}\n function bookPages(book){",
+      "count": 1
+    },
+    {
+      "old": "const title=field('책 제목','text','책 제목'),url=field('캔바 편집용 주소','url','https://www.canva.com/design/…/edit');title.maxLength=80;",
+      "new": "const title=field('책 제목 (선택)','text','비워 두면 캔바 문서 제목 자동 적용'),url=field('캔바 편집용 주소','url','https://www.canva.com/design/…/edit');title.maxLength=80;title.required=false;",
+      "count": 1
+    },
+    {
+      "old": "캔바 편집 화면의 주소를 복사하세요. 전체 페이지 수는 자동으로 확인합니다.",
+      "new": "캔바 편집 화면의 주소를 복사하세요. 제목을 비워 두면 첫 실행 때 문서 제목을 가져오며 전체 페이지 수도 자동으로 확인합니다.",
+      "count": 1
+    },
+    {
+      "old": "if(x.ready&&x.totalKnown===true&&x.page>=1",
+      "new": "if(x.ready&&rememberBookTitle(book,x.documentTitle)){heading.textContent=book.title;$('ttMediaFooterTitle').textContent=book.title;}\n     if(x.ready&&x.totalKnown===true&&x.page>=1",
+      "count": 1
+    }
+  ],
+  "ui": [
+    {
+      "old": "<h3>최신 업데이트 내용 · V1.66.50</h3><ul style=\"padding-inline-start:1.25em;line-height:1.8\"><li>책 제목과 캔바 편집용 주소만으로 등록</li><li>모든 편집용 책의 발표 모드 및 페이지 자동 감지</li><li>기존 도서 북마크 및 로그인 보존</li></ul>",
+      "new": "<h3>최신 업데이트 내용 · V1.66.51</h3><ul style=\"padding-inline-start:1.25em;line-height:1.8\"><li>책 제목 선택 입력: 비워 두면 첫 실행 때 Canva 문서 제목 자동 저장</li><li>직접 입력한 제목과 기존 북마크 유지</li></ul>",
+      "count": 1
+    }
+  ]
+}
