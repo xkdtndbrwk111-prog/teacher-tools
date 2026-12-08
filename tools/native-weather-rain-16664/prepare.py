@@ -41,6 +41,11 @@ once("g.drawImage(o.fall,0,s-h);g.restore();","g.drawImage(o.fall,0,s-h);g.resto
 assert 'q.clearRect(19,band,13,32-band);o.speed=.5' in s
 assert 'g.drawImage(o.fall,0,s);g.drawImage(o.fall,0,s-h)' in s
 assert 'wxRainParticles' not in s
+# Preserve the theme's shared status palette, not a single uniform button fill.
+once('main.grid>.tt-noise-card #ttNoisePresets button{background:var(--control);color:var(--tt-ink-control-fill,var(--control-text));border-color:transparent;cursor:pointer}','main.grid>.tt-noise-card #ttNoisePresets button{background:var(--pb,var(--control));color:var(--pf,var(--tt-ink-control-fill,var(--control-text)));border-color:transparent;cursor:pointer}')
+once('main.grid>.tt-noise-card #ttNoisePresets button[aria-pressed="true"]{background:var(--accent);color:var(--tt-ink-accent-fill,var(--control-text));border-color:currentColor;font-weight:800}','main.grid>.tt-noise-card #ttNoisePresets button[aria-pressed="true"]{background:var(--pb,var(--control));color:var(--pf,var(--tt-ink-control-fill,var(--control-text)));border-color:currentColor;font-weight:800}')
+once('main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent{font-size:1.2em;color:var(--text-primary)}','main.grid>.tt-noise-card[data-shape="round"] #ttNoiseRecords span:first-child{flex-direction:column;gap:1px}main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent{font-size:2.6em;line-height:1;font-weight:800;color:var(--text-primary)}main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseCurrent{font-size:1.6em;line-height:1;font-weight:800}main.grid>.tt-noise-card #ttNoisePresets button[data-tone="red"]{--pb:var(--tt-badge-red-bg);--pf:var(--tt-badge-red-fg)}')
+
 p.write_text(s,encoding="utf-8")
 p=runtime/"update-ui.js";s=p.read_text(encoding="utf-8-sig")
 from html import escape
@@ -50,7 +55,7 @@ assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 assert entries==["1.66.63","1.66.62","1.66.60"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-notes=["기존 비 픽셀 에셋을 중앙 정렬된 1·2·3줄로 구성","구름 아랫면의 파란 픽셀 세 개 제거 및 먹구름 하단 윤곽선 1픽셀로 정리","빗방울 상단 윤곽선 보완 및 낙하 속도 0.6·1.2·2.4배 적용"]
+notes=["기존 비 픽셀 에셋을 중앙 정렬된 1·2·3줄로 구성","구름 아랫면의 파란 픽셀 세 개 제거 및 먹구름 하단 윤곽선 1픽셀로 정리","빗방울 상단 윤곽선 보완 및 낙하 속도 0.6·1.2·2.4배 적용","소음 측정기 현재 기록 숫자 확대 및 최대 기록 크기 유지","소음 수준별 공통 색상 복원, 선택 프리셋 윤곽선 표시"]
 current='<h4>V1.66.64</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
 s=s[:match.start(2)]+current+''.join(previous[:2])+s[match.end(2):]
 p.write_text(s,encoding="utf-8")
