@@ -1,0 +1,98 @@
+name: Repair 1.66.58 cumulative native update eligibility
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-16658-cumulative-repair.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-v1-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Verify each historical installer and signed snapshot
+        run: |
+          set -euo pipefail
+          for ref in bfb7127807af031c9b758a369f50f861b4a05ded 2b72779ea97d7936dc5cb9ca6af09be7a991790d 985fa8b0dff4a71df4ef6b5b322b6d5c7061a484 8a5344ec73ecf2709db5cdbd0d6e0f20a53c24d6 96ba78aab64ca58e6dd2c434c36e8e96ea3a4c13 825e0812b1a3249b1a9481e62f8722b0ec5ab7e3 16455e00aa21dc2609efb6538f39894c0d1a97de 77f9d70e62fdbb2a5185e5faa0dbd81e13c53f6c; do
+            git fetch --no-tags --depth=1 origin "$ref"
+          done
+          python tools/native-update-compat/repair.py "$RUNNER_TEMP/repair58" prepare
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cumulative-58
+          path: ${{ runner.temp }}/repair58/
+          if-no-files-found: error
+  sign:
+    needs: prepare
+    runs-on: windows-latest
+    environment: teacher-tools-signing
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          persist-credentials: false
+      - name: Sign verified cumulative manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TT_PFX: ${{ secrets.TT_SIGNING_PFX_B64 }}
+          TT_PASSWORD: ${{ secrets.TT_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'repair58'
+          gh run download $env:GITHUB_RUN_ID --name cumulative-58 --dir $d
+          if($LASTEXITCODE -ne 0){throw 'artifact download'}
+          $m=Get-Content -Raw "$d/payload.json"|ConvertFrom-Json
+          $r=Get-Content -Raw "$d/report.json"|ConvertFrom-Json
+          if($m.version -cne '1.66.58' -or $m.files.Count -ne 33 -or $m.bases.Count -ne 8 -or (Get-FileHash "$d/payload.json").Hash.ToLowerInvariant() -cne $r.payload){throw 'identity'}
+          & tools/r8-publisher/sign.ps1 "$d/payload.json" "$d/signature.bin"
+          if($LASTEXITCODE -ne 0){throw 'signature'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cumulative-58-signature
+          path: ${{ runner.temp }}/repair58/signature.bin
+          if-no-files-found: error
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Replace only signed latest manifest and request public Pages rebuild
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/repair58"
+          gh run download "$GITHUB_RUN_ID" --name cumulative-58 --dir "$d"
+          gh run download "$GITHUB_RUN_ID" --name cumulative-58-signature --dir "$d"
+          python tools/native-update-compat/repair.py "$d" verify
+          git add -- stable/native-v1/latest.json
+          test "$(git diff --cached --name-only)" = stable/native-v1/latest.json
+          git config user.name teacher-tools-release
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Repair cumulative automatic update eligibility through 1.66.58'
+          git push origin HEAD:main
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
