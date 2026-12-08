@@ -202,3 +202,21 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  assert(!d.includes('function wxRainParticles'));
  console.log('PASS centered 1/2/3 original diagonal streaks, restored outline, precise .6/1.2/2.4 speeds');
 }
+
+{
+ const a=d.indexOf(' let drag=null;\n const vertical=()=>wrap.closest'),b=d.indexOf(' // Switching speakers gives',a);
+ assert(a>=0&&b>a);
+ const listeners={},calls=[],mute={},track={contains:e=>e===track||e===fill,getBoundingClientRect:()=>({left:100,width:200,bottom:300,height:200})},fill={};
+ let orientation='horizontal',editing=false;
+ const env={vol:{addEventListener:(n,f)=>listeners[n]=f,setPointerCapture(){},classList:{add(){},remove(){}}},wrap:{closest:()=>({dataset:{toolsDirection:orientation}})},track,mute,level:50,muted:false,ok:true,document:{body:{classList:{contains:()=>editing}}},draw(){},send:o=>calls.push({...o})};
+ vm.createContext(env);vm.runInContext(d.slice(a,b),env);
+ const evt=(target,x,y)=>({target,clientX:x,clientY:y,pointerId:1,button:0,isPrimary:true,stopPropagation(){},preventDefault(){}});
+ listeners.pointerdown(evt(track,250,150));listeners.pointerup(evt(track,250,150));assert.equal(env.level,75);assert.equal(calls.at(-1).level,75);
+ listeners.pointerdown(evt(fill,200,150));listeners.pointermove(evt(fill,280,150));listeners.pointerup(evt(fill,280,150));assert.equal(env.level,90);
+ orientation='vertical';listeners.pointerdown(evt(track,200,150));listeners.pointerup(evt(track,200,150));assert.equal(env.level,75);
+ listeners.pointerdown(evt(track,200,200));listeners.pointermove(evt(track,200,120));listeners.pointercancel(evt(track,200,120));assert.equal(env.level,90);
+ const n=calls.length;listeners.pointerdown(evt(mute,200,150));assert.equal(calls.length,n);listeners.click(evt(mute,200,150));assert.equal(env.muted,true);
+ editing=true;listeners.pointerdown(evt(track,200,150));assert.equal(env.level,90);editing=false;
+ env.ok=false;listeners.pointerdown(evt(track,200,150));assert.equal(env.level,90);
+ console.log('PASS speaker track click 50 to 75, horizontal and vertical drag, mute, edit and unavailable guards');
+}
