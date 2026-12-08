@@ -1,0 +1,12 @@
+
+/* Same neutral rounded track, stroke and touch scale as the adjacent reminder toggle. */
+.tt-week-refresh-slot{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:34px;min-height:32px;margin-left:auto}
+#ttWeekRefresh{display:grid;place-items:center;box-sizing:border-box;width:34px;height:26px;min-width:0;min-height:0;padding:0!important;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--text-primary);cursor:pointer;touch-action:manipulation}
+#ttWeekRefresh svg{width:19px;height:19px;display:block;flex:none;transform-origin:center;pointer-events:none}
+#ttWeekRefresh:hover:not(:disabled){background:var(--control)}
+#ttWeekRefresh:focus-visible{outline:2px solid var(--text-primary);outline-offset:2px}
+#ttWeekRefresh:disabled{cursor:default}
+.grid>.card[data-widget=week].tt-week-compact .tt-week-refresh-slot{width:26px;min-height:20px}
+.grid>.card[data-widget=week].tt-week-compact #ttWeekRefresh{width:26px;height:20px}
+.grid>.card[data-widget=week].tt-week-compact #ttWeekRefresh svg{width:13px;height:13px}
+body.layout-editing #ttWeekRefresh{pointer-events:none;opacity:.65}
