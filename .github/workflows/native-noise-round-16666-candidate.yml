@@ -1,0 +1,28 @@
+name: Round noise widget layout 1.66.66 candidate
+on:
+  push:
+    branches: ['candidate/native-noise-round-16666']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Test expanded round noise layout and Windows regression
+        shell: pwsh
+        run: tools/native-noise-round-16666/test.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-noise-round-16666-TEST-ONLY
+          path: ${{ runner.temp }}/noise-round/HOJA-NativeOnly-1.66.66-TEST-ONLY.zip
+          if-no-files-found: error
+          retention-days: 7
