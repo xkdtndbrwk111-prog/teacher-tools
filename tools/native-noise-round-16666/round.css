@@ -59,3 +59,6 @@ main.grid>.tt-noise-card[data-shape="round"] #ttNoisePresets button{
 /* Threshold feedback occupies the header status while dragging; never covers the record. */
 main.grid>.tt-noise-card[data-shape="round"] #ttNoiseLimitValue{position:absolute;left:50%;top:50%;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
 main.grid>.tt-noise-card[data-shape="round"] .tt-noise-title{max-width:calc(100% - clamp(23px,10cqw,42px) - 29cqw);overflow:hidden;text-overflow:ellipsis}
+
+main.grid>.tt-noise-card[data-shape="round"][data-limit-adjusting="1"] #ttNoiseState{color:transparent;min-width:3em}
+main.grid>.tt-noise-card[data-shape="round"][data-limit-adjusting="1"] #ttNoiseState::after{content:attr(data-limit-value) '%';position:absolute;right:0;top:0;color:var(--text-primary)}
