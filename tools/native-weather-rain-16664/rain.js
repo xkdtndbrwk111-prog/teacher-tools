@@ -29,6 +29,14 @@
    }
    drops.data.set(outline,idx(center,band));
   }
+  if(heavy){
+   // The old cloud repair filled two consecutive dark rows. Use the
+   // original cloud's shadow palette for the penultimate row, and a
+   // single continuous one-pixel outline at the bottom.
+   const rim=[33,26,47,255],shade=[55,55,83,255],body=[90,95,129,255];
+   for(let x=6;x<=27;x++)edge.data.set(x===6||x===27?rim:x===7||x===26?shade:body,idx(x,20));
+   for(let x=6;x<=27;x++)edge.data.set(x===6||x===27?[0,0,0,0]:rim,idx(x,21));
+  }
   top.putImageData(edge,0,0);fall.putImageData(drops,0,0);
   o.speed=name==='drizzle'?.6:name==='light_rain'?1.2:2.4;
  }
