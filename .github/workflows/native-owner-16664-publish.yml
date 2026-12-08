@@ -29,9 +29,9 @@ jobs:
           set -euo pipefail
           d="$RUNNER_TEMP/r64"
           mkdir -p "$d"
-          gh run watch 47991007985 --exit-status --interval 15
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47991007985" > "$d/run.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47991007985/artifacts" > "$d/artifacts.json"
+          gh run watch 47991401925 --exit-status --interval 15
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47991401925" > "$d/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47991401925/artifacts" > "$d/artifacts.json"
           python - "$d" <<'PY'
           import json,sys
           from pathlib import Path
@@ -44,8 +44,8 @@ jobs:
           import sys,json
           from pathlib import Path
           d=Path(sys.argv[1]);r=json.loads((d/'run.json').read_bytes());a=json.loads((d/'meta.json').read_bytes())
-          assert r['head_sha']=='0ef98228e07c5711dee1cb539f92d4d764cfee00' and r['conclusion']=='success'
-          assert not a['expired'] and a['workflow_run']['id']==47991007985 and a['name']=='native-weather-rain-16664-TEST-ONLY'
+          assert r['head_sha']=='ce53008bc636052005e10292d9d965db84aa583a' and r['conclusion']=='success'
+          assert not a['expired'] and a['workflow_run']['id']==47991401925 and a['name']=='native-weather-rain-16664-TEST-ONLY'
           assert isinstance(a['id'],int) and a['workflow_run']['head_sha']==r['head_sha'] and __import__('re').fullmatch(r'sha256:[0-9a-f]{64}',a['digest'])
           PY
           artifact_id=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$d/meta.json")
