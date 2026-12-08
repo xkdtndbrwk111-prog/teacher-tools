@@ -194,3 +194,20 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  assert(d.includes('function wxStormRain')&&d.includes("o.kind==='snow'"));
  console.log('PASS all three rain lanes, monotonic particle count length speed and density, precipitation normalization and forecast fallback; other weather paths retained',density);
 }
+
+{
+ const weather={Math,Number};vm.createContext(weather);
+ vm.runInContext(d.slice(d.indexOf('function wxRainRate('),d.indexOf(' const wxIcons={};')),weather);
+ const px=new Uint8ClampedArray(32*32*4);
+ const coords=[9,15,21].map(x=>(23*32+x)*4);
+ coords.forEach(i=>px.set([74,168,255,255],i));
+ px.set([74,168,255,255],(24*32+9)*4);
+ px.set([41,33,56,255],(23*32+12)*4);
+ const before=Buffer.from(px);
+ assert.equal(weather.wxCleanCloudEdge(px),3);
+ coords.forEach(i=>assert.deepEqual([...px.slice(i,i+4)],[41,33,56,255]));
+ for(let i=0;i<px.length;i++)if(!coords.some(j=>i>=j&&i<j+4))assert.equal(px[i],before[i]);
+ assert.equal(weather.wxCleanCloudEdge(px),0);
+ assert(d.includes('wxCleanCloudEdge(edge.data)'));
+ console.log('PASS exactly three static blue cloud pixels replaced; all other pixels unchanged');
+}
