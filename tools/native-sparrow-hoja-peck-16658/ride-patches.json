@@ -1,0 +1,30 @@
+[
+  {
+    "old": " function noiseStop(){",
+    "new": " let noisePeckRunUntil=0;\n function noiseRidePeck(part){\n  if(!['head','tail'].includes(part)||cv.hidden||st.hidden||st.escape||st.exitDone||st.entering||st.jump||!['idle','walk','sit','sleep'].includes(st.act)||window.ttHouse?.isOpen?.()||window.ttMediaFocusActive?.()||document.querySelector('dialog[open]')||!dashboardSpeakerAvailable()||(st.talking&&!noiseSpeech))return false;\n  let p=st.path;const now=performance.now();\n  if(!p||p.x1-p.x0<24*S){\n   const available=paths(true).filter(q=>Math.abs(q.y-st.feet)<8*S&&st.x>=q.x0-8*S&&st.x<=q.x1+8*S&&q.x1-q.x0>=24*S);\n   p=available.sort((a,b)=>Math.abs(a.y-st.feet)-Math.abs(b.y-st.feet))[0];\n   if(!p){const c=Array.from(document.querySelectorAll('main.grid>.card')).find(c=>{const r=c.getBoundingClientRect();return !c.hidden&&c.getClientRects().length&&st.x>=r.left-4*S&&st.x+64*S<=r.right+4*S&&st.feet>=r.top-4*S&&st.feet<=r.top+48*S&&r.width>=88*S});if(c){const r=c.getBoundingClientRect();p={x0:r.left+6,x1:r.right-6-64*S,y:st.feet,card:c}}}\n  }\n  if(!p||p.x1-p.x0<24*S)return false;\n  const dir=p.x1-st.x>=st.x-p.x0?1:-1,dest=Math.max(p.x0,Math.min(p.x1,st.x+dir*randPeckDistance()));\n  if(Math.abs(dest-st.x)<12*S)return false;\n  if(st.talking&&noiseSpeech)cancelSpeech();\n  st.path=p;st.sleeping=false;st.classNap=false;st.lastTouch=Date.now();noisePeckRunUntil=now+4000;noiseReactionUntil=now+4000;\n  walkTo(dest,true,true);st.eye='angry';st.eyeUntil=now+2500;noiseSpeech=true;\n  say({text:pickOne(part==='head'?['아야! 머리는 먹이가 아니야!','앗 따가워! 내 머리야!']:['아야! 내 꼬리!','꼬리를 쪼면 아프잖아!']),eye:'angry',sp:'fast'},{quiet:true});return true;\n }\n function randPeckDistance(){return rnd(64,104)*S}\n function noiseStop(){noisePeckRunUntil=0;"
+  },
+  {
+    "old": "window.ttHoja={noiseReact,noiseStop,noisePerches,noiseRideSpeak,load:",
+    "new": "window.ttHoja={noiseReact,noiseStop,noisePerches,noiseRideSpeak,noiseRidePeck,load:"
+  },
+  {
+    "old": "if(!lesson)beep(st.act==='run'?'run':'step')",
+    "new": "if(!lesson&&now>=noisePeckRunUntil)beep(st.act==='run'?'run':'step')"
+  },
+  {
+    "old": "function beginFeed(b,t){if(!quietBand",
+    "new": "function beginFeed(b,t){if(b.kind!=='rest'||!quietBand"
+  },
+  {
+    "old": "function paint(b,t){",
+    "new": "function ridePeckPlan(b,t){b.ridePeckAt=Math.random()<.25?t+rand(5000,10000):Infinity;b.ridePeckEnd=0;b.ridePeckDone=false}\nfunction ridePeckStep(b,t){if(b.ridePeckDone||!quietBand||b.leaveAt)return '';if(!b.ridePeckEnd&&t>=b.ridePeckAt){b.ridePeckEnd=t+rand(850,1300);b.ridePeckStart=t}if(!b.ridePeckEnd)return '';if(t<b.ridePeckEnd)return 'peck';b.ridePeckDone=true;return 'react'}\nfunction rideRelocate(b,t){rideCooldown=t+rand(60000,120000);const anchor={y:b.y},free=freeSpots(b),different=free.filter(p=>!sameLine(p,anchor));const dest=(different.length?different:free).sort((a,c)=>Math.hypot(a.x-b.x,a.y-b.y)-Math.hypot(c.x-b.x,c.y-b.y))[0];if(dest){transfer(b,dest,t);return true}flee(b,t);return false}\nfunction paint(b,t){"
+  },
+  {
+    "old": "b.rideEnd=t+rand(15000,40000);b.rideLine=t+4500;",
+    "new": "b.rideEnd=t+rand(15000,40000);b.rideLine=t+4500;ridePeckPlan(b,t);"
+  },
+  {
+    "old": "key=age%4500<1000?'idle2':'idle';if(t>=b.rideLine",
+    "new": "key=age%4500<1000?'idle2':'idle';const peck=ridePeckStep(b,t);if(peck==='peck'){key='peck';age=t-b.ridePeckStart}else if(peck==='react'){b.x=x;b.y=y;window.ttHoja?.noiseRidePeck?.(b.part);rideRelocate(b,t);return true}if(t>=b.rideLine"
+  }
+]
