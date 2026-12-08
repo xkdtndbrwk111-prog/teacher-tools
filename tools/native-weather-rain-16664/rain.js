@@ -36,6 +36,9 @@
    const rim=[33,26,47,255],shade=[55,55,83,255],body=[90,95,129,255];
    for(let x=6;x<=27;x++)edge.data.set(x===6||x===27?rim:x===7||x===26?shade:body,idx(x,20));
    for(let x=6;x<=27;x++)edge.data.set(x===6||x===27?[0,0,0,0]:rim,idx(x,21));
+   // Match the light-rain cloud's y=4..23 bounds, preserving every cloud pixel.
+   edge.data.copyWithin(idx(0,2),0,idx(0,30));
+   edge.data.fill(0,0,idx(0,2));
   }
   top.putImageData(edge,0,0);fall.putImageData(drops,0,0);
   o.speed=name==='drizzle'?.6:name==='light_rain'?1.2:2.4;
