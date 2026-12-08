@@ -1,0 +1,21 @@
+name: Classroom Manager Chrome and Edge integration 1.66.67
+on:
+  push:
+    branches: ['research/manager-chrome-edge-16667']
+permissions:
+  contents: read
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [chrome, msedge]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run isolated native WebView2 and real browser integration
+        shell: pwsh
+        run: tools/browser-manager-16667/run.ps1 -Channel ${{ matrix.channel }}
