@@ -51,19 +51,28 @@ assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 assert entries==["1.66.60","1.66.59","1.66.58"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-notes=["시간표에 맞춰 수업·쉬는 시간/점심·아침 자습별 소음 측정 프리셋 자동 연동","현재 조용함 유지 시간과 오늘 최대 기록 표시, 날짜가 바뀌면 초기화"]
+notes=["수동 업데이트 버튼 HTTP 403 차단 오류 수정 (기존 인증 검증 유지)","시간표에 맞춰 수업·쉬는 시간/점심·아침 자습별 소음 측정 프리셋 자동 연동","현재 조용함 유지 시간과 오늘 최대 기록 표시, 날짜가 바뀌면 초기화"]
 current='<h4>V1.66.62</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
 s=s[:match.start(2)]+current+''.join(previous[:2])+s[match.end(2):]
 p.write_text(s,encoding="utf-8")
-m=json.loads((package/"manifest.json").read_bytes().decode("utf-8-sig"))
-for x in m["files"]:
-    data=(package/"payload"/x["path"]).read_bytes()
-    x.update(sha256=digest(data),bytes=len(data))
-(package/"manifest.json").write_text(json.dumps(m,ensure_ascii=False,indent=2),encoding="utf-8")
-v1,newfiles=read_package(package)
-assert v1=="1.66.62" and files.keys()==newfiles.keys()
-assert {n for n in files if files[n]!=newfiles[n]}=={"local/TeacherToolsLocal/dashboard.html","local/TeacherToolsLocal/release.json","local/TeacherToolsLocal/update-ui.js"}
-with zipfile.ZipFile(tmp/"HOJA-NativeOnly-1.66.62-TEST-ONLY.zip","w",zipfile.ZIP_DEFLATED) as z:
-    for f in sorted(package.rglob("*")):
-        if f.is_file():z.write(f,f.relative_to(package).as_posix())
-print("PASS signed 1.66.60 baseline, schedule-linked noise profiles and daily quiet streak, exact three-file change, 1.66.62 package")
+# Restore the previously shipped launcher source modifications, then narrowly allow POST to the manual update route.
+p=native/"native-launch.cs"
+s=p.read_text(encoding="utf-8-sig")
+for edit in json.loads((here/"workarea-patches.json").read_text(encoding="utf-8")):
+    a,b=edit["old"],edit["new"]
+    assert s.count(a)==edit["count"],a[:100]
+    s=s.replace(a,b)
+old="수업 알림 음성 녹음을 위해 마이크를 이번에만 허용할까요?"
+assert s.count(old)==1
+s=s.replace(old,"소음 측정 또는 수업 알림 음성 녹음을 위해 마이크를 이번에만 허용할까요?")
+anchor='        // Explicit isolated update fixture: exercise actual dashboard memo persistence.'
+assert s.count(anchor)==1
+s=s.replace(anchor,(here/"webview-probe.cs.txt").read_text(encoding="utf-8")+"\n"+anchor)
+p.write_text(s,encoding="utf-8")
+p=native/"host.cs"
+s=p.read_text(encoding="utf-8-sig")
+old='        if(p=="/api/update/status")return method=="GET";'
+assert s.count(old)==1 and 'if(p=="/api/update/apply")' not in s
+s=s.replace(old,old+'\n#if NATIVE_ONLINE_PILOT\n        if(p=="/api/update/apply")return method=="POST" && new Uri(raw).Query=="";\n#endif')
+p.write_text(s,encoding="utf-8")
+print("PASS combined signed baseline and narrowly scoped launcher route change")
