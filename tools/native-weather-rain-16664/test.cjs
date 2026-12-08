@@ -183,7 +183,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
   let pixels=0;const seen=new Set();
   for(let f=0;f<180;f++){
    const top=i===2?22:24,frame=new Set();
-   const g={save(){},restore(){},beginPath(){},rect(){},clip(){},fillRect(x,y,w,h){if(x%6===3){seen.add(x);for(let j=Math.max(top,y);j<Math.min(32,y+h);j++)frame.add(x+':'+j)}}};
+   const g={save(){},restore(){},beginPath(){},rect(){},clip(){},fillRect(x,y,w,h){if(this.fillStyle==='#4aa8ff'||this.fillStyle==='#81c5ff'){assert.equal(w,1);assert.equal(h,1);const lane=x+Math.floor((y-top)/3);assert([9,15,21].includes(lane));seen.add(lane);frame.add(x+':'+y)}}};
    weather.wxRainParticles(g,top,f,cfg);pixels+=frame.size;
   }
   assert.deepEqual([...seen].sort((a,b)=>a-b),[9,15,21]);return pixels;
@@ -192,7 +192,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  assert(d.includes('wxRainParticles(g,o.rainName'));
  assert(d.includes('data-rate="${Number.isFinite(s.cur.rainRate)?s.cur.rainRate:\'\'}"'));
  assert(d.includes('function wxStormRain')&&d.includes("o.kind==='snow'"));
- console.log('PASS all three rain lanes, monotonic particle count length speed and density, precipitation normalization and forecast fallback; other weather paths retained',density);
+ assert.equal(p[0].length,2);assert.equal(p[0].speed,.65);assert(d.includes('const px=x-Math.floor((py-top)/3)'));console.log('PASS all three diagonal rain lanes, stronger drizzle, monotonic count length speed density, provider fallback; other weather paths retained',density);
 }
 
 {
