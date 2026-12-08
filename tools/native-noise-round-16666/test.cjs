@@ -34,7 +34,7 @@ callbacks.pointerdown({target:'outside'});assert.equal(popup.hidden,true);assert
 gear.onclick();callbacks.keydown({key:'Escape',stopPropagation(){}});assert.equal(popup.hidden,true);
 gear.onclick();gear.onclick();assert.equal(popup.hidden,true);
 assert(script.includes('document.body.append(options)'));
-console.log('PASS actual minimum 6x4 after grid conversion, compact gauge rules, popup outside touch, inside controls, Escape and settings toggle');
+console.log('PASS actual minimum 8x5 after grid conversion, compact gauge rules, popup outside touch, inside controls, Escape and settings toggle');
 
 assert(d.includes('id="ttNoisePresets"')&&d.includes('id="ttNoiseHandle"')&&d.includes('id="ttNoisePresetName"'));
 assert(d.includes('#week .schedule .tt-special-tag{background:var(--tt-badge-blue-bg)'));
@@ -49,7 +49,7 @@ vm.createContext(e);
 vm.runInContext(script.slice(script.indexOf('function clampLimit('),script.indexOf('function finishDrag(')),e);
 e.setLimit(90);assert.equal(e.modeConfig.normal.limit,85);assert.equal(e.modeConfig.read.limit,30);e.setLimit(12);assert.equal(e.modeConfig.normal.limit,15);
 assert.equal(e.pointerLimit({clientX:70,clientY:20}),70);e.card.dataset.shape='round';assert.equal(e.pointerLimit({clientX:50,clientY:0}),50);
-const up=fs.readFileSync(require('path').join(require('path').dirname(process.argv[2]),'update-ui.js'),'utf8');const notes=up.match(/<div id="ttRecentChanges" data-retention="3">([\s\S]*?)<\/div>/);assert(notes);assert.deepEqual([...notes[1].matchAll(/<h4>V(.*?)<\/h4>/g)].map(m=>m[1]),['1.66.65','1.66.64','1.66.63']);
+const up=fs.readFileSync(require('path').join(require('path').dirname(process.argv[2]),'update-ui.js'),'utf8');const notes=up.match(/<div id="ttRecentChanges" data-retention="3">([\s\S]*?)<\/div>/);assert(notes);assert.deepEqual([...notes[1].matchAll(/<h4>V(.*?)<\/h4>/g)].map(m=>m[1]),['1.66.66','1.66.65','1.66.64']);
 console.log('PASS per-mode threshold, drag geometry, persistent mic lifecycle, board palette and three release history entries');
 
 assert(!d.includes('<option value="custom">사용자 지정</option>'));
@@ -222,7 +222,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
 }
 
 {
- const css=d.slice(d.indexOf('/* 1.66.65: horizontal noise widget'),d.indexOf('</style><script id="tt-noise-script">'));
+ const css=d.slice(d.indexOf('/* 1.66.66: horizontal noise widget'),d.indexOf('/* V1.66.66: gauge and record stack'));
  assert(css.length>500);
  const grid='main.grid>.tt-noise-card[data-shape="bar"]';
  assert(css.includes('grid-template-rows:minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr)'));
