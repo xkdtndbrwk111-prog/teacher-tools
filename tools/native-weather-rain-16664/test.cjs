@@ -204,7 +204,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
 }
 
 {
- const a=d.indexOf(' let drag=null;\n const vertical=()=>wrap.closest'),b=d.indexOf(' // Switching speakers gives',a);
+ const v=d.indexOf("const vertical=()=>wrap.closest('[data-tools-direction]')"); const a=d.lastIndexOf('let drag=null;',v),b=d.indexOf('// Switching speakers gives',v);
  assert(a>=0&&b>a);
  const listeners={},calls=[],mute={},track={contains:e=>e===track||e===fill,getBoundingClientRect:()=>({left:100,width:200,bottom:300,height:200})},fill={};
  let orientation='horizontal',editing=false;
