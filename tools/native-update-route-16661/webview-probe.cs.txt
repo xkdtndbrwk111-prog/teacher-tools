@@ -1,0 +1,20 @@
+#if NATIVE_ONLINE_PILOT
+        // Isolated CI only; no manual update is queued. Prove the exact WebView POST
+        // reaches the real server and that forged tokens and wrong methods remain rejected.
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("HOJA_UPDATE_ROUTE_PROBE")=="1"){
+            await FieldBoardWait(@"(async()=>{
+                const s=await fetch('/api/update/status',{cache:'no-store'}),j=await s.json();
+                if(!s.ok||!j.manualSupported||!j.token)return false;
+                const bad=await fetch('/api/update/apply',{method:'POST',headers:{'X-TT-Update-Token':'invalid-ci-probe'}});
+                if(bad.status!==403||(await bad.json()).error!=='token')return false;
+                const wrong=await fetch('/api/update/apply',{method:'GET'});
+                if(wrong.status!==403)return false;
+                const fresh=await(await fetch('/api/update/status',{cache:'no-store'})).json();
+                const same=await fetch('/api/update/auto/'+(fresh.autoStartup?'on':'off'),{method:'POST',headers:{'X-TT-Update-Token':fresh.token}});
+                if(!same.ok)return false;
+                const reply=await same.json();
+                return reply.autoStartup===fresh.autoStartup&&!reply.manualQueued;
+            })()","actual WebView update route and token authorization",20);
+            File.WriteAllText(Path.Combine(root,"native-update-route.result"),"PASS actual WebView manual POST reaches server; invalid token and GET rejected; valid token POST succeeds");
+        }
+#endif
