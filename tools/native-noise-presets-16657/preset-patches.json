@@ -22,5 +22,37 @@
   {
     "old": "settings.onclick=()=>options.hidden?openSettings():closeSettings();",
     "new": "settings.onclick=()=>{if(options.hidden){preset.value=selectedMode;rename.value=modeConfig[selectedMode].name;openSettings()}else closeSettings()};"
+  },
+  {
+    "old": "stream?.getTracks().forEach(t=>t.stop());stream=null;if(ac)ac.close().catch(()=>{});ac=an=null;",
+    "new": "if(stream)for(const tr of stream.getAudioTracks())tr.enabled=false;if(ac?.state==='running')ac.suspend().catch(()=>{});"
+  },
+  {
+    "old": "async function start(){if(active||pending){cleanup();return}",
+    "new": "function releaseMic(){cleanup();stream?.getTracks().forEach(t=>t.stop());stream=null;if(ac)ac.close().catch(()=>{});ac=an=null}\nfunction micLive(){return !!stream&&stream.getAudioTracks().some(t=>t.readyState==='live')}\nasync function start(){if(active||pending){cleanup();return}"
+  },
+  {
+    "old": " const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});if(id!==generation||blocked()){s.getTracks().forEach(t=>t.stop());if(id===generation)cleanup();return}stream=s;ac=new AudioContext();await ac.resume();if(id!==generation)return;an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(stream).connect(an);s.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{if(id===generation)cleanup('마이크 연결이 끊겼습니다. 다시 시작해 주세요.')}));pending=false;",
+    "new": " if(!micLive()){if(ac)ac.close().catch(()=>{});ac=an=null;stream=null;const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});if(id!==generation||blocked()){s.getTracks().forEach(t=>t.stop());if(id===generation)cleanup();return}stream=s;ac=new AudioContext();an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(stream).connect(an);s.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s&&!micLive()){releaseMic();info.textContent='마이크 연결이 끊겼습니다. 다시 시작해 주세요.'}}))}for(const tr of stream.getAudioTracks())tr.enabled=true;await ac.resume();if(id!==generation||blocked()){if(id===generation)cleanup();return}pending=false;"
+  },
+  {
+    "old": "window.addEventListener('pagehide',()=>cleanup())",
+    "new": "window.addEventListener('pagehide',releaseMic)"
+  },
+  {
+    "old": "window.ttNoise={stop:cleanup,isActive:()=>active,assetReady:()=>!!image}",
+    "new": "window.ttNoise={stop:cleanup,isActive:()=>active,assetReady:()=>!!image,micConnected:micLive,releaseMic}"
+  },
+  {
+    "old": "info.textContent='마이크 권한을 확인하는 중…';try{",
+    "new": "info.textContent=micLive()?'측정을 준비하는 중…':'마이크 권한을 확인하는 중…';try{"
+  },
+  {
+    "old": "info.textContent=reason==='꺼짐'?'시작 버튼을 누르면 마이크를 사용합니다.':reason",
+    "new": "info.textContent=reason==='꺼짐'?(micLive()?'마이크 연결 유지 · 측정 중지':'시작 버튼을 누르면 마이크를 사용합니다.'):reason"
+  },
+  {
+    "old": "</style><script id=\"tt-noise-script\">",
+    "new": "\n/* Preset colors follow the board's existing semantic palette. All buttons inherit its rounding. */\n#ttNoisePresets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;min-width:0}\n#ttNoisePresets button{min-width:0;min-height:0;padding:4px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(9px,4cqw,16px);line-height:1.2;color:var(--pf);background:var(--pb);border:2px solid transparent}\n#ttNoisePresets button[data-mode=\"read\"]{--pb:var(--tt-badge-green-bg);--pf:var(--tt-badge-green-fg)}\n#ttNoisePresets button[data-mode=\"normal\"]{--pb:var(--tt-badge-blue-bg);--pf:var(--tt-badge-blue-fg)}\n#ttNoisePresets button[data-mode=\"group\"]{--pb:var(--tt-badge-yellow-bg);--pf:var(--tt-badge-yellow-fg)}\n#ttNoisePresets button[data-mode=\"custom\"]{--pb:var(--tt-badge-neutral-bg);--pf:var(--tt-badge-neutral-fg)}\n#ttNoisePresets button[aria-pressed=\"true\"]{border-color:var(--pf);font-weight:800}\n.tt-noise-card .tt-noise-meter{overflow:visible;mask:none;touch-action:none}\n.tt-noise-card .tt-noise-meter:after{display:none}\n.tt-noise-card .tt-noise-meter i{border-radius:inherit}\n.tt-noise-card[data-shape=\"round\"] .tt-noise-meter{background:none;mask:none}\n.tt-noise-card[data-shape=\"round\"] .tt-noise-meter:before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 225deg,var(--noise-color,#57956c) 0deg var(--noise-angle,0deg),#9b9b9b30 var(--noise-angle,0deg) 270deg,transparent 270deg);mask:radial-gradient(circle,transparent 59%,#000 60%);pointer-events:none}\n.tt-noise-card #ttNoiseHandle{position:absolute;left:var(--limit,48%);top:50%;transform:translate(-50%,-50%);width:24px;height:26px;padding:0;border:0;border-radius:0;background:transparent;min-width:0;min-height:0;cursor:ew-resize;touch-action:none;z-index:2}\n.tt-noise-card #ttNoiseHandle::before{content:'';position:absolute;left:calc(50% - 1.5px);top:calc(50% - 7px);width:3px;height:14px;border-radius:1px;background:var(--text-secondary,#6b6b6b)}\n.tt-noise-card[data-shape=\"round\"] #ttNoiseHandle{left:var(--hx);top:var(--hy);transform:translate(-50%,-50%) rotate(var(--limit-angle));cursor:grab}\n#ttNoiseLimitValue{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);color:var(--text-primary);font-size:clamp(11px,6cqw,18px);font-weight:800;padding:2px 5px;border-radius:var(--tt-badge-radius);pointer-events:none;z-index:4}\n#ttNoiseLimitValue[hidden]{display:none!important}\n.tt-noise-card[data-shape=\"bar\"] #ttNoiseLimitValue{left:var(--limit);top:-14px}\nmain.grid>.tt-noise-card[data-compact=\"1\"]{grid-template-rows:auto minmax(0,1fr) auto}\n.tt-noise-card[data-compact=\"1\"] #ttNoisePresets{grid-area:3/1/4/3}\n.tt-noise-card[data-compact=\"1\"][data-shape=\"round\"] .tt-noise-meter{width:min(72cqw,calc(100cqh - 42px));height:min(72cqw,calc(100cqh - 42px))}\n.tt-noise-card[data-micro=\"1\"] #ttNoisePresets button{font-size:8px;padding:2px 0;border-width:1px}\n.tt-noise-card[data-micro=\"1\"] #ttNoiseHandle{width:20px;height:20px}\n#ttNoiseOptions #ttNoiseRename{width:100%;margin:4px 0}\n#ttNoiseOptions p{font-size:.82em;color:var(--text-secondary)}\n#week .schedule .tt-special-tag{background:var(--tt-badge-blue-bg);color:var(--tt-badge-blue-fg);border-radius:var(--tt-badge-radius);padding:var(--tt-badge-pad);font-weight:var(--tt-badge-weight);opacity:1}\n#week .schedule td.current .tt-special-tag{color:var(--tt-badge-blue-fg);opacity:1}\n</style><script id=\"tt-noise-script\">"
   }
 ]
