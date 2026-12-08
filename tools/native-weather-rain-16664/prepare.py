@@ -34,18 +34,12 @@ def once(old,new):
     global s
     assert s.count(old)==1,old
     s=s.replace(old,new)
-# Keep the source cloud and all other icon effects. Replace only the ordinary rain overlay.
+# Retain original rain scrolling and sprite counts; repair only the pixels and speed.
 once(" const wxIcons={};",(here/"rain.js").read_text(encoding="utf-8")+"\n const wxIcons={};")
-once("    if(name==='drizzle'){\n     const q=o.fall.getContext('2d');q.clearRect(19,band,13,32-band);o.speed=.5;\n    }","    if(['drizzle','light_rain','heavy_rain'].includes(name))o.rainName=name;\n    if(name==='drizzle'||name==='light_rain'){const top=o.top.getContext('2d'),edge=top.getImageData(0,0,32,32);wxCleanCloudEdge(edge.data);top.putImageData(edge,0,0);}")
-once("wxPaint(g,o,f);g.restore();","wxPaint(g,o,f,cv.dataset.rate===''||cv.dataset.rate==null?null:Number(cv.dataset.rate));g.restore();")
-once(" function wxPaint(g,o,f){"," function wxPaint(g,o,f,rate=null){")
-once("  // For rain/snow, keep the original motion and a completely stationary cloud.","  if(o.rainName){g.drawImage(o.top,0,0);wxRainParticles(g,o.rainName==='heavy_rain'?22:o.band,f,wxRainProfile(o.rainName,rate));return}\n  // For snow and sleet, keep the original motion and a completely stationary cloud.")
-once(" const icon=(name,big)=>ICON[name]?", " const icon=(name,big,rate=null)=>ICON[name]?")
-once('data-ic="${name}" width="34"', 'data-ic="${name}" data-rate="${Number.isFinite(rate)?rate:\'\'}" width="34"')
-once("wind:w.current?.wind_speed_10m,night}","wind:w.current?.wind_speed_10m,rainRate:wxRainRate(w.current,d.source),night}")
-once('data-ic="${ic}" data-want="hud"', 'data-ic="${ic}" data-rate="${Number.isFinite(s.cur.rainRate)?s.cur.rainRate:\'\'}" data-want="hud"')
-once('${icon(ic,true)}<div><b class="wx-temp">','${icon(ic,true,s.cur.rainRate)}<div><b class="wx-temp">')
-assert 'function wxStormRain' in s and 'wxRainParticles(g,o.rainName' in s
+once("    if(o.kind==='thunder'){\n    // The old code cut", "    wxRepairRainArt(o,name);\n    if(o.kind==='thunder'){\n    // The old code cut")
+assert 'q.clearRect(19,band,13,32-band);o.speed=.5' in s
+assert 'g.drawImage(o.fall,0,s);g.drawImage(o.fall,0,s-h)' in s
+assert 'wxRainParticles' not in s
 p.write_text(s,encoding="utf-8")
 p=runtime/"update-ui.js";s=p.read_text(encoding="utf-8-sig")
 from html import escape
@@ -55,7 +49,7 @@ assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 assert entries==["1.66.63","1.66.62","1.66.60"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-notes=["날씨 그림의 비 애니메이션을 항상 세 줄의 독립적인 빗방울로 통일","약한 비는 작고 느린 빗방울, 강한 비는 길고 빠르며 밀도 높은 빗방울","먹구름 아래 고정된 파란 픽셀 3개 정리 및 강수량에 따른 애니메이션 강도 적용"]
+notes=["기존 비 픽셀 에셋 및 사선 스크롤 방식 유지","구름 아랫면의 고정 파란 픽셀 세 개를 원래 윤곽선 색으로 수정","빗방울 상단 윤곽선 보완 및 낙하 속도 20% 증가"]
 current='<h4>V1.66.64</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
 s=s[:match.start(2)]+current+''.join(previous[:2])+s[match.end(2):]
 p.write_text(s,encoding="utf-8")
