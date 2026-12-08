@@ -14,7 +14,7 @@
   return [
    {tier:0,count:1,length:1,speed:0.5,cycle:11},
    {tier:1,count:2,length:2,speed:1,cycle:12},
-   {tier:2,count:2,length:4,speed:1.8,cycle:12}
+   {tier:2,count:3,length:4,speed:1.8,cycle:15}
   ][tier];
  }
  function wxRainParticles(g,top,f,profile){
