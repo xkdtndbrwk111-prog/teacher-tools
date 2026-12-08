@@ -231,6 +231,11 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  }
  assert(css.includes('.tt-noise-meter{grid-area:2/1/3/6;width:100%;justify-self:stretch;'));
  assert(!css.includes('[data-shape="round"]'));
+ assert(d.includes("noise:'megaphone'"));
+ assert(d.includes("megaphone:'<path"));
+ assert(d.includes("card.querySelector(':scope > h2 > .tt-noise-title')"));
+ assert(css.includes('.tt-noise-title>.tt-icon{width:1.1em;height:1.1em;'));
+ console.log('PASS shared noise megaphone registry and title selector for both shapes and widget menus');
  assert(css.includes('#ttNoiseInfo{display:none}'));
  assert(css.includes('#ttNoisePresets{grid-area:3/1/4/6;width:100%;'));
  console.log('PASS horizontal three-row grid, header record/status/settings, full-width gauge and presets, header start and round layout untouched');
