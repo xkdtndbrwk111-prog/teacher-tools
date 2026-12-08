@@ -1,6 +1,6 @@
 /* 1.66.65: horizontal noise widget, exactly three rows; round widget untouched. */
 main.grid>.tt-noise-card[data-shape="bar"]{
- grid-template-columns:max-content minmax(0,1fr) max-content max-content;
+ grid-template-columns:max-content minmax(0,1fr) max-content max-content max-content;
  grid-template-rows:minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr);
  align-items:center;align-content:stretch;gap:clamp(2px,3cqh,6px) clamp(3px,1cqw,8px)
 }
@@ -10,13 +10,13 @@ main.grid>.tt-noise-card[data-shape="bar"] .tt-noise-title{grid-area:1/1;align-s
 main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseRecords{grid-area:1/2;display:flex;flex-wrap:nowrap;justify-content:center;align-items:baseline;gap:clamp(3px,1cqw,10px);font-size:clamp(8px,min(2.1cqw,11cqh),14px);min-width:0;white-space:nowrap;pointer-events:none}
 main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseCurrent{font-size:1.6em;line-height:1;font-weight:800}
 main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseState{grid-area:1/3;display:block;justify-self:end;white-space:nowrap;font-size:clamp(8px,min(2.2cqw,12cqh),15px);line-height:1.2}
-main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseSettings{grid-area:1/4;justify-self:end;width:clamp(18px,25cqh,34px);height:clamp(18px,25cqh,34px)}
-main.grid>.tt-noise-card[data-shape="bar"] .tt-noise-meter{grid-area:2/1/3/4;width:100%;height:clamp(8px,14cqh,23px);align-self:center}
-main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseStart{grid-area:2/4;justify-self:stretch;align-self:center;white-space:nowrap;min-width:0;min-height:0;padding:3px 6px;line-height:1.1;font-size:clamp(9px,min(2.6cqw,14cqh),17px)}
-main.grid>.tt-noise-card[data-shape="bar"] #ttNoisePresets{grid-area:3/1/4/5;width:100%;align-self:stretch;min-width:0;gap:clamp(2px,.8cqw,6px)}
+main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseSettings{grid-area:1/5;justify-self:end;width:clamp(18px,25cqh,34px);height:clamp(18px,25cqh,34px)}
+main.grid>.tt-noise-card[data-shape="bar"] .tt-noise-meter{grid-area:2/1/3/6;width:100%;justify-self:stretch;height:clamp(8px,14cqh,23px);align-self:center}
+main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseStart{grid-area:1/4;justify-self:stretch;align-self:center;white-space:nowrap;min-width:0;min-height:0;padding:3px 6px;line-height:1.1;font-size:clamp(9px,min(2.6cqw,14cqh),17px)}
+main.grid>.tt-noise-card[data-shape="bar"] #ttNoisePresets{grid-area:3/1/4/6;width:100%;align-self:stretch;min-width:0;gap:clamp(2px,.8cqw,6px)}
 main.grid>.tt-noise-card[data-shape="bar"] #ttNoisePresets button{font-size:clamp(8px,min(3cqw,15cqh),16px);min-height:0;padding:2px 3px;line-height:1.15}
 main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseInfo{display:none}
 @container (max-width:360px){
- main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseRecords{gap:3px;font-size:8px}
+ main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseRecords{gap:2px;font-size:8px;justify-content:start}
  main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseCurrent{font-size:1.25em}
 }
