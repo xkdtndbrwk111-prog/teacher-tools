@@ -1,0 +1,18 @@
+name: Actual WebView2 button 1.66.58 to 1.66.59
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-real-webview-upgrade.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install exact old production package and click actual WebView button
+        shell: pwsh
+        run: tools/native-update-compat/real-webview-upgrade.ps1
