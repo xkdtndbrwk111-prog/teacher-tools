@@ -37,7 +37,7 @@ def once(old,new):
 once('</style><script id="tt-noise-script">',(here/'refine.css').read_text(encoding='utf-8')+'</style><script id="tt-noise-script">')
 once("if(e.target.closest?.('.spk-vol'))return;","if(e.target.closest?.('.spk-vol,.tt-noise-meter,#ttNoiseHandle'))return;")
 # Yellow: one departure after 2 seconds of accumulated over-limit exposure; red retains immediate flock escape after 1.2 seconds.
-once("s.quiet=band==='quiet'?s.quiet+dt:0;s.mid=band==='mid'?s.mid+dt:0;s.loud=band==='loud'?s.loud+dt:0;","s.quiet=band==='quiet'?s.quiet+dt:0;s.mid=band==='mid'?s.mid+dt:0;s.loud=band==='loud'?s.loud+dt:0;\n if(level>threshold){s.over=(s.over||0)+dt;s.below=0}else{s.below=(s.below||0)+dt;if(s.below>=300)s.over=0}")
+once("s.quiet=band==='quiet'?s.quiet+dt:0;s.mid=band==='mid'?s.mid+dt:0;s.loud=band==='loud'?s.loud+dt:0;","s.quiet=band==='quiet'?s.quiet+dt:0;s.mid=band==='mid'?s.mid+dt:0;s.loud=band==='loud'?s.loud+dt:0;\n if(band==='mid'){s.over=(s.over||0)+dt;s.below=0}else if(band==='loud'){s.over=0;s.below=0}else{s.below=(s.below||0)+dt;if(s.below>=300)s.over=0}")
 once("else if(s.mid>=1800&&count>0&&now-s.depart>=1800){action='one';s.depart=now;","else if(band==='mid'&&s.over>=2000&&count>0&&now-s.depart>=2000){action='one';s.depart=now;s.over=0;")
 once("if(res.action==='all')queueFlee(present,t);","if(res.action==='all'){quietBand=false;feedGroup=null;queueFlee(present,t)}")
 # Once the user adjusts the threshold, stale policy time must not carry across criteria.
