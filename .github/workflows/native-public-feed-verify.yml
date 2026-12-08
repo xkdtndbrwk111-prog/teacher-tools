@@ -5,14 +5,22 @@ on:
     paths: ['.github/workflows/native-public-feed-verify.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Wait for verified production publication and retrieve exact released inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run watch 47983691790 --exit-status --interval 10
+          git fetch origin main
+          git checkout --detach origin/main
       - name: Compare public HTTPS feed to verified repository release
         run: |
           set -euo pipefail
@@ -25,14 +33,14 @@ jobs:
             sleep 10
           done
           cmp "$f/latest.json" "$RUNNER_TEMP/public-latest.json"
-          curl -fsS --max-time 15 "$u/installer.json" -o "$RUNNER_TEMP/public-installer.json"
+          curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "$u/installer.json" -o "$RUNNER_TEMP/public-installer.json"
           cmp "$f/installer.json" "$RUNNER_TEMP/public-installer.json"
           python - <<'PY'
           import json,base64
           from pathlib import Path
           e=json.loads(Path('stable/native-v1/latest.json').read_bytes())
           m=json.loads(base64.b64decode(e['payload']))
-          assert m['version']=='1.66.59' and len(m['bases'])==9
+          assert m['version']=='1.66.62' and len(m['bases'])==11
           assert '3169aa7803d038cbd9e7c7a73641920ab83655e02397de1d5aebfdc384f3d5cf' in m['bases']
           print('PASS public latest.json matches the production-signed cumulative snapshot, including 1.66.54')
           PY
