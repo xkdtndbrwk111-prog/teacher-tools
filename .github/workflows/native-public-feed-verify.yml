@@ -1,0 +1,42 @@
+name: Verify public cumulative native update feed
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-public-feed-verify.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compare public HTTPS feed to verified repository release
+        run: |
+          set -euo pipefail
+          f=stable/native-v1
+          u=https://xkdtndbrwk111-prog.github.io/teacher-tools/stable/native-v1
+          for attempt in $(seq 1 20); do
+            if curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "$u/latest.json" -o "$RUNNER_TEMP/public-latest.json" && cmp -s "$f/latest.json" "$RUNNER_TEMP/public-latest.json"; then
+              break
+            fi
+            sleep 10
+          done
+          cmp "$f/latest.json" "$RUNNER_TEMP/public-latest.json"
+          curl -fsS --max-time 15 "$u/installer.json" -o "$RUNNER_TEMP/public-installer.json"
+          cmp "$f/installer.json" "$RUNNER_TEMP/public-installer.json"
+          python - <<'PY'
+          import json,base64
+          from pathlib import Path
+          e=json.loads(Path('stable/native-v1/latest.json').read_bytes())
+          m=json.loads(base64.b64decode(e['payload']))
+          assert m['version']=='1.66.58' and len(m['bases'])==8
+          assert '3169aa7803d038cbd9e7c7a73641920ab83655e02397de1d5aebfdc384f3d5cf' in m['bases']
+          print('PASS public latest.json matches the production-signed cumulative snapshot, including 1.66.54')
+          PY
+          installer=$(python -c 'import json; print(json.load(open("stable/native-v1/installer.json"))["file"])')
+          curl -fsS --max-time 30 "$u/$installer" -o "$RUNNER_TEMP/installer.zip"
+          cmp "$f/$installer" "$RUNNER_TEMP/installer.zip"
+          echo "PASS public installer bytes match repository"
