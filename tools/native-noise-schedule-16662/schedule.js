@@ -53,7 +53,7 @@ function saveNoiseSchedule(){try{localStorage.setItem(scheduleKey,JSON.stringify
 function syncNoiseSchedule(userGesture=false){
  const {date,phase}=phaseNow(),key=date+':'+phase;recordDate=date;
  if(record.date!==date)noiseRecordReset();
- if(lastPhase!==key){manualPhase=null;noiseRecordReset();lastPhase=key}
+ if(lastPhase!==key){manualPhase=null;if(noiseSchedule.enabled){noiseRecordReset();if(active||pending)autoOwns=true}lastPhase=key}
  if(!noiseSchedule.enabled){scheduleStatus.textContent='자동 연동 꺼짐';return}
  const target=noiseSchedule[phase]||'off',names={lesson:'수업시간',break:'쉬는 시간 · 점심시간',morning:'아침 자습',off:'연동 시간 아님'};
  scheduleStatus.textContent=names[phase]+' · '+(target==='off'?'측정 안 함':modeConfig[target]?.name||'측정 안 함');
@@ -73,5 +73,5 @@ morningStart.addEventListener('change',()=>{if(Number.isFinite(mins(morningStart
 button.addEventListener('click',()=>{const p=phaseNow();manualPhase=p.date+':'+p.phase;autoArmed=true;autoOwns=false;noiseRecordReset()},true);
 modes.addEventListener('click',e=>{if(e.target.closest('button')){const p=phaseNow();manualPhase=p.date+':'+p.phase;noiseRecordReset()}},true);
 new MutationObserver(()=>{refreshScheduleChoices();saveNoiseSchedule()}).observe(preset,{childList:true});
-refreshScheduleChoices();drawNoiseRecord();
+refreshScheduleChoices();drawNoiseRecord();syncNoiseSchedule();
 setInterval(()=>{syncNoiseSchedule();drawNoiseRecord()},1000);
