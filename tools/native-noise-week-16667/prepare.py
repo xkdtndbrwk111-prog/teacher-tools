@@ -39,6 +39,8 @@ for old,new in json.loads("[[\"<div class=\\\"tt-week-links\\\" hidden><a hidden
     once(old,new)
 once('</style><script id="tt-noise-script">',(here/'noise.css').read_text(encoding='utf-8')+'</style><script id="tt-noise-script">')
 once('</style><script id="tt-week-links-script">',(here/'week.css').read_text(encoding='utf-8')+'</style><script id="tt-week-links-script">')
+for old,new in json.loads("[[\"let roundFitQueued=false;\",\"let roundFitQueued=false;\\nconst presetMeasure=document.createElement('canvas').getContext('2d');\\nfunction fitNoisePresets(){\\n if(card.hidden||!modes.clientWidth||!modes.children.length)return;\\n const buttons=[...modes.children],gap=parseFloat(getComputedStyle(modes).columnGap)||3,available=(modes.clientWidth-gap*(buttons.length-1))/buttons.length;\\n let needed=0;\\n for(const b of buttons){const cs=getComputedStyle(b);presetMeasure.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;needed=Math.max(needed,presetMeasure.measureText(b.title).width+8+2*parseFloat(cs.borderLeftWidth||0))}\\n const small=card.dataset.shape==='round'?card.clientHeight<190:card.clientHeight<100;\\n card.dataset.presetIcons=small||needed>available?'1':'0';\\n}\\nnew MutationObserver(()=>queueRoundNoise()).observe(modes,{childList:true,subtree:true});\\n\"],[\"roundFitQueued=false;\\n if(card.hidden||card.dataset.shape!=='round'\",\"roundFitQueued=false;\\n fitNoisePresets();\\n if(card.hidden||card.dataset.shape!=='round'\"]]"):
+    once(old,new)
 assert 'id="ttNoiseCurrent"' in s and 'id="ttNoiseBest"' in s and 'class="tt-noise-title"' in s
 p.write_text(s,encoding="utf-8")
 p=runtime/"update-ui.js";s=p.read_text(encoding="utf-8-sig")
