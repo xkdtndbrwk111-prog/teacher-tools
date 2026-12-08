@@ -157,8 +157,13 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  for(let i=0;i<4;i++)c.ttNoisePolicy(state,20,48,100,2000+i*100,6);
  assert.equal(state.over,0);
  assert(d.includes('#ttNoiseRecords{grid-area:2/1/3/3;justify-self:center;align-self:center;z-index:1;pointer-events:none'));
- assert(d.includes('#ttNoisePresets button{background:var(--control);color:var(--tt-ink-control-fill'));
- assert(d.includes('#ttNoisePresets button[aria-pressed="true"]{background:var(--accent)'));
+ assert(d.includes('#ttNoisePresets button{background:var(--pb,var(--control));color:var(--pf,'));
+ assert(d.includes('#ttNoisePresets button[aria-pressed="true"]{background:var(--pb,var(--control));color:var(--pf,'));
+ assert(d.includes('#ttNoiseCurrent{font-size:2.6em;line-height:1;font-weight:800'));
+ assert(d.includes('#ttNoiseBest{color:var(--text-secondary)}'));
+ for(const tone of ['green','blue','yellow','orange','red'])assert(d.includes('button[data-tone="'+tone+'"]{--pb:var(--tt-badge-'+tone+'-bg);--pf:var(--tt-badge-'+tone+'-fg)}'));
+ assert(script.includes("tones=['green','blue','yellow','orange','red']"));
+ assert(script.includes('b.dataset.tone=tones[i]'));
  assert(script.includes("if(res.action==='all'){quietBand=false;feedGroup=null;queueFlee(present,t)}"));
  console.log('PASS yellow grace and repeated single departure, red flock escape, reset after quiet, centered record and shared theme');
 }
@@ -181,7 +186,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
   fall.a.set(blue,px(2,band)); // unrelated source lane must be removed
   weather.wxRepairRainArt(o,name);
   assert.equal(o.speed,speed);
-  assert.deepEqual([...top.a.slice(px(12,19),px(12,19)+4)],[58,51,71,255]);
+  assert.deepEqual([...top.a.slice(px(12,heavy?21:19),px(12,heavy?21:19)+4)],[58,51,71,255]);
   if(!heavy)for(const x of [9,15,21])assert.deepEqual([...top.a.slice(px(x,23),px(x,23)+4)],edge);
   for(let y=band;y<=end+1;y++){
    const actual=[];for(let x=0;x<32;x++)if(fall.a[px(x,y)]===74&&fall.a[px(x,y)+1]===168&&fall.a[px(x,y)+2]===255)actual.push(x);
