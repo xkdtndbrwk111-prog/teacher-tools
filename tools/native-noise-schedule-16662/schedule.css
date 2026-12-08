@@ -1,0 +1,11 @@
+/* Daily streaks share the start/stop row: do not add a tall row in compact cards. */
+main.grid>.tt-noise-card .tt-noise-row{width:100%;gap:5px;justify-content:center}
+main.grid>.tt-noise-card #ttNoiseRecords{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 7px;min-width:0;line-height:1.25;font-size:clamp(8px,3.1cqw,14px);font-variant-numeric:tabular-nums}
+#ttNoiseRecords span{white-space:nowrap}
+main.grid>.tt-noise-card[data-shape="bar"] .tt-noise-row{flex-direction:column;gap:2px}
+main.grid>.tt-noise-card[data-micro="1"] #ttNoiseRecords{font-size:8px;gap:1px 3px}
+#ttNoiseSchedule{margin:10px 0 0;border:1px solid var(--border);border-radius:8px;padding:8px}
+#ttNoiseSchedule legend{font-weight:800}
+#ttNoiseSchedule .tt-noise-auto-toggle{display:flex;align-items:center;gap:6px}
+#ttNoiseSchedule .tt-noise-auto-toggle input{width:auto;margin:0}
+#ttNoiseSchedule select,#ttNoiseSchedule input[type="time"]{font-size:inherit}
