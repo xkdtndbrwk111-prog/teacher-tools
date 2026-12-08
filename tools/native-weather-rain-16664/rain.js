@@ -37,3 +37,17 @@
   }
   g.restore();
  }
+
+ // Original light-rain sprite has exactly three bright blue embedded pixels
+ // on its cloud's lower outline (row 23). Replace them with the adjacent
+ // original outline color, not transparency, to preserve the silhouette.
+ function wxCleanCloudEdge(pixels){
+  let repaired=0;
+  for(const x of [9,15,21]){
+   const i=(23*32+x)*4;
+   if(pixels[i]===74&&pixels[i+1]===168&&pixels[i+2]===255&&pixels[i+3]===255){
+    pixels.set([41,33,56,255],i);repaired++;
+   }
+  }
+  return repaired;
+ }
