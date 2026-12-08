@@ -1,0 +1,28 @@
+name: Native sparrow noise widget 1.66.58 candidate
+on:
+  push:
+    branches: ['candidate/native-sparrow-hoja-peck-16658']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Test noise policy, dashboard startup and automatic update regression
+        shell: pwsh
+        run: tools/native-sparrow-hoja-peck-16658/test.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-sparrow-hoja-peck-16658-TEST-ONLY
+          path: ${{ runner.temp }}/sparrow-hoja-peck/HOJA-NativeOnly-1.66.58-TEST-ONLY.zip
+          if-no-files-found: error
+          retention-days: 7
