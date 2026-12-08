@@ -319,7 +319,23 @@ assert(!d.includes('시작 버튼을 누르면 마이크를 사용합니다.'));
 assert(d.includes('WIDGETS.noise.min=[8,5]'));
 assert(d.includes('grid-template-rows:minmax(0,1fr) max-content;'));
 assert(d.includes('width:var(--tt-noise-diameter);height:var(--tt-noise-diameter)'));
-assert(d.includes('display:flex;flex-direction:column;grid-area:1/1'));
+assert(d.includes('display:flex;flex-direction:column;position:absolute;grid-area:auto'));
 assert(d.includes('order:1;pointer-events:auto'));
 assert(d.includes('info.textContent=reason===\'꺼짐\'?\'\':reason'));
 console.log('PASS round gauge shared upper area, larger record stack, start below records, no idle instruction, minimum grid');
+
+for(const [w,h] of [[140,140],[180,150],[220,240],[290,320],[400,270],[600,600],[900,760]]){
+ for(const [sw,sh] of [[70,90],[180,100],[400,220]]){
+  const top=8,bottom=h-32,boxes=[{left:8,right:w*.43,bottom:34},{left:w*.64,right:w-8,bottom:40}];
+  const g=c.ttNoiseRoundGeometry(w,top,bottom,boxes,sw,sh);
+  assert(g.diameter>1);assert(g.top+g.diameter<=bottom+1e-8);
+  const cx=w/2,r=g.diameter/2;
+  for(const b of boxes){
+   const dx=Math.max(0,b.left-cx,cx-b.right),dy=Math.max(0,g.center-b.bottom);
+   assert(Math.hypot(dx,dy)>=r+4-1e-8,'header clearance '+w+'x'+h);
+  }
+  assert(Math.hypot(sw/2,sh/2)*g.scale<=g.diameter*.35-2+1e-8,'record clearance');
+ }
+}
+assert(d.includes('data-limit-adjusting="1"] #ttNoiseState::after'));
+console.log('PASS 21 geometry cases: header-to-arc separation, record/button stack clearance, preset separation and threshold feedback');
