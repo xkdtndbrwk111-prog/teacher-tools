@@ -1,0 +1,12 @@
+/* Noise records occupy the previously unused gauge centre; never capture drag input. */
+main.grid>.tt-noise-card[data-shape="round"] .tt-noise-row{display:contents}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseStart{grid-area:3/1/4/3;justify-self:center;align-self:center}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseRecords{grid-area:2/1/3/3;justify-self:center;align-self:center;z-index:1;pointer-events:none;display:grid;gap:3px;text-align:center;font-size:clamp(8px,min(3.2cqw,4.5cqh),15px);line-height:1.2;max-width:min(44cqw,43cqh);font-variant-numeric:tabular-nums}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseRecords span{display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent{font-size:1.2em;color:var(--text-primary)}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseBest{color:var(--text-secondary)}
+/* Follow the same theme button fills and calculated foreground as other tools. */
+main.grid>.tt-noise-card #ttNoisePresets button{background:var(--control);color:var(--tt-ink-control-fill,var(--control-text));border-color:transparent;cursor:pointer}
+main.grid>.tt-noise-card #ttNoisePresets button[aria-pressed="true"]{background:var(--accent);color:var(--tt-ink-accent-fill,var(--control-text));border-color:currentColor;font-weight:800}
+body:not(.layout-editing) .tt-noise-card #ttNoiseHandle{cursor:pointer}
+body:not(.layout-editing) .tt-noise-card #ttNoiseHandle:active{cursor:grabbing}
