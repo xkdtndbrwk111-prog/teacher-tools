@@ -50,7 +50,7 @@ assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 assert entries==["1.66.59","1.66.58","1.66.57"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-notes=["소음 측정기 설정 버튼을 가로형·세로형 모두 작은 공통 벡터 아이콘으로 통일","소음 측정기 제목 높이 및 줄 간격 확보로 잘림 방지","작은 원형 위젯의 게이지·시작 버튼·프리셋 배치 개선"]
+notes=["소음 측정기 설정 버튼을 가로형·세로형 모두 작은 공통 벡터 아이콘으로 통일","소음 측정기 제목 높이 및 줄 간격 확보로 잘림 방지","작은 원형 위젯의 게이지·시작 버튼·프리셋 배치 개선","스피커 볼륨 길게 누르기와 위젯 편집 분리 및 손가락 커서 적용"]
 current='<h4>V1.66.60</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
 s=s[:match.start(2)]+current+''.join(previous[:2])+s[match.end(2):]
 p.write_text(s,encoding="utf-8")
