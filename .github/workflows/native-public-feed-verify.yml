@@ -32,7 +32,7 @@ jobs:
           from pathlib import Path
           e=json.loads(Path('stable/native-v1/latest.json').read_bytes())
           m=json.loads(base64.b64decode(e['payload']))
-          assert m['version']=='1.66.58' and len(m['bases'])==8
+          assert m['version']=='1.66.59' and len(m['bases'])==9
           assert '3169aa7803d038cbd9e7c7a73641920ab83655e02397de1d5aebfdc384f3d5cf' in m['bases']
           print('PASS public latest.json matches the production-signed cumulative snapshot, including 1.66.54')
           PY
