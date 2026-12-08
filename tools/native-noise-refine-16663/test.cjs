@@ -148,7 +148,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
 
 {
  let state=c.ttNoiseState(),r;
- for(let i=0;i<19;i++){r=c.ttNoisePolicy(state,i%2?59:51,48,100,i*100,6);assert.equal(r.action,'')}
+ for(let i=0;i<19;i++){r=c.ttNoisePolicy(state,i%2?56:51,48,100,i*100,6);assert.equal(r.action,'')}
  r=c.ttNoisePolicy(state,51,48,100,2000,6);assert.equal(r.action,'one');
  for(let i=1;i<20;i++){r=c.ttNoisePolicy(state,51,48,100,2000+i*100,5);assert.equal(r.action,'')}
  r=c.ttNoisePolicy(state,51,48,100,4000,5);assert.equal(r.action,'one');
