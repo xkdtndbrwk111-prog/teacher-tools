@@ -42,7 +42,7 @@ assert(script.includes("if(stream)for(const tr of stream.getAudioTracks())tr.ena
 assert(script.includes("if(!micLive())"));
 assert(script.includes("window.addEventListener('pagehide',releaseMic)"));
 assert(script.includes("modeConfig[selectedMode].limit=+threshold.value"));
-assert(script.includes("limitValue.hidden=true;saveModes()"));
+assert(script.includes("limitValue.hidden=true;renderModes();saveModes()"));
 assert(script.includes("limitValue.hidden=false"));
 const e={Math,threshold:{value:'48'},card:{dataset:{shape:'bar'},style:{setProperty(){}}},handle:{style:{setProperty(){}},setAttribute(){}},limitValue:{},modeConfig:{normal:{limit:48},read:{limit:30}},selectedMode:'normal',meter:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}};
 vm.createContext(e);
@@ -51,3 +51,16 @@ e.setLimit(90);assert.equal(e.modeConfig.normal.limit,85);assert.equal(e.modeCon
 assert.equal(e.pointerLimit({clientX:70,clientY:20}),70);e.card.dataset.shape='round';assert.equal(e.pointerLimit({clientX:50,clientY:0}),50);
 const up=fs.readFileSync(require('path').join(require('path').dirname(process.argv[2]),'update-ui.js'),'utf8');const notes=up.match(/<div id="ttRecentChanges" data-retention="3">([\s\S]*?)<\/div>/);assert(notes);assert.deepEqual([...notes[1].matchAll(/<h4>V(.*?)<\/h4>/g)].map(m=>m[1]),['1.66.57','1.66.56','1.66.55']);
 console.log('PASS per-mode threshold, drag geometry, persistent mic lifecycle, board palette and three release history entries');
+
+assert(!d.includes('<option value="custom">사용자 지정</option>'));
+assert(d.includes('id="ttNoiseAdd"')&&d.includes('id="ttNoiseDelete"'));
+assert(d.includes('.tt-noise-card[data-shape="bar"] #ttNoisePresets{grid-area:2/2;'));
+const modeTest={modeConfig:{read:{limit:30},normal:{limit:48},group:{limit:70}},PRESETS:{read:30,normal:48,group:70},threshold:{value:'42'},Date,selectedMode:'normal',rename:{focus(){},select(){}},preset:{value:'normal'}};
+modeTest.chooseMode=k=>{modeTest.selectedMode=k};
+vm.createContext(modeTest);
+vm.runInContext(script.slice(script.indexOf('function sortedModes()'),script.indexOf('function chooseMode(')),modeTest);
+assert.equal(Array.from(modeTest.sortedModes()).join(','),'read,normal,group');modeTest.modeConfig.normal.limit=20;assert.equal(Array.from(modeTest.sortedModes()).join(','),'normal,read,group');
+modeTest.addMode();modeTest.addMode();modeTest.addMode();assert.equal(Object.keys(modeTest.modeConfig).length,5);
+modeTest.preset.value=modeTest.selectedMode;modeTest.deleteMode();assert.equal(Object.keys(modeTest.modeConfig).length,4);assert.equal(modeTest.selectedMode,'normal');
+modeTest.preset.value='read';modeTest.deleteMode();assert.equal(Object.keys(modeTest.modeConfig).length,4);
+console.log('PASS preset sorting, five-mode maximum, optional addition and deletion, responsive placement');
