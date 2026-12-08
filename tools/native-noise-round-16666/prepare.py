@@ -44,6 +44,42 @@ once("info.textContent=reason==='꺼짐'?(micLive()?'마이크 연결 유지 · 
 once("const preset=q('ttNoisePreset'),options=q('ttNoiseOptions'),settings=q('ttNoiseSettings');","""const preset=q('ttNoisePreset'),options=q('ttNoiseOptions'),settings=q('ttNoiseSettings');
 new MutationObserver(()=>{const msg=info.textContent;button.title=msg||button.textContent;if(/못했|끊겼|허용하고|읽지 못/.test(msg))window.ttNotice?.(msg)}).observe(info,{childList:true,characterData:true,subtree:true});""")
 
+once("function ttNoiseState(){return {quiet:0,mid:0,loud:0,arrive:0,depart:0,lastBand:'off'}}", """function ttNoiseState(){return {quiet:0,mid:0,loud:0,arrive:0,depart:0,lastBand:'off'}}
+function ttNoiseRoundGeometry(width,top,bottom,boxes,stackWidth,stackHeight){
+ const cx=width/2,gap=4;
+ let diameter=Math.floor(Math.min(width-2*gap,bottom-top)),y=top;
+ for(;diameter>=1;diameter--){
+  const radius=diameter/2;let candidate=top;
+  for(const b of boxes){
+   const dx=Math.max(0,b.left-cx,cx-b.right),outer=radius+gap;
+   if(dx<outer)candidate=Math.max(candidate,b.bottom+Math.sqrt(outer*outer-dx*dx)-radius);
+  }
+  if(candidate+diameter<=bottom){y=candidate;break}
+ }
+ diameter=Math.max(1,diameter);
+ const safe=Math.max(.1,diameter*.35-2),corner=Math.hypot(stackWidth/2,stackHeight/2);
+ return {diameter,top:y,center:y+diameter/2,scale:Math.min(1,safe/Math.max(1,corner))};
+}
+""")
+once("new ResizeObserver(()=>{const w=card.clientWidth,h=card.clientHeight;card.dataset.shape=w/Math.max(1,h)>=1.65?'bar':'round';card.dataset.compact=w<220||h<155?'1':'0';card.dataset.micro=w<125||h<100?'1':'0';positionSettings()}).observe(card);", """const roundRow=card.querySelector('.tt-noise-row'),roundTitle=card.querySelector('.tt-noise-title'),roundState=q('ttNoiseState');
+let roundFitQueued=false;
+function fitRoundNoise(){
+ roundFitQueued=false;
+ if(card.hidden||card.dataset.shape!=='round'||!card.clientWidth||!roundRow.offsetWidth)return;
+ const padding=parseFloat(getComputedStyle(card).paddingTop)||5, gap=5;
+ const boxes=[roundTitle,roundState,settings].filter(el=>el.offsetWidth&&el.offsetHeight).map(el=>({left:el.offsetLeft,right:el.offsetLeft+el.offsetWidth,bottom:el.offsetTop+el.offsetHeight}));
+ const g=ttNoiseRoundGeometry(card.clientWidth,padding,modes.offsetTop-gap,boxes,roundRow.offsetWidth,roundRow.offsetHeight);
+ card.style.setProperty('--tt-noise-diameter',g.diameter+'px');card.style.setProperty('--tt-noise-top',g.top+'px');card.style.setProperty('--tt-noise-center',g.center+'px');card.style.setProperty('--tt-noise-record-scale',String(g.scale));
+}
+function queueRoundNoise(){if(!roundFitQueued){roundFitQueued=true;requestAnimationFrame(fitRoundNoise)}}
+const roundContentObserver=new ResizeObserver(queueRoundNoise);
+for(const el of [roundRow,roundTitle,roundState,settings,modes])roundContentObserver.observe(el);
+document.fonts?.ready.then(queueRoundNoise);
+new ResizeObserver(()=>{const w=card.clientWidth,h=card.clientHeight;card.dataset.shape=w/Math.max(1,h)>=1.65?'bar':'round';card.dataset.compact=w<220||h<155?'1':'0';card.dataset.micro=w<125||h<100?'1':'0';positionSettings();queueRoundNoise()}).observe(card);""")
+once("limitValue.textContent=String(n)}","limitValue.textContent=String(n);q('ttNoiseState').dataset.limitValue=String(n)}")
+once("dragId=null;limitValue.hidden=true;renderModes();saveModes()","dragId=null;limitValue.hidden=true;delete card.dataset.limitAdjusting;renderModes();saveModes()")
+once("handle.setPointerCapture(e.pointerId);limitValue.hidden=false","handle.setPointerCapture(e.pointerId);limitValue.hidden=false;card.dataset.limitAdjusting='1'")
+
 assert 'id="ttNoiseCurrent"' in s and 'id="ttNoiseBest"' in s and 'class="tt-noise-title"' in s
 p.write_text(s,encoding="utf-8")
 p=runtime/"update-ui.js";s=p.read_text(encoding="utf-8-sig")
