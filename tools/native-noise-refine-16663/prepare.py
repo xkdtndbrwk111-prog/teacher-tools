@@ -36,9 +36,9 @@ def once(old,new):
     s=s.replace(old,new)
 once('</style><script id="tt-noise-script">',(here/'refine.css').read_text(encoding='utf-8')+'</style><script id="tt-noise-script">')
 once("if(e.target.closest?.('.spk-vol'))return;","if(e.target.closest?.('.spk-vol,.tt-noise-meter,#ttNoiseHandle'))return;")
-# Preserve the brief-spike tolerance but make sustained ordinary over-limit noise clear the flock.
+# Yellow: one departure after 3 seconds of accumulated over-limit exposure; red retains immediate flock escape after 1.2 seconds.
 once("s.quiet=band==='quiet'?s.quiet+dt:0;s.mid=band==='mid'?s.mid+dt:0;s.loud=band==='loud'?s.loud+dt:0;","s.quiet=band==='quiet'?s.quiet+dt:0;s.mid=band==='mid'?s.mid+dt:0;s.loud=band==='loud'?s.loud+dt:0;\n if(level>threshold){s.over=(s.over||0)+dt;s.below=0}else{s.below=(s.below||0)+dt;if(s.below>=300)s.over=0}")
-once("if(s.loud>=1200){","if(s.loud>=1200||s.over>=3000){")
+once("else if(s.mid>=1800&&count>0&&now-s.depart>=1800){action='one';s.depart=now;","else if(band==='mid'&&s.over>=3000&&count>0&&now-s.depart>=3000){action='one';s.depart=now;s.over=0;")
 once("if(res.action==='all')queueFlee(present,t);","if(res.action==='all'){quietBand=false;feedGroup=null;queueFlee(present,t)}")
 # Once the user adjusts the threshold, stale policy time must not carry across criteria.
 once("modeConfig[selectedMode].limit=+threshold.value;updateLimit()","modeConfig[selectedMode].limit=+threshold.value;policy=ttNoiseState();updateLimit()")
@@ -52,7 +52,7 @@ assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 assert entries==["1.66.62","1.66.60","1.66.59"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-notes=["허용 기준 초과가 지속되면 참새 전부 순차 이륙","원형 소음 게이지 중앙에 현재·오늘 최대 기록 배치","소음 기준 드래그와 위젯 편집 길게 누르기 분리","프리셋 버튼을 공통 버튼 색상 설정과 연동"]
+notes=["노란색은 3초 유예 후 3초마다 한 마리씩 이륙, 빨간색은 1.2초 후 전부 이륙","원형 소음 게이지 중앙에 현재·오늘 최대 기록 배치","소음 기준 드래그와 위젯 편집 길게 누르기 분리","프리셋 버튼을 공통 버튼 색상 설정과 연동"]
 current='<h4>V1.66.63</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
 s=s[:match.start(2)]+current+''.join(previous[:2])+s[match.end(2):]
 p.write_text(s,encoding="utf-8")
