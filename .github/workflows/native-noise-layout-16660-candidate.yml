@@ -1,0 +1,28 @@
+name: Noise layout and volume hold 1.66.60 candidate
+on:
+  push:
+    branches: ['candidate/native-noise-layout-16660']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Test noise layout, volume hold and automatic update regression
+        shell: pwsh
+        run: tools/native-noise-layout-16660/test.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-noise-layout-16660-TEST-ONLY
+          path: ${{ runner.temp }}/noise-layout/HOJA-NativeOnly-1.66.60-TEST-ONLY.zip
+          if-no-files-found: error
+          retention-days: 7
