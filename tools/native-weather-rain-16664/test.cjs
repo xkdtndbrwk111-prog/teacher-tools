@@ -168,31 +168,32 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  vm.runInContext(d.slice(d.indexOf('function wxRepairRainArt('),d.indexOf(' const wxIcons={};')),weather);
  const px=(x,y)=>(y*32+x)*4,blue=[74,168,255,255],outline=[38,51,85,255],edge=[41,33,56,255];
  const make=()=>{let a=new Uint8ClampedArray(4096);return{a,getContext(){return {getImageData(){return {data:new Uint8ClampedArray(a)}},putImageData(p){a.set(p.data)}}}}};
- for(const name of ['drizzle','light_rain','heavy_rain']){
-  const top=make(),fall=make(),o={top,fall,speed:name==='drizzle'?.5:name==='heavy_rain'?2:1};
-  for(const x of [9,15,21])top.a.set(blue,px(x,23));
-  top.a.set([58,51,71,255],px(12,22));
-  if(name==='heavy_rain'){fall.a.set(blue,px(9,20));fall.a.set(blue,px(9,21));fall.a.set(blue,px(8,26))}
-  else for(const x of (name==='drizzle'?[9,15]:[9,15,21])){fall.a.set(blue,px(x,24));fall.a.set(outline,px(x-1,24));fall.a.set(blue,px(x-1,29))}
-  weather.wxRepairRainArt(o,name);
-  assert.deepEqual([...top.a.slice(px(12,22),px(12,22)+4)],[58,51,71,255]);
-  if(name==='heavy_rain'){
-   assert.deepEqual([...fall.a.slice(px(9,20),px(9,20)+4)],outline);
-   assert.deepEqual([...fall.a.slice(px(10,21),px(10,21)+4)],outline);
-   assert.deepEqual([...fall.a.slice(px(8,26),px(8,26)+4)],blue);
-  }else{
-   for(const x of [9,15,21])assert.deepEqual([...top.a.slice(px(x,23),px(x,23)+4)],edge);
-   for(const x of (name==='drizzle'?[9,15]:[9,15,21])){
-    assert.deepEqual([...fall.a.slice(px(x,24),px(x,24)+4)],outline);
-    assert.deepEqual([...fall.a.slice(px(x,25),px(x,25)+4)],blue);
-    assert.deepEqual([...fall.a.slice(px(x-1,30),px(x-1,30)+4)],blue);
-   }
-   if(name==='drizzle')assert.equal(fall.a[px(21,24)+3],0);
+ for(const [name,centers,speed] of [['drizzle',[16],.6],['light_rain',[13,19],1.2],['heavy_rain',[10,16,22],2.4]]){
+  const top=make(),fall=make(),o={top,fall};
+  const heavy=name==='heavy_rain',band=heavy?20:24,sourceX=heavy?17:15,end=heavy?27:29;
+  if(!heavy)for(const x of [9,15,21])top.a.set(blue,px(x,23));
+  top.a.set([58,51,71,255],px(12,19));
+  for(let y=band;y<=end;y++){
+   const x=sourceX-(y>=(heavy?23:26)?1:0);
+   fall.a.set(y===end?outline:blue,px(x,y));
+   if(y<end&&(!heavy||y>=22))for(const side of [-1,1])fall.a.set(outline,px(x+side,y));
   }
-  assert.equal(o.speed,(name==='drizzle'?.5:name==='heavy_rain'?2:1)*1.2);
+  fall.a.set(blue,px(2,band)); // unrelated source lane must be removed
+  weather.wxRepairRainArt(o,name);
+  assert.equal(o.speed,speed);
+  assert.deepEqual([...top.a.slice(px(12,19),px(12,19)+4)],[58,51,71,255]);
+  if(!heavy)for(const x of [9,15,21])assert.deepEqual([...top.a.slice(px(x,23),px(x,23)+4)],edge);
+  for(let y=band;y<=end+1;y++){
+   const actual=[];for(let x=0;x<32;x++)if(fall.a[px(x,y)]===74&&fall.a[px(x,y)+1]===168&&fall.a[px(x,y)+2]===255)actual.push(x);
+   const expected=y===band||y===end+1?[]:centers.map(x=>x-(y-1>=(heavy?23:26)?1:0));
+   assert.deepEqual(actual,expected,name+' row '+y);
+  }
+  for(const x of centers)assert.deepEqual([...fall.a.slice(px(x,band),px(x,band)+4)],outline);
+  assert.equal(fall.a[px(2,band)+3],0);
+  assert.equal(centers.reduce((a,b)=>a+b,0)/centers.length,16);
  }
  assert(d.includes('wxRepairRainArt(o,name);'));
  assert(d.includes('g.drawImage(o.fall,0,s);g.drawImage(o.fall,0,s-h)'));
  assert(!d.includes('function wxRainParticles'));
- console.log('PASS original rain sprite scrolling, cloud edge three-pixel repair, top cap, preserved lanes and 20 percent speed increase');
+ console.log('PASS centered 1/2/3 original diagonal streaks, restored outline, precise .6/1.2/2.4 speeds');
 }
