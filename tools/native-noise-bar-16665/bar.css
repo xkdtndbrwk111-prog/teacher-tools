@@ -20,3 +20,6 @@ main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseInfo{display:none}
  main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseRecords{gap:2px;font-size:8px;justify-content:start}
  main.grid>.tt-noise-card[data-shape="bar"] #ttNoiseCurrent{font-size:1.25em}
 }
+
+/* A nested title icon stays in the title cell in both shapes and inherits the board theme. */
+main.grid>.tt-noise-card .tt-noise-title>.tt-icon{width:1.1em;height:1.1em;vertical-align:-.2em;margin-right:.3em;flex:none;pointer-events:none}
