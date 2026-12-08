@@ -266,3 +266,51 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  assert(up.includes('전체 위젯의 아이콘 디자인 통일'));
  console.log('PASS all 14 widget icon mappings, dynamic QR and checklist, timer/stopwatch stable title, safe literal labels and deduplication');
 }
+
+
+{
+ const src=d.slice(d.indexOf('function ttWidgetWiggleAngle('),d.indexOf('// Cards know their own size'));
+ const env={Math};vm.createContext(env);vm.runInContext(src,env);
+ for(const width of [200,320,480,800,1200,1800,2400,3840]){
+  const angle=env.ttWidgetWiggleAngle(width);
+  assert(Math.abs(Math.sin(angle*Math.PI/180)*width/2-.8)<1e-9,'vertical edge travel at '+width);
+ }
+ assert(env.ttWidgetWiggleAngle(1200)<env.ttWidgetWiggleAngle(320));
+ assert(env.ttWidgetWiggleAngle(10)<=.5);
+ assert(!d.includes('.layout-editing .card:has(>.tt-widget-manage){animation:none'));
+ assert(!d.includes('body.layout-editing .photo-card.tt-photo-rail-open{animation:none'));
+ assert(d.includes('rotate:calc(-1 * var(--tt-wiggle-angle,.18deg))'));
+ assert(d.includes('body.layout-editing .grid>.card.dragging{z-index:3;animation:none'));
+ assert(d.includes('prefers-reduced-motion:reduce){body.layout-editing .grid>.card{animation:none}'));
+ const node=()=>({style:{gridArea:'1 / 1 / span 4 / span 6'},classList:{add(){},remove(){},toggle(){}},remove(){},hidden:false});
+ let capt=0,released=0;
+ const capture={setPointerCapture(){capt++},hasPointerCapture(){return true},releasePointerCapture(){released++}};
+ const event=(x,y,id=1)=>({button:0,isPrimary:true,pointerId:id,clientX:x,clientY:y,preventDefault(){}});
+ const events={},gridEvents={},cards={},items={},WIDGETS={};
+ for(const id of ['week','meal','calendar','tools','memo','photos','weather','house','noise','timer','dday','podo','checklist','qr','qr-x','checklist-x','memo-x','draw-x']){
+  cards[id]=node();items[id]={x:2,y:2,w:6,h:4,z:0};WIDGETS[id]={min:[2,2]};
+ }
+ const E={layoutDrag:null,layout:{items},WIDGETS,GRID_CELL:20,GRID_COLS:48,GRID_ROWS:27,GRID_SIDE:0,
+  document:{body:{classList:{contains:()=>true,add(){},remove(){}}},createElement:node},
+  gridBox:{append(){},addEventListener:(n,f)=>gridEvents[n]=f},
+  window:{addEventListener:(n,f)=>events[n]=f,ttEditRailSync(){}},
+  widgetCard:id=>cards[id],getComputedStyle:()=>({columnGap:'0',rowGap:'0'}),
+  ttVisibleRect:r=>({...r}),ttQrId:id=>id.startsWith('qr'),ttQrResize:(s,dx,dy,cx,cy)=>({...s,w:s.w+cx,h:s.h+cx}),
+  layoutMessage(){},layoutApply(){}};
+ vm.createContext(E);
+ vm.runInContext(d.slice(d.indexOf('function layoutDragEnd(){'),d.indexOf("gridBox.addEventListener('click',e=>{",d.indexOf('function layoutDragEnd(){'))),E);
+ vm.runInContext(d.slice(d.indexOf('function ttBeginWidgetDrag('),d.indexOf('// Photo album: the local server reads')),E);
+ for(const id of Object.keys(cards)){
+  const over={dataset:{w:id}};
+  assert(E.ttBeginWidgetDrag(event(0,0),over,capture));
+  events.pointermove(event(40,20));events.pointerup(event(40,20));
+  assert.equal(items[id].x,4,id);assert.equal(items[id].y,3,id);assert.equal(E.layoutDrag,null);
+  assert(E.ttBeginWidgetDrag(event(0,0),over,capture));
+  events.pointermove(event(60,60));events.pointercancel(event(60,60));
+  assert.equal(items[id].x,4,id);assert.equal(E.layoutDrag,null);
+ }
+ assert.equal(capt,released);
+ assert(d.includes('ttBeginWidgetDrag(e,overlay,label)'));
+ assert(d.includes("window.addEventListener('lostpointercapture'"));
+ console.log('PASS equal vertical wiggle for narrow/wide cards, management-card animation, reduced motion, and move/cancel across 18 widget IDs');
+}
