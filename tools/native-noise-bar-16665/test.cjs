@@ -226,11 +226,12 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  assert(css.length>500);
  const grid='main.grid>.tt-noise-card[data-shape="bar"]';
  assert(css.includes('grid-template-rows:minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr)'));
- for(const [name,area] of [['.tt-noise-title','1/1'],['#ttNoiseRecords','1/2'],['#ttNoiseState','1/3'],['#ttNoiseSettings','1/4'],['.tt-noise-meter','2/1/3/4'],['#ttNoiseStart','2/4'],['#ttNoisePresets','3/1/4/5']]){
+ for(const [name,area] of [['.tt-noise-title','1/1'],['#ttNoiseRecords','1/2'],['#ttNoiseState','1/3'],['#ttNoiseSettings','1/5'],['.tt-noise-meter','2/1/3/6'],['#ttNoiseStart','1/4'],['#ttNoisePresets','3/1/4/6']]){
   assert(css.includes(grid+' '+name+'{grid-area:'+area+';'),name);
  }
+ assert(css.includes('.tt-noise-meter{grid-area:2/1/3/6;width:100%;justify-self:stretch;'));
  assert(!css.includes('[data-shape="round"]'));
  assert(css.includes('#ttNoiseInfo{display:none}'));
- assert(css.includes('#ttNoisePresets{grid-area:3/1/4/5;width:100%;'));
- console.log('PASS horizontal three-row grid, header record/status/settings, full-width presets, start next to gauge and round layout untouched');
+ assert(css.includes('#ttNoisePresets{grid-area:3/1/4/6;width:100%;'));
+ console.log('PASS horizontal three-row grid, header record/status/settings, full-width gauge and presets, header start and round layout untouched');
 }
