@@ -35,6 +35,14 @@ def once(old,new):
     assert s.count(old)==1,old
     s=s.replace(old,new)
 once('</style><script id="tt-noise-script">',(here/'bar.css').read_text(encoding='utf-8')+'</style><script id="tt-noise-script">')
+# Use the same shared SVG registry and title normalization as other widgets.
+once("   volume:'<path", "   megaphone:'<path d=\"M3 9v6h5l11 5V4L8 9H3Z\"/><path d=\"m7 15 2 5h3l-2-4M22 9v6\"/>',\n   volume:'<path")
+once("photos:'image',house:'home'};","photos:'image',house:'home',noise:'megaphone'};")
+# The bar's h2 uses display:contents, so keep the icon inside the actual title span.
+old="const heading=card.querySelector(':scope > h2, :scope > .row > h2');"
+assert s.count(old)==2
+s=s.replace(old,"const heading=card.querySelector(':scope > h2 > .tt-noise-title')||card.querySelector(':scope > h2, :scope > .row > h2');")
+
 assert 'id="ttNoiseCurrent"' in s and 'id="ttNoiseBest"' in s and 'class="tt-noise-title"' in s
 p.write_text(s,encoding="utf-8")
 p=runtime/"update-ui.js";s=p.read_text(encoding="utf-8-sig")
@@ -45,7 +53,7 @@ assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 assert entries==["1.66.64","1.66.63","1.66.62"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-notes=["가로형 소음 측정기 화면 구성 개선"]
+notes=["가로형 소음 측정기 화면 구성 개선","소음 측정기 확성기 아이콘 추가"]
 current='<h4>V1.66.65</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
 s=s[:match.start(2)]+current+''.join(previous[:2])+s[match.end(2):]
 p.write_text(s,encoding="utf-8")
