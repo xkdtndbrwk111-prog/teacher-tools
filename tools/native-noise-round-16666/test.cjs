@@ -44,7 +44,7 @@ assert(script.includes("window.addEventListener('pagehide',releaseMic)"));
 assert(script.includes("modeConfig[selectedMode].limit=+threshold.value"));
 assert(script.includes("limitValue.hidden=true;delete card.dataset.limitAdjusting;renderModes();saveModes()"));
 assert(script.includes("limitValue.hidden=false"));
-const e={Math,policy:{},ttNoiseState:()=>({}),threshold:{value:'48'},card:{dataset:{shape:'bar'},style:{setProperty(){}}},handle:{style:{setProperty(){}},setAttribute(){}},limitValue:{},modeConfig:{normal:{limit:48},read:{limit:30}},selectedMode:'normal',meter:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}};
+const e={Math,q:()=>({dataset:{}}),policy:{},ttNoiseState:()=>({}),threshold:{value:'48'},card:{dataset:{shape:'bar'},style:{setProperty(){}}},handle:{style:{setProperty(){}},setAttribute(){}},limitValue:{},modeConfig:{normal:{limit:48},read:{limit:30}},selectedMode:'normal',meter:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}};
 vm.createContext(e);
 vm.runInContext(script.slice(script.indexOf('function clampLimit('),script.indexOf('function finishDrag(')),e);
 e.setLimit(90);assert.equal(e.modeConfig.normal.limit,85);assert.equal(e.modeConfig.read.limit,30);e.setLimit(12);assert.equal(e.modeConfig.normal.limit,15);
