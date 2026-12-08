@@ -37,7 +37,7 @@ def once(old,new):
 once('<h2>소음 측정기 <small id="ttNoiseState">','<h2><span class="tt-noise-title">소음 측정기</span><small id="ttNoiseState">')
 once('<button type="button" id="ttNoiseSettings" aria-expanded="false">설정</button>','<button type="button" id="ttNoiseSettings" aria-expanded="false" aria-label="소음 측정기 설정"></button>')
 once('</style><script id="tt-noise-script">',(here/'layout.css').read_text(encoding='utf-8')+'</style><script id="tt-noise-script">')
-once("settings.onclick=()=>options.hidden?openSettings():closeSettings();","settings.onclick=()=>options.hidden?openSettings():closeSettings();\nif(typeof window.ttIcon==='function')settings.innerHTML=window.ttIcon('settings');else settings.textContent='설정';")
+once("settings.setAttribute('aria-controls','ttNoiseOptions');","if(typeof window.ttIcon==='function')settings.innerHTML=window.ttIcon('settings');else settings.textContent='설정';\nsettings.setAttribute('aria-controls','ttNoiseOptions');")
 once("if(!e.target.closest('main.grid,body>header'))return;\n  const subject=", "if(!e.target.closest('main.grid,body>header'))return;\n  if(e.target.closest?.('.spk-vol'))return; // volume gesture owns the pointer, before capture-phase hold timer\n  const subject=")
 assert "window.ttIcon" in s and "window.ttIcon('settings')" in s
 assert "builtinSparrow.src='data:image/png;base64," in s and "function socialTick" in s
