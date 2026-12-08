@@ -240,3 +240,29 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  assert(css.includes('#ttNoisePresets{grid-area:3/1/4/6;width:100%;'));
  console.log('PASS horizontal three-row grid, header record/status/settings, full-width gauge and presets, header start and round layout untouched');
 }
+
+
+{
+ const registry=d.slice(d.indexOf('window.ttIcon=(name)=>'),d.indexOf('window.ttIcon=(name)=>')+18000);
+ const map=d.match(/const cardIcons=\{([^}]+)\};/)[1];
+ for(const [id,name] of [['week','book'],['meal','utensils'],['calendar','calendar'],['tools','game'],['memo','memo'],['weather','weather'],['photos','image'],['house','home'],['noise','megaphone'],['timer','timer'],['dday','calendarClock'],['podo','grapes'],['checklist','listCheck'],['qr','qrCode']]){
+  assert(map.includes(id+":'"+name+"'"),id);assert(registry.includes(name+":'"),name);
+ }
+ const a=d.indexOf(' function removePrefix(element,glyphs)'),b=d.indexOf(' function normalizeCard(card)',a);
+ const helper=d.match(/window\.ttSetWidgetLabel=\(element,name,value\)=>\{[^\n]+?\};/)[0];
+ const env={Node:{TEXT_NODE:3},window:{},icon:n=>'<svg class="tt-icon" aria-hidden="true" data-test="'+n+'"></svg>'};
+ vm.createContext(env);vm.runInContext(d.slice(a,b)+helper,env);
+ const make=()=>{
+  let value='',icons=[];
+  const el={get textContent(){return value},set textContent(v){value=v;icons=[]},get childNodes(){return[{nodeType:3,get textContent(){return value},set textContent(v){value=v}}]},querySelectorAll(){return icons},insertAdjacentHTML(pos,html){assert.equal(pos,'afterbegin');const v={html,remove(){icons=icons.filter(x=>x!==v)}};icons.unshift(v)}};
+  return el;
+ };
+ const e=make();env.window.ttSetWidgetLabel(e,'timer','타이머');const first=e.querySelectorAll()[0];
+ env.window.ttSetWidgetLabel(e,'timer','타이머');assert.equal(e.querySelectorAll().length,1);assert.equal(e.querySelectorAll()[0],first);
+ env.window.ttSetWidgetLabel(e,'timer','스톱워치');assert.equal(e.textContent,'스톱워치');assert.equal(e.querySelectorAll().length,1);
+ const qr=make();env.window.ttSetWidgetLabel(qr,'qrCode','<img src=x onerror=alert(1)>');assert.equal(qr.textContent,'<img src=x onerror=alert(1)>');assert.equal(qr.querySelectorAll().length,1);
+ const dy=make();dy.textContent='📅 D-day';env.putIcon(dy,'calendarClock',['📅']);assert.equal(dy.textContent,'D-day');assert.equal(dy.querySelectorAll().length,1);
+ for(const token of [':scope > .tt-tw-head > span',':scope > .podo-sheet > .podo-head > h2',':scope > .tt-dash-head > h2',"id?.startsWith('qr-')?'qr'","id?.startsWith('checklist-')?'checklist'","window.ttSetWidgetLabel(name,'listCheck',l.title)","window.ttSetWidgetLabel(label,'qrCode',item.title||'QR 링크')","window.ttIcon(item.kind==='check'?'listCheck':'qrCode')","button.hasAttribute('data-add-qr-extra')?'qrCode'","button.hasAttribute('data-add-checklist-extra')?'listCheck'"])assert(d.includes(token),token);
+ assert(up.includes('전체 위젯의 아이콘 디자인 통일'));
+ console.log('PASS all 14 widget icon mappings, dynamic QR and checklist, timer/stopwatch stable title, safe literal labels and deduplication');
+}
