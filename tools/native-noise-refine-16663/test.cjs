@@ -1,4 +1,4 @@
-const fs=require('fs'),vm=require('vm'),assert=require('assert');const d=fs.readFileSync(process.argv[2],'utf8');for(const m of d.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc\s*=/.test(m[1])&&(!/\btype\s*=/.test(m[1])||/javascript/.test(m[1])))new vm.Script(m[2]);const script=d.match(/<script id="tt-noise-script">([\s\S]*?)<\/script>/)[1];const c={};vm.createContext(c);vm.runInContext(script.split('(()=>{')[0],c);let s=c.ttNoiseState(),t=0,count=0;function step(level,n){let r;for(let i=0;i<n;i++){t+=100;r=c.ttNoisePolicy(s,level,48,100,t,count);if(r.action==='add')count++;if(r.action==='all')count=0;if(r.action==='one')count--}return r}step(10,21);assert.equal(count,0);step(10,120);assert.equal(count,6);step(90,5);assert.equal(count,6);step(52,20);assert.equal(count,5);step(90,12);assert.equal(count,0);step(10,20);assert.equal(count,0);step(10,30);assert(count>0);assert(d.includes("noise:{x:0,y:0,w:12,h:7,off:true}"));assert(script.includes("getTracks().forEach(t=>t.stop())"));assert(!script.includes("MediaRecorder"));console.log("PASS noise policy quiet arrival, brief spike tolerance, partial departure, loud flight, return, hidden default and local-only microphone cleanup");
+const fs=require('fs'),vm=require('vm'),assert=require('assert');const d=fs.readFileSync(process.argv[2],'utf8');for(const m of d.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc\s*=/.test(m[1])&&(!/\btype\s*=/.test(m[1])||/javascript/.test(m[1])))new vm.Script(m[2]);const script=d.match(/<script id="tt-noise-script">([\s\S]*?)<\/script>/)[1];const c={};vm.createContext(c);vm.runInContext(script.split('(()=>{')[0],c);let s=c.ttNoiseState(),t=0,count=0;function step(level,n){let r;for(let i=0;i<n;i++){t+=100;r=c.ttNoisePolicy(s,level,48,100,t,count);if(r.action==='add')count++;if(r.action==='all')count=0;if(r.action==='one')count--}return r}step(10,21);assert.equal(count,0);step(10,120);assert.equal(count,6);step(90,5);assert.equal(count,6);step(52,29);assert.equal(count,6);step(52,1);assert.equal(count,5);step(90,12);assert.equal(count,0);step(10,20);assert.equal(count,0);step(10,30);assert(count>0);assert(d.includes("noise:{x:0,y:0,w:12,h:7,off:true}"));assert(script.includes("getTracks().forEach(t=>t.stop())"));assert(!script.includes("MediaRecorder"));console.log("PASS noise policy quiet arrival, brief spike tolerance, partial departure, loud flight, return, hidden default and local-only microphone cleanup");
 const m=script.match(/builtinSparrow\.src='data:image\/png;base64,([A-Za-z0-9+/=]+)'/);assert(m);const png=Buffer.from(m[1],'base64');assert.equal(png.readUInt32BE(16),224);assert.equal(png.readUInt32BE(20),280);assert(!d.includes('ttNoiseAsset'));assert(!script.includes('class-noise-sparrow-v1'));assert(script.includes('image=builtinSparrow;button.disabled=false'));assert(script.includes('button.disabled=true'));console.log('PASS built-in sprite, no registration UI or stored asset dependency');
 
 const social={Math:Object.create(Math),scale:2,feedGroup:null,feedCooldown:0,nextRelocate:0,quietBand:true,rideCooldown:0,innerWidth:1000,window:{ttHoja:{}},spots:[],birds:[]};social.Math.random=()=>0.1;
@@ -149,7 +149,10 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
 {
  let state=c.ttNoiseState(),r;
  for(let i=0;i<29;i++){r=c.ttNoisePolicy(state,i%2?59:51,48,100,i*100,6);assert.notEqual(r.action,'all')}
- r=c.ttNoisePolicy(state,51,48,100,2900,6);assert.equal(r.action,'all');
+ r=c.ttNoisePolicy(state,51,48,100,3000,6);assert.equal(r.action,'one');
+ for(let i=1;i<30;i++){r=c.ttNoisePolicy(state,51,48,100,3000+i*100,5);assert.equal(r.action,'')}
+ r=c.ttNoisePolicy(state,51,48,100,6000,5);assert.equal(r.action,'one');
+ for(let i=1;i<=12;i++)r=c.ttNoisePolicy(state,90,48,100,6000+i*100,4);assert.equal(r.action,'all');
  state=c.ttNoiseState();for(let i=0;i<20;i++)c.ttNoisePolicy(state,51,48,100,i*100,6);
  for(let i=0;i<4;i++)c.ttNoisePolicy(state,20,48,100,2000+i*100,6);
  assert.equal(state.over,0);
@@ -157,5 +160,5 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  assert(d.includes('#ttNoisePresets button{background:var(--control);color:var(--tt-ink-control-fill'));
  assert(d.includes('#ttNoisePresets button[aria-pressed="true"]{background:var(--accent)'));
  assert(script.includes("if(res.action==='all'){quietBand=false;feedGroup=null;queueFlee(present,t)}"));
- console.log('PASS sustained mixed-band over-limit clears flock, short spikes retain tolerance, reset after quiet, centered record and shared button theme');
+ console.log('PASS yellow grace and repeated single departure, red flock escape, reset after quiet, centered record and shared theme');
 }
