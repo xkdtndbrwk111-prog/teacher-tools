@@ -34,7 +34,7 @@ def once(old,new):
     global s
     assert s.count(old)==1,old
     s=s.replace(old,new)
-# Retain original rain scrolling and sprite counts; repair only the pixels and speed.
+# Retain original rain scrolling with centered 1/2/3 streaks; repair only the pixels and speed.
 once(" const wxIcons={};",(here/"rain.js").read_text(encoding="utf-8")+"\n const wxIcons={};")
 once("    if(o.kind==='thunder'){\n    // The old code cut", "    wxRepairRainArt(o,name);\n    if(o.kind==='thunder'){\n    // The old code cut")
 assert 'q.clearRect(19,band,13,32-band);o.speed=.5' in s
@@ -49,7 +49,7 @@ assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 assert entries==["1.66.63","1.66.62","1.66.60"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-notes=["기존 비 픽셀 에셋 및 사선 스크롤 방식 유지","구름 아랫면의 고정 파란 픽셀 세 개를 원래 윤곽선 색으로 수정","빗방울 상단 윤곽선 보완 및 낙하 속도 20% 증가"]
+notes=["기존 비 픽셀 에셋을 중앙 정렬된 1·2·3줄로 구성","구름 아랫면의 고정 파란 픽셀 세 개를 원래 윤곽선 색으로 수정","빗방울 상단 윤곽선 보완 및 낙하 속도 0.6·1.2·2.4배 적용"]
 current='<h4>V1.66.64</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
 s=s[:match.start(2)]+current+''.join(previous[:2])+s[match.end(2):]
 p.write_text(s,encoding="utf-8")
