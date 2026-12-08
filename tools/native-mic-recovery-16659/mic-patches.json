@@ -1,0 +1,30 @@
+[
+  {
+    "old": "if(stream)for(const tr of stream.getAudioTracks())tr.enabled=false;if(ac?.state==='running')ac.suspend().catch(()=>{});",
+    "new": "detachMicGraph();resetMicWatch();"
+  },
+  {
+    "old": "function releaseMic(){cleanup();stream?.getTracks().forEach(t=>t.stop());stream=null;if(ac)ac.close().catch(()=>{});ac=an=null}\nfunction micLive(){return !!stream&&stream.getAudioTracks().some(t=>t.readyState==='live')}\nasync function start(){if(active||pending){cleanup();return}",
+    "new": "let micSource=null,micSink=null,micBadSince=null,micAttempts=0,micRetryAt=0,micRecovering=false,micHealthySince=null;\nfunction resetMicWatch(){micBadSince=micHealthySince=null;micAttempts=0;micRetryAt=0;micRecovering=false}\nfunction detachMicGraph(){for(const n of [micSource,an,micSink]){try{n?.disconnect()}catch{}}micSource=an=micSink=null}\nfunction dropMic(){detachMicGraph();const old=stream,ctx=ac;stream=ac=null;old?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')ctx.close().catch(()=>{})}\nfunction releaseMic(){cleanup();dropMic()}\nfunction micLive(){return !!stream&&stream.getAudioTracks().some(t=>t.readyState==='live')}\nfunction micUsable(){return micLive()&&stream.getAudioTracks().some(t=>t.readyState==='live'&&t.enabled&&!t.muted)&&ac?.state==='running'&&!!an}\nasync function prepareMic(id,replace=false){\n if(replace||!micLive())dropMic();\n if(!micLive()){\n  const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});\n  if(id!==generation||blocked()){s.getTracks().forEach(t=>t.stop());return false}\n  stream=s;\n  s.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s&&!micLive()&&!active&&!pending){dropMic();info.textContent='마이크 연결이 끊겼습니다. 다시 시작해 주세요.'}}));\n }\n if(id!==generation||blocked())return false;\n const s=stream;\n for(const tr of s.getAudioTracks())tr.enabled=true;\n detachMicGraph();\n if(!ac||ac.state==='closed')ac=new AudioContext();\n const ctx=ac;\n micSource=ctx.createMediaStreamSource(s);an=ctx.createAnalyser();an.fftSize=1024;\n micSink=ctx.createGain();micSink.gain.value=0;\n micSource.connect(an);an.connect(micSink);micSink.connect(ctx.destination);\n let timeout;\n try{await Promise.race([ctx.resume(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('audio resume timeout')),2500)})])}finally{clearTimeout(timeout)}\n return id===generation&&!blocked()&&ac===ctx&&ctx.state==='running';\n}\nasync function recoverMic(t){\n if(micRecovering||!active||t<micRetryAt)return;\n if(micAttempts>=2){cleanup('마이크 신호를 받지 못했습니다. 연결을 확인하고 다시 시작해 주세요.');dropMic();return}\n const id=generation;micRecovering=true;micAttempts++;micBadSince=micHealthySince=null;micRetryAt=t+3500;\n info.textContent='마이크 신호 복구 중…';\n try{const ok=await prepareMic(id,true);if(id!==generation)return;if(!ok&&blocked()){cleanup();return}if(ok)info.textContent='측정 중 · 마이크 신호 확인 중…'}\n catch{if(id===generation){dropMic();info.textContent='마이크 재연결을 확인 중…'}}\n finally{if(id===generation){micRecovering=false;micBadSince=performance.now()}}\n}\nasync function start(){if(active||pending){cleanup();return}"
+  },
+  {
+    "old": " if(!micLive()){if(ac)ac.close().catch(()=>{});ac=an=null;stream=null;const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});if(id!==generation||blocked()){s.getTracks().forEach(t=>t.stop());if(id===generation)cleanup();return}stream=s;ac=new AudioContext();an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(stream).connect(an);s.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s&&!micLive()){releaseMic();info.textContent='마이크 연결이 끊겼습니다. 다시 시작해 주세요.'}}))}for(const tr of stream.getAudioTracks())tr.enabled=true;await ac.resume();if(id!==generation||blocked()){if(id===generation)cleanup();return}pending=false;",
+    "new": " if(!await prepareMic(id)){if(id===generation){cleanup('마이크 측정을 시작하지 못했습니다. 다시 시작해 주세요.');dropMic()}return}if(id!==generation)return;resetMicWatch();pending=false;"
+  },
+  {
+    "old": "}catch(e){if(id===generation)cleanup('마이크 사용을 허용하고 연결 상태를 확인해 주세요.')}",
+    "new": "}catch(e){if(id===generation){cleanup('마이크 사용을 허용하고 연결 상태를 확인해 주세요.');dropMic()}}"
+  },
+  {
+    "old": "const samples=new Float32Array(1024);function sample(){an.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;const rms=Math.sqrt(sum/samples.length);return Math.max(0,Math.min(100,(20*Math.log10(Math.max(rms,1e-5))+65)*100/60))}",
+    "new": "const samples=new Float32Array(1024);function sample(){if(!micUsable()||micRecovering)return null;try{an.getFloatTimeDomainData(samples)}catch{return null}let sum=0;for(const x of samples){if(!Number.isFinite(x))return null;sum+=x*x}if(sum===0)return null;const rms=Math.sqrt(sum/samples.length);return Math.max(0,Math.min(100,(20*Math.log10(Math.max(rms,1e-5))+65)*100/60)) }\nfunction micWatch(raw,t){\n if(raw===null){micHealthySince=null;if(micBadSince===null)micBadSince=t;if(!micRecovering&&t-micBadSince>=2500&&t>=micRetryAt)void recoverMic(t);return false}\n if(micBadSince!==null||micHealthySince===null){micBadSince=null;micHealthySince=t;info.textContent='측정 중 · 소리 녹음·저장·전송 없음'}\n if(t-micHealthySince>=10000)micAttempts=0;\n return true;\n}"
+  },
+  {
+    "old": "const raw=sample();level+=",
+    "new": "const raw=sample();if(!micWatch(raw,t)){if(active){if(birds.length){birds=[];feedGroup=null;ctx.clearRect(0,0,innerWidth,innerHeight)}q('ttNoiseState').textContent='신호 확인 중';raf=requestAnimationFrame(tick)}return}level+="
+  },
+  {
+    "old": "micConnected:micLive,releaseMic",
+    "new": "micConnected:micLive,micSignalReady:micUsable,releaseMic"
+  }
+]
