@@ -1,0 +1,45 @@
+name: Verify public 1.66.63 automatic update and installer
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-public-16663-verify.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Wait for signed publication and exact public files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          gh run watch 47986437641 --exit-status --interval 10
+          if($LASTEXITCODE -ne 0){throw 'production publication failed'}
+          git fetch origin main
+          git checkout --detach origin/main
+          $f='stable/native-v1'
+          $u='https://xkdtndbrwk111-prog.github.io/teacher-tools/stable/native-v1'
+          $m=Get-Content "$f/installer.json" -Raw|ConvertFrom-Json
+          if($m.version -ne '1.66.63'){throw 'wrong version'}
+          $expected=(Get-FileHash "$f/latest.json").Hash
+          $p=Join-Path $env:RUNNER_TEMP 'public-latest-16663.json'
+          for($i=0;$i -lt 30;$i++){
+            try{Invoke-WebRequest "$u/latest.json" -Headers @{'Cache-Control'='no-cache'} -OutFile $p -TimeoutSec 10;if((Get-FileHash $p).Hash -eq $expected){break}}catch{}
+            Start-Sleep -Seconds 10
+          }
+          if((Get-FileHash $p).Hash -ne $expected){throw 'public latest not identical'}
+          $envDoc=Get-Content $p -Raw|ConvertFrom-Json
+          $payload=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envDoc.payload))|ConvertFrom-Json
+          if($payload.version -ne '1.66.63' -or $payload.bases.Count -ne 12 -or $payload.files.Count -ne 33){throw 'cumulative feed invalid'}
+          $zip=Join-Path $env:RUNNER_TEMP 'public-16663.zip'
+          Invoke-WebRequest "$u/$($m.file)" -OutFile $zip -TimeoutSec 30
+          if((Get-FileHash $zip).Hash.ToLowerInvariant() -ne $m.sha256){throw 'public installer hash'}
+          Write-Host 'PASS actual public signed manifest, 12 compatible bases and installer SHA-256'
+      - name: Exercise installed 1.66.62 to public 1.66.63 using actual updater
+        shell: pwsh
+        run: tools/native-update-compat/real-public-upgrade-16663.ps1
