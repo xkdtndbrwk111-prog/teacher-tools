@@ -263,7 +263,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  const qr=make();env.window.ttSetWidgetLabel(qr,'qrCode','<img src=x onerror=alert(1)>');assert.equal(qr.textContent,'<img src=x onerror=alert(1)>');assert.equal(qr.querySelectorAll().length,1);
  const dy=make();dy.textContent='📅 D-day';env.putIcon(dy,'calendarClock',['📅']);assert.equal(dy.textContent,'D-day');assert.equal(dy.querySelectorAll().length,1);
  for(const token of [':scope > .tt-tw-head > span',':scope > .podo-sheet > .podo-head > h2',':scope > .tt-dash-head > h2',"id?.startsWith('qr-')?'qr'","id?.startsWith('checklist-')?'checklist'","window.ttSetWidgetLabel(name,'listCheck',l.title)","window.ttSetWidgetLabel(label,'qrCode',item.title||'QR 링크')","window.ttIcon(item.kind==='check'?'listCheck':'qrCode')","button.hasAttribute('data-add-qr-extra')?'qrCode'","button.hasAttribute('data-add-checklist-extra')?'listCheck'"])assert(d.includes(token),token);
- assert(up.includes('전체 위젯의 아이콘 디자인 통일'));
+ assert(up.includes('참새 대기 애니메이션 속도 절반으로 조정'));
  console.log('PASS all 14 widget icon mappings, dynamic QR and checklist, timer/stopwatch stable title, safe literal labels and deduplication');
 }
 
@@ -358,3 +358,7 @@ assert(!script.includes('roundContentObserver'));
 assert(!script.includes('roundRow.offsetWidth'));
 assert(script.includes('function fitRoundNoise(){roundFitQueued=false;fitNoisePresets()}'));
 console.log('PASS fixed independent gauge stage; no status or record width observer');
+
+for(const k of ['idle','idle2','idle3']){assert.equal(c.ttNoiseBirdFrame(k,199,0,8),0);assert.equal(c.ttNoiseBirdFrame(k,200,0,8),1);assert.equal(c.ttNoiseBirdFrame(k,399,0,8),1);}
+for(const k of ['walk','hop','eat','peck','fly','takeoff','jump']){assert.equal(c.ttNoiseBirdFrame(k,99,0,8),0);assert.equal(c.ttNoiseBirdFrame(k,100,0,8),1);}
+console.log('PASS sparrow idle variants 5 FPS, all other actions unchanged at 10 FPS');
