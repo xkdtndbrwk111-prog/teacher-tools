@@ -12,8 +12,8 @@
   const fallback=name==='drizzle'?0:name==='heavy_rain'?2:1;
   const tier=typeof rate==='number'&&Number.isFinite(rate)&&rate>0?(rate<1?0:rate<4?1:2):fallback;
   return [
-   {tier:0,count:1,length:1,speed:0.5,cycle:11},
-   {tier:1,count:2,length:2,speed:1,cycle:12},
+   {tier:0,count:1,length:2,speed:0.65,cycle:10},
+   {tier:1,count:2,length:3,speed:1,cycle:12},
    {tier:2,count:3,length:4,speed:1.8,cycle:15}
   ][tier];
  }
@@ -29,9 +29,13 @@
     // Pixel-art streak, no subpixel smoothing or new sprite. Draw the visible wrap tail.
     for(const yy of [y,y-period]){
      if(yy+profile.length<=top||yy>=bottom)continue;
-     g.fillStyle='#4aa8ff';g.fillRect(x,yy,1,profile.length);
-     if(profile.tier>0){g.fillStyle='#263355';g.fillRect(x+1,yy,1,profile.length)}
-     if(profile.tier===2){g.fillStyle='#81c5ff';g.fillRect(x,yy,1,1)}
+     // Match the original rain sprites: drift left by one pixel every three rows.
+     for(let k=0;k<profile.length;k++){
+      const py=yy+k;if(py<top||py>=bottom)continue;
+      const px=x-Math.floor((py-top)/3);
+      g.fillStyle=profile.tier===2&&k===0?'#81c5ff':'#4aa8ff';g.fillRect(px,py,1,1);
+      if(profile.tier>0){g.fillStyle='#263355';g.fillRect(px+1,py,1,1)}
+     }
     }
    }
   }
