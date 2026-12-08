@@ -42,7 +42,7 @@ assert(script.includes("detachMicGraph();resetMicWatch();"));
 assert(script.includes("if(!micLive())"));
 assert(script.includes("window.addEventListener('pagehide',releaseMic)"));
 assert(script.includes("modeConfig[selectedMode].limit=+threshold.value"));
-assert(script.includes("limitValue.hidden=true;renderModes();saveModes()"));
+assert(script.includes("limitValue.hidden=true;delete card.dataset.limitAdjusting;renderModes();saveModes()"));
 assert(script.includes("limitValue.hidden=false"));
 const e={Math,policy:{},ttNoiseState:()=>({}),threshold:{value:'48'},card:{dataset:{shape:'bar'},style:{setProperty(){}}},handle:{style:{setProperty(){}},setAttribute(){}},limitValue:{},modeConfig:{normal:{limit:48},read:{limit:30}},selectedMode:'normal',meter:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}};
 vm.createContext(e);
