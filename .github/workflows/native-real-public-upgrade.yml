@@ -1,0 +1,18 @@
+name: Actual installed 1.66.54 public update reproduction
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-real-public-upgrade.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install exact 1.66.54 and request real public signed update
+        shell: pwsh
+        run: tools/native-update-compat/real-public-upgrade.ps1
