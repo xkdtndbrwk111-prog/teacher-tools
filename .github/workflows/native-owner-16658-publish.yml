@@ -1,0 +1,142 @@
+name: NativeOnly 1.66.58 verified Hoja sparrow peck interaction automatic update
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-owner-16658-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-v1-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Bind artifact to successful Windows candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/r58"
+          mkdir -p "$d"
+          gh run watch 47959784151 --exit-status --interval 15
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47959784151" > "$d/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47959784151/artifacts" > "$d/artifacts.json"
+          python - "$d" <<'PY'
+          import json,sys
+          from pathlib import Path
+          d=Path(sys.argv[1])
+          matches=[a for a in json.loads((d/'artifacts.json').read_bytes())['artifacts'] if a['name']=='native-sparrow-hoja-peck-16658-TEST-ONLY']
+          assert len(matches)==1
+          (d/'meta.json').write_text(json.dumps(matches[0]))
+          PY
+          python - "$d" <<'PY'
+          import sys,json
+          from pathlib import Path
+          d=Path(sys.argv[1]);r=json.loads((d/'run.json').read_bytes());a=json.loads((d/'meta.json').read_bytes())
+          assert r['head_sha']=='1c8c8402f94dee465fca6b823738000c795dc82b' and r['conclusion']=='success'
+          assert not a['expired'] and a['workflow_run']['id']==47959784151 and a['name']=='native-sparrow-hoja-peck-16658-TEST-ONLY'
+          assert a['id']==16122806687 and a['digest']=='sha256:e55a0a11b0e9ca0d914889db0baecff9d67c0227a9671e6e7e1f8b4fa2ffbb7c'
+          PY
+          artifact_id=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$d/meta.json")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$d/artifact.zip"
+          python tools/native-sparrow-hoja-peck-16658/publish.py "$d" prepare
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-16658-candidate
+          path: ${{ runner.temp }}/r58/candidate/
+          if-no-files-found: error
+          retention-days: 7
+  sign:
+    needs: prepare
+    runs-on: windows-latest
+    environment: teacher-tools-signing
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          persist-credentials: false
+      - name: Retrieve exact prepared manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'r58'
+          New-Item -ItemType Directory $d|Out-Null
+          gh run download $env:GITHUB_RUN_ID --name native-16658-candidate --dir "$d/candidate"
+          if($LASTEXITCODE -ne 0){throw 'artifact download'}
+          $p="$d/candidate/unsigned-native-v1/payload.json"
+          $m=Get-Content -Raw $p|ConvertFrom-Json
+          $r=Get-Content -Raw "$d/candidate/release-report.json"|ConvertFrom-Json
+          if($m.version -cne '1.66.58' -or $m.files.Count -ne 33 -or $m.bases.Count -ne 2 -or $r.migration -cne 'automatic-native-update' -or (Get-FileHash $p).Hash.ToLowerInvariant() -cne $r.payload_sha256){throw 'candidate identity'}
+      - name: Sign with pinned production signer
+        shell: pwsh
+        env:
+          TT_PFX: ${{ secrets.TT_SIGNING_PFX_B64 }}
+          TT_PASSWORD: ${{ secrets.TT_SIGNING_PFX_PASSWORD }}
+        run: |
+          $d=Join-Path $env:RUNNER_TEMP 'r58'
+          & tools/r8-publisher/sign.ps1 "$d/candidate/unsigned-native-v1/payload.json" "$d/signature.bin"
+          if($LASTEXITCODE -ne 0){throw 'signature'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-16658-signature
+          path: ${{ runner.temp }}/r58/signature.bin
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Verify signature and publish baseline atomically
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/r58"
+          mkdir -p "$d"
+          gh run download "$GITHUB_RUN_ID" --name native-16658-candidate --dir "$d/candidate"
+          gh run download "$GITHUB_RUN_ID" --name native-16658-signature --dir "$d/signature"
+          python tools/native-sparrow-hoja-peck-16658/publish.py "$d" stage
+          git fetch origin main
+          git checkout -B publish origin/main
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          f=Path('stable/native-v1');m=json.loads((f/'installer.json').read_bytes())
+          assert m['version']=='1.66.57' and m['sha256']=='7f57876b34ec4932d10586bb90bfe95813cad75990cb7b0c9829091348195b92'
+          assert hashlib.sha256((f/m['file']).read_bytes()).hexdigest()==m['sha256']
+          PY
+          cp -a "$d/public/stable/native-v1/." stable/native-v1/
+          git add -- stable/native-v1
+          git diff --cached --name-only | python -c 'import sys,re; p=sys.stdin.read().splitlines(); assert all(re.fullmatch(r"stable/native-v1/(latest\.json|installer\.json|HOJA-NativeOnly-1\.66\.58\.zip|blobs/[a-f0-9]{64}\.bin)",x) for x in p); assert {"stable/native-v1/latest.json","stable/native-v1/installer.json","stable/native-v1/HOJA-NativeOnly-1.66.58.zip"}<=set(p)'
+          git config user.name teacher-tools-release
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish verified NativeOnly 1.66.58 Hoja sparrow peck interaction automatic update'
+          git push origin HEAD:main
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
