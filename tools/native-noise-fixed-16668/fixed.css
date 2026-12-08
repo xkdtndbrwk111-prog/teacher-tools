@@ -1,0 +1,70 @@
+
+/* V1.66.68: independent header / fixed centre stage / presets. No live text measurement. */
+main.grid>.tt-noise-card[data-shape="bar"] .tt-noise-stage{display:contents}
+main.grid>.tt-noise-card[data-shape="round"],
+main.grid>.tt-noise-card[data-shape="round"][data-compact="1"]{
+ --tt-noise-header-font:clamp(11px,min(7.4cqw,10cqh),30px);
+ --tt-noise-state-font:clamp(9px,min(5.5cqw,7.5cqh),22px);
+ --tt-noise-gear:clamp(18px,min(10cqw,12cqh),42px);
+ display:grid;grid-template-columns:minmax(0,1fr) calc(5.4 * var(--tt-noise-state-font)) var(--tt-noise-gear);
+ grid-template-rows:max(var(--tt-noise-gear),calc(1.35 * var(--tt-noise-header-font))) minmax(0,1fr) max-content;
+ gap:clamp(3px,1.5cqh,8px) clamp(2px,1.2cqw,6px);
+ padding:clamp(5px,2.8cqw,15px);align-items:center;align-content:stretch;
+}
+main.grid>.tt-noise-card[data-shape="round"]>h2{display:contents}
+main.grid>.tt-noise-card[data-shape="round"] .tt-noise-title{
+ position:static;grid-area:1/1;max-width:100%;min-width:0;
+ font-size:var(--tt-noise-header-font);font-weight:800;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+main.grid>.tt-noise-card[data-shape="round"] .tt-noise-title>.tt-icon{width:1.1em;height:1.1em;margin-right:.23em}
+main.grid>.tt-noise-card[data-shape="round"]>h2 #ttNoiseState,
+main.grid>.tt-noise-card[data-shape="round"][data-micro="1"]>h2 #ttNoiseState{
+ position:relative;inset:auto;grid-area:1/2;display:block;justify-self:stretch;text-align:right;
+ width:100%;min-width:0;max-width:100%;font-size:var(--tt-noise-state-font);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseSettings{
+ position:static;grid-area:1/3;width:var(--tt-noise-gear);height:var(--tt-noise-gear);justify-self:end;align-self:center;
+}
+main.grid>.tt-noise-card[data-shape="round"] .tt-noise-stage{
+ grid-area:2/1/3/4;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;
+ width:100%;height:100%;min-width:0;min-height:0;container-type:size;position:relative;
+}
+main.grid>.tt-noise-card[data-shape="round"] .tt-noise-stage>*{--tt-noise-d:min(94cqw,96cqh)}
+main.grid>.tt-noise-card[data-shape="round"] .tt-noise-meter{
+ position:relative;grid-area:1/1;inset:auto;transform:none;justify-self:center;align-self:center;
+ width:var(--tt-noise-d);height:var(--tt-noise-d);min-width:0;min-height:0;max-width:none;max-height:none;
+}
+main.grid>.tt-noise-card[data-shape="round"] .tt-noise-row{
+ position:relative;grid-area:1/1;inset:auto;transform:none;display:grid;
+ grid-template-rows:calc(.35 * var(--tt-noise-d)) calc(.13 * var(--tt-noise-d));
+ gap:calc(.02 * var(--tt-noise-d));place-items:center;
+ width:calc(.55 * var(--tt-noise-d));height:calc(.50 * var(--tt-noise-d));max-width:none;
+ justify-self:center;align-self:center;pointer-events:none;
+}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseRecords{
+ grid-area:1/1;display:grid;grid-template-rows:calc(.245 * var(--tt-noise-d)) calc(.095 * var(--tt-noise-d));
+ gap:calc(.01 * var(--tt-noise-d));width:100%;height:100%;max-width:none;
+ font-size:calc(.075 * var(--tt-noise-d));line-height:1.05;justify-items:center;align-items:center;
+}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseRecords span{
+ display:flex;align-items:center;justify-content:center;gap:.18em;width:100%;min-width:0;
+}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseRecords span:first-child{
+ display:grid;grid-template-rows:calc(.08 * var(--tt-noise-d)) calc(.165 * var(--tt-noise-d));gap:0;justify-items:center;align-items:center;
+}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent{font-size:calc(.17 * var(--tt-noise-d));line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent[data-digits="3"]{font-size:calc(.155 * var(--tt-noise-d))}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent[data-digits="4"]{font-size:calc(.135 * var(--tt-noise-d))}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent[data-digits="5"]{font-size:calc(.12 * var(--tt-noise-d))}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseCurrent[data-digits="6"]{font-size:calc(.10 * var(--tt-noise-d))}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseBest{font-size:1.15em;line-height:1;white-space:nowrap}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseBest:is([data-digits="5"],[data-digits="6"]){font-size:.95em}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoiseStart{
+ grid-area:2/1;display:grid;place-items:center;width:calc(.30 * var(--tt-noise-d));height:calc(.13 * var(--tt-noise-d));
+ min-width:0;min-height:0;padding:0;box-sizing:border-box;line-height:1;white-space:nowrap;
+ font-size:calc(.088 * var(--tt-noise-d));font-weight:800;pointer-events:auto;
+}
+main.grid>.tt-noise-card[data-shape="round"] #ttNoisePresets,
+main.grid>.tt-noise-card[data-shape="round"][data-compact="1"] #ttNoisePresets{
+ position:static;inset:auto;grid-area:3/1/4/4;width:100%;align-self:end;min-height:0;
+}
