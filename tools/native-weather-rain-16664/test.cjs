@@ -164,50 +164,35 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
 }
 
 {
- const weather={Math,Number};vm.createContext(weather);
- vm.runInContext(d.slice(d.indexOf('function wxRainRate('),d.indexOf(' const wxIcons={};')),weather);
- const profile=weather.wxRainProfile,rate=weather.wxRainRate;
- assert.equal(rate({precipitation:.25,interval:900},'Open-Meteo'),1);
- assert.equal(rate({precipitation:5},'MET Norway'),5);
- assert.equal(rate({precipitation:null,interval:900},'Open-Meteo'),null);
- assert.equal(rate({precipitation:0,interval:900},'Open-Meteo'),null);
- assert.equal(rate({precipitation:2},'Open-Meteo'),null);
- assert.equal(profile('drizzle',null).tier,0);
- assert.equal(profile('light_rain',null).tier,1);
- assert.equal(profile('heavy_rain',null).tier,2);
- assert.equal(profile('heavy_rain',.5).tier,0);
- assert.equal(profile('drizzle',6).tier,2);
- const p=['drizzle','light_rain','heavy_rain'].map(n=>profile(n,null));
- for(const k of ['count','length','speed'])assert(p[0][k]<p[1][k]&&p[1][k]<p[2][k],k);
- const density=p.map((cfg,i)=>{
-  let pixels=0;const seen=new Set();
-  for(let f=0;f<180;f++){
-   const top=i===2?22:24,frame=new Set();
-   const g={save(){},restore(){},beginPath(){},rect(){},clip(){},fillRect(x,y,w,h){if(this.fillStyle==='#4aa8ff'||this.fillStyle==='#81c5ff'){assert.equal(w,1);assert.equal(h,1);const lane=x+Math.floor((y-top)/3);assert([9,15,21].includes(lane));seen.add(lane);frame.add(x+':'+y)}}};
-   weather.wxRainParticles(g,top,f,cfg);pixels+=frame.size;
+ const weather={Uint8ClampedArray};vm.createContext(weather);
+ vm.runInContext(d.slice(d.indexOf('function wxRepairRainArt('),d.indexOf(' const wxIcons={};')),weather);
+ const px=(x,y)=>(y*32+x)*4,blue=[74,168,255,255],outline=[38,51,85,255],edge=[41,33,56,255];
+ const make=()=>{let a=new Uint8ClampedArray(4096);return{a,getContext(){return {getImageData(){return {data:new Uint8ClampedArray(a)}},putImageData(p){a.set(p.data)}}}}};
+ for(const name of ['drizzle','light_rain','heavy_rain']){
+  const top=make(),fall=make(),o={top,fall,speed:name==='drizzle'?.5:name==='heavy_rain'?2:1};
+  for(const x of [9,15,21])top.a.set(blue,px(x,23));
+  top.a.set([58,51,71,255],px(12,22));
+  if(name==='heavy_rain'){fall.a.set(blue,px(9,20));fall.a.set(blue,px(9,21));fall.a.set(blue,px(8,26))}
+  else for(const x of (name==='drizzle'?[9,15]:[9,15,21])){fall.a.set(blue,px(x,24));fall.a.set(outline,px(x-1,24));fall.a.set(blue,px(x-1,29))}
+  weather.wxRepairRainArt(o,name);
+  assert.deepEqual([...top.a.slice(px(12,22),px(12,22)+4)],[58,51,71,255]);
+  if(name==='heavy_rain'){
+   assert.deepEqual([...fall.a.slice(px(9,20),px(9,20)+4)],outline);
+   assert.deepEqual([...fall.a.slice(px(10,21),px(10,21)+4)],outline);
+   assert.deepEqual([...fall.a.slice(px(8,26),px(8,26)+4)],blue);
+  }else{
+   for(const x of [9,15,21])assert.deepEqual([...top.a.slice(px(x,23),px(x,23)+4)],edge);
+   for(const x of (name==='drizzle'?[9,15]:[9,15,21])){
+    assert.deepEqual([...fall.a.slice(px(x,24),px(x,24)+4)],outline);
+    assert.deepEqual([...fall.a.slice(px(x,25),px(x,25)+4)],blue);
+    assert.deepEqual([...fall.a.slice(px(x-1,30),px(x-1,30)+4)],blue);
+   }
+   if(name==='drizzle')assert.equal(fall.a[px(21,24)+3],0);
   }
-  assert.deepEqual([...seen].sort((a,b)=>a-b),[9,15,21]);return pixels;
- });
- assert(density[0]<density[1]&&density[1]<density[2]);
- assert(d.includes('wxRainParticles(g,o.rainName'));
- assert(d.includes('data-rate="${Number.isFinite(s.cur.rainRate)?s.cur.rainRate:\'\'}"'));
- assert(d.includes('function wxStormRain')&&d.includes("o.kind==='snow'"));
- assert.equal(p[0].length,2);assert.equal(p[0].speed,.65);assert(d.includes('const px=x-Math.floor((py-top)/3)'));console.log('PASS all three diagonal rain lanes, stronger drizzle, monotonic count length speed density, provider fallback; other weather paths retained',density);
-}
-
-{
- const weather={Math,Number};vm.createContext(weather);
- vm.runInContext(d.slice(d.indexOf('function wxRainRate('),d.indexOf(' const wxIcons={};')),weather);
- const px=new Uint8ClampedArray(32*32*4);
- const coords=[9,15,21].map(x=>(23*32+x)*4);
- coords.forEach(i=>px.set([74,168,255,255],i));
- px.set([74,168,255,255],(24*32+9)*4);
- px.set([41,33,56,255],(23*32+12)*4);
- const before=Buffer.from(px);
- assert.equal(weather.wxCleanCloudEdge(px),3);
- coords.forEach(i=>assert.deepEqual([...px.slice(i,i+4)],[41,33,56,255]));
- for(let i=0;i<px.length;i++)if(!coords.some(j=>i>=j&&i<j+4))assert.equal(px[i],before[i]);
- assert.equal(weather.wxCleanCloudEdge(px),0);
- assert(d.includes('wxCleanCloudEdge(edge.data)'));
- console.log('PASS exactly three static blue cloud pixels replaced; all other pixels unchanged');
+  assert.equal(o.speed,(name==='drizzle'?.5:name==='heavy_rain'?2:1)*1.2);
+ }
+ assert(d.includes('wxRepairRainArt(o,name);'));
+ assert(d.includes('g.drawImage(o.fall,0,s);g.drawImage(o.fall,0,s-h)'));
+ assert(!d.includes('function wxRainParticles'));
+ console.log('PASS original rain sprite scrolling, cloud edge three-pixel repair, top cap, preserved lanes and 20 percent speed increase');
 }
