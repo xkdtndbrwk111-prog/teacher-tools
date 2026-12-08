@@ -27,14 +27,14 @@ const exe=candidates.find(p=>fs.existsSync(p));assert(exe,'Edge must be installe
  state.textContent=status;start.textContent=button;c.dataset.noiseActive=button==='중지'?'1':'0';
  q('ttNoiseCurrent').textContent=value+'초';q('ttNoiseCurrent').dataset.digits=String(value.length);
  q('ttNoiseBest').textContent='86400초';q('ttNoiseBest').dataset.digits='5';
- const next=snap();for(let i=0;i<first.length;i++)for(const key of ['x','y','w','h'])drift=Math.max(drift,Math.abs(first[i][key]-next[i][key]));
+ const next=snap();all.push({detail:true,w,h,status,first,next,stage:box(stage)});for(let i=0;i<first.length;i++)for(const key of ['x','y','w','h'])drift=Math.max(drift,Math.abs(first[i][key]-next[i][key]));
  }
  all.push({w,h,g,stack,header,foot,drift,titleFont:getComputedStyle(title).fontSize,recordFont:getComputedStyle(q('ttNoiseCurrent')).fontSize,stage:box(stage)});
  }
  return all;
  });
  for(const t of result){
- const {g,stack,header,foot}=t;assert(t.drift<.1,'position drift '+JSON.stringify(t));
+ if(t.detail){console.log('GEOMETRY',JSON.stringify(t));continue;}const {g,stack,header,foot}=t;assert(t.drift<.1,'position drift '+JSON.stringify(t));
  assert(g.w>0&&Math.abs(g.w-g.h)<1,'non-square gauge '+JSON.stringify(t));
  assert(header.every(b=>b.bottom<=g.y+1),'header collides with gauge '+JSON.stringify(t));
  assert(g.bottom<=foot.y+1,'gauge collides with presets '+JSON.stringify(t));
