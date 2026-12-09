@@ -44,7 +44,7 @@ pat=r'(<div id="ttRecentChanges" data-retention="3">)(.*?)(</div>)'
 match=re.search(pat,s,re.S)
 assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-assert entries==["1.66.70","1.66.69","1.66.67"]
+assert entries==["1.66.70","1.66.69","1.66.68"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 notes=["교육활동 날짜 편집창 제목 영역의 흰색 박스 제거","저장·취소 글자 확대 및 D-day 복사 버튼 확대"]
 current='<h4>V1.66.71</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
