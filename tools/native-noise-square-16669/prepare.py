@@ -44,7 +44,7 @@ pat=r'(<div id="ttRecentChanges" data-retention="3">)(.*?)(</div>)'
 match=re.search(pat,s,re.S)
 assert match
 entries=re.findall(r'<h4>V(.*?)</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
-assert entries==["1.66.68","1.66.66","1.66.65"]
+assert entries==["1.66.68","1.66.67","1.66.66"]
 previous=re.findall(r'<h4>V.*?</h4><ul[^>]*>.*?</ul>',match.group(2),re.S)
 notes=["소음 측정기 아이콘 프리셋 정사각형 버튼 적용 및 모서리 곡률 통일","텍스트 프리셋 배치와 색상 유지"]
 current='<h4>V1.66.69</h4><ul style="padding-inline-start:1.25em;line-height:1.8">'+''.join('<li>'+escape(n)+'</li>' for n in notes)+'</ul>'
