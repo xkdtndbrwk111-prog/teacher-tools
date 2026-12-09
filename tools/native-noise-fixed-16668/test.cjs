@@ -75,7 +75,7 @@ rb.kind='ride';rider.ridePeckPlan(rb,10000);rb.leaveAt=15500;assert.equal(rider.
 assert(script.includes("if(b.kind!=='rest'||!quietBand"));
 assert(script.includes("window.ttHoja?.noiseRidePeck?.(b.part);rideRelocate(b,t)"));
 const hst={x:100,feet:200,act:'sit',path:{x0:0,x1:500,y:200},sleeping:false,classNap:false,talking:false};
-const h={st:hst,S:2,cv:{hidden:false},window:{},document:{querySelector:()=>null},dashboardSpeakerAvailable:()=>true,performance:{now:()=>10000},Date,rnd:(a,b)=>a,pickOne:a=>a[0],noiseReactionUntil:0,noiseSpeech:false,walkTo:(dest,run,flee)=>{hst.to={x:dest,run,flee};hst.act='run'},say:(l,o)=>{h.spoken={l,o}},cancelSpeech(){},paths:()=>[]};
+const h={st:hst,S:2,ttHudSafeFeet:()=>true,hojaHudHeight:()=>100,cv:{hidden:false},window:{},document:{querySelector:()=>null},dashboardSpeakerAvailable:()=>true,performance:{now:()=>10000},Date,rnd:(a,b)=>a,pickOne:a=>a[0],noiseReactionUntil:0,noiseSpeech:false,walkTo:(dest,run,flee)=>{hst.to={x:dest,run,flee};hst.act='run'},say:(l,o)=>{h.spoken={l,o}},cancelSpeech(){},paths:()=>[]};
 vm.createContext(h);vm.runInContext(d.slice(d.indexOf(' let noisePeckRunUntil=0;'),d.indexOf(' function noiseStop(){noisePeckRunUntil=0;')),h);
 assert.equal(h.noiseRidePeck('head'),true);assert.equal(hst.act,'run');assert.equal(hst.to.run,true);assert.equal(hst.to.flee,true);assert.equal(h.spoken.o.quiet,true);assert(h.spoken.l.text.includes('머리'));assert.equal(h.noiseRidePeck('head'),false);
 hst.act='sit';assert.equal(h.noiseRidePeck('tail'),true);assert(h.spoken.l.text.includes('꼬리'));hst.act='sit';hst.escape={};assert.equal(h.noiseRidePeck('tail'),false);
@@ -362,3 +362,30 @@ console.log('PASS fixed independent gauge stage; no status or record width obser
 for(const k of ['idle','idle2','idle3']){assert.equal(c.ttNoiseBirdFrame(k,199,0,8),0);assert.equal(c.ttNoiseBirdFrame(k,200,0,8),1);assert.equal(c.ttNoiseBirdFrame(k,399,0,8),1);}
 for(const k of ['walk','hop','eat','peck','fly','takeoff','jump']){assert.equal(c.ttNoiseBirdFrame(k,99,0,8),0);assert.equal(c.ttNoiseBirdFrame(k,100,0,8),1);}
 console.log('PASS sparrow idle variants 5 FPS, all other actions unchanged at 10 FPS');
+
+{
+ let bottom=77,down=false;
+ const header={hidden:false,getClientRects:()=>[{}],getBoundingClientRect:()=>({bottom})};
+ const e={Math,document:{body:{classList:{contains:k=>k==='hud-bottom'&&down}},querySelector:()=>header},innerHeight:1080,innerWidth:1920,S:3,REACH:.34,hojaHudHeight:()=>120};
+ vm.createContext(e);
+ vm.runInContext(d.slice(d.indexOf('function ttTopHudBottom()'),d.indexOf('// V1.26 Hoja:')),e);
+ vm.runInContext(d.slice(d.indexOf(' function cardPath(c,all=false)'),d.indexOf(' function paths(all)')),e);
+ const card=top=>({isConnected:true,hidden:false,offsetParent:{},getBoundingClientRect:()=>({top,left:0,right:400,width:400})});
+ assert.equal(e.cardPath(card(93),true),null);
+ assert.equal(e.cardPath(card(230),true).y,232);
+ assert.equal(e.cardPath(card(230),false),null);
+ assert.equal(e.cardPath(card(400),false).y,402);
+ assert.equal(e.ttHudJumpFeet(85,120),198);
+ assert.equal(e.ttHudJumpFeet(240,120),240);
+ assert.equal(e.ttHudSafeFeet(95,62),false);
+ assert.equal(e.ttHudSafeFeet(160,62),true);
+ bottom=95;assert.equal(e.ttHudJumpFeet(100,120),216);
+ down=true;assert.equal(e.ttHudJumpFeet(85,120),85);
+ assert(e.cardPath(card(93),true));assert.equal(e.ttHudSafeFeet(95,62),true);
+ assert(d.includes('ttHudSafeFeet(s.feet,hojaHudHeight())'));
+ assert(d.includes('ttHudSafeFeet(r.top+2,31*scale)'));
+ assert(d.includes('ttHudSafeFeet(p.y,hojaHudHeight())'));
+ assert(d.includes('st.feet=ttHudJumpFeet(j.y1,hojaHudHeight())'));
+ assert(d.includes('M21 3v5h-5')&&d.includes('M8 16H3v5'));
+ console.log('PASS top HUD boundary, dynamic resizing, allowed lower HUD, Hoja routes and jump, sparrow clearance, balanced refresh SVG');
+}
