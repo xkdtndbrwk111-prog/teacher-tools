@@ -11,6 +11,10 @@ $m=Get-Content "$package/manifest.json" -Raw|ConvertFrom-Json
 foreach($f in $m.files){$p=Join-Path "$package/payload" $f.path;if((Get-FileHash -LiteralPath $p).Hash.ToLowerInvariant() -cne $f.sha256 -or (Get-Item -LiteralPath $p).Length -ne $f.bytes){throw 'Manifest mismatch'}}
 New-Item -ItemType Directory -Path $root|Out-Null
 Copy-Item "$package/payload/*" $root -Recurse
+# Simulate completed initial school setup in the disposable test profile only.
+$school=@{office="B10";code="0000000";name="FIELD TEST SCHOOL";kind="초등학교";address="";grade="";cls="";sheet=""}|ConvertTo-Json -Compress
+[IO.File]::WriteAllText("$root/local/TeacherToolsLocal/school.json",$school,[Text.UTF8Encoding]::new($false))
+Write-Host "TEST FIXTURE: initial school setup completed with synthetic school; no production data"
 $env:HOJA_LAB_ROOT=$root
 $env:LOCALAPPDATA=Join-Path $root 'local'
 $env:HOJA_FIELD_ONLINE='1'
