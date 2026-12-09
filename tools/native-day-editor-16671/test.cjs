@@ -263,7 +263,7 @@ console.log('PASS shared settings icon, reserved noise title row, volume hold ex
  const qr=make();env.window.ttSetWidgetLabel(qr,'qrCode','<img src=x onerror=alert(1)>');assert.equal(qr.textContent,'<img src=x onerror=alert(1)>');assert.equal(qr.querySelectorAll().length,1);
  const dy=make();dy.textContent='📅 D-day';env.putIcon(dy,'calendarClock',['📅']);assert.equal(dy.textContent,'D-day');assert.equal(dy.querySelectorAll().length,1);
  for(const token of [':scope > .tt-tw-head > span',':scope > .podo-sheet > .podo-head > h2',':scope > .tt-dash-head > h2',"id?.startsWith('qr-')?'qr'","id?.startsWith('checklist-')?'checklist'","window.ttSetWidgetLabel(name,'listCheck',l.title)","window.ttSetWidgetLabel(label,'qrCode',item.title||'QR 링크')","window.ttIcon(item.kind==='check'?'listCheck':'qrCode')","button.hasAttribute('data-add-qr-extra')?'qrCode'","button.hasAttribute('data-add-checklist-extra')?'listCheck'"])assert(d.includes(token),token);
- assert(up.includes('참새 대기 애니메이션 속도 절반으로 조정'));
+ assert(up.includes('교육활동 날짜 편집창 제목 영역의 흰색 박스 제거'));assert(up.includes('저장·취소 글자 확대 및 D-day 복사 버튼 확대'));assert(!notes[1].includes('<h4>V1.66.68</h4>')); // history intentionally retains only three releases
  console.log('PASS all 14 widget icon mappings, dynamic QR and checklist, timer/stopwatch stable title, safe literal labels and deduplication');
 }
 
