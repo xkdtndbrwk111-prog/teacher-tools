@@ -39,6 +39,12 @@ try{
  node tools/browser-manager-16667/manager.cjs $Channel
  if($LASTEXITCODE -ne 0){throw "Manager browser test failed: $Channel"}
 }finally{
+ if($board -and !$board.HasExited){
+  Set-Content -LiteralPath "$root/field-presentation-smoke.trigger" 'trace'
+  for($i=0;$i -lt 40 -and !(Test-Path "$root/field-presentation-smoke.result");$i++){Start-Sleep -Milliseconds 150}
+  Write-Host 'WEBVIEW2 PRESENTATION DIAGNOSTIC'
+  Get-Content "$root/field-presentation-smoke.result" -Raw -ErrorAction SilentlyContinue
+ }
  foreach($name in @('native-launch.stop','native-read-server.stop')){Set-Content -LiteralPath (Join-Path $root $name) 'stop'}
  foreach($p in @($board,$server)){if($p){if(!$p.WaitForExit(10000)){$p.Kill();$p.WaitForExit()};$p.Dispose()}}
  Get-Content "$root/native-launch.result","$root/server.stderr" -ErrorAction SilentlyContinue
