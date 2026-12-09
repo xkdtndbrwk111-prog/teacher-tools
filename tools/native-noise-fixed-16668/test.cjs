@@ -389,3 +389,13 @@ console.log('PASS sparrow idle variants 5 FPS, all other actions unchanged at 10
  assert(d.includes('M21 3v5h-5')&&d.includes('M8 16H3v5'));
  console.log('PASS top HUD boundary, dynamic resizing, allowed lower HUD, Hoja routes and jump, sparrow clearance, balanced refresh SVG');
 }
+
+{
+ assert(d.includes('title="교과시간 · 1분 일찍 준비" aria-label="교과시간">교</small>'));
+ assert(!d.includes('title="교과시간 · 1분 일찍 준비">교과</small>'));
+ const rules=[...d.matchAll(/#week \.schedule \.tt-special-tag\{([^}]+)\}/g)].map(m=>m[1]);
+ assert(rules.some(x=>x.includes('font-size:.42em')));
+ assert(rules.some(x=>x.includes('width:1.4em;height:1.4em;display:grid;place-items:center')&&x.includes('padding:0')&&!x.includes('font-size:')));
+ assert(d.includes('td:has(>.tt-special-tag){position:relative;padding-inline:.76em!important}'));
+ console.log('PASS compact square subject tag, original font size, preserved tooltip and no subject overlap');
+}
