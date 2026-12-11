@@ -1,0 +1,35 @@
+name: Boardpool phase UI candidate
+on:
+  push:
+    branches: ['candidate/boardpool-ui-20261211']
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - run: python tools/boardpool-ui/prepare.py /tmp/boardpool-ui
+      - run: |
+          npm install --prefix /tmp/boardpool-test --no-save playwright@1.51.1
+          /tmp/boardpool-test/node_modules/.bin/playwright install --with-deps chromium
+          mkdir -p /tmp/boardpool-web
+          printf 'test' > /tmp/boardpool-web/index.html
+          python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/boardpool-web >/tmp/boardpool-http.log 2>&1 &
+          NODE_PATH=/tmp/boardpool-test/node_modules node tools/boardpool-ui/test.cjs /tmp/boardpool-ui/dashboard-candidate.html /tmp/boardpool-ui
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: boardpool-phase-ui-PREVIEW-ONLY
+          path: |
+            /tmp/boardpool-ui/dashboard-candidate.html
+            /tmp/boardpool-ui/*.png
+          retention-days: 7

@@ -1,0 +1,29 @@
+
+#hojaCs [hidden]{display:none!important}
+#hojaCs .top{gap:10px;flex-wrap:wrap;padding:14px 22px}
+#hojaCs .top h2{font-size:24px}
+#hojaCs .stage-label{background:#294158;color:#e5eef4;border-radius:8px;padding:7px 12px;font-weight:800;white-space:nowrap}
+#hojaCs .top>div:not(.msg){flex:1;font-size:14px;color:#c1d6e3}
+#hojaCs .top button{min-height:40px;font-size:14px;padding:0 12px}
+#hojaCs .notice-line{padding:6px 24px;min-height:34px;background:#142536}
+#hojaCs .phase-body{display:block;overflow:auto;padding:20px clamp(16px,3vw,44px)}
+#hojaCs .stage-view{display:grid;gap:20px;max-width:1500px;margin:0 auto}
+#hojaCs .setup-view{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
+#hojaCs .settings-box{max-width:1500px;margin:0 auto 16px}
+#hojaCs .active-view{grid-template-columns:minmax(0,1fr)}
+#hojaCs[data-phase=lobby] .active-view{grid-template-columns:minmax(0,1.2fr) minmax(250px,1fr)}
+#hojaCs .clock-card{text-align:center;padding:clamp(18px,4vh,46px)}
+#hojaCs .clock-card .clock{font-size:clamp(64px,15vh,170px);letter-spacing:-.04em;line-height:1.15;font-variant-numeric:tabular-nums;margin:12px 0 24px}
+#hojaCs .clock-card>div:first-child{font-size:clamp(20px,3.5vh,34px);font-weight:800;color:#bad1df}
+#hojaCs .control-row{justify-content:center;gap:12px}
+#hojaCs .control-row button{min-height:58px}
+#hojaCs .lobby-qr{text-align:center;display:flex;align-items:center;flex-direction:column;justify-content:center}
+#hojaCs .lobby-qr canvas{width:min(100%,36vh,350px);max-width:350px;height:auto;image-rendering:pixelated}
+#hojaCs .hint{color:#bad1df;font-size:16px;line-height:1.5}
+#hojaCs .field-label{font-weight:800;margin:18px 0 7px}
+#hojaCs .setup-side input{width:min(100%,160px)!important}
+#hojaCs .setup-side .row:first-of-type{margin-top:24px}
+#hojaCs .result-view{grid-template-columns:minmax(0,1fr)}
+#hojaCs .result-view td,#hojaCs .result-view th{padding:10px;font-size:clamp(15px,2.4vh,24px)}
+#hojaCs .result-actions{justify-content:flex-end;margin-top:20px}
+@media(max-width:850px){#hojaCs .setup-view,#hojaCs[data-phase=lobby] .active-view{grid-template-columns:1fr}#hojaCs .top{gap:6px}#hojaCs .clock-card .clock{font-size:clamp(54px,12vh,110px)}}
