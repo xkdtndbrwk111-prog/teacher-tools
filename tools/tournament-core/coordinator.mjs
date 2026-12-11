@@ -6,10 +6,10 @@ const reject=msg=>{throw Error(msg);};
 function canonical(x){if(x===null||typeof x!=='object')return JSON.stringify(x);if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}';}
 export class Coordinator {
   #state; #receipts=new Map(); #owner; #id; #profiles; #policy; #clock; #generation=0; #startAt=null; #lease=null;
-  constructor({id=randomUUID(),owner,players,profiles,policy,clock=Date.now,randomize=shuffle,pool=null}){
+  constructor({id=randomUUID(),owner,players,profiles,policy,clock=Date.now,randomize=shuffle,pool=null,game=null}){
     if(typeof id!=='string'||!id||typeof owner!=='string'||!owner||typeof profiles!=='function'||typeof clock!=='function')reject('invalid config');
     if(!policy||!['maxAgeMs','p95','p99','loss','jitter'].every(k=>Number.isFinite(policy[k])&&policy[k]>=0)||policy.loss>1)reject('invalid policy');
-    this.#id=id;this.#owner=owner;this.#profiles=profiles;this.#policy=clone(policy);this.#clock=clock;this.#state=createTournament(players,randomize);if(pool)this.#lease=pool.register(id);
+    this.#id=id;this.#owner=owner;this.#profiles=profiles;this.#policy=clone(policy);this.#clock=clock;this.#state=createTournament(players,randomize);if(pool)this.#lease=pool.register(id,{game});
   }
   #teacher(p){return p?.role==='teacher'&&p.id===this.#owner;}
   #server(p,m){return p?.role==='server'&&p.id===m?.server;}
