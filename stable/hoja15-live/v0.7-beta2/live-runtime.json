@@ -1,0 +1,1 @@
+{"protocol": "hoja-live-v1", "stages": 5, "maxCartridges": 5, "finalGraceSec": 120, "catalog": "catalog.json", "packagesDir": "packages", "scoreMin": -100000000, "scoreMax": 100000000}
