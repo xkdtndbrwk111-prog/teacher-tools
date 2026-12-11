@@ -1,0 +1,73 @@
+# TEMPLATE ONLY: install in the future private Android source repository.
+# This workflow builds artifacts; it never publishes to teacher-tools.
+name: HOJA Android signed release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hoja-android-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: hoja-android-signing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.2'
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Server tests
+        working-directory: core
+        run: |
+          go test ./...
+          go test -tags=hoja_dev ./...
+      - name: Build production server and Android release
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/release/jniLibs/arm64-v8a
+          (cd core && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -buildmode=pie -ldflags='-s -w' -o ../android/app/src/release/jniLibs/arm64-v8a/libhoja_server.so .)
+          (cd android && gradle --no-daemon :app:assembleRelease)
+          test -f android/app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Sign and verify candidate (no publication)
+        env:
+          HOJA_APK_KEYSTORE_B64: ${{ secrets.HOJA_APK_KEYSTORE_B64 }}
+          HOJA_APK_KEYSTORE_PASSWORD: ${{ secrets.HOJA_APK_KEYSTORE_PASSWORD }}
+          HOJA_APK_KEY_ALIAS: ${{ secrets.HOJA_APK_KEY_ALIAS }}
+          HOJA_APK_KEY_PASSWORD: ${{ secrets.HOJA_APK_KEY_PASSWORD }}
+          HOJA_APK_CERT_SHA256: ${{ vars.HOJA_APK_CERT_SHA256 }}
+          HOJA_ANDROID_PACKAGE: ${{ vars.HOJA_ANDROID_PACKAGE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "$HOJA_APK_KEYSTORE_B64" "$HOJA_APK_KEYSTORE_PASSWORD" "$HOJA_APK_KEY_ALIAS" "$HOJA_APK_KEY_PASSWORD" "$HOJA_APK_CERT_SHA256" "$HOJA_ANDROID_PACKAGE"
+          for name in HOJA_APK_KEYSTORE_B64 HOJA_APK_KEYSTORE_PASSWORD HOJA_APK_KEY_ALIAS HOJA_APK_KEY_PASSWORD HOJA_APK_CERT_SHA256 HOJA_ANDROID_PACKAGE; do
+            test -n "${!name}" || { echo "Missing setting: $name"; exit 1; }
+          done
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$HOJA_APK_KEYSTORE_B64" | base64 -d > "$key"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" sign --ks "$key" --ks-key-alias "$HOJA_APK_KEY_ALIAS" --ks-pass env:HOJA_APK_KEYSTORE_PASSWORD --key-pass env:HOJA_APK_KEY_PASSWORD --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/zipalign" -c -P 16 4 "$RUNNER_TEMP/signed.apk"
+          python3 ci/stage_release.py --apk "$RUNNER_TEMP/signed.apk" --aapt "$bt/aapt" --apksigner "$bt/apksigner" --package "$HOJA_ANDROID_PACKAGE" --cert "$HOJA_APK_CERT_SHA256" --out candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hoja-android-signed-candidate
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14

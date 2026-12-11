@@ -1,0 +1,19 @@
+name: Android release preparation checks
+on:
+  push:
+    branches: [candidate/android-release-ci]
+    paths:
+      - 'tools/android-release-ci/**'
+      - '.github/workflows/android-release-prep-check.yml'
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test metadata staging gates (synthetic fixtures only)
+        working-directory: tools/android-release-ci
+        run: python3 -m unittest -v test_stage_release
