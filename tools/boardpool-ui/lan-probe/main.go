@@ -87,11 +87,12 @@ func scan(c *net.UDPConn,key []byte,dst *net.UDPAddr,allowed *net.IPNet,duration
  }
 }
 func run()error{
- mode:=flag.String("mode","scan","listen or scan")
+ mode:=flag.String("mode","gui","gui, listen or scan")
  bind:=flag.String("bind","","assigned private IPv4 address (wired adapter)")
  target:=flag.String("target","","optional peer IPv4; default subnet directed broadcast")
  label:=flag.String("label","HOJA test board","non-personal test label")
  flag.Parse()
+ if *mode=="gui"{return gui()}
  key,err:=readKey();if err!=nil{return err}
  ip:=net.ParseIP(*bind);n,err:=subnet(ip);if err!=nil{return err}
  if *mode=="listen"{
