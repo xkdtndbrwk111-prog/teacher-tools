@@ -19,7 +19,7 @@
     h('div',{class:'top'},h('h2',{},'호자게임 1.5'),stageLabel,conn,bSync,settingsToggle,h('button',{type:'button',class:'sub',onclick:()=>panel.classList.remove('on')},'닫기')),
     h('div',{class:'notice-line',role:'status'},msg),
     h('div',{class:'body phase-body'},settingsBox,setupView,activeView,resultView));
-  let layoutPhase=null,qrValue='';
+  let layoutPhase=undefined,qrValue='';
   function updateStageView(p){
     const stage=!p?'setup':p==='ending'||p==='ended'?'result':'active';
     setupView.hidden=stage!=='setup';activeView.hidden=stage!=='active';resultView.hidden=stage!=='result';
@@ -31,7 +31,7 @@
     const lobby=p==='lobby',play=p==='running'||p==='paused';
     lobbyQr.hidden=!lobby||!round?.studentUrl;
     if(!lobbyQr.hidden&&qrValue!==round.studentUrl){qrValue=drawQr(lobbyCanvas,round.studentUrl,7)?round.studentUrl:'';}
-    if(p==='running'||p==='paused'||p==='ending'||p==='ended')sq.classList.remove('on');
+    if(layoutPhase!==p&&['running','paused','ending','ended'].includes(p))sq.classList.remove('on');
     preparingHint.hidden=p!=='preparing';
     bStart.hidden=!lobby;bPause.hidden=p!=='running';bResume.hidden=p!=='paused';
     bPlus.hidden=bMinus.hidden=bAdm.hidden=!(lobby||play);bQr.hidden=!(lobby||play);
