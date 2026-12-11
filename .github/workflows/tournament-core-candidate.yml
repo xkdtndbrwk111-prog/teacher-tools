@@ -1,0 +1,16 @@
+name: Tournament core candidate
+on:
+  push:
+    branches: ['candidate/tournament-core-20261211']
+    paths: ['tools/tournament-core/**', '.github/workflows/tournament-core-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/tournament-core/core.test.mjs
