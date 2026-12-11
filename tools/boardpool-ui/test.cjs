@@ -36,6 +36,7 @@ const {chromium}=require('playwright');
   await click('서버폰 설정');assert.equal(await page.locator('#hojaCs .settings-box').isVisible(),true);
   await click('서버폰 설정');
   await click('5학년');await click('국어');await page.locator('#hojaCs .units input').first().check();await click('게임 개설');
+  assert.equal(await page.evaluate(()=>window.current.manifestUrl),'https://xkdtndbrwk111-prog.github.io/teacher-tools/stable/hoja15-live/v0.7-beta2/manifest.json');
   await check('active');assert.equal(await page.locator('#hojaCs .lobby-qr').isVisible(),true);
   assert.equal(await page.locator('#hojaCs .setup-view').isVisible(),false);
   assert.equal(await page.locator('#hojaCs .settings-box').isVisible(),false);
