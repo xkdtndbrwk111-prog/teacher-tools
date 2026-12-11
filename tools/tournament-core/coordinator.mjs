@@ -5,11 +5,11 @@ const clone=structuredClone;
 const reject=msg=>{throw Error(msg);};
 function canonical(x){if(x===null||typeof x!=='object')return JSON.stringify(x);if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}';}
 export class Coordinator {
-  #state; #receipts=new Map(); #owner; #id; #profiles; #policy; #clock; #generation=0; #startAt=null;
-  constructor({id=randomUUID(),owner,players,profiles,policy,clock=Date.now,randomize=shuffle}){
+  #state; #receipts=new Map(); #owner; #id; #profiles; #policy; #clock; #generation=0; #startAt=null; #lease=null;
+  constructor({id=randomUUID(),owner,players,profiles,policy,clock=Date.now,randomize=shuffle,pool=null}){
     if(typeof id!=='string'||!id||typeof owner!=='string'||!owner||typeof profiles!=='function'||typeof clock!=='function')reject('invalid config');
     if(!policy||!['maxAgeMs','p95','p99','loss','jitter'].every(k=>Number.isFinite(policy[k])&&policy[k]>=0)||policy.loss>1)reject('invalid policy');
-    this.#id=id;this.#owner=owner;this.#profiles=profiles;this.#policy=clone(policy);this.#clock=clock;this.#state=createTournament(players,randomize);
+    this.#id=id;this.#owner=owner;this.#profiles=profiles;this.#policy=clone(policy);this.#clock=clock;this.#state=createTournament(players,randomize);if(pool)this.#lease=pool.register(id);
   }
   #teacher(p){return p?.role==='teacher'&&p.id===this.#owner;}
   #server(p,m){return p?.role==='server'&&p.id===m?.server;}
@@ -18,6 +18,9 @@ export class Coordinator {
     if(!Array.isArray(profiles)||profiles.some(s=>!s||typeof s.id!=='string'||!s.id)||new Set(profiles.map(s=>s.id)).size!==profiles.length)reject('invalid profiles');
     return profiles;
   }
+  #scope(now){return this.#eligible(now).filter(s=>s.authorized===true).map(s=>s.id);}
+  #available(now){return this.#lease?this.#lease.available(this.#scope(now)):this.#eligible(now);}
+  #counts(matches){const m=new Map();for(const x of matches)m.set(x.server,(m.get(x.server)||0)+x.players.length);return m;}
   snapshot(principal){
     if(!this.#teacher(principal))reject('forbidden');
     return clone({...this.#state,tournament:this.#id,generation:this.#generation,startAt:this.#startAt});
@@ -47,23 +50,27 @@ export class Coordinator {
         if(!['planning','ready'].includes(s.phase))reject('allocation locked');
         // Pre-start reallocation resets all readiness; invalidate old generation.
         const planning=clone(s);planning.phase='planning';for(const x of planning.matches){x.server=null;x.ready=[];}
-        const assignments=plan(planning.matches,this.#eligible(now),this.#policy,now);
+        const assignments=plan(planning.matches,this.#available(now),this.#policy,now);
         if(!assignments)reject('insufficient qualified capacity');
-        next=apply(planning,{type:'assign',revision:s.revision,assignments});gen++;start=null;break;
+        next=apply(planning,{type:'assign',revision:s.revision,assignments});if(this.#lease)this.#lease.replace(this.#counts(next.matches),this.#scope(now),this.#policy,now);gen++;start=null;break;
       }
       case 'ready':
       case 'result':
         if(command.generation!==gen)reject('stale generation');
         if(command.type==='result'&&(start===null||now<start))reject('not started');
-        next=apply(s,{type:command.type,revision:s.revision,match:command.match,server:principal.id,player:command.player,winner:command.winner});break;
+        next=apply(s,{type:command.type,revision:s.revision,match:command.match,server:principal.id,player:command.player,winner:command.winner});if(this.#lease&&command.type==='result'&&next.phase==='complete')this.#lease.finish();break;
       case 'start': {
         if(s.phase!=='ready')reject('not ready');
-        const profiles=this.#eligible(now);
+        const profiles=this.#available(now);
         for(const id of new Set(s.matches.map(x=>x.server))){
           const group=s.matches.filter(x=>x.server===id);
           if(!plan(group,profiles.filter(x=>x.id===id),this.#policy,now))reject('assigned server no longer qualified');
         }
-        next=apply(s,{type:'start',revision:s.revision});start=now+5000;break;
+        next=apply(s,{type:'start',revision:s.revision});if(this.#lease)this.#lease.activate(this.#counts(s.matches),this.#scope(now),this.#policy,now);start=now+5000;break;
+      }
+      case 'release': {
+        if(s.phase!=='ready')reject('allocation locked');
+        next=clone(s);next.phase='planning';next.revision++;for(const x of next.matches){x.server=null;x.ready=[];}if(this.#lease)this.#lease.releasePending();gen++;start=null;break;
       }
       case 'advance':
         next=apply(s,{type:'advance',revision:s.revision});start=null;break;
