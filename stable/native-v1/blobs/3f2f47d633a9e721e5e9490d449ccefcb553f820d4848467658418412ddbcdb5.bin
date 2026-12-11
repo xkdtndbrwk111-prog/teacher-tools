@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "version": "1.66.72",
+  "release": "2026-12-11-V1.66.72-STABLE-PILOT",
+  "channel": "stable",
+  "updateMode": "auto-pilot",
+  "audience": "owner-field-test",
+  "runtimeProtocol": 1
+}
