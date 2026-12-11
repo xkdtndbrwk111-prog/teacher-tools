@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="호자보드 Windows 설치 및 호자 교실 서버 Android APK 다운로드">
-<title>호자보드 설치 | 호자 마을</title>
+<title>호자보드 · 호자서버 설치 | 호자 마을</title>
 <link rel="icon" href="../assets/hub/hoja.ico" type="image/x-icon">
 <style>
 :root{color-scheme:light;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;color:#203048;background:#f4f6fa}
@@ -42,6 +42,29 @@ section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
 .android-column .android-qr{margin:4px auto}
 .android-column .android-qr canvas{width:220px}
 @media(max-width:760px){.install-columns{grid-template-columns:minmax(0,1fr);gap:24px}.card{padding:22px}}
+
+/* Product families: distinct visual identities and install flows. */
+.install-columns{gap:28px}
+.install-column{--accent:#24518b;--tint:#e8f0fb;--edge:#cedced;--ink:#29496d;background:var(--tint);border:1px solid var(--edge);border-radius:24px;padding:0 16px 16px;overflow:hidden}
+.android-column{--accent:#286449;--tint:#e5f2e9;--edge:#c8dfcf;--ink:#315e49}
+.product-hero{background:var(--accent);color:white;margin:0 -16px 16px;padding:24px 20px 20px;text-align:center}
+.product-hero h2{font-size:30px;line-height:1.2;margin:5px 0 4px;letter-spacing:-.04em}
+.product-hero .product-en{margin:0;font-size:12px;letter-spacing:.16em;font-weight:700;color:#fff;opacity:.9}
+.product-platform{display:inline-block;background:#fff;color:var(--accent);border-radius:30px;font-size:13px;font-weight:800;padding:3px 13px;margin-top:9px}
+.product-hero svg{display:block;width:132px;height:92px;margin:0 auto}
+.install-column .card{border:1px solid var(--edge);border-radius:15px;box-shadow:none;padding:22px;background:#fff}
+.install-column .card:first-of-type{border-top:1px solid var(--edge)}
+.install-column section+section{margin-top:14px}
+.install-column .btn{background:var(--accent);width:100%}
+.install-column .state{background:var(--tint);color:var(--ink)}
+.install-column .eyebrow,.install-column h2:not(.hero-title),.install-column h3{color:var(--accent)}
+.product-use{font-weight:800;color:var(--ink);font-size:17px;margin:0 0 10px}
+.install-column .version{color:var(--ink)}
+.android-column .android-qr canvas{width:min(100%,256px);border:4px solid #fff;outline:1px solid var(--edge)}
+.android-column .android-qr figcaption{color:var(--ink)}
+.install-column .details summary{color:var(--ink);font-weight:700}
+@media(max-width:760px){.install-column{padding:0 12px 12px}.product-hero{margin:0 -12px 12px}.install-column .card{padding:18px}}
+
 </style>
 </head>
 <body>
@@ -52,9 +75,9 @@ section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
 <p class="lead">전자칠판에는 호자보드, 교사용 안드로이드 스마트폰에는 호자서버를 설치하세요.</p>
 <div class="install-columns">
 <div class="install-column windows-column" aria-label="호자보드 Windows 설치">
+<header class="product-hero"><svg viewBox="0 0 160 110" aria-hidden="true" focusable="false"><rect x="12" y="8" width="136" height="80" rx="7" fill="#183658" stroke="#a5c6ef" stroke-width="2"/><rect x="18" y="14" width="124" height="66" rx="3" fill="#f8fbff"/><rect x="23" y="19" width="114" height="9" rx="2" fill="#7192b9"/><g fill="#c7d9ee"><rect x="24" y="34" width="29" height="7" rx="2"/><rect x="24" y="45" width="29" height="7" rx="2"/><rect x="24" y="56" width="29" height="7" rx="2"/><rect x="24" y="67" width="29" height="7" rx="2"/></g><rect x="59" y="34" width="76" height="24" rx="3" fill="#dce9f7"/><text x="97" y="51" font-size="15" font-weight="bold" fill="#24518b" text-anchor="middle">09:10</text><rect x="59" y="63" width="35" height="11" rx="2" fill="#c4d6b3"/><rect x="100" y="63" width="35" height="11" rx="2" fill="#e7d6b3"/><path d="M73 88H87L91 100H69Z" fill="#a5c6ef"/><rect x="54" y="100" width="52" height="4" rx="2" fill="#a5c6ef"/></svg><h2 id="download-title" class="hero-title">호자보드</h2><p class="product-en">HOJA BOARD</p><span class="product-platform">Windows 전용</span></header>
 <section class="card" aria-labelledby="download-title">
-<p class="eyebrow">WINDOWS</p>
-<h2 id="download-title">호자보드 설치</h2>
+<p class="product-use">교실 전자칠판 · 교사용 PC</p>
 <p>시간표·급식·수업 도구·학급 운영을 연결하는 Windows 전자칠판 프로그램입니다.</p>
 <p id="version" class="version">설치 파일 배포 상태 확인 중…</p>
 <p id="status" class="state" role="status" aria-live="polite">공식 설치 파일을 확인하고 있습니다.</p>
@@ -88,9 +111,9 @@ section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
 </section>
 </div>
 <div class="install-column android-column" aria-label="호자서버 Android 설치">
+<header class="product-hero"><svg viewBox="0 0 160 110" aria-hidden="true" focusable="false"><rect x="56" y="3" width="48" height="104" rx="8" fill="#163e2d" stroke="#a6d4b8" stroke-width="2"/><rect x="61" y="9" width="38" height="91" rx="5" fill="#f7fffa"/><rect x="72" y="13" width="16" height="3" rx="1.5" fill="#a6c7b3"/><circle cx="80" cy="44" r="14" fill="#d9efdf"/><g fill="none" stroke="#286449" stroke-width="2.5" stroke-linecap="round"><path d="M70 39Q80 29 90 39M74 43Q80 37 86 43M77 47Q80 44 83 47"/></g><circle cx="80" cy="51" r="2" fill="#286449"/><text x="80" y="68" font-size="7" fill="#286449" text-anchor="middle" font-weight="bold">서버 실행 중</text><rect x="67" y="76" width="26" height="10" rx="3" fill="#286449"/><path d="M51 36Q26 55 51 74M109 36Q134 55 109 74" fill="none" stroke="#a6d4b8" stroke-width="2" stroke-dasharray="3 4"/><circle cx="26" cy="55" r="4" fill="#a6d4b8"/><circle cx="134" cy="55" r="4" fill="#a6d4b8"/></svg><h2 id="android-title" class="hero-title">호자서버</h2><p class="product-en">HOJA SERVER</p><span class="product-platform">Android 전용</span></header>
 <section class="card" aria-labelledby="android-title" id="android">
-<p class="eyebrow">ANDROID · 교실 서버폰</p>
-<h2 id="android-title">호자서버 설치</h2>
+<p class="product-use">교사용 서버 스마트폰</p>
 <p>호자보드와 연결해 호자게임 1.5를 교실 Wi-Fi에서 실행하는 안드로이드 서버 앱입니다. 교사용 서버폰 한 대에만 설치하면 됩니다. 학생 기기는 별도 앱 없이 웹 브라우저로 입장합니다.</p>
 <div class="android-layout">
 <div>
