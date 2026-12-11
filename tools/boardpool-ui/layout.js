@@ -24,14 +24,14 @@
     const stage=!p?'setup':p==='ending'||p==='ended'?'result':'active';
     setupView.hidden=stage!=='setup';activeView.hidden=stage!=='active';resultView.hidden=stage!=='result';
     panel.dataset.stage=stage;panel.dataset.phase=p||'idle';
-    stageLabel.textContent=({setup:'01 준비',active:p==='lobby'?'02 입장 대기':'02 게임 진행',result:'03 결과'})[stage];
+    stageLabel.textContent=({setup:'01 준비',active:p==='preparing'?'02 개설 중':p==='lobby'?'02 입장 대기':p==='paused'?'03 일시정지':'03 게임 진행',result:'04 결과'})[stage];
     settingsToggle.hidden=stage!=='setup';if(stage!=='setup'){settingsBox.hidden=true;settingsToggle.setAttribute('aria-expanded','false');}
     else if(layoutPhase!==p&&!pair){settingsBox.hidden=false;settingsToggle.setAttribute('aria-expanded','true');}
     bSync.hidden=!p;previous.hidden=!results;
     const lobby=p==='lobby',play=p==='running'||p==='paused';
     lobbyQr.hidden=!lobby||!round?.studentUrl;
     if(!lobbyQr.hidden&&qrValue!==round.studentUrl){qrValue=drawQr(lobbyCanvas,round.studentUrl,7)?round.studentUrl:'';}
-    if(layoutPhase!==p&&['running','paused','ending','ended'].includes(p))sq.classList.remove('on');
+    if(layoutPhase!==p&&(!p||['running','paused','ending','ended'].includes(p)))sq.classList.remove('on');
     preparingHint.hidden=p!=='preparing';
     bStart.hidden=!lobby;bPause.hidden=p!=='running';bResume.hidden=p!=='paused';
     bPlus.hidden=bMinus.hidden=bAdm.hidden=!(lobby||play);bQr.hidden=!(lobby||play);
