@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   ui:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -22,8 +22,9 @@ jobs:
           npm install --prefix /tmp/boardpool-test --no-save playwright@1.51.1
           /tmp/boardpool-test/node_modules/.bin/playwright install --with-deps chromium
           mkdir -p /tmp/boardpool-web
-          printf 'test' > /tmp/boardpool-web/index.html
+          printf '<!doctype html><html><head><meta charset="utf-8"></head><body>test</body></html>' > /tmp/boardpool-web/index.html
           python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/boardpool-web >/tmp/boardpool-http.log 2>&1 &
+          for i in {1..20}; do if curl -fsS http://127.0.0.1:8765/ >/dev/null; then break; fi; sleep 1; done
           NODE_PATH=/tmp/boardpool-test/node_modules node tools/boardpool-ui/test.cjs /tmp/boardpool-ui/dashboard-candidate.html /tmp/boardpool-ui
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -34,7 +35,7 @@ jobs:
             /tmp/boardpool-ui/*.png
           retention-days: 7
   lan-probe:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
