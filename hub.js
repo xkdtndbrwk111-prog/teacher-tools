@@ -63,7 +63,7 @@ const APPS = [
     icon: "seats",
     color: "blue",
     media: {
-      poster: "./assets/hub/cards/dashboard-poster-v1.jpg"
+      poster: "./assets/hub/cards/dashboard-poster-20261211.webp"
     }
   },
 
