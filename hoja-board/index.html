@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="호자보드 Windows 설치 안내와 공식 수동 설치 파일 다운로드">
+<meta name="description" content="호자보드 Windows 설치 및 호자 교실 서버 Android APK 다운로드">
 <title>호자보드 설치 | 호자 마을</title>
 <link rel="icon" href="../assets/hub/hoja.ico" type="image/x-icon">
 <style>
@@ -22,6 +22,14 @@ h2{font-size:21px;margin:0 0 10px}
 section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
 .details{margin-top:15px;font-size:13px;color:#61718c}.details summary{cursor:pointer}.details .info{margin-top:7px}
 .install-photo{margin:18px 0;text-align:center}.install-photo img{display:block;width:min(100%,420px);height:auto;margin:0 auto;border:1px solid #d9e1ed;border-radius:8px}.install-photo figcaption{margin-top:7px;font-size:13px;color:#60708a}
+
+.android-layout{display:grid;grid-template-columns:1fr 210px;gap:20px;align-items:center}
+.android-qr{margin:0;text-align:center}.android-qr[hidden]{display:none}
+.android-qr canvas{display:block;width:196px;max-width:100%;height:auto;margin:0 auto;border:1px solid #d9e1ed;border-radius:8px;image-rendering:pixelated;background:#fff}
+.android-qr figcaption{font-size:13px;color:#60708a;margin-top:6px}
+.android-layout:has(.android-qr[hidden]){grid-template-columns:1fr}
+@media(max-width:560px){.android-layout{grid-template-columns:1fr}.android-qr{margin:0 auto}}
+
 </style>
 </head>
 <body>
@@ -38,6 +46,34 @@ section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
 <a id="download" class="btn" hidden rel="noopener noreferrer">호자보드 설치파일 내려받기</a>
 <p class="info">Windows 64비트 지원</p>
 <details class="details"><summary>설치파일 상세 정보</summary><p id="checksum" class="info" hidden></p></details>
+</section>
+
+<section class="card" aria-labelledby="android-title" id="android">
+<p class="eyebrow">ANDROID · 교실 서버폰</p>
+<h2 id="android-title">호자 교실 서버 앱</h2>
+<p>호자보드와 연결해 호자게임 1.5를 교실 Wi-Fi에서 실행하는 안드로이드 서버 앱입니다. 교사용 서버폰 한 대에만 설치하면 됩니다. 학생 기기는 별도 앱 없이 웹 브라우저로 입장합니다.</p>
+<div class="android-layout">
+<div>
+<p id="apk-version" class="version">APK 배포 상태 확인 중…</p>
+<p id="apk-status" class="state" role="status" aria-live="polite">공식 APK를 확인하고 있습니다.</p>
+<a id="apk-download" class="btn" hidden rel="noopener noreferrer">안드로이드 APK 내려받기</a>
+<p class="info">Android 전용 · iPhone/iPad 설치 불가 · 시험 운영용</p>
+</div>
+<figure id="apk-qr" class="android-qr" hidden>
+<canvas id="apk-qr-code" width="392" height="392" role="img" aria-label="호자 교실 서버 APK 직접 다운로드 QR"></canvas>
+<figcaption>서버폰 카메라로 스캔하여<br>APK 파일 바로 내려받기</figcaption>
+</figure>
+</div>
+<details class="details"><summary>APK 설치 방법</summary>
+<ol class="steps">
+<li>서버폰에서 다운로드 버튼을 누르거나 위 QR을 스캔합니다.</li>
+<li>다운로드한 APK를 열고 설치합니다. 출처가 호자 마을 공식 페이지인지 확인하세요.</li>
+<li>필요한 경우에만 다운로드에 사용한 앱의 알 수 없는 앱 설치 권한을 허용합니다. 학교 보안 정책에 따라 설치하고, 설치 후 해당 권한을 다시 해제하세요.</li>
+<li>서버 앱을 실행한 뒤 호자보드의 호자게임 메뉴에서 만든 <strong>서버폰 연결 QR</strong>을 스캔합니다. 다운로드 QR과는 다른 QR입니다.</li>
+</ol>
+<p class="info">기존 앱을 업데이트할 때는 같은 앱 서명으로 배포된 APK를 사용하세요. 학생 입장 QR은 게임 개설 후 호자보드에서 생성됩니다.</p>
+</details>
+<details class="details" id="apk-integrity" hidden><summary>APK 상세 정보</summary><p id="apk-checksum" class="info"></p></details>
 </section>
 <section class="card" aria-labelledby="install-title">
 <h2 id="install-title">설치 방법</h2>
@@ -95,6 +131,36 @@ try{
   version.textContent='배포 상태 확인 필요';
   msg.hidden=false;msg.textContent='설치 파일을 확인하지 못했습니다. 다시 접속해 주세요.';
 }
+})();
+</script>
+
+<script>
+(async()=>{
+  const version=document.getElementById('apk-version'),status=document.getElementById('apk-status'),download=document.getElementById('apk-download'),qr=document.getElementById('apk-qr'),integrity=document.getElementById('apk-integrity');
+  const apkUrl='https://xkdtndbrwk111-prog.github.io/teacher-tools/stable/android-v1/HOJA-Classroom.apk';
+  const base=new URL('../stable/android-v1/',location.href);
+  // Fixed, locally encoded QR: directly links to the stable APK filename, not a third-party QR service.
+  const rows='0000000000000 0000000000000 0000000000000 0000000000000 01fc3fb8c77f0 0104c599e4410 017580cf925d0 01756c0a645d0 01759b6e1b5d0 010532d875410 01fd5555557f0 0001e46c24000 017ced92eb7c0 00333dff1ff70 0194988ca9a00 01ab220b53290 0036ce97de2d0 019bc5082d7b0 00b644db3a9c0 01a9fd0e63480 00070483bba60 01c13b301f730 0116614438140 016815127d1b0 01e4a97f00050 012057bb5fff0 019fe289bc8c0 0073921f33290 00e507b1ea040 00eb4a76dedb0 012708d429b00 008bfc1e33bb0 00ef0aa4ea0e0 0113ef11b8f70 01471fecc5d80 0148fd3d52fa0 014d9cad4bfc0 000142b8851f0 01fc7099e7520 01052dedb3190 0175470a65f40 0175df7e11ac0 0175d558a3f80 01044dbc35920 01fd63a0f8f40 0000000000000 0000000000000 0000000000000 0000000000000'.split(' ');
+  try{
+    const res=await fetch(new URL('installer.json',base),{cache:'no-store',credentials:'same-origin',redirect:'error'});
+    if(!res.ok)throw Error('not published');
+    const r=await res.json();
+    if(r.schema!==1||r.status!=='ready'||typeof r.version!=='string'||!/^\d+(?:\.\d+){1,3}(?:-[A-Za-z0-9.-]{1,64})?$/.test(r.version)||r.file!=='HOJA-Classroom.apk'||typeof r.sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.sha256)||!Number.isSafeInteger(r.bytes)||r.bytes<1||r.bytes>100000000)throw Error('metadata');
+    const url=new URL(r.file,base);
+    if(url.href!==apkUrl||url.origin!==location.origin)throw Error('path');
+    const head=await fetch(url,{method:'HEAD',cache:'no-store',credentials:'same-origin',redirect:'error'});
+    const type=(head.headers.get('content-type')||'').toLowerCase(),size=head.headers.get('content-length');
+    if(!head.ok||!type||type.includes('text/')||type.includes('json')||(size!==null&&Number(size)!==r.bytes))throw Error('apk unavailable');
+    const ctx=document.getElementById('apk-qr-code').getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,392,392);ctx.fillStyle='#111';
+    rows.forEach((row,y)=>{const bits=BigInt('0x'+row).toString(2).padStart(49,'0');for(let x=0;x<49;x++)if(bits[x]==='1')ctx.fillRect(x*8,y*8,8,8)});
+    version.textContent='최신 버전 '+r.version+' · '+(r.bytes/1000000).toFixed(2)+' MB';
+    download.href=url.href;download.textContent='APK '+r.version+' 내려받기';download.hidden=false;qr.hidden=false;
+    document.getElementById('apk-checksum').textContent='SHA-256: '+r.sha256;integrity.hidden=false;status.hidden=true;
+  }catch(_){
+    download.hidden=true;download.removeAttribute('href');qr.hidden=true;integrity.hidden=true;
+    version.textContent='APK 배포 준비 중';status.hidden=false;status.textContent='공식 서버폰 APK가 아직 게시되지 않았습니다. 배포 후 다운로드 버튼과 QR이 표시됩니다.';
+  }
 })();
 </script>
 </body>
