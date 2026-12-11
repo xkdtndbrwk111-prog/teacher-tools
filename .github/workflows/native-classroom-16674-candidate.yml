@@ -37,7 +37,9 @@ jobs:
           $test=Get-Content -Raw "$t/test.cjs"
           $old="['1.66.71','1.66.70','1.66.69']"
           if(!$test.Contains($old)){throw 'previous history assertion missing'}
-          $test.Replace($old,"['1.66.74','1.66.73','1.66.72']") | Set-Content -Encoding utf8 "$d/regression.cjs"
+          $retired="assert(up.includes('교육활동 날짜 편집창 제목 영역의 흰색 박스 제거'));assert(up.includes('저장·취소 글자 확대 및 D-day 복사 버튼 확대'));"
+          if(!$test.Contains($retired)){throw 'retired history assertion missing'}
+          $test.Replace($old,"['1.66.74','1.66.73','1.66.72']").Replace($retired,"assert(!up.includes('<h4>V1.66.71</h4>'));") | Set-Content -Encoding utf8 "$d/regression.cjs"
           node "$d/regression.cjs" "$p/payload/local/TeacherToolsLocal/dashboard.html"
           if($LASTEXITCODE -ne 0){throw 'JS regressions'}
           npm install --prefix "$d/browser-test" --no-save --ignore-scripts playwright-core@1.51.1
