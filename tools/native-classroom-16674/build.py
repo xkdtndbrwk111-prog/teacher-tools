@@ -27,9 +27,13 @@ new_url=old_url.replace("v0.7-beta1","v0.7-beta2")
 needle="manifestUrl: '"+old_url+"'"
 assert s.count(needle)==1
 s=s.replace(needle,"manifestUrl: '"+new_url+"'")
+import re
+defaults=re.search(r"  const DEFAULTS = \{[^\n]+\};",s)
+assert defaults and defaults.group(0).count("v0.7-beta1")==1
+s=s.replace(defaults.group(0),defaults.group(0).replace("v0.7-beta1","v0.7-beta2"),1)
 migration="  if (typeof cfg.manifestUrl !== 'string' || !cfg.manifestUrl.trim()) cfg.manifestUrl = DEFAULTS.manifestUrl;"
 assert s.count(migration)==1
-s=s.replace(migration,migration+"\n  if (cfg.manifestUrl === '"+old_url+"') cfg.manifestUrl = DEFAULTS.manifestUrl;")
+s=s.replace(migration,migration+"\n  if (cfg.manifestUrl === '"+old_url+"') cfg.manifestUrl = DEFAULTS.manifestUrl;\n  if (cfg.manifestUrl === DEFAULTS.manifestUrl) cfg.version = DEFAULTS.version;\n  else if (!Object.prototype.hasOwnProperty.call(load(CFG_KEY, {}) || {}, 'version')) cfg.version = 'v0.7-beta1';")
 d.write_bytes(s.replace("1.66.73","1.66.74").encode("utf-8"))
 assert d.read_bytes().count(("manifestUrl: '"+new_url+"'").encode())==1
 assert d.read_bytes().count(("cfg.manifestUrl === '"+old_url+"'").encode())==1
@@ -41,6 +45,7 @@ for x in manifest["files"]:
 (p/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
 v,b=read_package(p);assert v=="1.66.74" and a.keys()==b.keys()
 assert {n for n in a if a[n]!=b[n]}=={"local/TeacherToolsLocal/"+n for n in ["dashboard.html","release.json","update-ui.js"]}
+run(["node",str(root/"tools/native-classroom-16674/config.test.cjs"),str(d)],check=True)
 with zipfile.ZipFile(tmp/"HOJA-NativeOnly-1.66.74-TEST-ONLY.zip","w",zipfile.ZIP_DEFLATED) as z:
     for f in sorted(p.rglob("*")):
         if f.is_file():z.write(f,f.relative_to(p).as_posix())
