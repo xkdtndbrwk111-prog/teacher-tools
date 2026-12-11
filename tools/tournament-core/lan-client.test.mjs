@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {connectServer} from './lan-client.mjs';
+test('rejects public, loopback and unscoped addresses before dialing',async()=>{for(const ip of ['127.0.0.1','8.8.8.8','example.org','169.254.1.2'])await assert.rejects(connectServer(null,{ip,port:18772},{expectedNetwork:'school',expectedId:'phone'}),/target/);await assert.rejects(connectServer(null,{ip:'192.168.1.2',port:18772},{expectedNetwork:'school'}),/target/);});
