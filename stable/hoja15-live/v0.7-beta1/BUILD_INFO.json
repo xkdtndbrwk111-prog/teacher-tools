@@ -1,0 +1,14 @@
+{
+ "contentId": "hoja15-live",
+ "version": "v0.7-beta1",
+ "questionCompatibility": "hoja15-HOJA15-REMOTE-38-20261129-R5",
+ "sourceGameSha256": "5fb19624a076bd7746174bec034641f0448b177adcad609ffc64ee073fffb32c",
+ "indexSha256": "b78d6448a62a0fdd225ec182ff698db479336c81f62029ef358a49b457294936",
+ "hostSha256": "3f8997e2ea483685ee5df927803c1e0e5bc8d3aba4268a75397d5ebf8c5ea5da",
+ "phaserSha256": "66348b1b5141e49b7d5ebbe688cddcb502eab1cb00f21c538686a5b2c5abe4de",
+ "catalogDeploymentId": "HOJA15-REMOTE-38-20261129-R5",
+ "qbankCommit": "b8030310bf2f7af6f3fda50a41f98d9b4e916467",
+ "sourceCommit": "e633427ceda62f27c0cadef60f7b3253c52b3265",
+ "cartridges": 38,
+ "questions": 1411
+}
