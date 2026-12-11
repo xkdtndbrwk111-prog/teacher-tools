@@ -19,7 +19,7 @@ export class CapacityPool {
   const qualified=this.#gameSource?new Map(this.#gameSource(game).map(s=>[s.id,s])):null;
   return base.map(s=>{
    const q=qualified?.get(s.id);
-   const merged=qualified?{...s,...q,id:s.id,authorized:s.authorized===true&&q?.authorized===true,capacity:Math.min(s.capacity,q?.capacity??0)}:s;
+   const merged=qualified?{...s,...q,id:s.id,authorized:s.authorized===true&&q?.authorized===true&&![...this.#leases].some(([k,v])=>k!==id&&v.counts.has(s.id)&&v.game!==game),capacity:Math.min(s.capacity,q?.capacity??0)}:s;
    return {...merged,used:s.used+this.#others(id,s.id)};
   });
  }
@@ -41,7 +41,7 @@ export class CapacityPool {
    replace:(requested,scope,policy,now)=>{
     if(this.#leases.get(id)?.active)fail('active reservation locked');
     const counts=countsOf(requested);this.#check(id,counts,scope,policy,now,game);
-    this.#leases.set(id,{counts,active:false});
+    this.#leases.set(id,{counts,active:false,game});
    },
    activate:(requested,scope,policy,now)=>{
     const counts=countsOf(requested),v=this.#leases.get(id);

@@ -33,7 +33,7 @@ export class ServerRegistry{
   const d=this.#devices.get(id),now=this.#now();if(!this.#live(d,now)||!idOK(game)||!idOK(evidenceId)||!['synthetic','field'].includes(source)||!['http','websocket','udp','tcp'].includes(transport)||!int(seats)||seats<1||seats>d.capacityLimit||!int(measuredAt)||measuredAt>now||now-measuredAt>this.#evidenceTTL||sessionFingerprint!==d.session.fingerprint)fail('invalid evidence');
   const g=grade(m);if(d.observed.has(evidenceId))fail('duplicate evidence');
   if(d.observed.size>=1000)fail('evidence limit');
-  d.observed.set(evidenceId,{game,source,transport,seats,metrics:structuredClone(m),measuredAt,grade:g,fingerprint:sessionFingerprint});
+  d.observed.set(evidenceId,{game,source,transport,seats,metrics:Object.fromEntries(metrics.map(k=>[k,m[k]])),measuredAt,grade:g,fingerprint:sessionFingerprint});
   return {grade:g,eligible:false};
  }
  approve({id,evidenceId,game,transport,capacity}){
