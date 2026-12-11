@@ -1,0 +1,68 @@
+name: HOJA classroom 1.66.72 Windows candidate
+on:
+  push:
+    branches: ['candidate/native-classroom-16672']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '7e7c83b9b346e06cf39d888f46202fc74cdcdab3'
+          path: prior-tests
+          persist-credentials: false
+      - name: Exact candidate and Windows regressions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'classroom72'
+          python tools/native-classroom-16672/prepare.py $d
+          if($LASTEXITCODE -ne 0){throw 'prepare'}
+          $p=Join-Path $d 'candidate'
+          $setup="$p/Setup.exe"
+          node --check "$p/payload/local/TeacherToolsLocal/update-ui.js"
+          if($LASTEXITCODE -ne 0){throw 'update UI'}
+          $t="prior-tests/tools/native-day-editor-16671"
+          $test=Get-Content -Raw "$t/test.cjs"
+          $old="['1.66.71','1.66.70','1.66.69']"
+          if(!$test.Contains($old)){throw 'previous history assertion missing'}
+          $test.Replace($old,"['1.66.72','1.66.71','1.66.70']") | Set-Content -Encoding utf8 "$d/regression.cjs"
+          node "$d/regression.cjs" "$p/payload/local/TeacherToolsLocal/dashboard.html"
+          if($LASTEXITCODE -ne 0){throw 'JS regressions'}
+          npm install --prefix "$d/browser-test" --no-save --ignore-scripts playwright-core@1.51.1
+          if($LASTEXITCODE -ne 0){throw 'browser dependency'}
+          node "$t/browser.cjs" "$p/payload/local/TeacherToolsLocal/dashboard.html" "$d/browser-test"
+          if($LASTEXITCODE -ne 0){throw 'Edge regression'}
+          $env:LOCALAPPDATA=Join-Path $d 'fresh-profile'
+          New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
+          $root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+          function Run-Setup([string]$arguments,[int]$seconds){
+            $proc=Start-Process -FilePath $setup -ArgumentList $arguments -PassThru
+            try{
+              if(!$proc.WaitForExit($seconds*1000)){$proc.Kill();throw "timeout $arguments"}
+              if($proc.ExitCode -ne 0){throw "setup failed $arguments : $($proc.ExitCode)"}
+            }finally{
+              Get-Content "$root/native-start-smoke.result","$root/native-launch.result","$root/native-update-cycle.result","$root/native-update-diagnostic.log" -ErrorAction SilentlyContinue
+              $proc.Dispose()
+            }
+          }
+          Run-Setup '--ci-smoke window' 120
+          Run-Setup '--ci-smoke wallpaper' 120
+          Run-Setup '--ci-update-cycle' 420
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-classroom-16672-TEST-ONLY
+          path: ${{ runner.temp }}/classroom72/HOJA-NativeOnly-1.66.72-TEST-ONLY.zip
+          if-no-files-found: error
+          retention-days: 7
