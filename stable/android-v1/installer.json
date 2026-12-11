@@ -1,8 +1,11 @@
 {
- "schema": 1,
- "status": "ready",
- "version": "0.17-beta1",
- "file": "HOJA-Classroom.apk",
- "sha256": "b4f3adbad82dfb4d610357401926fb0d5ef03c79f6f6dcfaf7771ae4ffed3256",
- "bytes": 3529629
+  "schema": 1,
+  "status": "ready",
+  "version": "0.17-beta2",
+  "versionCode": 22,
+  "file": "HOJA-Classroom.apk",
+  "sha256": "f214df71ea16053a9547e6e547a58d3d3beb7b03ad8534030f83f49d55dd6fd9",
+  "bytes": 3532213,
+  "packageName": "kr.hoja.classroom",
+  "signingCertSha256": "918fe9d405c9876cab1b65cfbc0d33d3a16f5a973c6739d011fae7a48d7c3676"
 }
