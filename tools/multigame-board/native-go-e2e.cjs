@@ -1,14 +1,15 @@
 // Actual native server + actual canonical Go host (Windows test portability only).
 // Synthetic pupils, separate processes, real native ledger, no installed app/profile.
-const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{mkdtemp,mkdir,writeFile,copyFile,readFile,rm}=require('node:fs/promises'),{join}=require('node:path'),{tmpdir}=require('node:os'),{randomBytes}=require('node:crypto');
+const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{mkdtemp,mkdir,writeFile,copyFile,readFile,rm,readdir}=require('node:fs/promises'),{join}=require('node:path'),{tmpdir}=require('node:os'),{randomBytes,createHash}=require('node:crypto');
 const A=require('./board-admission.js'),B=require('./board-control.js'),P=require('./board-prize.js'),R=require('./board-recovery.js'),D=require('./board-direct.js'),C=require(process.env.HOJA_TEST_COINS),WS=require(process.env.HOJA_TEST_WS);
 const httpFetch=global.fetch,wait=ms=>new Promise(r=>setTimeout(r,ms)),boardBase='http://127.0.0.1:17451';
 const fixture={classId:'test-class',className:'시험반',roster:[{id:'private-1',number:3,name:'가상가'},{id:'private-2',number:7,name:'가상나'},{id:'private-3',number:9,name:'가상다'}]};
 async function until(fn,ms=20000){const end=Date.now()+ms;while(Date.now()<end){const x=await fn();if(x)return x;await wait(100);}throw Error('timeout');}
 async function stop(p){if(p&&p.exitCode===null&&p.signalCode===null){const exited=new Promise(r=>p.once('exit',r));p.kill();await exited;}}
-(async()=>{const temp=await mkdtemp(join(tmpdir(),'hoja-native-go-')),lab=join(temp,'hoja-webview-lab-'+randomBytes(16).toString('hex')),local=join(lab,'local'),root=join(local,'TeacherToolsLocal');let board,game;const sockets=[];
+(async()=>{const temp=await mkdtemp(join(tmpdir(),'hoja-native-go-')),lab=join(temp,'hoja-webview-lab-'+randomBytes(16).toString('hex')),local=join(lab,'local'),root=join(local,'TeacherToolsLocal');let board,game,browser;const sockets=[];
 try{
  await mkdir(root,{recursive:true});await writeFile(join(root,'release.json'),JSON.stringify({release:'2026-12-12-V1.66.74-STABLE-PILOT'}));await writeFile(join(lab,'coin-write-fixture.flag'),'fixture');await writeFile(join(lab,'multigame-direct-test.flag'),'fixture');await copyFile(process.env.HOJA_PREVIEW,join(root,'dashboard.html'));
+ if(process.env.HOJA_UI_ASSETS){for(const name of await readdir(process.env.HOJA_UI_ASSETS))await copyFile(join(process.env.HOJA_UI_ASSETS,name),join(root,name));}
  await writeFile(join(root,'seating.json'),JSON.stringify(fixture));const ledger=join(root,'coins.log');await writeFile(ledger,JSON.stringify(C.encodeEvent({cls:fixture.classId,type:'setting',enabled:true,cap:5}))+'\n');
  game=spawn(process.env.HOJA_GO_HOST,['serve'],{env:{...process.env,HOJA_HOST_SEATS:'30',HOJA_RESULT_DIR:join(temp,'results')},stdio:['ignore','pipe','inherit'],windowsHide:true});let output='',ready;game.stdout.on('data',b=>{output+=b;ready=output.match(/GO_HOST_READY ([^ ]+) ([a-f0-9]{48})\r?\n/);});await until(()=>ready||game.exitCode!==null);assert.ok(ready,'Go host startup');const gameBase='http://'+ready[1],token=ready[2],port=new URL(gameBase).port;
  const env={...process.env,HOJA_LAB_ROOT:lab,LOCALAPPDATA:local,HOJA_TEST_GAME_PORT:port,HOJA_TEST_GAME_TOKEN:token};
@@ -17,7 +18,42 @@ try{
  global.fetch=(path,opts={})=>typeof path==='string'&&path.startsWith('/')?request(path,opts):httpFetch(path,opts);
  async function post(path,data){const r=await httpFetch(gameBase+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;}
  function connect(seat){const ws=new WS(gameBase.replace('http:','ws:')+'/match',{origin:gameBase});sockets.push(ws);const x={ws,view:null,ack:null,closed:false};ws.on('error',()=>{x.closed=true;});ws.on('close',()=>{x.closed=true;});ws.on('open',()=>ws.send(JSON.stringify({type:'hello',version:1,sessionId:seat.sessionId,playerToken:seat.playerToken})));ws.on('message',raw=>{const v=JSON.parse(raw);if(v.view)x.view=v.view;if(v.type==='ack')x.ack=v;});return x;}
- await launch();let transport=D.create(request);const roster=await A.readRoster({request,coins:C}),created=await A.createMatch({transport,options:{linked:true,expected:3,durationMs:20000},displayedRoster:roster,request,coins:C}),sessionId=created.sessionId;
+ await launch();let transport=D.create(request);
+ if(process.env.HOJA_UI_ASSETS){
+  const {chromium}=require(process.env.HOJA_TEST_PLAYWRIGHT),pin='4826',pinHash=createHash('sha256').update('TT-PODO-V1/'+pin).digest('hex');
+  const profile=join(temp,'edge-profile');let page;
+  async function openBrowser(initial=false){
+   browser=await chromium.launchPersistentContext(profile,{channel:'msedge',headless:true,viewport:{width:1440,height:900},args:['--disable-background-networking','--no-first-run'],serviceWorkers:'block'});
+   await browser.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===boardBase||u.origin===gameBase?r.continue():r.abort();});
+   page=browser.pages()[0]||await browser.newPage();page.on('dialog',d=>d.type()==='confirm'?d.accept():d.dismiss());
+   if(initial){await page.addInitScript(({origin,pinHash})=>{if(location.origin===origin&&!localStorage.getItem('class-podo-board'))localStorage.setItem('class-podo-board',JSON.stringify({version:1,configured:true,pinHash,goal:30,reward:'시험',type:'purple',stamps:[],events:[]}));},{origin:boardBase,pinHash});}
+   await page.goto(boardBase+'/',{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>window.TTCoins&&window.ttPodo?.hasTeacherPin()&&document.querySelector('#hojaMultiOpen'),{},{timeout:20000});
+  }
+  async function closeBrowser(){await browser.close();browser=null;}
+  const visible=sel=>page.locator(sel).waitFor({state:'visible',timeout:20000});
+  const text=async(sel,word)=>page.waitForFunction(({sel,word})=>document.querySelector(sel)?.textContent.includes(word),{sel,word},{timeout:20000});
+  await openBrowser(true);await page.locator('#hojaMultiOpen').evaluate(e=>e.click());await text('#hojaMultiStatus','명단 확인 완료');
+  assert.equal(await page.locator('#hojaMultiLinked').isChecked(),true);
+  await page.locator('#hojaMultiExpected').fill('3');await page.locator('#hojaMultiDuration').fill('30');await page.locator('#hojaMultiCreate').click();await visible('#hojaMultiLinks a');
+  const link=await page.locator('#hojaMultiLinks a').getAttribute('href'),entryToken=new URLSearchParams(new URL(link).hash.slice(1)).get('entry');
+  const a=await post('join',{entryToken,number:3}),b=await post('join',{entryToken,number:7});await post('correct',{sessionId:a.sessionId,playerToken:a.playerToken,number:9});const x=connect(a),y=connect(b);await until(()=>x.view&&y.view);
+  await text('#hojaMultiJoined','9번 가상다');await page.locator('#hojaMultiStart').click();await text('#hojaMultiPhase','경기 중');const before=await transport.status();assert.equal(before.sessionId,a.sessionId);
+  const stored=await page.evaluate(()=>localStorage.getItem('hoja-multigame-resume-v1'));assert.equal(JSON.parse(stored).sessionId,a.sessionId);assert.ok(!stored.includes('private-')&&!stored.includes('가상')&&!stored.includes(token));
+  await closeBrowser();await stop(board);board=null;
+  x.ws.send(JSON.stringify({type:'input',requestId:1,round:x.view.round,seq:x.view.field.nextInputSeq,action:'fire',angle:0}));await until(()=>x.ack?.requestId===1);assert.equal(x.ack.accepted,true);await wait(1200);
+  await launch();await openBrowser();await text('#hojaMultiStatus','기존 경기 연결 복원');await text('#hojaMultiPhase','남은 시간');await text('#hojaMultiJoined','9번 가상다');assert.ok(B.projection(await transport.status()).remainingMs<B.projection(before).remainingMs-1000);
+  assert.equal(x.closed,false);assert.equal(y.closed,false);
+  await closeBrowser();await stop(board);board=null;await until(()=>x.view?.phase==='finished'&&y.view?.phase==='finished',40000);
+  await launch();await openBrowser();await text('#hojaMultiOutcome','라운드 종료');
+  const prize=page.getByRole('button',{name:'선택 상품 지급 확정'}),selected=page.locator('#hojaMultiOutcome label').filter({hasText:'9번 가상다'}).locator('select');
+  await selected.selectOption('2');await prize.click();await visible('#podoPinDialog');await page.locator('#podoPinInput').fill('0000');await page.locator('#podoPinDialog button[type=submit]').click();await text('#podoPinError','맞지 않습니다');assert.equal(C.stateOf((await C.snapshot(true)).events,fixture.classId).balances['private-3']??0,0);
+  await page.locator('#podoPinInput').fill(pin);await page.locator('#podoPinDialog button[type=submit]').click();await text('#hojaMultiResult','상품 지급 완료');assert.equal(C.stateOf((await C.snapshot(true)).events,fixture.classId).balances['private-3'],2);
+  const raw=await readFile(ledger,'utf8');await closeBrowser();await stop(board);board=null;await launch();await openBrowser();await text('#hojaMultiOutcome','이미 상품 지급을 확정했습니다');assert.equal(await prize.isVisible(),false);assert.equal(await readFile(ledger,'utf8'),raw);
+  console.log('NATIVE_BOARD_UI_PASS actual archived dashboard in persistent Edge profile, same-origin browser requests, linked setup/start, browser and native process restart, result restore, wrong PIN rejected, correct PIN native prize, duplicate UI hidden');
+  return;
+ }
+ const roster=await A.readRoster({request,coins:C}),created=await A.createMatch({transport,options:{linked:true,expected:3,durationMs:20000},displayedRoster:roster,request,coins:C}),sessionId=created.sessionId;
  let marker=null;R.save({setItem:(k,v)=>marker=v,getItem:()=>marker},created);const markerFile=join(temp,'resume.json');await writeFile(markerFile,marker);
  const [invite]=await B.invitations(transport,sessionId),entryToken=new URLSearchParams(new URL(invite.url).hash.slice(1)).get('entry');
  const a=await post('join',{entryToken,number:3}),b=await post('join',{entryToken,number:7});await post('correct',{sessionId,playerToken:a.playerToken,number:9});
@@ -36,4 +72,4 @@ try{
  const paid=await P.settle(award);assert.equal(paid.receipt.results[0].given,2);assert.equal(paid.receipt.results[0].id,'private-3');const raw=await readFile(ledger,'utf8');
  await stop(board);board=null;await launch();transport=D.create(request);const duplicate=await P.settle({...award,transport});assert.equal(duplicate.already,true);assert.equal(await readFile(ledger,'utf8'),raw);assert.equal(C.stateOf((await C.snapshot(true)).events,fixture.classId).balances['private-3'],2);assert.equal((await transport.results()).results[0].acked,false);
  console.log('NATIVE_GO_E2E_PASS Windows native relay + real Go game + two WS students, board killed during play and finish, recovered timer and result, real native coin ledger and restart dedup');
-}finally{global.fetch=httpFetch;for(const ws of sockets)ws.terminate();await stop(board);await stop(game);await rm(temp,{recursive:true,force:true,maxRetries:8,retryDelay:200});}})().catch(e=>{console.error(e);process.exitCode=1;});
+}finally{if(browser)await browser.close();global.fetch=httpFetch;for(const ws of sockets)ws.terminate();await stop(board);await stop(game);await rm(temp,{recursive:true,force:true,maxRetries:8,retryDelay:200});}})().catch(e=>{console.error(e);process.exitCode=1;});

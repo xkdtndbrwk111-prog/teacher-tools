@@ -122,6 +122,14 @@ jobs:
           $env:HOJA_PREVIEW=Join-Path $env:RUNNER_TEMP 'hoja-board-preview/dashboard-preview.html'
           node tools/multigame-board/native-go-e2e.cjs
           if($LASTEXITCODE -ne 0){throw 'actual native-Go test failed'}
+          npm install --prefix $dep --no-save --ignore-scripts ws@8.18.3 playwright@1.56.1
+          if($LASTEXITCODE -ne 0){throw 'browser harness install failed'}
+          $env:HOJA_TEST_PLAYWRIGHT=Join-Path $dep 'node_modules/playwright'
+          $env:HOJA_UI_ASSETS=Join-Path $env:RUNNER_TEMP 'hoja-ui-assets'
+          python tools/multigame-board/browser-fixture.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip $env:HOJA_UI_ASSETS
+          if($LASTEXITCODE -ne 0){throw 'UI asset fixture failed'}
+          node tools/multigame-board/native-go-e2e.cjs
+          if($LASTEXITCODE -ne 0){throw 'actual Edge dashboard test failed'}
       - uses: actions/upload-artifact@v4
         with:
           name: native-direct-TEST-ONLY
