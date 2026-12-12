@@ -16,7 +16,11 @@ try{
  const available=await post('invitation',{entryToken});assert.equal(available.linked,true);assert.deepEqual(available.numbers.map(n=>n.number),[3,7,9]);assert.ok(!JSON.stringify(available).includes('private-'));
  const a=await post('join',{entryToken,number:3}),b=await post('join',{entryToken,number:7});assert.equal(a.name,'가상가');assert.equal(b.name,'가상나');
  await post('correct',{sessionId,playerToken:a.playerToken,number:9});const s=await B.status(transport,sessionId);assert.equal(s.roster.length,2);assert.ok(s.roster.some(p=>p.number===9&&p.name==='가상다'));assert.ok(!s.roster.some(p=>p.number===3));
- await B.start(transport,sessionId);await until(async()=> (await transport.status()).phase==='finished',20000);
+ await B.start(transport,sessionId);const before=await until(async()=>{const x=await transport.status();return x.phase==='playing'?x:null;});assert.equal(B.projection(before).players.size,2);assert.ok(B.projection(before).remainingMs>0);
+ // No board requests during this interval, then reconstruct from persisted marker while active.
+ await wait(1800);const active=await R.restore({storage:{getItem:()=>marker},transport,readRoster:()=>A.readRoster({request,coins:C})});assert.equal(active.kind,'restored');assert.equal(active.status.phase,'playing');assert.equal(active.status.round,before.round);assert.ok(B.projection(active.status).remainingMs<B.projection(before).remainingMs-1000);assert.deepEqual(active.creation,created);
+ // No board polling until the authoritative host has completed the round.
+ await wait(B.projection(active.status).remainingMs+500);assert.equal((await transport.status()).phase,'finished');
  const record=await P.latest({transport,sessionId});assert.equal(record.result.rows.length,2);assert.equal(record.acked,false);
  const restartedStorage={getItem:()=>persisted},persisted=await readFile(markerFile,'utf8');const resumed=await R.restore({storage:restartedStorage,transport,readRoster:()=>A.readRoster({request,coins:C})});assert.equal(resumed.kind,'restored');assert.deepEqual(resumed.creation,created);
  const mapped=P.mapped(record,resumed.creation.localBinding);assert.equal(mapped.get(a.id).studentId,'private-3');assert.equal(mapped.get(b.id).studentId,'private-2');
@@ -24,5 +28,5 @@ try{
  const award={transport,binding:resumed.creation.localBinding,selectedRecord:record,awards:[{seatId:a.id,amount:2}],coins,authorize:async()=>()=>true};
  const paid=await P.settle(award);assert.equal(paid.receipt.results[0].id,'private-3');assert.equal(paid.receipt.results[0].given,2);
  assert.equal((await P.settle(award)).already,true);assert.equal(writes,1);assert.equal(C.stateOf((await coins.snapshot()).events,fixture.classId).balances['private-3'],2);assert.equal((await transport.results()).results[0].acked,false);
- console.log('BOARD_GO_E2E_PASS real HTTP host, linked sparse roster, correction, target-short start, durable result, restored board marker, actual installed coin JS with fixture CAS file, one prize, no ACK');
+ console.log('BOARD_GO_E2E_PASS real HTTP host, linked sparse roster, correction, target-short start, durable result, active scoreboard restored without commands, completed offline, restored board marker, actual installed coin JS with fixture CAS file, one prize, no ACK');
 }finally{if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}await rm(dir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

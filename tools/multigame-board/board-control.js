@@ -14,5 +14,12 @@ async function invitations(transport,sessionId){
 }
 async function start(transport,sessionId){const s=await status(transport,sessionId);if(s.phase!=='waiting'||s.startAt!=null||!s.admissionOpen||s.roster.length<2)throw Error('학생 2명 이상 입장한 뒤 시작하세요.');return transport.start(sessionId,3000);}
 async function release(transport,sessionId,id){const s=await status(transport,sessionId);if(!s.admissionOpen||!s.roster.some(p=>p.id===id))throw Error('입장 해제 가능 상태가 아닙니다.');return transport.release(sessionId,id);}
-const api=Object.freeze({status,invitations,start,release});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HojaBoardControl=api;
+function projection(s){
+ const v=s.scoreboard;if(!v||v.round!==s.round||v.phase!==s.phase||!Array.isArray(v.players)||!(v.remainingMs===null||Number.isFinite(v.remainingMs)&&v.remainingMs>=0&&v.remainingMs<=300000))return null;
+ const byId=new Map(),known=new Set(s.roster.map(p=>p.id));
+ for(const p of v.players){if(!known.has(p.id)||byId.has(p.id)||!['alive','support','out'].includes(p.status)||!Number.isFinite(p.score)||p.score<0)return null;byId.set(p.id,{status:p.status,score:p.score});}
+ if(s.phase!=='waiting'&&(v.remainingMs===null||byId.size!==known.size))return null;
+ return {remainingMs:v.remainingMs,players:byId};
+}
+const api=Object.freeze({status,invitations,start,release,projection});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HojaBoardControl=api;
 })(typeof window!=='undefined'?window:globalThis);
