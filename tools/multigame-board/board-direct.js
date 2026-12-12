@@ -13,7 +13,19 @@ function create(request=fetch){
  let studentBase=null;
  async function post(action,data={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
-  try{const r=await request('/api/multigame/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:controller.signal});const v=await r.json();if(!r.ok)throw Error(v.error||'게임 서버 연결 실패');return v;}finally{clearTimeout(timer);}
+  // The P6 controller uses a nonblocking lock during periodic reconciliation.
+  // Retry explicit 503 responses only for read-only operations, within one deadline.
+  // Never replay setup/start/release, an ambiguous timeout, or an auth failure.
+  const readOnly=['status','invitations','results'].includes(action);
+  try{
+   for(let i=0;;i++){
+    const r=await request('/api/multigame/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:controller.signal});
+    const v=await r.json();
+    if(r.ok)return v;
+    if(readOnly&&r.status===503&&i<3&&!controller.signal.aborted){await new Promise(resolve=>setTimeout(resolve,[120,240,480][i]));if(controller.signal.aborted)throw Error('게임 서버 연결 시간 초과');continue;}
+    throw Error(v.error||'게임 서버 연결 실패');
+   }
+  }finally{clearTimeout(timer);}
  }
  return Object.freeze({
   get studentBase(){return studentBase;},

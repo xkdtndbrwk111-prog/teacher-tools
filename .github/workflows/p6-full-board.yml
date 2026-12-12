@@ -34,7 +34,11 @@ jobs:
           go-version: '1.23.x'
           cache: false
       - name: Common game adapter unit tests
-        run: node tools/multigame-board/games.test.cjs
+        run: |
+          node tools/multigame-board/games.test.cjs
+          if($LASTEXITCODE -ne 0){throw 'game adapter unit tests failed'}
+          node --test tools/multigame-board/direct.test.cjs
+          if($LASTEXITCODE -ne 0){throw 'native adapter unit tests failed'}
       - name: Build pinned canonical game host for Windows test
         working-directory: game-source
         shell: pwsh

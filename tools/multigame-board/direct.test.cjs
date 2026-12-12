@@ -17,3 +17,10 @@ test('board receives exactly its bound class invitation; no unbound multi-class 
  await assert.rejects(B.invitations(t,sid),/우리 반/);await assert.rejects(B.invitations(t,sid,'D'),/우리 반/);
  await assert.rejects(B.invitations({...t,invitations:async()=>({sessionId:sid,classes:[classes[0],classes[0]]})},sid,'A'),/입장 링크/);
 });
+
+test('bounded read-only 503 retry; never resend mutations or auth errors',async()=>{let calls=0;const t=D.create(async()=>{calls++;return calls===1?{ok:false,status:503,json:async()=>({error:'busy'})}:{ok:true,status:200,json:async()=>({studentBase:'http://127.0.0.1:19481/',sessionId:sid})};});assert.equal((await t.status()).sessionId,sid);assert.equal(calls,2);
+ for(const action of ['setup','start','release']){calls=0;const x=D.create(async()=>{calls++;return {ok:false,status:503,json:async()=>({error:'busy'})};});await assert.rejects(x[action](sid,3000),/busy/);assert.equal(calls,1);}
+ calls=0;const denied=D.create(async()=>{calls++;return {ok:false,status:403,json:async()=>({error:'forbidden'})};});await assert.rejects(denied.status(),/forbidden/);assert.equal(calls,1);
+ calls=0;const down=D.create(async()=>{calls++;return {ok:false,status:503,json:async()=>({error:'unavailable'})};});await assert.rejects(down.results(),/unavailable/);assert.equal(calls,4);
+ calls=0;const lost=D.create(async()=>{calls++;throw Error('network lost');});await assert.rejects(lost.status(),/network lost/);assert.equal(calls,1);
+});
