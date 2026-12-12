@@ -72,10 +72,8 @@ try{
   await page.locator('#hojaMultiExpected').fill('3');await page.locator('#hojaMultiDuration').fill('90');await page.locator('#hojaMultiCreate').click();await visible('#hojaMultiLinks a');
   const link=await page.locator('#hojaMultiLinks a').getAttribute('href'),entryToken=new URLSearchParams(new URL(link).hash.slice(1)).get('entry');assert.equal(new URL(link).origin,studentBase);const reserved=await pool('snapshot');assert.equal(reserved.rooms.length,1);assert.equal(reserved.rooms[0].id,reservationId);assert.ok(reserved.rooms[0].binding.gameSessionId);
   const a=await post('join',{entryToken,number:3}),b=await post('join',{entryToken,number:7});await post('correct',{sessionId:a.sessionId,playerToken:a.playerToken,number:9});const x=connect(a),y=connect(b);await until(()=>x.view&&y.view);
-  await text('#hojaMultiJoined','9번 가상다');await page.locator('#hojaMultiStart').click();await text('#hojaMultiPhase','경기 중');const before=await transport.status();assert.equal(before.sessionId,a.sessionId);assert.equal(reserved.rooms[0].binding.gameSessionId,a.sessionId);assert.equal((await pool('snapshot')).rooms[0].active,true);
+  await text('#hojaMultiJoined','9번 가상다');await page.locator('#hojaMultiStart').click();await visible('#hojaDisplayOverlay');assert.equal(await page.locator('#hojaMultiDialog').isVisible(),false);await page.waitForFunction(()=>document.querySelector('#hojaDisplayMatches article[data-phase="playing"] .hoja-display-clock[data-seconds]'),{},{timeout:15000});const before=await transport.status();assert.equal(before.sessionId,a.sessionId);assert.equal(reserved.rooms[0].binding.gameSessionId,a.sessionId);assert.equal((await pool('snapshot')).rooms[0].active,true);
   // Native subscriber connects directly to P5 private TLS interface, not the controller.
-  await page.locator('#hojaMultiDialog').getByRole('button',{name:'닫기',exact:true}).click();
-  await page.locator('#hojaDisplayOpen').click();
   await text('#hojaDisplayStatus','메인 서버 연결됨');
   await page.waitForFunction(()=>document.querySelector('#hojaDisplayMatches article[data-phase="playing"] .hoja-display-clock[data-seconds]'),{},{timeout:15000});
   assert.ok((await page.locator('#hojaDisplayMatches').innerText()).includes('입장 2/3'));
@@ -92,12 +90,12 @@ try{
   await page.waitForFunction(()=>document.querySelector('#hojaDisplayMatches article[data-phase="playing"] .hoja-display-clock[data-seconds]'),{},{timeout:15000});
   await startController();
   await page.locator('#hojaDisplayClose').click();
-  console.log('P6_NATIVE_DISPLAY_PASS pinned TLS SSE from private main interface, countdown survives controller stop, stale hidden on main stop, fresh snapshot after main restart');
+  console.log('P6_NATIVE_DISPLAY_PASS auto open after start; pinned TLS SSE from private main interface, countdown survives controller stop, stale hidden on main stop, fresh snapshot after main restart');
   const stored=await page.evaluate(()=>localStorage.getItem('hoja-multigame-resume-v1'));assert.equal(JSON.parse(stored).sessionId,a.sessionId);assert.ok(!stored.includes('private-')&&!stored.includes('가상')&&!stored.includes(token));
   await closeBrowser();await stop(board);board=null;await stop(main);main=null;await stop(controller);controller=null;
   x.ws.send(JSON.stringify({type:'input',requestId:1,round:x.view.round,seq:x.view.field.nextInputSeq,action:'fire',angle:0}));await until(()=>x.ack?.requestId===1);assert.equal(x.ack.accepted,true);await wait(1200);assert.equal(x.closed,false);assert.equal(y.closed,false);
   await startMain();await startController();await until(async()=>{const v=await pool('snapshot');return v.rooms[0]?.score!==null&&v.servers.some(s=>s.id===serverId&&s.online&&s.eligible);});
-  await launch();await openBrowser();await text('#hojaMultiStatus','기존 경기 연결 복원');await text('#hojaMultiPhase','남은 시간');await text('#hojaMultiJoined','9번 가상다');assert.ok(B.projection(await transport.status()).remainingMs<B.projection(before).remainingMs-1000);
+  await launch();await openBrowser();await visible('#hojaDisplayOverlay');await page.waitForFunction(()=>document.querySelector('#hojaDisplayMatches article[data-phase="playing"] .hoja-display-clock[data-seconds]'),{},{timeout:15000});await page.locator('#hojaDisplayClose').click();await text('#hojaMultiStatus','기존 경기 연결 복원');await text('#hojaMultiPhase','남은 시간');await text('#hojaMultiJoined','9번 가상다');assert.ok(B.projection(await transport.status()).remainingMs<B.projection(before).remainingMs-1000);
   assert.equal(x.closed,false);assert.equal(y.closed,false);
   await closeBrowser();await stop(board);board=null;await stop(main);main=null;await stop(controller);controller=null;await until(()=>x.view?.phase==='finished'&&y.view?.phase==='finished',110000);assert.equal(x.closed,false);assert.equal(y.closed,false);
   await startMain();await startController();await until(async()=>{const r=await pool('results');return r.length===1;});

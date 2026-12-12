@@ -62,7 +62,7 @@ async function run(c,{headless=false,smoke=false,display=null}={}){
  let rl;const interrupt=()=>{rl?.close();cleanup().catch(()=>{console.error('local cleanup incomplete');process.exitCode=1;});};
  process.once('SIGINT',interrupt);process.once('SIGTERM',interrupt);
  try{await controllerUp();await boardUp();console.log('FIELD_BOARD_READY (synthetic seats only, test PIN 4826; no live install touched)');
-  if(smoke){await page.locator('#hojaMultiOpen').evaluate(e=>e.click());await page.waitForFunction(()=>document.querySelector('#hojaMultiStatus')?.textContent.includes('명단 확인 완료'));await boardDown();await boardUp();if(display){await page.locator('#hojaDisplayOpen').click();await page.waitForFunction(()=>document.querySelector('#hojaDisplayStatus')?.textContent==='메인 서버 연결됨');await page.locator('#hojaDisplayClose').click();}console.log('FIELD_BOARD_LAUNCHER_SMOKE_PASS');return;}
+  if(smoke){await page.locator('#hojaMultiOpen').evaluate(e=>e.click());await page.waitForFunction(()=>document.querySelector('#hojaMultiStatus')?.textContent.includes('명단 확인 완료'));await boardDown();await boardUp();if(display){await page.evaluate(()=>window.HojaMatchDisplay.open());await page.waitForFunction(()=>document.querySelector('#hojaDisplayStatus')?.textContent==='메인 서버 연결됨');await page.locator('#hojaDisplayClose').click();}console.log('FIELD_BOARD_LAUNCHER_SMOKE_PASS');return;}
   rl=readline.createInterface({input:process.stdin,output:process.stdout});
   console.log('Commands: board-down / board-up / controller-down / controller-up / status / quit');
   while(!closing){const cmd=(await rl.question('p6> ')).trim();if(cmd==='quit')break;

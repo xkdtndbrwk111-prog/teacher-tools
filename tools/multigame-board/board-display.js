@@ -2,17 +2,16 @@
 (()=>{'use strict';
 const anchor=document.getElementById('hojaMultiOpen');if(!anchor)return;
 const el=(tag,txt,cls)=>{const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x;};
-const btn=el('button','경기 전광판');btn.type='button';btn.id='hojaDisplayOpen';anchor.after(btn);
 const overlay=el('section',undefined,'hoja-display-overlay');overlay.id='hojaDisplayOverlay';overlay.hidden=true;overlay.setAttribute('aria-label','교실 경기 전광판');
 const header=el('header'),title=el('h1','교실 경기 전광판'),status=el('span','연결 대기','hoja-display-status');status.id='hojaDisplayStatus';
-const close=el('button','닫기');close.type='button';close.id='hojaDisplayClose';header.append(title,status,close);
+const close=el('button','경기 관리');close.type='button';close.id='hojaDisplayClose';header.append(title,status,close);
 const content=el('main');content.id='hojaDisplayMatches';overlay.append(header,content);document.body.append(overlay);
 const css=el('style');css.textContent='.hoja-display-overlay{position:fixed;inset:0;z-index:2147483000;background:#14212c;color:#f1f5f8;padding:clamp(14px,3vw,48px);box-sizing:border-box;overflow:auto;font:18px system-ui,sans-serif}.hoja-display-overlay[hidden]{display:none!important}.hoja-display-overlay header{display:flex;align-items:center;gap:16px;margin-bottom:24px}.hoja-display-overlay h1{font-size:clamp(24px,3vw,46px);margin:0;margin-right:auto}.hoja-display-overlay button{padding:10px 18px;border:1px solid #758b9c;border-radius:8px;background:#263746;color:white;font:inherit;cursor:pointer}.hoja-display-status{font-size:16px;color:#c3d9c8}.hoja-display-overlay main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:18px}.hoja-display-match{border:1px solid #425464;border-radius:12px;padding:clamp(14px,2vw,28px);background:#202e3a}.hoja-display-match h2{margin:0 0 10px;font-size:24px}.hoja-display-clock{font-size:clamp(44px,7vw,100px);font-weight:750;font-variant-numeric:tabular-nums;margin:8px 0 18px;text-align:center}.hoja-display-classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.hoja-display-class{padding:16px;background:#2d4150;border-radius:8px}.hoja-display-class:nth-child(even){background:#4b353a}.hoja-display-class h3{margin:0 0 10px;font-size:23px}.hoja-display-score{font-size:clamp(28px,4vw,58px);font-weight:bold}.hoja-display-meta{font-size:clamp(16px,2vw,24px);line-height:1.6}.hoja-display-muted{color:#b4c3cd;font-size:22px}';document.head.append(css);
-let timer=null,epoch=0,busy=false,last=null;
+let timer=null,epoch=0,busy=false,last=null,onClose=null;
 const integer=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
 function validate(s){if(!s||s.schema!==1||!Array.isArray(s.matches)||s.matches.length>10)return false;return s.matches.every((m,i)=>m.slot===i+1&&(m.status==='unavailable'||m.status==='live'&&['waiting','playing','finished'].includes(m.phase)&&m.round===1&&(m.remainingMs==null||integer(m.remainingMs,300000))&&Array.isArray(m.classes)&&m.classes.length>=1&&m.classes.length<=2&&m.classes.every((c,j)=>c.slot===j+1&&integer(c.capacity,150)&&integer(c.joined,c.capacity)&&integer(c.connected,c.joined)&&integer(c.alive,c.joined)&&integer(c.support,c.joined)&&integer(c.out,c.joined)&&c.alive+c.support+c.out<=c.joined&&integer(c.score,1000000000))));}
 function render(message,s){
- status.textContent=message;const key=JSON.stringify(s);if(key===last)return;last=key;content.replaceChildren();
+ status.textContent=message;close.textContent=s?.matches?.length===1&&s.matches[0].status==='live'&&s.matches[0].phase==='finished'?'경기 결과 확인':'경기 관리';const key=JSON.stringify(s);if(key===last)return;last=key;content.replaceChildren();
  if(!s){content.append(el('p','현재 경기 정보를 받을 수 없습니다.','hoja-display-muted'));return;}
  for(const m of s.matches){const card=el('article',undefined,'hoja-display-match');card.dataset.slot=m.slot;card.append(el('h2','경기 서버 '+m.slot));
  if(m.status!=='live'){card.append(el('p','정보 대기 / 연결 끊김','hoja-display-muted'));content.append(card);continue;}
@@ -21,7 +20,7 @@ function render(message,s){
  const classes=el('div',undefined,'hoja-display-classes');for(const c of m.classes){const group=el('section',undefined,'hoja-display-class');group.append(el('h3','학급 '+c.slot),el('div',c.score.toLocaleString('ko-KR')+'점','hoja-display-score'),el('div','입장 '+c.joined+'/'+c.capacity+' · 접속 '+c.connected,'hoja-display-meta'));if(m.phase!=='waiting')group.append(el('div','생존 '+c.alive+' · 지원 '+c.support+' · 탈락 '+c.out,'hoja-display-meta'));classes.append(group);}card.append(classes);content.append(card);}
 }
 async function refresh(){if(busy||overlay.hidden)return;busy=true;const seq=epoch;try{const r=await fetch('/api/multigame/display',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store',signal:AbortSignal.timeout(2000)});if(!r.ok)throw Error();const v=await r.json();if(seq!==epoch)return;if(v.connection==='live'&&validate(v.snapshot))render('메인 서버 연결됨',v.snapshot);else render(v.connection==='disabled'?'전광판 설정 필요':'메인 서버 연결 대기',null);}catch{if(seq===epoch)render('메인 서버 연결 끊김',null);}finally{busy=false;}}
-btn.onclick=()=>{overlay.hidden=false;epoch++;last=null;render('연결 대기',null);clearInterval(timer);timer=setInterval(refresh,1000);void refresh();};
-close.onclick=()=>{epoch++;overlay.hidden=true;clearInterval(timer);timer=null;last=null;content.replaceChildren();};
+window.HojaMatchDisplay=Object.freeze({open(returnToMatch){onClose=typeof returnToMatch==='function'?returnToMatch:null;overlay.hidden=false;epoch++;last=null;render('연결 대기',null);clearInterval(timer);timer=setInterval(refresh,1000);void refresh();}});
+close.onclick=()=>{if(overlay.hidden)return;epoch++;overlay.hidden=true;clearInterval(timer);timer=null;last=null;content.replaceChildren();const cb=onClose;onClose=null;if(cb)cb();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!overlay.hidden)close.click();});
 })();
