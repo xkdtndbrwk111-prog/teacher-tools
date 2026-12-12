@@ -1,0 +1,4 @@
+{"trial": "s25_individual", "reported_audio": "both_heard_bgm_and_shot_collision_removal_skill", "copy_button": "both_direct_copy", "refresh": "user_reported_success", "reported_presentation": "both_good"}
+{"trial": "s25_class", "own_class_left_opponent_right": "both_user_confirmed", "center_hud_rotation": "both_user_confirmed"}
+{"trial": "flip5", "gameplay": "user_says_good", "audio": "user_says_audible", "detailed_audio_event_breakdown": "not_individually_confirmed"}
+{"trial": "webdriver", "new_ipad_safari": "join_character_and_actual_touch_automated", "old_ipad_safari": "session_created_after_user_enabled_remote_automation", "old_chrome_inspector": "target_not_listed", "both_automated_simultaneously": "not_verified"}

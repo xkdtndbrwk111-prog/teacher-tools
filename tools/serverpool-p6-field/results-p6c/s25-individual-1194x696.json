@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "scope": "opt-in local browser; current page only",
+  "round": 1,
+  "phase": "finished",
+  "connection": "connected",
+  "viewport": {
+    "width": 1194,
+    "height": 696,
+    "dpr": 2
+  },
+  "visible_play_ms": 1787,
+  "counts": {
+    "views": 28,
+    "inputs": 1,
+    "accepted": 1,
+    "rejected": 0,
+    "inputErrors": 0,
+    "connects": 1,
+    "reconnects": 0,
+    "hidden": 0,
+    "errors": 0,
+    "unhandled": 0,
+    "frameOver33": 0,
+    "frameOver67": 0
+  },
+  "animation_frame_interval": {
+    "count": 214,
+    "window": 214,
+    "mean_ms": 8.33,
+    "p50_ms": 8,
+    "p95_ms": 9,
+    "max_ms": 22
+  },
+  "animation_callback_fps": 120.05,
+  "delivered_view_gap": {
+    "count": 27,
+    "window": 27,
+    "mean_ms": 63.81,
+    "p50_ms": 67,
+    "p95_ms": 88,
+    "max_ms": 89
+  },
+  "accepted_input_ack_rtt": {
+    "count": 1,
+    "window": 1,
+    "mean_ms": 10,
+    "p50_ms": 10,
+    "p95_ms": 10,
+    "max_ms": 10
+  },
+  "note": "RAF callback cadence, not guaranteed drawn FPS; delivered views include ACK; RTT includes browser/network/server; percentiles last 4096 samples; hidden periods excluded from frame/view gaps; reload resets.",
+  "audio": {
+    "context": "running",
+    "unlockAttempts": 7,
+    "resumeErrors": 0,
+    "decoded": 27,
+    "decodeFailed": 0,
+    "effectsStarted": 1,
+    "musicStarted": 1,
+    "musicPlaying": false
+  }
+}

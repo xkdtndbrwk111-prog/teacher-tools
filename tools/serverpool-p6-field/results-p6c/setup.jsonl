@@ -1,0 +1,3 @@
+{"type": "ci_provenance", "run": 48978690137, "jobs_total": 7, "jobs_success": 7, "head_sha": "71b1a4c1c515f8c4533a8010c8e52a52f46d8b89", "artifact_id": 16619176018, "artifact_sha256": "59121f3bbfede35116f27840fad5c0eb681f01988f4575eed4bb9b2bbf8d3fdf", "android_sha256": "95c7ae5c121a45bf132e2355ffc1d373555e847a3a0dc6f2daba66cf81d0118b", "archive_and_contents_verified": true}
+{"type": "device_launch", "device": "S25", "device_sha256_verified": true, "student_path": "wifi_direct", "admin_path": "adb_forward_ssh"}
+{"type": "control_interruption", "reason": "windows_sleep", "recovery": "same_game_process_verified_then_adb_forward_restored"}
