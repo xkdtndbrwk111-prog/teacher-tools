@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: ed245a4a6731dae4412fb9413e267d8edb2fa6e2
+          ref: 3f40bc4ca22d24b7d91563d71f13a10621f71373
           path: game-source
           persist-credentials: false
       - uses: actions/setup-node@v4

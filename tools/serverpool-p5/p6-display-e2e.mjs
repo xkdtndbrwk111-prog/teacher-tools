@@ -51,7 +51,7 @@ try{
  await fire(peers[0],1);
  assert.equal((await displayOnce(p5Token)).status,403);assert.equal((await displayOnce(displayToken,'/v1/snapshot')).status,404);
  const getLive=async()=>{const x=await displayOnce();return x.data?.matches?.[0]?.status==='live'?x.data.matches[0]:null;};
- const first=await until(async()=>{const v=await getLive();return v?.phase==='playing'?v:null;});assert.equal(first.phase,'playing');assert.equal(first.classes[0].joined,2);assert.ok(!JSON.stringify(first).includes(created.sessionId));
+ const first=await until(async()=>{const v=await getLive();return v?.phase==='playing'?v:null;});assert.equal(first.phase,'playing');assert.equal(first.classes[0].joined,2);assert.equal(first.classes[0].students.length,2);assert.deepEqual(first.classes[0].students.map(x=>x.number),[1,2]);assert.ok(first.classes[0].students.every(x=>x.status==='alive'&&Number.isInteger(x.score)));assert.ok(!JSON.stringify(first).includes(created.sessionId));
  await stop(bridge);bridge=null;
  await sleep(2200);const later=await until(getLive);assert.ok(later.remainingMs<first.remainingMs-1000,'independent display must advance after controller shutdown');
  await fire(peers[0],2);await startBridge();

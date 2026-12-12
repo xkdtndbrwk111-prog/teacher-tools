@@ -33,6 +33,12 @@ type displayConfig struct {
  ReadToken string `json:"readToken"`
  Sources map[string]string `json:"sources"`
 }
+type displayStudent struct {
+ Number int `json:"number"`
+ Status string `json:"status"`
+ Score int `json:"score"`
+ Connected bool `json:"connected"`
+}
 type displayClass struct {
  Slot int `json:"slot"`
  Capacity int `json:"capacity"`
@@ -42,6 +48,7 @@ type displayClass struct {
  Support int `json:"support"`
  Out int `json:"out"`
  Score int `json:"score"`
+ Students []displayStudent `json:"students"`
 }
 type gameDisplay struct {
  Schema int `json:"schema"`
@@ -64,6 +71,7 @@ type displayCache struct{value gameDisplay; epoch string; received time.Time}
 type publicMatch struct {
  Slot int `json:"slot"`
  Status string `json:"status"`
+ MatchKey string `json:"matchKey,omitempty"`
  Phase string `json:"phase,omitempty"`
  Round int `json:"round,omitempty"`
  RemainingMS *int `json:"remainingMs"`
@@ -110,6 +118,14 @@ func validGameDisplay(g gameDisplay,r Room)bool{
  for i,c:=range g.Classes{
   if c.Slot!=i+1||c.Capacity<1||c.Capacity>150||c.Joined<0||c.Joined>c.Capacity||c.Connected<0||c.Connected>c.Joined||c.Alive<0||c.Support<0||c.Out<0||c.Alive>c.Joined||c.Support>c.Joined||c.Out>c.Joined||c.Alive+c.Support+c.Out>c.Joined||c.Score<0||c.Score>1000000000{return false}
   if g.Phase!="waiting"&&c.Alive+c.Support+c.Out!=c.Joined{return false}
+  if len(c.Students)!=c.Joined{return false}
+  connected,alive,support,out,score,last:=0,0,0,0,0,0
+  for _,p:=range c.Students{
+   if p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-score{return false};last=p.Number;score+=p.Score
+   if p.Connected{connected++}
+   switch p.Status{case "alive":alive++;case "support":support++;case "out":out++;case "waiting":if g.Phase!="waiting"{return false};default:return false}
+  }
+  if connected!=c.Connected||alive!=c.Alive||support!=c.Support||out!=c.Out||score!=c.Score{return false}
   capacity+=c.Capacity
  }
  return capacity==r.Seats
@@ -126,9 +142,9 @@ func(d *displayService)collect(ctx context.Context,id string)error{
  q.MAC=hex.EncodeToString(displayMAC(key,"hoja-display-request-v1",q.ID,q.Boot,q.Nonce,q.ExpiresAt))
  body,_:=json.Marshal(q);req,e:=http.NewRequestWithContext(ctx,"POST","http://"+ep+"/pool/v1/display",bytes.NewReader(body));if e!=nil{return e};req.Header.Set("Content-Type","application/json")
  res,e:=d.client.Do(req);if e!=nil{return e};defer res.Body.Close()
- raw,e:=io.ReadAll(io.LimitReader(res.Body,32769));if e!=nil||len(raw)>32768||res.StatusCode!=200||time.Now().UnixMilli()>=q.ExpiresAt{return errors.New("display response unavailable")}
+ raw,e:=io.ReadAll(io.LimitReader(res.Body,65537));if e!=nil||len(raw)>65536||res.StatusCode!=200||time.Now().UnixMilli()>=q.ExpiresAt{return errors.New("display response unavailable")}
  var env struct{Payload string `json:"payload"`;MAC string `json:"mac"`}
- if json.Unmarshal(raw,&env)!=nil||len(env.Payload)>8192{return errors.New("invalid display envelope")}
+ if json.Unmarshal(raw,&env)!=nil||len(env.Payload)>32768{return errors.New("invalid display envelope")}
  sum:=sha256.Sum256([]byte(env.Payload));sig,e:=hex.DecodeString(env.MAC);if e!=nil||!hmac.Equal(sig,displayMAC(key,"hoja-display-response-v1",q.ID,q.Boot,q.Nonce,q.ExpiresAt,hex.EncodeToString(sum[:]))){return errors.New("display MAC mismatch")}
  var g gameDisplay;dec:=json.NewDecoder(bytes.NewReader([]byte(env.Payload)));dec.DisallowUnknownFields();if dec.Decode(&g)!=nil||dec.Decode(new(any))!=io.EOF{return errors.New("invalid display payload")}
  d.m.mu.RLock();r,ok:=d.m.data.Rooms[g.ReservationID];same:=ok&&r.Server==id&&r.ServerEpoch==s.Epoch&&d.m.sessions[id].Epoch==s.Epoch&&d.m.eligibleLocked(id)&&validGameDisplay(g,r);d.m.mu.RUnlock()
@@ -141,7 +157,7 @@ func(d *displayService)projection()[]publicMatch{
   d.mu.RLock();v,ok:=d.cache[id];d.mu.RUnlock()
   p:=publicMatch{Slot:i+1,Status:"unavailable"}
   d.m.mu.RLock();s:=d.m.sessions[id];r,bound:=d.m.data.Rooms[v.value.ReservationID];valid:=ok&&bound&&r.Server==id&&r.ServerEpoch==s.Epoch&&v.epoch==s.Epoch&&d.m.eligibleLocked(id)&&validGameDisplay(v.value,r);d.m.mu.RUnlock()
-  if valid&&time.Since(v.received)<=4*time.Second{p.Status="live";p.Phase=v.value.Phase;p.Round=v.value.Round;p.RemainingMS=v.value.RemainingMS;p.Classes=v.value.Classes}
+  if valid&&time.Since(v.received)<=4*time.Second{p.Status="live";sum:=sha256.Sum256([]byte(v.value.SessionID));p.MatchKey=hex.EncodeToString(sum[:]);p.Phase=v.value.Phase;p.Round=v.value.Round;p.RemainingMS=v.value.RemainingMS;p.Classes=v.value.Classes}
   out=append(out,p)
  }
  return out
