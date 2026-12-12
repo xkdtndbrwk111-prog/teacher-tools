@@ -69,7 +69,7 @@ try{
   const text=async(sel,word)=>page.waitForFunction(({sel,word})=>document.querySelector(sel)?.textContent.includes(word),{sel,word},{timeout:20000});
   await openBrowser(true);await page.locator('#hojaMultiOpen').evaluate(e=>e.click());await text('#hojaMultiStatus','명단 확인 완료');
   assert.equal(await page.locator('#hojaMultiLinked').isChecked(),true);
-  await page.locator('#hojaMultiExpected').fill('3');await page.locator('#hojaMultiDuration').fill('90');await page.locator('#hojaMultiCreate').click();await visible('#hojaMultiLinks a');
+  await page.locator('#hojaMultiExpected').fill('3');await page.locator('#hojaMultiDuration').fill('90');await page.locator('#hojaMultiCreate').click();await visible('#hojaMultiLinks a');await visible('#hojaMultiQR canvas');
   const link=await page.locator('#hojaMultiLinks a').getAttribute('href'),entryToken=new URLSearchParams(new URL(link).hash.slice(1)).get('entry');assert.equal(new URL(link).origin,studentBase);const reserved=await pool('snapshot');assert.equal(reserved.rooms.length,1);assert.equal(reserved.rooms[0].id,reservationId);assert.ok(reserved.rooms[0].binding.gameSessionId);
   const a=await post('join',{entryToken,number:3}),b=await post('join',{entryToken,number:7});await post('correct',{sessionId:a.sessionId,playerToken:a.playerToken,number:9});const x=connect(a),y=connect(b);await until(()=>x.view&&y.view);
   await text('#hojaMultiJoined','9번 가상다');await page.locator('#hojaMultiStart').click();await visible('#hojaDisplayOverlay');assert.equal(await page.locator('#hojaMultiDialog').isVisible(),false);await page.waitForFunction(()=>document.querySelector('#hojaDisplayMatches article[data-phase="playing"] .hoja-display-clock[data-seconds]'),{},{timeout:15000});const before=await transport.status();assert.equal(before.sessionId,a.sessionId);assert.equal(reserved.rooms[0].binding.gameSessionId,a.sessionId);assert.equal((await pool('snapshot')).rooms[0].active,true);
@@ -78,9 +78,14 @@ try{
   await page.waitForFunction(()=>document.querySelector('#hojaDisplayMatches article[data-phase="playing"] .hoja-display-clock[data-seconds]'),{},{timeout:15000});
   assert.ok((await page.locator('#hojaDisplayMatches').innerText()).includes('입장 2/3'));
   assert.ok(!(await page.locator('#hojaDisplayMatches').innerText()).includes('가상'));
+  await page.locator('#hojaDisplayQR').click();await visible('#hojaDisplayQRPanel canvas');
+  const qrGeometry=await page.locator('#hojaDisplayQRPanel canvas').evaluate(cv=>{const c=cv.getContext('2d'),p=c.getImageData(0,0,cv.width,cv.height).data;return {square:cv.width===cv.height,white:p[0]===255&&p[1]===255&&p[2]===255};});assert.ok(qrGeometry.square&&qrGeometry.white);
+  await page.locator('#hojaDisplayQRClose').click();assert.equal(await page.locator('#hojaDisplayQRPanel').isVisible(),false);assert.equal(await page.locator('#hojaDisplayQRPanel canvas').count(),0);assert.equal(await page.locator('#hojaDisplayOverlay').isVisible(),true);
+  console.log('P6_BOARD_QR_PASS offline admission QR and temporary display QR; close preserves scoreboard');
   const displaySeconds=()=>page.locator('#hojaDisplayMatches .hoja-display-clock').getAttribute('data-seconds').then(Number);
   const priorSec=await displaySeconds();
   await stop(controller);controller=null;
+  await page.locator('#hojaDisplayQR').click();await visible('#hojaDisplayQRPanel canvas');await page.locator('#hojaDisplayQRClose').click();
   await page.waitForFunction(old=>Number(document.querySelector('#hojaDisplayMatches .hoja-display-clock')?.dataset.seconds)<old-1,priorSec,{timeout:10000});
   assert.equal(await page.locator('#hojaDisplayStatus').innerText(),'메인 서버 연결됨');
   await stop(main);main=null;
