@@ -35,7 +35,9 @@
  static Manifest MigVerifySource(string root,string package,Dictionary<string,object> d,string key){
   Plain(root);Plain(Path.Combine(root,"bin"));Plain(Path.Combine(root,"local"));Plain(Path.Combine(root,"local","TeacherToolsLocal"));
   var old=Load(Path.Combine(root,"manifest.json"),true);
-  Require(MigCurrent(root,old,key)=="1.66.74","Migration source version");
+  // The historical 74 launcher already allowed signed native payload replacement.
+  // Authenticate the exact current 74 snapshot, not the old installation manifest hashes.
+  Require(!Directory.Exists(Path.Combine(root,"native-update-transaction"))&&ReadVersion(root)=="1.66.74","Migration source version/recovery");
   MigRequireHash(LocalPath(root,"local/TeacherToolsLocal/release.json"),Text(d,"fromReleaseSha256"));
   MigRequireHash(Path.Combine(root,"Setup.exe"),Text(d,"fromSetupSha256"));
   string signed=Path.Combine(package,"migration-source-signed.json");
@@ -105,7 +107,7 @@
   }catch{if(!committed)MigRecover(parent,root,package,oldKey,targetKey);throw;}
  }
  // This wrapper is called only with the built-in publisher key by the actual entry point.
- static bool MigExternalInstall(string parent,string root,string package){
+ static bool MigExternalInstall(string parent,string root,string package,bool ci=false){
   string pending=MigFile(parent,MigPending);
   bool external=!String.Equals(package,root,StringComparison.OrdinalIgnoreCase);
   if(File.Exists(pending)||Directory.Exists(pending)){
@@ -121,7 +123,8 @@
   if(!Directory.Exists(root))return false;
   if(Hash(Path.Combine(root,"manifest.json"))==Text(d,"manifestSha256")){MigVerifyOrigin(root,PublisherKey);return false;}
   MigVerifySource(root,package,d,PublisherKey);
-  if(MessageBox.Show("호자보드를 새 실행 방식으로 한 번 전환합니다.\n교실 자료와 설정을 보존하고 이전 설치를 백업합니다.\n전환할까요?","호자보드 1.66.75 설치 전환",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return true;
-  MigApply(parent,root,package,PublisherKey,PublisherKey,commit=>Run(root,false,"wallpaper",()=>{commit();V2RefreshShortcuts(root);}));
+  if(ci){string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&parent.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(Path.GetDirectoryName(parent)).StartsWith("native75-signed-ci-",StringComparison.Ordinal),"CI migration scope");}
+  if(!ci&&MessageBox.Show("호자보드를 새 실행 방식으로 한 번 전환합니다.\n교실 자료와 설정을 보존하고 이전 설치를 백업합니다.\n전환할까요?","호자보드 1.66.75 설치 전환",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return true;
+  MigApply(parent,root,package,PublisherKey,PublisherKey,commit=>Run(root,ci,ci?"window":"wallpaper",()=>{commit();if(!ci)V2RefreshShortcuts(root);}));
   return true;
  }

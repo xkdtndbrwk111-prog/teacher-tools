@@ -1,0 +1,44 @@
+name: Native 75 manual foundation package (unsigned)
+on:
+  push:
+    branches: ['candidate/p6-display-board-20261212']
+    paths:
+      - 'tools/multigame-board/native75-release-build.py'
+      - 'tools/multigame-board/native75-migration-core.cs'
+      - 'tools/multigame-board/native75-v2-host.cs'
+      - 'tools/multigame-board/patch-native75-migration.py'
+      - '.github/workflows/native75-foundation-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Compile exact release launcher without test define and prepare 75 package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $src=Join-Path $env:RUNNER_TEMP 'native75-release-src'
+          $exe=Join-Path $env:RUNNER_TEMP 'Setup.exe'
+          python tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs $src candidate
+          if($LASTEXITCODE -ne 0){throw 'patch failed'}
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:winexe /main:OnlineNativeStart /platform:x64 "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll (Join-Path $src 'online-native-start.cs') (Join-Path $src 'native-update-kernel.cs')
+          if($LASTEXITCODE -ne 0){throw 'compile failed'}
+          python tools/multigame-board/native75-release-build.py (Join-Path $env:RUNNER_TEMP 'native75-foundation') $exe
+          if($LASTEXITCODE -ne 0){throw 'unsigned package build failed'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native75-foundation-UNSIGNED
+          path: ${{ runner.temp }}/native75-foundation/
+          if-no-files-found: error
+          retention-days: 7

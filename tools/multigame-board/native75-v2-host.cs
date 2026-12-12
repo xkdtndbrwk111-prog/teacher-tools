@@ -48,7 +48,7 @@
     try{
      Require(AssignProcessToJobObject(job,child.Handle),"Update host job assignment");
      // Child cannot begin mutating files until the owner has assigned its kill-on-close job.
-     MigWrite(ticket,ticketBytes);
+     string stagedTicket=ticket+".tmp";MigWrite(stagedTicket,ticketBytes);File.Move(stagedTicket,ticket);
      child.WaitForExit();return child.ExitCode;
     }finally{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}
    }
@@ -82,7 +82,10 @@
   try{
    UpdateStatus(root,"checking");byte[] raw=envelope();
    if(raw==null){UpdateStatus(root,"no-update");return false;}
-   string before=ReadVersion(root);kernel.TargetVersion(raw,key,before);
+   string before=ReadVersion(root);
+   // Equal-version signed feed is a normal no-update result, never a reinstall.
+   try{if(kernel.VerifySnapshotEnvelope(raw,key)==before){UpdateStatus(root,"no-update");return false;}}catch(IOException){}
+   kernel.TargetVersion(raw,key,before);
    string token=kernel.Prepare(raw,key,before,blob);kernel.Apply(token);
    kernel.VerifyPendingSnapshot(key);
    return true;
@@ -112,7 +115,7 @@
   Run(root,ci,ci?"window":"wallpaper");return 0;
  }
  static int V2Bootstrap(string root,string key,bool manual,Func<string,int> launch){
-  string parent=Path.GetDirectoryName(root);V2TrustRoot(root,key);
+  string parent=Path.GetDirectoryName(root);Require(!File.Exists(Path.Combine(parent,MigPending))&&!Directory.Exists(Path.Combine(parent,MigPending)),"설치 전환이 중단되었습니다. 압축을 푼 새 Setup.exe를 다시 실행하세요.");V2TrustRoot(root,key);
   FileStream guard;
   try{guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
   catch(IOException e){int code=Marshal.GetHRForException(e)&0xffff;if((code==32||code==33)&&!manual&&SignalExistingBoard(root))return 0;throw;}
