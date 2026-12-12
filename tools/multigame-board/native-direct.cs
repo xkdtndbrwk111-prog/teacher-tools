@@ -1,0 +1,49 @@
+// Inject inside pinned NativeReadServer only under HOJA_MULTIGAME_TEST.
+// No production route, discovery, new listener, process ownership or LAN admin exposure.
+#if HOJA_MULTIGAME_TEST
+ static readonly SemaphoreSlim MultiSlots=new SemaphoreSlim(2,2);
+ static readonly Dictionary<string,string> MultiPaths=new Dictionary<string,string>(StringComparer.Ordinal){
+  {"/api/multigame/status","teacher-status"},{"/api/multigame/setup","setup"},
+  {"/api/multigame/invitations","invitations"},{"/api/multigame/start","prepare"},
+  {"/api/multigame/release","release"},{"/api/multigame/results","results"}
+ };
+ static void MultigameDirect(Stream s,string path,string method,string site,string origin,byte[] payload){
+  string expected="http://127.0.0.1:"+Port, alternate="http://localhost:"+Port;
+  if(!coinWrites||!File.Exists(Path.Combine(labRoot,"multigame-direct-test.flag"))){Json(s,"404 Not Found","{\"error\":\"test bridge disabled\"}");return;}
+  if(method!="POST"||site!="same-origin"||(origin!=expected&&origin!=alternate)){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
+  string action;
+  if(!MultiPaths.TryGetValue(path,out action)){Json(s,"404 Not Found","{\"error\":\"unknown operation\"}");return;}
+  if(payload.Length==0||payload.Length>(action=="setup"?65536:4096)){Json(s,"400 Bad Request","{\"error\":\"request size\"}");return;}
+  try{if(Obj(Serializer().DeserializeObject(Utf8.GetString(payload)))==null)throw new FormatException();}
+  catch(ArgumentException){Json(s,"400 Bad Request","{\"error\":\"invalid JSON\"}");return;}
+  catch(FormatException){Json(s,"400 Bad Request","{\"error\":\"invalid JSON\"}");return;}
+  catch(InvalidOperationException){Json(s,"400 Bad Request","{\"error\":\"invalid JSON\"}");return;}
+  int port;string token=Environment.GetEnvironmentVariable("HOJA_TEST_GAME_TOKEN")??"";
+  if(!Int32.TryParse(Environment.GetEnvironmentVariable("HOJA_TEST_GAME_PORT"),NumberStyles.None,CultureInfo.InvariantCulture,out port)||port<1024||port>65535||port==Port||!Regex.IsMatch(token,"^[a-f0-9]{48}$")){Json(s,"503 Service Unavailable","{\"error\":\"local game bridge not configured\"}");return;}
+  if(!MultiSlots.Wait(0)){Json(s,"503 Service Unavailable","{\"error\":\"game bridge busy\"}");return;}
+  try{
+   var request=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+port+"/api/admin/"+action);
+   request.Method="POST";request.ContentType="application/json";request.Headers["Authorization"]="Bearer "+token;
+   request.Proxy=null;request.AllowAutoRedirect=false;request.Timeout=3000;request.ReadWriteTimeout=3000;request.KeepAlive=false;request.ContentLength=payload.Length;
+   HttpWebResponse response;
+   try{using(var w=request.GetRequestStream()){w.Write(payload,0,payload.Length);}response=(HttpWebResponse)request.GetResponse();}
+   catch(WebException e){response=e.Response as HttpWebResponse;if(response==null){Json(s,"503 Service Unavailable","{\"error\":\"game server unavailable\"}");return;}}
+   using(response){
+    int code=(int)response.StatusCode;
+    if(code!=200&&code!=400&&code!=403&&code!=409&&code!=503){Json(s,"502 Bad Gateway","{\"error\":\"unexpected game response\"}");return;}
+    if(response.ContentLength>2097152){Json(s,"502 Bad Gateway","{\"error\":\"game response too large\"}");return;}
+    using(var input=response.GetResponseStream())using(var body=new MemoryStream()){
+     byte[] buf=new byte[8192];int n;
+     while((n=input.Read(buf,0,buf.Length))>0){if(body.Length+n>2097152){Json(s,"502 Bad Gateway","{\"error\":\"game response too large\"}");return;}body.Write(buf,0,n);}
+     var obj=Obj(Serializer().DeserializeObject(Utf8.GetString(body.ToArray())));
+     if(obj==null)throw new FormatException();
+     // Never expose upstream response headers, credential or arbitrary destination.
+     if(code==200&&action=="teacher-status")obj["studentBase"]="http://127.0.0.1:"+port+"/";
+     string reason=code==200?"200 OK":code==400?"400 Bad Request":code==403?"403 Forbidden":code==409?"409 Conflict":"503 Service Unavailable";
+     Reply(s,reason,"application/json; charset=utf-8",Utf8.GetBytes(Serializer().Serialize(obj)));
+    }
+   }
+  }catch(Exception e){if(!(e is IOException||e is WebException||e is ArgumentException||e is InvalidOperationException||e is FormatException))throw;Json(s,"502 Bad Gateway","{\"error\":\"game bridge response failed\"}");}
+  finally{MultiSlots.Release();}
+ }
+#endif

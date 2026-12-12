@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tools/multigame-board/test.cjs tools/multigame-board/prize.test.cjs tools/multigame-board/recovery.test.cjs tools/tournament-bridge/test.cjs
+      - run: node --test tools/multigame-board/test.cjs tools/multigame-board/prize.test.cjs tools/multigame-board/recovery.test.cjs tools/multigame-board/direct.test.cjs tools/tournament-bridge/test.cjs
       - run: node --check tools/multigame-board/board-panel.js && node --check tools/multigame-board/board-admission.js && node --check tools/multigame-board/board-prize.js && node --check tools/multigame-board/board-control.js && node --check tools/multigame-board/board-recovery.js
       - run: python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip /tmp/hoja-board-preview
       - run: HOJA_TEST_COINS=/tmp/hoja-board-preview/coins.js node --test tools/multigame-board/prize.test.cjs
@@ -49,3 +49,37 @@ jobs:
           GOTOOLCHAIN: local
       - run: python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip /tmp/hoja-board-preview
       - run: HOJA_TEST_COINS=/tmp/hoja-board-preview/coins.js HOJA_GO_HOST=/tmp/hoja-go-host node tools/multigame-board/integration.cjs
+  windows-native-direct:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 616116fac378054b215f79a40b460cdeb66a494d
+          path: native-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build isolated native direct bridge
+        shell: pwsh
+        run: |
+          python tools/multigame-board/patch-native.py native-source/tools/webview-lab/native-read-server.cs "$env:RUNNER_TEMP/native-direct.cs"
+          if($LASTEXITCODE -ne 0){throw 'patch failed'}
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /define:HOJA_MULTIGAME_TEST "/out:$env:RUNNER_TEMP/HOJA-Native-Direct-TEST.exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$env:RUNNER_TEMP/native-direct.cs"
+          if($LASTEXITCODE -ne 0){throw 'compile failed'}
+          python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip "$env:RUNNER_TEMP/hoja-board-preview"
+          if($LASTEXITCODE -ne 0){throw 'preview failed'}
+          $env:HOJA_NATIVE_EXE="$env:RUNNER_TEMP/HOJA-Native-Direct-TEST.exe"
+          $env:HOJA_PREVIEW="$env:RUNNER_TEMP/hoja-board-preview/dashboard-preview.html"
+          node tools/multigame-board/native-direct-test.cjs
+          if($LASTEXITCODE -ne 0){throw 'native direct test failed'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-direct-TEST-ONLY
+          path: |
+            ${{ runner.temp }}/HOJA-Native-Direct-TEST.exe
+            ${{ runner.temp }}/hoja-board-preview/
+          if-no-files-found: error
