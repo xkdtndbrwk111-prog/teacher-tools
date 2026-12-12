@@ -1,0 +1,7 @@
+{"at":"2026-12-12T12:36:24Z","type":"usb_adb_sample","screen":"OFF","wakefulness":"Dozing","battery_pct":100,"battery_c":26.2,"usb_power":true,"battery_status":5,"mem_available_kib":2014992}
+{"type":"windows_wired_http","condition":"pixel_screen_off","attempts":1,"success":0,"result":"timeout"}
+{"type":"windows_wired_http","condition":"after_adb_wakeup","attempts":1,"success":0,"result":"timeout_or_error"}
+{"at":"2026-12-12T12:38:59Z","type":"usb_adb_sample","screen":"ON","wakefulness":"Awake","battery_pct":100,"battery_c":26.7,"usb_power":true,"battery_status":5,"mem_available_kib":1880152}
+{"type":"adb_process_observation","condition":"after_wakeup","result":"probe_pid_present_and_wlan_ipv4_present","notes":"presence is not proof of response or cause"}
+{"type":"pixel_probe_restart","result":"ready","ttl_s":300}
+{"type":"windows_wired_http","condition":"pixel_probe_restarted","attempts":1,"success":0,"result":"timeout_or_error"}
