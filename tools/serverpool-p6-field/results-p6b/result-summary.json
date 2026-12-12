@@ -1,0 +1,11 @@
+{
+  "at": "2026-12-12T13:01:05.892623+00:00",
+  "phase": "finished",
+  "round": 1,
+  "connected": 2,
+  "result_count": 1,
+  "same_session_results": 1,
+  "result_rows": 2,
+  "reason": "last-player",
+  "acked": false
+}

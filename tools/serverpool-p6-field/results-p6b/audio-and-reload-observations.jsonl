@@ -1,0 +1,7 @@
+{"type":"user_feedback","round":1,"touch_control":"good","sound":"none_reported"}
+{"type":"user_feedback","round":1,"reload":"finished_screen_restored"}
+{"type":"server_check","round":1,"after_reload_same_session":true,"connected":2}
+{"type":"user_feedback","round":2,"reload":"during_game_restored_and_fire_worked"}
+{"type":"user_feedback","round":2,"old_ipad_sfx":"not_heard","new_ipad_sfx":"heard","speakers_reported_on":true}
+{"type":"lan_asset_probe","sfx_ogg":200,"sfx_mp3":200,"bgm_ogg":404,"bgm_mp3":404}
+{"type":"user_feedback","device_mapping":{"834x696":"old_10_5","1112x714":"new_11"},"character_selection":"both_ok","landscape_portrait_hud":"both_ok"}

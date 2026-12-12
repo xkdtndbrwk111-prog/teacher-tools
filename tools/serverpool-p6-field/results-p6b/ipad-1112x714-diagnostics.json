@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "scope": "opt-in local browser; current page only",
+  "round": 1,
+  "phase": "finished",
+  "connection": "connected",
+  "viewport": {
+    "width": 1112,
+    "height": 714,
+    "dpr": 2
+  },
+  "visible_play_ms": 59071,
+  "counts": {
+    "views": 890,
+    "inputs": 5,
+    "accepted": 5,
+    "rejected": 0,
+    "inputErrors": 0,
+    "connects": 1,
+    "reconnects": 0,
+    "hidden": 0,
+    "errors": 0,
+    "unhandled": 0,
+    "frameOver33": 12,
+    "frameOver67": 6
+  },
+  "animation_frame_interval": {
+    "count": 3467,
+    "window": 3467,
+    "mean_ms": 17,
+    "p50_ms": 17,
+    "p95_ms": 18,
+    "max_ms": 549
+  },
+  "animation_callback_fps": 58.82,
+  "delivered_view_gap": {
+    "count": 889,
+    "window": 889,
+    "mean_ms": 66.31,
+    "p50_ms": 67,
+    "p95_ms": 89,
+    "max_ms": 129
+  },
+  "accepted_input_ack_rtt": {
+    "count": 5,
+    "window": 5,
+    "mean_ms": 13,
+    "p50_ms": 13,
+    "p95_ms": 17,
+    "max_ms": 17
+  },
+  "note": "RAF callback cadence, not guaranteed drawn FPS; delivered views include ACK; RTT includes browser/network/server; percentiles last 4096 samples; hidden periods excluded from frame/view gaps; reload resets."
+}

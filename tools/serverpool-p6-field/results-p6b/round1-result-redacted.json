@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "resultId": "[redacted]",
+  "sessionId": "[redacted]",
+  "gameId": "puzzle-bubble",
+  "round": 1,
+  "rulesBuild": "1752836a6fb31bcd83713fff888ff87a1f4bc7e7e8e4c56b3cef849d49af71c0",
+  "digest": "810f944ee6f8045c0262a10feb22a418996b7489fb10bde21519ddccc09806d4",
+  "result": {
+    "round": 1,
+    "reason": "last-player",
+    "winner": {
+      "playerId": "[redacted]"
+    },
+    "at": 208901.4251,
+    "rows": [
+      {
+        "id": "[redacted]",
+        "classId": "A",
+        "classLabel": "시험반",
+        "number": 1,
+        "color": "#3779ca",
+        "status": "out",
+        "eliminatedAt": 208901.4251,
+        "attacks": 0,
+        "defended": 0,
+        "received": 2
+      },
+      {
+        "id": "[redacted]",
+        "classId": "A",
+        "classLabel": "시험반",
+        "number": 2,
+        "color": "#3779ca",
+        "status": "alive",
+        "eliminatedAt": null,
+        "attacks": 6,
+        "defended": 0,
+        "received": 0
+      }
+    ]
+  },
+  "acked": false,
+  "redaction_notice": "IDs redacted; digest is original and cannot be recomputed from this redacted record."
+}
