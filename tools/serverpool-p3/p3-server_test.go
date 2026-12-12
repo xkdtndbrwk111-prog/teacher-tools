@@ -118,3 +118,25 @@ func TestDurableFinalRecoveryAfterProcessLoss(t *testing.T) {
 		t.Fatalf("unexpected recovered result: %+v", results)
 	}
 }
+
+func TestPowerResponseFiltersResourceInternals(t *testing.T) {
+	old, e := os.Getwd()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Chdir(t.TempDir()); e != nil {
+		t.Fatal(e)
+	}
+	defer os.Chdir(old)
+	if e = os.WriteFile("p3-telemetry.jsonl", []byte("{\"epoch_ms\":123,\"plugged\":0,\"battery_status\":3,\"interactive\":false,\"wake_lock_held\":true,\"app_stat\":\"private\"}\n{partial"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	b, _ := json.Marshal(request{Op: "power"})
+	w := httptest.NewRecorder()
+	(&harness{}).serve(w, httptest.NewRequest("POST", "/p3", bytes.NewReader(b)))
+	var v map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &v)
+	if w.Code != 200 || v["plugged"] != float64(0) || v["app_stat"] != nil {
+		t.Fatal("invalid filtered power response")
+	}
+}

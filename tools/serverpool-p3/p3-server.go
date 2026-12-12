@@ -62,6 +62,30 @@ func (h *harness) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	respond := func(status int, v any) { w.WriteHeader(status); _ = json.NewEncoder(w).Encode(v) }
+	if q.Op == "power" {
+		b, err := os.ReadFile("p3-telemetry.jsonl")
+		if err != nil || len(b) > 10<<20 {
+			respond(503, map[string]string{"error": "telemetry unavailable"})
+			return
+		}
+		var last map[string]any
+		for _, line := range strings.Split(string(b), "\n") {
+			var row map[string]any
+			if json.Unmarshal([]byte(line), &row) == nil {
+				last = row
+			}
+		}
+		if last == nil {
+			respond(503, map[string]string{"error": "no power sample"})
+			return
+		}
+		out := map[string]any{}
+		for _, k := range []string{"epoch_ms", "plugged", "battery_status", "battery_level", "temperature_tenths_c", "interactive", "wake_lock_held"} {
+			out[k] = last[k]
+		}
+		respond(200, out)
+		return
+	}
 	if q.Op == "recover" {
 		st, err := live.OpenStore("p3-durable.json", "p3-test")
 		if err != nil {

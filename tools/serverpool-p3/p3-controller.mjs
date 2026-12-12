@@ -54,15 +54,21 @@ if(o.action==='start'){
   const modes=o.modes?o.modes.split(','):['counter','live'];if(modes.some(m=>!['counter','live','legacy'].includes(m)))throw Error('invalid mode');
   for(const n of [10,20,30,40,60])for(const mode of modes)for(const joinMode of ['sequential','concurrent'])await benchmark(n,mode,joinMode,seconds);
   event('benchmark_complete');
+ }else if(o.action==='power'){
+  const x=await post({op:'power'});event('power_check',{status:x.status,power:x.data});if(x.status!==200)process.exitCode=1;
  }else if(o.action==='soak'){
   const seconds=Number(o.seconds||3600);if(!Number.isInteger(seconds)||seconds<60||seconds>7200)throw Error('invalid seconds');
+  if(!['battery','charging'].includes(o.label))throw Error('battery or charging label required');
+  const validPower=p=>p&&Math.abs(Date.now()-p.epoch_ms)<20000&&p.interactive===false&&p.wake_lock_held===true&&(o.label==='battery'?p.plugged===0&&p.battery_status===3:p.plugged!==0&&p.battery_status===2);
+  let p=await post({op:'power'});event('power_probe',{label:o.label,status:p.status,power:p.data,valid:p.status===200&&validPower(p.data)});if(p.status!==200||!validPower(p.data))throw Error('required power/screen state not confirmed');
   const setupInfo=await setup(2,'sequential'),c=setupInfo.clients[0],registry=new ServerRegistry();registry.enroll({id:cfg.id,secret:Buffer.from(cfg.secret,'base64'),capacityLimit:30});
-  let end=performance.now()+seconds*1000,seq=0,ok=0,failed=0,authOK=0,authFailed=0;event('soak_begin',{label:o.label||'unspecified',seconds});
+  let end=performance.now()+seconds*1000,seq=0,ok=0,failed=0,authOK=0,authFailed=0,powerInvalid=0;event('soak_begin',{label:o.label,seconds});
   while(performance.now()<end){let target=performance.now()+1000;const x=await post({op:'state',room:c.room,token:c.token,state:{seed:12345,stage:1,progress:.5,score:seq++,correct:0,answered:0}});if(x.status===200)ok++;else failed++;event('request',{phase:'soak',label:o.label||'unspecified',status:x.status,latency_ms:x.ms});
    if(seq%10===1){try{const ms=await authenticate(registry);authOK++;event('auth_probe',{label:o.label||'unspecified',latency_ms:ms,status:'ok'});}catch(e){authFailed++;event('auth_probe',{label:o.label||'unspecified',status:'error',error:e.name});}}
+   if(seq%60===1){p=await post({op:'power'});const valid=p.status===200&&validPower(p.data);if(!valid)powerInvalid++;event('power_probe',{label:o.label,status:p.status,power:p.data,valid});}
    await sleep(Math.min(Math.max(0,target-performance.now()),Math.max(0,end-performance.now())));
   }
-  event('soak_complete',{label:o.label||'unspecified',seconds,game_ok:ok,game_failed:failed,auth_ok:authOK,auth_failed:authFailed});
+  event('soak_complete',{label:o.label,seconds,game_ok:ok,game_failed:failed,auth_ok:authOK,auth_failed:authFailed,invalid_power_samples:powerInvalid});
  }else if(o.action==='fault'){
   const r=new ServerRegistry();r.enroll({id:cfg.id,secret:Buffer.from(cfg.secret,'base64'),capacityLimit:30});await authenticate(r);const first=r.session(cfg.id).boot;
   const state=await setup(2,'sequential');if((await post({op:'durable',room:0})).status!==200)throw Error('durable store setup failed');
