@@ -29,6 +29,10 @@ type apiRequest struct {
 	Payload  json.RawMessage `json:"payload"`
 	Kind     string          `json:"kind"`
 	Rate     float64         `json:"rate"`
+	PriorSessionID string `json:"priorSessionId"`
+	GameSessionID string `json:"gameSessionId"`
+	ServerBoot string `json:"serverBoot"`
+	SetupDigest string `json:"setupDigest"`
 }
 
 func (m *Main) handler() http.Handler {
@@ -115,19 +119,24 @@ func (m *Main) handler() http.Handler {
 			return
 		}
 		var e error
+		proof:=bindingProof{Server:q.Server,Boot:q.ServerBoot,Session:q.GameSessionID}
 		switch r.URL.Path {
 		case "/v1/discover":
 			e = m.discover(q.ID, q.Endpoint)
 		case "/v1/reserve":
 			e = m.reserve(Room{ID: q.ID, Server: q.Server, Game: q.Game, Seats: q.Seats})
+		case "/v1/bind-intent":
+			e = m.bindIntent(q.ID,q.Server,q.ServerBoot,q.PriorSessionID,q.SetupDigest)
+		case "/v1/bind-game":
+			e = m.bindGame(q.ID,q.Server,q.ServerBoot,q.GameSessionID,q.SetupDigest)
 		case "/v1/start":
-			e = m.start(q.ID)
+			e = m.start(q.ID,proof)
 		case "/v1/release":
 			e = m.releasePending(q.ID)
 		case "/v1/roster":
-			e = m.roster(q.Server, q.ID, q.Students, q.Score, q.Seq)
+			e = m.roster(q.Server, q.ID, q.Students, q.Score, q.Seq,proof)
 		case "/v1/result":
-			e = m.result(q.Server, q.ID, q.ResultID, q.Payload)
+			e = m.result(q.Server, q.ID, q.ResultID, q.Payload,proof)
 		case "/v1/command":
 			e = m.enqueue(Command{ID: q.ID, Server: q.Server, Kind: q.Kind})
 		case "/v1/command/ack":

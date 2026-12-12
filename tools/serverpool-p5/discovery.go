@@ -107,6 +107,8 @@ func (m *Main) discover(id, addr string) error {
 	wasLive := m.liveLocked(id)
 	m.sessions[id] = Session{ID: id, Boot: ident.Boot, Endpoint: addr, Epoch: epoch, Seen: m.now().UnixMilli()}
 	if !exists || !wasLive || old.Epoch != epoch {
+		// Renewed identity is not evidence of a fresh scoreboard. Keep sequence guard.
+		for rid,r := range m.data.Rooms { if r.Server==id { delete(m.scores,rid) } }
 		m.revision++
 	}
 	return nil

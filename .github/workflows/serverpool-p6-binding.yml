@@ -1,0 +1,29 @@
+name: P6 binding candidate
+on:
+  push:
+    branches: ['candidate/serverpool-p6-binding-20261212']
+permissions:
+  contents: read
+jobs:
+  p5-binding:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race -v ./...
+        working-directory: tools/serverpool-p5
+      - run: |
+          mkdir -p "$RUNNER_TEMP/p6-binding"
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$RUNNER_TEMP/p6-binding/p5-binding-android-arm64" .
+          go build -trimpath -o "$RUNNER_TEMP/p6-binding/p5-binding-linux-amd64" .
+          cp BINDING_CANDIDATE.md "$RUNNER_TEMP/p6-binding/"
+          cd "$RUNNER_TEMP/p6-binding"
+          sha256sum p5-binding-* > SHA256SUMS
+        working-directory: tools/serverpool-p5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p6-binding-TEST-ONLY
+          path: ${{ runner.temp }}/p6-binding

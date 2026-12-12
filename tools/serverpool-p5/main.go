@@ -24,7 +24,8 @@ func run() error {
 	game := flag.String("game-bin", "", "independent candidate game executable")
 	resultDir := flag.String("game-results", "", "private game results directory")
 	flag.Parse()
-	if *mode != "main" && *mode != "game" && *mode != "combined" {
+	if *mode == "combined" { return errors.New("P6 candidate: run main and game as independently supervised processes; combined child ownership disabled") }
+	if *mode != "main" && *mode != "game" {
 		return errors.New("invalid mode")
 	}
 	var child *exec.Cmd

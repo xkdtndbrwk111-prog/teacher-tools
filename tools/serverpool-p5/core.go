@@ -48,6 +48,7 @@ type Room struct {
 	Complete    bool     `json:"complete"`
 	Roster      []string `json:"roster"`
 	Score       *int     `json:"score"`
+	Binding     *GameBinding `json:"binding,omitempty"`
 }
 type Result struct {
 	ID      string          `json:"id"`
@@ -97,10 +98,13 @@ func openMain(path string, c Config) (*Main, error) {
 				return nil, errors.New("invalid stored room")
 			}
 		}
+		for _, r := range m.data.Rooms {
+			if !validStoredBinding(r) { return nil, errors.New("invalid stored game binding") }
+		}
 		for id, r := range m.data.Results {
 			sum := sha256.Sum256(r.Payload)
 			room, ok := m.data.Rooms[r.Room]
-			if id != r.ID || !validID(id) || !ok || !room.Complete || !json.Valid(r.Payload) || hex.EncodeToString(sum[:]) != r.Digest {
+			if id != r.ID || !validID(id) || !ok || !room.Complete || !json.Valid(r.Payload) || hex.EncodeToString(sum[:]) != r.Digest || (room.Game == boundGame && !validGameResult(room,id,r.Payload)) {
 				return nil, errors.New("invalid stored result")
 			}
 		}
@@ -215,7 +219,7 @@ func (m *Main) eligibleLocked(id string) bool {
 }
 func (m *Main) reserve(r Room) error {
 	return m.change(func(d *persisted) (bool, error) {
-		if !validID(r.ID) || !validID(r.Server) || !validID(r.Game) || r.Seats < 1 || r.Active || r.Complete || len(r.Roster) > 0 {
+		if !validID(r.ID) || !validID(r.Server) || !validID(r.Game) || r.Seats < 1 || r.Active || r.Complete || len(r.Roster) > 0 || r.Binding != nil || (r.Game == boundGame && !hex48(r.ID)) {
 			return false, errors.New("invalid room")
 		}
 		c, ok := m.cfg.Servers[r.Server]
@@ -227,6 +231,7 @@ func (m *Main) reserve(r Room) error {
 		for _, x := range d.Rooms {
 			if x.Server == r.Server && !x.Complete {
 				used += x.Seats
+				if r.Game == boundGame && x.ID != r.ID { return false, errors.New("single game host already reserved") }
 				if x.Game != r.Game {
 					return false, errors.New("mixed game workload unqualified")
 				}
@@ -251,10 +256,10 @@ func (m *Main) reserve(r Room) error {
 		return true, nil
 	})
 }
-func (m *Main) start(id string) error {
+func (m *Main) start(id string, proof ...bindingProof) error {
 	return m.change(func(d *persisted) (bool, error) {
 		r, ok := d.Rooms[id]
-		if !ok || r.Complete || !m.eligibleLocked(r.Server) || m.sessions[r.Server].Epoch != r.ServerEpoch {
+		if !ok || r.Complete || !m.eligibleLocked(r.Server) || m.sessions[r.Server].Epoch != r.ServerEpoch || !checkBinding(r,proof) {
 			return false, errors.New("room unavailable")
 		}
 		c, found := m.cfg.Servers[r.Server]
@@ -288,21 +293,21 @@ func (m *Main) releasePending(id string) error {
 		if !ok {
 			return false, nil
 		}
-		if r.Active || r.Complete {
+		if r.Active || r.Complete || r.Binding != nil {
 			return false, errors.New("active reservation locked")
 		}
 		delete(d.Rooms, id)
 		return true, nil
 	})
 }
-func (m *Main) roster(server, id string, students []string, score int, seq uint64) error {
+func (m *Main) roster(server, id string, students []string, score int, seq uint64, proof ...bindingProof) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.storageFault {
 		return errors.New("storage fault; restart required")
 	}
 	r, ok := m.data.Rooms[id]
-	if !ok || r.Server != server || r.Complete || !m.eligibleLocked(server) || m.sessions[server].Epoch != r.ServerEpoch || len(students) > r.Seats || seq == 0 {
+	if !ok || r.Server != server || r.Complete || !m.eligibleLocked(server) || m.sessions[server].Epoch != r.ServerEpoch || len(students) > r.Seats || seq == 0 || !checkBinding(r,proof) {
 		return errors.New("room unavailable")
 	}
 	seen := map[string]bool{}
@@ -347,14 +352,14 @@ func (m *Main) roster(server, id string, students []string, score int, seq uint6
 	m.sequences[id] = seq
 	return nil
 }
-func (m *Main) result(server, id, rid string, p json.RawMessage) error {
+func (m *Main) result(server, id, rid string, p json.RawMessage, proof ...bindingProof) error {
 	return m.change(func(d *persisted) (bool, error) {
 		if !validID(rid) || len(p) == 0 || len(p) > 65536 || !json.Valid(p) {
 			return false, errors.New("invalid result")
 		}
 		r, ok := d.Rooms[id]
-		if !ok || r.Server != server {
-			return false, errors.New("room unavailable")
+		if !ok || r.Server != server || !checkBinding(r,proof) || (r.Game==boundGame && !validGameResult(r,rid,p)) {
+			return false, errors.New("room or result binding unavailable")
 		}
 		var canonical any
 		decoder := json.NewDecoder(bytes.NewReader(p))
@@ -401,7 +406,7 @@ func (m *Main) snapshot() map[string]any {
 				used += r.Seats
 			}
 		}
-		servers = append(servers, map[string]any{"id": id, "online": m.liveLocked(id), "eligible": m.eligibleLocked(id), "configuredCapacity": c.Capacity, "reserved": used, "qualified": c.Qualified})
+		servers = append(servers, map[string]any{"id": id, "online": m.liveLocked(id), "eligible": m.eligibleLocked(id), "configuredCapacity": c.Capacity, "reserved": used, "qualified": c.Qualified, "boot": m.sessions[id].Boot, "epoch": m.sessions[id].Epoch})
 	}
 	sort.Slice(servers, func(i, j int) bool { return servers[i]["id"].(string) < servers[j]["id"].(string) })
 	var localGame any
