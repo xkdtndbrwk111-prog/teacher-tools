@@ -51,5 +51,8 @@ jobs:
           Set-Content -Path $nextMeta -Value '[assembly:System.Reflection.AssemblyVersion("1.66.76.0")]' -Encoding utf8
           & $csc @common "/out:$next" (Join-Path $candidate 'online-native-start.cs') (Join-Path $candidate 'native-update-kernel.cs') $nextMeta
           if($LASTEXITCODE -ne 0){throw 'next launcher compile failed'}
-          & $exe --ci-native-migration $work $production $next
+          $nextTest=Join-Path $env:RUNNER_TEMP 'HOJA-NATIVE-UPDATE-TEST-NEXT.exe'
+          & $csc @common /define:HOJA_NATIVE_MIGRATION_TEST "/out:$nextTest" (Join-Path $test 'online-native-start.cs') (Join-Path $test 'native-update-kernel.cs') $nextMeta
+          if($LASTEXITCODE -ne 0){throw 'next test host compile failed'}
+          & $exe --ci-native-migration $work $production $next $nextTest
           if($LASTEXITCODE -ne 0){throw 'migration proof failed'}

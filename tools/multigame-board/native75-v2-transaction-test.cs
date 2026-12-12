@@ -53,4 +53,51 @@
   Run(root,true,"wallpaper");
   Console.WriteLine("V2_75_TO_76_NATIVE_SETUP_DLL_AUTO_TRANSACTION_PASS");
  }
+ static int CiV2Host(){
+  try{
+   Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI host only");
+   string exe=Path.GetFullPath(Application.ExecutablePath),parent=Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(exe)));
+   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+   Require(parent.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(parent)=="host-e2e"&&Path.GetFileName(Path.GetDirectoryName(parent))=="native75-migration-fixture","CI host fixture");
+   string root=Path.Combine(parent,InstallName),feed=Path.Combine(parent,"fixture-feed");Plain(feed);
+   string key=Encoding.UTF8.GetString(MigRead(Path.Combine(feed,"key.xml"),8192)),boot=Encoding.UTF8.GetString(MigRead(Path.Combine(feed,"bootstrap.txt"),8192));
+   Require(boot.StartsWith(temp,StringComparison.OrdinalIgnoreCase),"CI bootstrap path");
+   string mode=V2TakeTicket(root,key,boot);
+   return V2Host(root,key,mode,true,()=>MigRead(Path.Combine(feed,"latest.json"),524288),(sha,length)=>{
+    Require(Regex.IsMatch(sha,@"\A[a-f0-9]{64}\z"),"Blob digest");return MigRead(Path.Combine(feed,sha+".bin"),16*1024*1024);
+   });
+  }catch(Exception e){Console.Error.WriteLine("V2_HOST_FIXTURE_FAIL "+e.GetType().Name+": "+e.Message);return 1;}
+ }
+ static void V2WriteFeed(string feed,byte[] envelope,Dictionary<string,byte[]> blobs){
+  File.WriteAllBytes(Path.Combine(feed,"latest.json"),envelope);
+  foreach(var pair in blobs)File.WriteAllBytes(Path.Combine(feed,pair.Key+".bin"),pair.Value);
+ }
+ static void V2ProcessFixture(string work,string backup,string nextTest,RSACryptoServiceProvider key){
+  string parent=Path.Combine(work,"host-e2e");Dir(parent);
+  string root=Path.Combine(parent,InstallName);Dir(root);CopyBetaData(backup,root,"",new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+  string package=Path.Combine(parent,"package");
+  MigMakeTarget(package,root,key,false,Application.ExecutablePath);
+  string pub=key.ToXmlString(false);
+  MigApply(parent,root,package,PublisherKey,pub,commit=>Run(root,true,"window",commit));
+  string feed=Path.Combine(parent,"fixture-feed");Dir(feed);
+  File.WriteAllBytes(Path.Combine(feed,"key.xml"),Encoding.UTF8.GetBytes(pub));
+  File.WriteAllBytes(Path.Combine(feed,"bootstrap.txt"),Encoding.UTF8.GetBytes(Application.ExecutablePath));
+  var baseline=Load(Path.Combine(root,"manifest.json"));
+  string sentinel=LocalPath(root,"local/TeacherToolsLocal/migration-test-data.keep"),setup=Path.Combine(root,"Setup.exe");
+  string initial=Hash(setup);byte[] next=File.ReadAllBytes(nextTest);Require(initial!=HashBytes(next),"Distinct next update host");
+  Dictionary<string,byte[]> blobs;
+  byte[] good=V2Envelope(root,baseline,key,"1.66.76",false,next,out blobs);
+  V2WriteFeed(feed,good,blobs);
+  var modes=new List<string>();int rc=V2Bootstrap(root,pub,false,mode=>{modes.Add(mode);return V2StartWorker(root,mode,pub,true);});
+  Require(rc==0&&modes.Count==2&&modes[0]=="normal"&&modes[1]=="accept"&&V2VerifyCurrent(root,pub)=="1.66.76"&&Hash(setup)==HashBytes(next)&&File.ReadAllText(sentinel)=="synthetic classroom data","External process auto update");
+  Console.WriteLine("V2_REAL_EXTERNAL_WORKER_HANDOFF_PASS");
+  // Automatic startup now runs the updated Setup. If the next board fails, revert
+  // both the updater executable and its native components before starting 76.
+  byte[] bad=V2Envelope(root,baseline,key,"1.66.77",true,File.ReadAllBytes(Application.ExecutablePath),out blobs);
+  V2WriteFeed(feed,bad,blobs);modes.Clear();
+  rc=V2Bootstrap(root,pub,false,mode=>{modes.Add(mode);return V2StartWorker(root,mode,pub,true);});
+  Require(rc==0&&modes.Count==3&&modes[0]=="normal"&&modes[1]=="accept"&&modes[2]=="skip"&&V2VerifyCurrent(root,pub)=="1.66.76"&&Hash(setup)==HashBytes(next)&&File.ReadAllText(sentinel)=="synthetic classroom data","External process rollback");
+  Console.WriteLine("V2_REAL_EXTERNAL_WORKER_ROLLBACK_PASS");
+ }
+
 #endif

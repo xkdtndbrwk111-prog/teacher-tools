@@ -14,7 +14,7 @@ fixture=("\n".join((base/n).read_text(encoding="utf-8") for n in ("native75-migr
 anchor=" [STAThread] static int Main(string[] args){"
 src=replace(src,anchor,core+"\n"+fixture+"\n"+anchor)
 if mode=="test":
-    src=replace(src,anchor,anchor+'\n#if HOJA_NATIVE_MIGRATION_TEST\n  if(args.Length>0&&args[0]=="--ci-native-migration")return CiNativeMigration(args);\n#endif\n')
+    src=replace(src,anchor,anchor+'\n#if HOJA_NATIVE_MIGRATION_TEST\n  if(args.Length>0&&args[0]=="--ci-native-migration")return CiNativeMigration(args);\n  if(args.Length==1&&args[0]=="--ci-native-v2-host")return CiV2Host();\n#endif\n')
 # Fixed old native snapshot feed remains v1; native v2 has an independent baseline.
 src=replace(src,'/stable/native-v1/";','/stable/native-v2/";')
 src=replace(src,'    string betaBackup=Path.Combine(parent,"previous-beta-backup");','    if(installed)Require(!File.Exists(Path.Combine(parent,MigPending))&&!Directory.Exists(Path.Combine(parent,MigPending)),"설치 전환이 중단되었습니다. 압축을 푼 새 Setup.exe를 다시 실행하세요.");\n    if(!installed){if(MigExternalInstall(parent,root,package))return 0;}\n    if(installed)MigVerifyOrigin(root,PublisherKey);\n    string betaBackup=Path.Combine(parent,"previous-beta-backup");')

@@ -35,16 +35,25 @@
   string current=Path.Combine(root,"Setup.exe"),copy=Path.Combine(dir,"Setup.exe"),ticket=Path.Combine(dir,"ticket.json");
   // Source executable is accepted only after full snapshot validation by the caller.
   Plain(current);string expected=Hash(current);File.Copy(current,copy);MigRequireHash(copy,expected);
-  using(var own=Process.GetCurrentProcess()){
-   MigWrite(ticket,JsonBytes(new Dictionary<string,object>{{"schema",1},{"parentPid",own.Id},{"parentTicks",own.StartTime.ToUniversalTime().Ticks.ToString()},{"mode",mode},{"sha256",expected}}));
+  byte[] ticketBytes;using(var own=Process.GetCurrentProcess()){
+   ticketBytes=JsonBytes(new Dictionary<string,object>{{"schema",1},{"parentPid",own.Id},{"parentTicks",own.StartTime.ToUniversalTime().Ticks.ToString()},{"mode",mode},{"sha256",expected}});
   }
+  IntPtr job=CreateJobObject(IntPtr.Zero,null);Require(job!=IntPtr.Zero,"Update host job failed");
   try{
+   var limits=new Extended();limits.Basic.Flags=0x2000;
+   Require(SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(Extended))),"Update host job limits");
    var info=new ProcessStartInfo(copy,ci?"--ci-native-v2-host":V2HostSwitch){UseShellExecute=false,WorkingDirectory=root};
    using(var child=Process.Start(info)){
     Require(child!=null,"Update host start failed");
-    child.WaitForExit();return child.ExitCode;
+    try{
+     Require(AssignProcessToJobObject(job,child.Handle),"Update host job assignment");
+     // Child cannot begin mutating files until the owner has assigned its kill-on-close job.
+     MigWrite(ticket,ticketBytes);
+     child.WaitForExit();return child.ExitCode;
+    }finally{if(!child.HasExited){child.Kill();child.WaitForExit(5000);}}
    }
   }finally{
+   CloseHandle(job);
    // No recursive cleanup and no data deletion.
    if(File.Exists(ticket)){Plain(ticket);File.Delete(ticket);}
    if(File.Exists(copy)){Plain(copy);File.Delete(copy);}
@@ -55,7 +64,9 @@
   string exe=Path.GetFullPath(Application.ExecutablePath),dir=Path.GetDirectoryName(exe),parent=Path.GetDirectoryName(root);
   Require(Path.GetFileName(exe)=="Setup.exe"&&Regex.IsMatch(Path.GetFileName(dir),@"\A[a-f0-9]{32}\z")&&SamePath(Path.GetDirectoryName(dir),Path.Combine(parent,V2WorkerRoot)),"Unexpected update host path");
   Plain(dir);Plain(Path.GetDirectoryName(dir));Plain(exe);
-  var t=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(MigRead(Path.Combine(dir,"ticket.json"),8192)));
+  string ticket=Path.Combine(dir,"ticket.json");var deadline=Stopwatch.StartNew();
+  while(!File.Exists(ticket)&&deadline.ElapsedMilliseconds<5000)Thread.Sleep(20);
+  var t=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(MigRead(ticket,8192)));
   Require(t!=null&&t.Count==5&&Convert.ToInt32(t["schema"])==1,"Update host ticket");
   string mode=Text(t,"mode");Require(mode=="normal"||mode=="manual"||mode=="accept"||mode=="skip","Unknown update host action");
   var trust=V2TrustRoot(root,key);string boot=bootstrapOverride??Path.Combine(root,V2BootstrapName);
