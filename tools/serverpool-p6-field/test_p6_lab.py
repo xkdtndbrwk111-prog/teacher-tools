@@ -7,6 +7,8 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(p.alias("Pixel"),"pixel1")
         self.assertEqual(p.alias("SM-F731N"),"flip5")
         self.assertEqual(p.alias("SM-S931N"),"s25")
+        self.assertEqual(p.alias("SM_F731N"),"flip5")
+        self.assertEqual(p.alias("SM_S931N"),"s25")
         self.assertIsNone(p.alias("Pixel 8"))
         for addr in ("192.168.1.2","10.1.2.3","172.16.1.2"):self.assertTrue(p.private_ipv4(addr))
         for addr in ("127.0.0.1","0.0.0.0","172.32.1.2","8.8.8.8","localhost"):self.assertFalse(p.private_ipv4(addr))

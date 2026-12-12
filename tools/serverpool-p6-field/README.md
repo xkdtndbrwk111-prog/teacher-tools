@@ -2,7 +2,7 @@
 시험 전용. P5 원본 후보 ab27977c / 게임 9bdc8aee / Board 후보와 독립. 기존 앱, 데이터, ADB 전체 설정, LAN 게임 관리 포트에 손대지 않는다. **기기 연결과 상태 확인, 실제 Wi-Fi HTTP/터치 시험만 자동화**하며, P5 실제 예약기·게임 연결을 대체하지 않는다.
 
 ## 0. 준비
-Windows PC에 Python 3.9+와 adb(platform-tools)가 있어야 한다. USB 디버깅을 각 폰에서 사용자 승인한다. 기존 실행 중인 시험과 겹치지 않는 시간에 수행한다. 데스크톱(유선)과 노트북(Wi-Fi)의 IPv4 주소 및 동일 공유기 여부를 확인한다. iPad Pro 11형 4세대, iPad Pro 10.5형은 Safari 사용. 학교망과 별도 결과 기록. 기종 이름 감지: Pixel / SM-F731* / SM-S931*. 실제 model 값이 다르면 도구가 HOLD; 코드에서 별칭 확인 후 수정한다.
+Windows PC에 Python 3.9+와 adb(platform-tools)가 있어야 한다. USB 디버깅을 각 폰에서 사용자 승인한다. 기존 실행 중인 시험과 겹치지 않는 시간에 수행한다. 데스크톱(유선)과 노트북(Wi-Fi)의 IPv4 주소 및 동일 공유기 여부를 확인한다. iPad Pro 11형 4세대, iPad Pro 10.5형은 Safari 사용. 학교망과 별도 결과 기록. 기종 이름 감지: Pixel / SM-F731* / SM-S931* (밑줄 형식 SM_F731N / SM_S931N도 지원). 실제 model 값이 다르면 도구가 HOLD; 코드에서 별칭 확인 후 수정한다.
 
 ## 1. 읽기 전용 점검 (세 폰 모두 ADB device)
 ```powershell

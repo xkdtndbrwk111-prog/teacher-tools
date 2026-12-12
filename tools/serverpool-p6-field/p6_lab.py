@@ -25,7 +25,7 @@ def safe_shell(adb, serial, command):
     except (RuntimeError, OSError, subprocess.TimeoutExpired): return None
 
 def alias(model):
-    m = (model or "").lower()
+    m = (model or "").strip().lower().replace("_", "-")
     if m == "pixel" or m == "pixel 1": return "pixel1"
     if "sm-f731" in m or "flip5" in m or "flip 5" in m: return "flip5"
     if "sm-s931" in m or m in ("galaxy s25","s25"): return "s25"
