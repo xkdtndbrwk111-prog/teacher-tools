@@ -1,0 +1,159 @@
+{"at":"2026-12-12T01:49:35.338Z","type":"authenticated","auth_ms":133.251,"status":"authenticated","source":"S25 candidate Go core over Wi-Fi; in-memory Node registry"}
+{"at":"2026-12-12T01:49:38.485Z","type":"screen_off_begin","awake":false,"soak_seconds":600}
+{"at":"2026-12-12T01:49:38.621Z","type":"soak_renewal","auth_ms":135.698,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:49:38.741Z","type":"cpu_sample","cpu_one_core_percent":null}
+{"at":"2026-12-12T01:49:38.869Z","type":"sample","values":["alive","VmRSS:\t    9776 kB","Threads:\t6","9.31 9.60 9.78 1/9332 17737","MemTotal:       11379964 kB","MemFree:         1172968 kB","MemAvailable:    5691716 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 261","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:49:43.957Z","type":"soak_renewal","auth_ms":87.223,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:49:49.087Z","type":"soak_renewal","auth_ms":127.485,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:49:54.186Z","type":"soak_renewal","auth_ms":98.104,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:49:59.307Z","type":"soak_renewal","auth_ms":119.599,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:04.423Z","type":"soak_renewal","auth_ms":112.997,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:09.541Z","type":"soak_renewal","auth_ms":116.977,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:09.669Z","type":"cpu_sample","cpu_one_core_percent":0.6142903330100169}
+{"at":"2026-12-12T01:50:09.765Z","type":"sample","values":["alive","VmRSS:\t   10464 kB","Threads:\t6","9.25 9.56 9.76 1/9328 17785","MemTotal:       11379964 kB","MemFree:         1110144 kB","MemAvailable:    5653732 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 259","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:50:14.867Z","type":"soak_renewal","auth_ms":100.185,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:19.994Z","type":"soak_renewal","auth_ms":125.727,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:25.028Z","type":"soak_renewal","auth_ms":31.816,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:30.145Z","type":"soak_renewal","auth_ms":114.773,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:35.444Z","type":"soak_renewal","auth_ms":297.749,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:40.571Z","type":"soak_renewal","auth_ms":126.104,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:40.710Z","type":"cpu_sample","cpu_one_core_percent":0.5154639175257587}
+{"at":"2026-12-12T01:50:40.823Z","type":"sample","values":["alive","VmRSS:\t   10616 kB","Threads:\t6","9.31 9.54 9.75 1/9588 18368","MemTotal:       11379964 kB","MemFree:          936288 kB","MemAvailable:    5407328 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 258","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:50:45.918Z","type":"soak_renewal","auth_ms":93.469,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:51.019Z","type":"soak_renewal","auth_ms":100.205,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:50:56.166Z","type":"soak_renewal","auth_ms":145.196,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:01.316Z","type":"soak_renewal","auth_ms":147.939,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:06.527Z","type":"soak_renewal","auth_ms":209.603,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:11.647Z","type":"soak_renewal","auth_ms":119.364,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:11.759Z","type":"cpu_sample","cpu_one_core_percent":0.6441223832528331}
+{"at":"2026-12-12T01:51:11.876Z","type":"sample","values":["alive","VmRSS:\t   10720 kB","Threads:\t6","9.26 9.51 9.73 1/9591 18485","MemTotal:       11379964 kB","MemFree:          912388 kB","MemAvailable:    5391768 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 258","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:51:17.062Z","type":"soak_renewal","auth_ms":184.125,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:22.200Z","type":"soak_renewal","auth_ms":137.015,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:27.485Z","type":"soak_renewal","auth_ms":283.152,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:32.619Z","type":"soak_renewal","auth_ms":131.187,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:37.658Z","type":"soak_renewal","auth_ms":36.748,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:42.738Z","type":"soak_renewal","auth_ms":78.624,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:42.855Z","type":"cpu_sample","cpu_one_core_percent":0.6430868167202873}
+{"at":"2026-12-12T01:51:42.972Z","type":"sample","values":["alive","VmRSS:\t   10848 kB","Threads:\t6","9.38 9.51 9.72 1/9581 18588","MemTotal:       11379964 kB","MemFree:          875720 kB","MemAvailable:    5361780 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 257","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:51:48.142Z","type":"soak_renewal","auth_ms":168.204,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:53.367Z","type":"soak_renewal","auth_ms":223.197,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:51:58.507Z","type":"soak_renewal","auth_ms":138.92,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:03.692Z","type":"soak_renewal","auth_ms":183.489,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:08.861Z","type":"soak_renewal","auth_ms":166.715,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:13.960Z","type":"soak_renewal","auth_ms":96.218,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:14.085Z","type":"cpu_sample","cpu_one_core_percent":0.6404098623118886}
+{"at":"2026-12-12T01:52:14.186Z","type":"sample","values":["alive","VmRSS:\t   10948 kB","Threads:\t6","9.23 9.46 9.70 1/9584 18686","MemTotal:       11379964 kB","MemFree:          844304 kB","MemAvailable:    5334224 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 256","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:52:19.309Z","type":"soak_renewal","auth_ms":120.949,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:24.401Z","type":"soak_renewal","auth_ms":90.915,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:29.625Z","type":"soak_renewal","auth_ms":222.19,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:34.686Z","type":"soak_renewal","auth_ms":59.347,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:39.766Z","type":"soak_renewal","auth_ms":78.583,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:44.936Z","type":"soak_renewal","auth_ms":168.304,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:45.076Z","type":"cpu_sample","cpu_one_core_percent":0.613101000322653}
+{"at":"2026-12-12T01:52:45.190Z","type":"sample","values":["alive","VmRSS:\t   11036 kB","Threads:\t6","9.14 9.41 9.67 2/9585 18773","MemTotal:       11379964 kB","MemFree:          798516 kB","MemAvailable:    5294088 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 254","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:52:50.376Z","type":"soak_renewal","auth_ms":184.203,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:52:55.567Z","type":"soak_renewal","auth_ms":189.841,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:00.933Z","type":"soak_renewal","auth_ms":364.03,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:06.130Z","type":"soak_renewal","auth_ms":194.504,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:11.649Z","type":"soak_renewal","auth_ms":517.159,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:16.754Z","type":"soak_renewal","auth_ms":102.427,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:16.883Z","type":"cpu_sample","cpu_one_core_percent":0.5660377358490696}
+{"at":"2026-12-12T01:53:16.992Z","type":"sample","values":["alive","VmRSS:\t   11088 kB","Threads:\t6","9.28 9.43 9.67 1/9827 19172","MemTotal:       11379964 kB","MemFree:          433448 kB","MemAvailable:    5109024 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 255","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:53:22.150Z","type":"soak_renewal","auth_ms":155.66,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:27.283Z","type":"soak_renewal","auth_ms":132.442,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:32.397Z","type":"soak_renewal","auth_ms":111.15,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:37.537Z","type":"soak_renewal","auth_ms":138.215,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:42.601Z","type":"soak_renewal","auth_ms":63.009,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:47.767Z","type":"soak_renewal","auth_ms":162.695,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:47.907Z","type":"cpu_sample","cpu_one_core_percent":0.45117628101838625}
+{"at":"2026-12-12T01:53:48.017Z","type":"sample","values":["alive","VmRSS:\t    6204 kB","Threads:\t6","9.61 9.50 9.68 1/9689 20009","MemTotal:       11379964 kB","MemFree:          491468 kB","MemAvailable:    2866176 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 256","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:53:53.083Z","type":"soak_renewal","auth_ms":64.275,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:53:58.207Z","type":"soak_renewal","auth_ms":122.195,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:03.322Z","type":"soak_renewal","auth_ms":113.266,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:08.553Z","type":"soak_renewal","auth_ms":229.561,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:13.671Z","type":"soak_renewal","auth_ms":116.676,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:18.811Z","type":"soak_renewal","auth_ms":138.013,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:18.949Z","type":"cpu_sample","cpu_one_core_percent":0.6443298969071983}
+{"at":"2026-12-12T01:54:19.062Z","type":"sample","values":["alive","VmRSS:\t    6452 kB","Threads:\t6","9.90 9.58 9.70 1/9630 20084","MemTotal:       11379964 kB","MemFree:          691988 kB","MemAvailable:    5204144 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 259","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:54:24.239Z","type":"soak_renewal","auth_ms":174.232,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:29.337Z","type":"soak_renewal","auth_ms":96.371,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:34.503Z","type":"soak_renewal","auth_ms":165.071,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:39.575Z","type":"soak_renewal","auth_ms":70.483,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:44.776Z","type":"soak_renewal","auth_ms":199.365,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:49.924Z","type":"soak_renewal","auth_ms":146.205,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:54:50.054Z","type":"cpu_sample","cpu_one_core_percent":0.6430868167202121}
+{"at":"2026-12-12T01:54:50.174Z","type":"sample","values":["alive","VmRSS:\t    6588 kB","Threads:\t6","9.93 9.63 9.72 1/9574 20134","MemTotal:       11379964 kB","MemFree:          667088 kB","MemAvailable:    5166568 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 257","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:54:55.346Z","type":"soak_renewal","auth_ms":170.41,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:00.640Z","type":"soak_renewal","auth_ms":291.084,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:05.782Z","type":"soak_renewal","auth_ms":139.778,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:10.906Z","type":"soak_renewal","auth_ms":123.073,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:16.111Z","type":"soak_renewal","auth_ms":203.101,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:21.273Z","type":"soak_renewal","auth_ms":159.684,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:21.391Z","type":"cpu_sample","cpu_one_core_percent":0.6062539885130795}
+{"at":"2026-12-12T01:55:21.512Z","type":"sample","values":["alive","VmRSS:\t    6700 kB","Threads:\t6","9.83 9.65 9.72 11/9581 20214","MemTotal:       11379964 kB","MemFree:          656196 kB","MemAvailable:    5167404 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 256","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:55:26.680Z","type":"soak_renewal","auth_ms":165.608,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:31.798Z","type":"soak_renewal","auth_ms":115.475,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:36.939Z","type":"soak_renewal","auth_ms":139.192,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:42.032Z","type":"soak_renewal","auth_ms":90.574,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:47.187Z","type":"soak_renewal","auth_ms":152.85,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:52.288Z","type":"soak_renewal","auth_ms":100.299,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:55:52.420Z","type":"cpu_sample","cpu_one_core_percent":0.6445375443119804}
+{"at":"2026-12-12T01:55:52.548Z","type":"sample","values":["alive","VmRSS:\t    6808 kB","Threads:\t6","9.50 9.59 9.70 2/9585 20271","MemTotal:       11379964 kB","MemFree:          641052 kB","MemAvailable:    5156344 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 255","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:55:57.709Z","type":"soak_renewal","auth_ms":159.651,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:02.808Z","type":"soak_renewal","auth_ms":95.825,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:07.942Z","type":"soak_renewal","auth_ms":133.287,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:13.062Z","type":"soak_renewal","auth_ms":117.381,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:18.184Z","type":"soak_renewal","auth_ms":121.365,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:23.267Z","type":"soak_renewal","auth_ms":81.921,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:23.363Z","type":"cpu_sample","cpu_one_core_percent":0.5171299288946567}
+{"at":"2026-12-12T01:56:23.465Z","type":"sample","values":["alive","VmRSS:\t    6888 kB","Threads:\t6","10.43 9.76 9.75 31/9978 20896","MemTotal:       11379964 kB","MemFree:          278836 kB","MemAvailable:    4876380 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 254","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:56:28.626Z","type":"soak_renewal","auth_ms":159.096,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:33.751Z","type":"soak_renewal","auth_ms":123.236,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:38.902Z","type":"soak_renewal","auth_ms":148.576,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:43.986Z","type":"soak_renewal","auth_ms":82.272,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:49.111Z","type":"soak_renewal","auth_ms":122.546,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:54.240Z","type":"soak_renewal","auth_ms":126.983,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:56:54.368Z","type":"cpu_sample","cpu_one_core_percent":0.5482102547564941}
+{"at":"2026-12-12T01:56:54.486Z","type":"sample","values":["alive","VmRSS:\t    6940 kB","Threads:\t6","9.93 9.70 9.73 2/10304 21631","MemTotal:       11379964 kB","MemFree:          447640 kB","MemAvailable:    4767632 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 256","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:56:59.561Z","type":"soak_renewal","auth_ms":73.376,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:04.682Z","type":"soak_renewal","auth_ms":119.61,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:09.814Z","type":"soak_renewal","auth_ms":130.869,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:14.918Z","type":"soak_renewal","auth_ms":101.117,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:20.058Z","type":"soak_renewal","auth_ms":138.448,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:25.180Z","type":"soak_renewal","auth_ms":118.977,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:25.305Z","type":"cpu_sample","cpu_one_core_percent":0.6140917905624048}
+{"at":"2026-12-12T01:57:25.430Z","type":"sample","values":["alive","VmRSS:\t    6964 kB","Threads:\t6","9.63 9.65 9.71 1/10238 21718","MemTotal:       11379964 kB","MemFree:          422132 kB","MemAvailable:    4751048 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 256","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:57:30.585Z","type":"soak_renewal","auth_ms":152.831,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:35.729Z","type":"soak_renewal","auth_ms":141.49,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:40.845Z","type":"soak_renewal","auth_ms":114.317,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:45.992Z","type":"soak_renewal","auth_ms":143.999,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:51.063Z","type":"soak_renewal","auth_ms":68.843,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:56.185Z","type":"soak_renewal","auth_ms":120.952,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:57:56.321Z","type":"cpu_sample","cpu_one_core_percent":0.6449532408899931}
+{"at":"2026-12-12T01:57:56.429Z","type":"sample","values":["alive","VmRSS:\t    7040 kB","Threads:\t6","9.35 9.58 9.69 2/10217 21759","MemTotal:       11379964 kB","MemFree:          417052 kB","MemAvailable:    4765120 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 254","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:58:01.506Z","type":"soak_renewal","auth_ms":74.998,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:06.634Z","type":"soak_renewal","auth_ms":126.227,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:11.789Z","type":"soak_renewal","auth_ms":152.911,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:16.893Z","type":"soak_renewal","auth_ms":101.937,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:21.994Z","type":"soak_renewal","auth_ms":100.113,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:27.220Z","type":"soak_renewal","auth_ms":223.89,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:27.359Z","type":"cpu_sample","cpu_one_core_percent":0.6443298969072739}
+{"at":"2026-12-12T01:58:27.477Z","type":"sample","values":["alive","VmRSS:\t    7160 kB","Threads:\t6","9.21 9.52 9.66 1/10215 21794","MemTotal:       11379964 kB","MemFree:          386384 kB","MemAvailable:    4734996 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 253","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:58:32.743Z","type":"soak_renewal","auth_ms":263.539,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:37.881Z","type":"soak_renewal","auth_ms":136.448,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:43.132Z","type":"soak_renewal","auth_ms":249.715,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:48.209Z","type":"soak_renewal","auth_ms":73.952,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:53.318Z","type":"soak_renewal","auth_ms":107.187,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:58.471Z","type":"soak_renewal","auth_ms":151.894,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:58:58.609Z","type":"cpu_sample","cpu_one_core_percent":0.64}
+{"at":"2026-12-12T01:58:58.713Z","type":"sample","values":["alive","VmRSS:\t    7196 kB","Threads:\t6","9.34 9.52 9.66 1/10263 22011","MemTotal:       11379964 kB","MemFree:          444864 kB","MemAvailable:    4722940 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 253","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:59:03.870Z","type":"soak_renewal","auth_ms":155.196,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:59:08.985Z","type":"soak_renewal","auth_ms":112.925,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:59:14.119Z","type":"soak_renewal","auth_ms":131.248,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:59:19.217Z","type":"soak_renewal","auth_ms":96.441,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:59:24.253Z","type":"soak_renewal","auth_ms":33.771,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:59:29.390Z","type":"soak_renewal","auth_ms":135.182,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:59:29.527Z","type":"cpu_sample","cpu_one_core_percent":0.5174644243207963}
+{"at":"2026-12-12T01:59:29.652Z","type":"sample","values":["alive","VmRSS:\t    4224 kB","Threads:\t6","9.65 9.57 9.67 1/9810 22467","MemTotal:       11379964 kB","MemFree:         1755352 kB","MemAvailable:    3203656 kB","  AC powered: false","  USB powered: true","  Wireless powered: false","  status: 4","  level: 89","  temperature: 252","  mWakefulness=Dozing"]}
+{"at":"2026-12-12T01:59:34.814Z","type":"soak_renewal","auth_ms":160.175,"error":null,"status":"authenticated"}
+{"at":"2026-12-12T01:59:38.486Z","type":"soak_complete","ok":116,"failed":0,"status":"authenticated","qualification_granted":false}

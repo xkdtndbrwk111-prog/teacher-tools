@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {renderPoolPanel,refreshPoolPanel} from './p2-board-panel.mjs';
+function fake(){const doc={createElement(tag){return {tag,textContent:'',children:[],append(x){this.children.push(x);}};}};return {ownerDocument:doc,children:[],replaceChildren(...c){this.children=c;}};}
+test('board panel shows available only when bridge provides qualified count',()=>{const r=fake();renderPoolPanel(r,{servers:[{id:'test',status:'authenticated',available:null}]});assert.match(r.children[1].children[0].textContent,/가용 인원 미검증/);renderPoolPanel(r,{servers:[{id:'test',status:'authenticated',available:4}]});assert.match(r.children[1].children[0].textContent,/가용 4석/);});
+test('unavailable bridge fails visibly',async()=>{const r=fake();await refreshPoolPanel(r,async()=>{throw Error('offline');});assert.match(r.children[0].textContent,/불러올 수 없습니다/);});

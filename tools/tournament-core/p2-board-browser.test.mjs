@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {makeBoardStatusReader} from './p2-board-browser.mjs';
+test('board reader requires an explicit candidate bridge and rejects invalid responses',async()=>{assert.throws(()=>makeBoardStatusReader({}));const x=makeBoardStatusReader({fetchStatus:async()=>({kind:'candidate-only',servers:[]})});assert.deepEqual(await x.readStatus(),{kind:'candidate-only',servers:[]});const y=makeBoardStatusReader({fetchStatus:async()=>({servers:[]})});await assert.rejects(y.readStatus());});
