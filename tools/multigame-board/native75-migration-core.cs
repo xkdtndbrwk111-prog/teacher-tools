@@ -21,9 +21,7 @@
  }
  static void MigRequireHash(string path,string hash){Plain(path);Require(Hash(path)==hash,"Migration digest mismatch: "+Path.GetFileName(path));}
  static void MigVerifyOrigin(string root,string key){
-  var d=MigDocument(Path.Combine(root,MigOrigin),key);
-  MigRequireHash(Path.Combine(root,"manifest.json"),Text(d,"manifestSha256"));
-  MigRequireHash(Path.Combine(root,"Setup.exe"),Text(d,"setupSha256"));
+  V2VerifyCurrent(root,key);
  }
  static string MigCurrent(string root,Manifest baseline,string key){
   var paths=new List<string>();foreach(Entry e in baseline.Files){
@@ -87,6 +85,7 @@
   File.Copy(Path.Combine(package,"manifest.json"),Path.Combine(stage,"manifest.json"));
   File.Copy(Path.Combine(package,"Setup.exe"),Path.Combine(stage,"Setup.exe"));
   File.Copy(Path.Combine(package,"migration-signed.json"),Path.Combine(stage,MigOrigin));
+  File.Copy(Path.Combine(stage,"Setup.exe"),Path.Combine(stage,V2BootstrapName));
   // Revalidate the copied signed envelope, manifest and executable bytes, not the source path.
   MigVerifyOrigin(stage,targetKey);
   MigRequireHash(Path.Combine(stage,"manifest.json"),Text(d,"manifestSha256"));MigRequireHash(Path.Combine(stage,"Setup.exe"),Text(d,"setupSha256"));
@@ -123,6 +122,6 @@
   if(Hash(Path.Combine(root,"manifest.json"))==Text(d,"manifestSha256")){MigVerifyOrigin(root,PublisherKey);return false;}
   MigVerifySource(root,package,d,PublisherKey);
   if(MessageBox.Show("호자보드를 새 실행 방식으로 한 번 전환합니다.\n교실 자료와 설정을 보존하고 이전 설치를 백업합니다.\n전환할까요?","호자보드 1.66.75 설치 전환",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return true;
-  MigApply(parent,root,package,PublisherKey,PublisherKey,commit=>Run(root,false,"wallpaper",commit));
+  MigApply(parent,root,package,PublisherKey,PublisherKey,commit=>Run(root,false,"wallpaper",()=>{commit();V2RefreshShortcuts(root);}));
   return true;
  }

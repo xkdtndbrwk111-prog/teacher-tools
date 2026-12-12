@@ -6,6 +6,7 @@ on:
       - 'tools/multigame-board/native75-migration-test.cs'
       - 'tools/multigame-board/native75-migration-core.cs'
       - 'tools/multigame-board/native75-v2-transaction-test.cs'
+      - 'tools/multigame-board/native75-v2-host.cs'
       - 'tools/multigame-board/patch-native75-migration.py'
       - 'tools/multigame-board/prepare-native75-migration.py'
       - '.github/workflows/native75-migration-test.yml'
