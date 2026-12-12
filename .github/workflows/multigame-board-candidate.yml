@@ -65,14 +65,16 @@ jobs:
       - name: Build isolated native direct bridge
         shell: pwsh
         run: |
-          python tools/multigame-board/patch-native.py native-source/tools/webview-lab/native-read-server.cs "$env:RUNNER_TEMP/native-direct.cs"
+          $source=Join-Path $env:RUNNER_TEMP "native-direct.cs"
+          $exe=Join-Path $env:RUNNER_TEMP "HOJA-Native-Direct-TEST.exe"
+          python tools/multigame-board/patch-native.py native-source/tools/webview-lab/native-read-server.cs $source
           if($LASTEXITCODE -ne 0){throw 'patch failed'}
           $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /define:HOJA_MULTIGAME_TEST "/out:$env:RUNNER_TEMP/HOJA-Native-Direct-TEST.exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$env:RUNNER_TEMP/native-direct.cs"
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /define:HOJA_MULTIGAME_TEST "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll $source
           if($LASTEXITCODE -ne 0){throw 'compile failed'}
           python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip "$env:RUNNER_TEMP/hoja-board-preview"
           if($LASTEXITCODE -ne 0){throw 'preview failed'}
-          $env:HOJA_NATIVE_EXE="$env:RUNNER_TEMP/HOJA-Native-Direct-TEST.exe"
+          $env:HOJA_NATIVE_EXE=$exe
           $env:HOJA_PREVIEW="$env:RUNNER_TEMP/hoja-board-preview/dashboard-preview.html"
           node tools/multigame-board/native-direct-test.cjs
           if($LASTEXITCODE -ne 0){throw 'native direct test failed'}
