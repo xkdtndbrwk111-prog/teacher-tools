@@ -82,7 +82,8 @@ section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
 <p id="version" class="version">설치 파일 배포 상태 확인 중…</p>
 <p id="status" class="state" role="status" aria-live="polite">공식 설치 파일을 확인하고 있습니다.</p>
 <a id="download" class="btn" hidden rel="noopener noreferrer">호자보드 설치파일 내려받기</a>
-<p class="info">Windows 64비트 지원</p>
+<p class="info">Windows 64비트 지원 · 75부터 최초 한 번 수동 설치 후 자동 업데이트</p>
+<p class="info">75는 업데이트 기반판입니다. 호자게임 1.5는 기존 방식으로 실행할 수 있으며, 퍼즐버블 실시간 서버는 연결 준비 중입니다. 74 미만 버전은 먼저 <a href="../stable/native-v1/HOJA-NativeOnly-1.66.74.zip">공식 74 설치판</a>으로 업데이트하세요.</p>
 <details class="details"><summary>설치파일 상세 정보</summary><p id="checksum" class="info" hidden></p></details>
 </section>
 <section class="card" aria-labelledby="install-title">
@@ -145,7 +146,7 @@ section+section{margin-top:24px}.steps{padding-left:21px}.steps li{margin:7px 0}
 <script>
 (async()=>{
 const msg=document.getElementById('status'),version=document.getElementById('version'),link=document.getElementById('download'),checksum=document.getElementById('checksum');
-const base=new URL('../stable/native-v1/',location.href);
+const base=new URL('../stable/native-v2/',location.href);
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 try{
   const read=async name=>{
@@ -160,7 +161,7 @@ try{
   const key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:'uJWav5jiIgqwKanGoBnw1QWyhpxsyjkWu8l2RdlxipSygIpnJk2eWHUT5B88i-3fOAvo72NYaEtNZYLkmCVue0Ex2tzzPa9VAgbMyer0VxG2Mort6P2qGilNu3hX0wgtgUbJC5ee75MOO0bUTUwoZRiSnDoWif5c8JCvM6ALvYskFbVkHjqP9ydpcMGura726q1wLLD7Iw-DtQgWP9g083VN-fhFFd2-z_lfmHkR8ljwkBrFbMwpHnEYU8oblcS0gkq_Es_9pldZ7idrG8iYxiXim68594CZBzvoMo9G5_axig_9A_pxrG23fP7posJBvN7ZF4vKRQqkEp_E1swZ7Q',e:'AQAB',alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
   if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,sig,raw))throw Error('signature');
   const snapshot=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
-  if(snapshot.schema!=='TT-NATIVE-SNAPSHOT-1'||snapshot.channel!=='online-pilot'||snapshot.kernel!==1||snapshot.version!==r.version)throw Error('release mismatch');
+  if(snapshot.schema!=='TT-NATIVE-SNAPSHOT-2'||snapshot.channel!=='native-v2'||snapshot.kernel!==2||snapshot.version!==r.version)throw Error('release mismatch');
   const url=new URL(r.file,base);
   if(url.protocol!=='https:'||url.origin!==location.origin||url.pathname!==base.pathname+r.file)throw Error('download path');
   version.textContent='최신 버전 '+r.version+' · '+(r.bytes/1000000).toFixed(2)+' MB';

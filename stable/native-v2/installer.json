@@ -1,0 +1,9 @@
+{
+  "version": "1.66.75",
+  "file": "HOJA-NativeOnly-1.66.75.zip",
+  "sha256": "25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3",
+  "bytes": 3191065,
+  "scope": "native-v2-foundation",
+  "migration": "manual-once",
+  "puzzleBubbleAvailable": false
+}
