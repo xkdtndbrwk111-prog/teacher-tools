@@ -2,6 +2,11 @@
 from pathlib import Path
 import sys
 root=Path(sys.argv[1])
+# URL.pathname leaves /D:/ on Windows; convert using the standard platform API.
+p=root/"pack-web.mjs";s=p.read_text(encoding="utf-8")
+old="const root=new URL('../../',import.meta.url).pathname,output=new URL('./web/',import.meta.url).pathname;"
+assert s.count(old)==1
+p.write_text("import {fileURLToPath} from 'node:url';\n"+s.replace(old,"const root=fileURLToPath(new URL('../../',import.meta.url)),output=fileURLToPath(new URL('./web/',import.meta.url));"),encoding="utf-8")
 p=root/"host.go";s=p.read_text(encoding="utf-8")
 old='var u syscall.Rusage;syscall.Getrusage(syscall.RUSAGE_SELF,&u);cpu:=float64(u.Utime.Sec+u.Stime.Sec)*1000+float64(u.Utime.Usec+u.Stime.Usec)/1000;'
 assert s.count(old)==1 and s.count(' "syscall"\n')==1

@@ -80,10 +80,10 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'engine bundle failed'}
           npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
           if($LASTEXITCODE -ne 0){throw 'host bundle failed'}
-          node multiplayer/go-engine-probe/pack-web.mjs
-          if($LASTEXITCODE -ne 0){throw 'web pack failed'}
           python ../tools/multigame-board/patch-windows-host.py multiplayer/go-engine-probe
           if($LASTEXITCODE -ne 0){throw 'test portability patch failed'}
+          node multiplayer/go-engine-probe/pack-web.mjs
+          if($LASTEXITCODE -ne 0){throw 'web pack failed'}
           Push-Location multiplayer/go-engine-probe
           try{
             go mod tidy
