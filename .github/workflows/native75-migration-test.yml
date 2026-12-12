@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/multigame-board/native75-migration-test.cs'
       - 'tools/multigame-board/native75-migration-core.cs'
+      - 'tools/multigame-board/native75-v2-transaction-test.cs'
       - 'tools/multigame-board/patch-native75-migration.py'
       - 'tools/multigame-board/prepare-native75-migration.py'
       - '.github/workflows/native75-migration-test.yml'
@@ -44,5 +45,10 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'production candidate compile failed'}
           & $csc @common /define:HOJA_NATIVE_MIGRATION_TEST "/out:$exe" (Join-Path $test 'online-native-start.cs') (Join-Path $test 'native-update-kernel.cs')
           if($LASTEXITCODE -ne 0){throw 'test compile failed'}
-          & $exe --ci-native-migration $work $production
+          $next=Join-Path $env:RUNNER_TEMP 'HOJA-NATIVE-UPDATE-NEXT.exe'
+          $nextMeta=Join-Path $env:RUNNER_TEMP 'next-meta.cs'
+          Set-Content -Path $nextMeta -Value '[assembly:System.Reflection.AssemblyVersion("1.66.76.0")]' -Encoding utf8
+          & $csc @common "/out:$next" (Join-Path $candidate 'online-native-start.cs') (Join-Path $candidate 'native-update-kernel.cs') $nextMeta
+          if($LASTEXITCODE -ne 0){throw 'next launcher compile failed'}
+          & $exe --ci-native-migration $work $production $next
           if($LASTEXITCODE -ne 0){throw 'migration proof failed'}

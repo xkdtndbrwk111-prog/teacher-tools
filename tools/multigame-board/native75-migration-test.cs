@@ -25,7 +25,7 @@
  }
  static int CiNativeMigration(string[] args){
   try{
-   Require(args.Length==3&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI only");
+   Require(args.Length==4&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI only");
    string work=Path.GetFullPath(args[1]),temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
    Require(work.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(work)=="native75-migration-fixture","Fixture root only");
    string root=Path.Combine(work,InstallName);
@@ -65,6 +65,8 @@
      Run(root,true,"wallpaper");
      Require(MigCurrent(backup,old,PublisherKey)=="1.66.74","Original signed backup verification");
      Console.WriteLine("NATIVE75_SIGNED_MIGRATION_FIXTURE_PASS");
+     string replacement=Path.GetFullPath(args[3]);Require(replacement.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(replacement)=="HOJA-NATIVE-UPDATE-NEXT.exe","Next launcher fixture");Plain(replacement);
+     V2Fixture(work,root,replacement,key);
     }
    }
    return 0;
