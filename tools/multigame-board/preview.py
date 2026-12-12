@@ -1,0 +1,22 @@
+"""Patch exact 1.66.74 installed dashboard into a non-installable candidate preview."""
+from pathlib import Path
+import hashlib,zipfile,sys,re
+ROOT=Path(__file__).resolve().parent
+archive=Path(sys.argv[1]);out=Path(sys.argv[2])
+assert hashlib.sha256(archive.read_bytes()).hexdigest()=="cc61be4b49112f66f59c3079a5660e879ba570c6154dcd3f99fecaae05a59123"
+with zipfile.ZipFile(archive) as z:
+    assert z.testzip() is None
+    prefix="payload/local/TeacherToolsLocal/"
+    html=z.read(prefix+"dashboard.html").decode("utf-8-sig")
+    assert html.count('id="openMiniGames"')==1
+    assert "HojaBoardAdmission" not in html
+    sources=[(ROOT/n).read_text(encoding="utf-8") for n in ("board-admission.js","board-panel.js")]
+    assert all("</script" not in s.lower() for s in sources)
+    end=list(re.finditer(r"</body\s*>",html,re.I))
+    assert len(end)==1
+    pos=end[0].start()
+    injected='<script id="hoja-multigame-board-candidate">'+ "\n;\n".join(sources)+"</script>\n"
+    out.mkdir(parents=True,exist_ok=True)
+    (out/"dashboard-preview.html").write_text(html[:pos]+injected+html[pos:],encoding="utf-8")
+    (out/"coins.js").write_bytes(z.read(prefix+"coins.js"))
+print("PASS exact 1.66.74 archive and isolated dashboard preview patch; no installer mutation")

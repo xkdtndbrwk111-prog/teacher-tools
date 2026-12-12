@@ -1,0 +1,21 @@
+name: Multigame board admission candidate
+on:
+  push:
+    branches: ['candidate/multigame-board-20261212']
+permissions:
+  contents: read
+jobs:
+  admission:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/multigame-board/test.cjs tools/tournament-bridge/test.cjs
+      - run: node --check tools/multigame-board/board-panel.js && node --check tools/multigame-board/board-admission.js
+      - run: python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip /tmp/hoja-board-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multigame-board-preview-TEST-ONLY
+          path: /tmp/hoja-board-preview/
