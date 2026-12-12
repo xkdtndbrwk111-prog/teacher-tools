@@ -1,0 +1,56 @@
+name: Native 75 UI packaging rehearsal (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/p6-display-board-20261212']
+    paths:
+      - 'tools/multigame-board/**'
+      - '.github/workflows/native75-ui-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  windows-rehearsal:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify signed 74 base and unsigned 75 UI-only overlay
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'native75-ui-rehearsal'
+          python tools/multigame-board/prepare-native75.py $d
+          if($LASTEXITCODE -ne 0){throw 'prepare failed'}
+          $setup="$d/candidate/Setup.exe"
+          $env:LOCALAPPDATA=Join-Path $d 'fresh-profile'
+          New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
+          $root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative/hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+          function Run-Setup([string]$arguments,[int]$seconds){
+            $proc=Start-Process -FilePath $setup -ArgumentList $arguments -PassThru
+            try{
+              if(!$proc.WaitForExit($seconds*1000)){$proc.Kill();throw "timeout $arguments"}
+              if($proc.ExitCode -ne 0){throw "setup failed $arguments : $($proc.ExitCode)"}
+            }finally{
+              Get-Content "$root/native-start-smoke.result","$root/native-launch.result","$root/native-update-cycle.result","$root/native-update-diagnostic.log" -ErrorAction SilentlyContinue
+              $proc.Dispose()
+            }
+          }
+          Run-Setup '--ci-smoke window' 120
+          Run-Setup '--ci-smoke wallpaper' 120
+          Run-Setup '--ci-update-cycle' 420
+          Write-Output 'NATIVE75_UI_WEBVIEW_INSTALL_UPDATE_REHEARSAL_PASS'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native75-ui-rehearsal-report-NOT-RELEASE
+          path: ${{ runner.temp }}/native75-ui-rehearsal/REHEARSAL-REPORT.json
+          if-no-files-found: error
+          retention-days: 7
