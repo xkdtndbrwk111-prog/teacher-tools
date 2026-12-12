@@ -1,0 +1,103 @@
+name: P6 full board integration (test only)
+on:
+  push:
+    branches: ['candidate/p6-full-board-20261212']
+permissions:
+  contents: read
+jobs:
+  windows-full-board:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 616116fac378054b215f79a40b460cdeb66a494d
+          path: native-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 71b1a4c1c515f8c4533a8010c8e52a52f46d8b89
+          path: game-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e0aeb80bd38b47b11916b95c0b6a45ce9bc7f47b
+          path: pool-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build pinned canonical game host for Windows test
+        working-directory: game-source
+        shell: pwsh
+        run: |
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'engine bundle failed'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'host bundle failed'}
+          python ../tools/multigame-board/patch-windows-host.py multiplayer/go-engine-probe
+          if($LASTEXITCODE -ne 0){throw 'test portability patch failed'}
+          node multiplayer/go-engine-probe/pack-web.mjs
+          if($LASTEXITCODE -ne 0){throw 'web pack failed'}
+          Push-Location multiplayer/go-engine-probe
+          try{
+            go mod tidy
+            if($LASTEXITCODE -ne 0){throw 'go mod failed'}
+            go mod verify
+            if($LASTEXITCODE -ne 0){throw 'go verify failed'}
+            go build -trimpath -o (Join-Path $env:RUNNER_TEMP 'hoja-go-host-TEST.exe') .
+            if($LASTEXITCODE -ne 0){throw 'go build failed'}
+          }finally{Pop-Location}
+      - name: Build isolated native direct bridge
+        shell: pwsh
+        run: |
+          $source=Join-Path $env:RUNNER_TEMP "native-direct.cs"
+          $exe=Join-Path $env:RUNNER_TEMP "HOJA-Native-Direct-TEST.exe"
+          python tools/multigame-board/patch-native.py native-source/tools/webview-lab/native-read-server.cs $source
+          if($LASTEXITCODE -ne 0){throw 'patch failed'}
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /define:HOJA_MULTIGAME_TEST "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll $source
+          if($LASTEXITCODE -ne 0){throw 'compile failed'}
+          python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip "$env:RUNNER_TEMP/hoja-board-preview"
+          if($LASTEXITCODE -ne 0){throw 'preview failed'}
+          $env:HOJA_NATIVE_EXE=$exe
+          $env:HOJA_PREVIEW="$env:RUNNER_TEMP/hoja-board-preview/dashboard-preview.html"
+          node tools/multigame-board/native-direct-test.cjs
+          if($LASTEXITCODE -ne 0){throw 'native direct test failed'}
+      - name: Build pinned P5 and controller on Windows (CI portability only)
+        shell: pwsh
+        run: |
+          python tools/multigame-board/patch-windows-p5.py pool-source/tools/serverpool-p5
+          if($LASTEXITCODE -ne 0){throw 'P5 portability patch failed'}
+          Push-Location pool-source/tools/serverpool-p5
+          try{
+            go build -trimpath -o (Join-Path $env:RUNNER_TEMP 'p5-TEST.exe') .
+            if($LASTEXITCODE -ne 0){throw 'P5 build failed'}
+            go build -trimpath -o (Join-Path $env:RUNNER_TEMP 'p6bridge-TEST.exe') ./cmd/p6bridge
+            if($LASTEXITCODE -ne 0){throw 'bridge build failed'}
+          }finally{Pop-Location}
+      - name: Actual Edge board and full independent process chain
+        shell: pwsh
+        run: |
+          $dep=Join-Path $env:RUNNER_TEMP 'hoja-ws-fixture'
+          npm install --prefix $dep --no-save --ignore-scripts ws@8.18.3 playwright@1.56.1
+          if($LASTEXITCODE -ne 0){throw 'test deps failed'}
+          $env:HOJA_TEST_WS=Join-Path $dep 'node_modules/ws'
+          $env:HOJA_TEST_PLAYWRIGHT=Join-Path $dep 'node_modules/playwright'
+          $env:HOJA_NATIVE_EXE=Join-Path $env:RUNNER_TEMP 'HOJA-Native-Direct-TEST.exe'
+          $env:HOJA_GO_HOST=Join-Path $env:RUNNER_TEMP 'hoja-go-host-TEST.exe'
+          $env:HOJA_P5=Join-Path $env:RUNNER_TEMP 'p5-TEST.exe'
+          $env:HOJA_P6_BRIDGE=Join-Path $env:RUNNER_TEMP 'p6bridge-TEST.exe'
+          $env:HOJA_TEST_COINS=Join-Path $env:RUNNER_TEMP 'hoja-board-preview/coins.js'
+          $env:HOJA_PREVIEW=Join-Path $env:RUNNER_TEMP 'hoja-board-preview/dashboard-preview.html'
+          $env:HOJA_UI_ASSETS=Join-Path $env:RUNNER_TEMP 'hoja-ui-assets'
+          python tools/multigame-board/browser-fixture.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip $env:HOJA_UI_ASSETS
+          if($LASTEXITCODE -ne 0){throw 'UI fixture failed'}
+          node tools/multigame-board/p6-full-board-e2e.cjs
+          if($LASTEXITCODE -ne 0){throw 'full chain failed'}
