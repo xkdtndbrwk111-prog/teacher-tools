@@ -1,0 +1,21 @@
+name: Multigame 76 shared roster and toolbar candidate
+on:
+  push:
+    branches: ['candidate/multigame-76-roster-20261213']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/multigame76/shared-roster.test.cjs
+      - run: node --check tools/multigame76/toolbar.js
+      - run: python3 tools/multigame76/build-preview.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hoja76
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multigame76-preview-NOT-RELEASE
+          path: /tmp/hoja76/
