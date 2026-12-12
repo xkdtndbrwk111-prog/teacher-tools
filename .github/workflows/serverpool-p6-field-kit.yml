@@ -1,0 +1,45 @@
+name: P6 field kit test only
+on:
+  push:
+    branches: ['candidate/serverpool-p6-field-kit-20261212']
+permissions:
+  contents: read
+jobs:
+  python:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v
+        working-directory: tools/serverpool-p6-field
+      - run: python p6_lab.py --help
+        working-directory: tools/serverpool-p6-field
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./...
+        working-directory: tools/serverpool-p6-field/lanprobe
+      - name: Build isolated probe binaries
+        working-directory: tools/serverpool-p6-field/lanprobe
+        run: |
+          mkdir -p "$RUNNER_TEMP/field-kit"
+          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -buildmode=pie -o "$RUNNER_TEMP/field-kit/lanprobe-android-arm64" .
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$RUNNER_TEMP/field-kit/lanprobe-windows-amd64.exe" .
+          cp ../p6_lab.py ../README.md ../RESULT_TEMPLATE.md "$RUNNER_TEMP/field-kit/"
+          cd "$RUNNER_TEMP/field-kit"
+          sha256sum lanprobe-* > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: field-kit-TEST-ONLY
+          path: ${{ runner.temp }}/field-kit/
+          if-no-files-found: error

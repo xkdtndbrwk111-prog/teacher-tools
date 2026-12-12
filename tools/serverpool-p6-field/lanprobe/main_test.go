@@ -1,0 +1,6 @@
+package main
+import("net/http/httptest";"strings";"testing")
+func TestPrivateOnly(t *testing.T){for _,s:=range []string{"10.1.2.3","172.16.0.1","192.168.1.2"}{if !privateIPv4(s){t.Fatal(s)}};for _,s:=range []string{"127.0.0.1","0.0.0.0","8.8.8.8","::1","localhost","169.254.1.1"}{if privateIPv4(s){t.Fatal(s)}}}
+func TestProbeRoutes(t *testing.T){host:="192.168.1.2:28861";token:=strings.Repeat("a",32);h:=handler(host,token,"pixel1");for _,c:=range []struct{method,path,host,origin,site string;status int}{
+ {"GET","/p/"+token,host,"","",200},{"GET","/p/"+token+"/ping?n=1",host,"","same-origin",200},{"GET","/p/wrong",host,"","",404},{"POST","/p/"+token,host,"","",403},{"GET","/p/"+token,"evil.invalid","","",403},{"GET","/p/"+token,host,"https://evil.invalid","",403},{"GET","/p/"+token,host,"","cross-site",403},{"GET","/api/admin/setup",host,"","",404},
+ }{r:=httptest.NewRequest(c.method,"http://"+host+c.path,nil);r.Host=c.host;if c.origin!=""{r.Header.Set("Origin",c.origin)};if c.site!=""{r.Header.Set("Sec-Fetch-Site",c.site)};w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=c.status{t.Fatalf("%s: %d want %d",c.path,w.Code,c.status)};if c.status==200&&strings.Contains(c.path,"/ping")&&w.Body.String()!="P6_OK"{t.Fatal("ping body")};if c.status==200&&w.Header().Get("Cache-Control")!="no-store"{t.Fatal("cache")}}}
