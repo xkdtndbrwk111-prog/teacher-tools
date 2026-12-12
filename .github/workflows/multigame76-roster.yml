@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tools/multigame76/shared-roster.test.cjs
-      - run: node --check tools/multigame76/toolbar.js
+      - run: node --check tools/multigame76/toolbar.js && node --check tools/multigame76/hoja15-host-candidate.js
       - run: python3 tools/multigame76/build-preview.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hoja76
       - uses: actions/upload-artifact@v4
         with:
