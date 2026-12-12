@@ -13,10 +13,39 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tools/multigame-board/test.cjs tools/multigame-board/prize.test.cjs tools/tournament-bridge/test.cjs
-      - run: node --check tools/multigame-board/board-panel.js && node --check tools/multigame-board/board-admission.js && node --check tools/multigame-board/board-prize.js
+      - run: node --check tools/multigame-board/board-panel.js && node --check tools/multigame-board/board-admission.js && node --check tools/multigame-board/board-prize.js && node --check tools/multigame-board/board-control.js
       - run: python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip /tmp/hoja-board-preview
       - run: HOJA_TEST_COINS=/tmp/hoja-board-preview/coins.js node --test tools/multigame-board/prize.test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: multigame-board-preview-TEST-ONLY
           path: /tmp/hoja-board-preview/
+  go-host-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: cc5d7d206b71fc4b2a42036534cbd003365ef70c
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/hoja-go-host .
+        working-directory: game-source/multiplayer/go-engine-probe
+        env:
+          GOTOOLCHAIN: local
+      - run: python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip /tmp/hoja-board-preview
+      - run: HOJA_TEST_COINS=/tmp/hoja-board-preview/coins.js HOJA_GO_HOST=/tmp/hoja-go-host node tools/multigame-board/integration.cjs

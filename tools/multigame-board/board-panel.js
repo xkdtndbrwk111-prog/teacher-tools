@@ -1,7 +1,7 @@
 // Minimal native dashboard candidate. No secret, cloud, or phone URL in board JS.
 // Transport injection is a future authenticated native/main-server bridge; the CI uses a local test proxy.
 (()=>{'use strict';
- const A=window.HojaBoardAdmission,P=window.HojaBoardPrize,anchor=document.getElementById('openMiniGames');if(!A||!anchor||document.getElementById('hojaMultiOpen'))return;
+ const A=window.HojaBoardAdmission,P=window.HojaBoardPrize,B=window.HojaBoardControl,anchor=document.getElementById('openMiniGames');if(!A||!anchor||document.getElementById('hojaMultiOpen'))return;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
  const button=el('button','멀티게임');button.type='button';button.id='hojaMultiOpen';anchor.after(button);
  const d=el('dialog');d.id='hojaMultiDialog';d.style.cssText='width:min(580px,92vw);max-height:90vh;padding:22px;border-radius:12px;background:var(--panel,#fff);color:var(--text-primary,#222);overflow:auto';
@@ -16,20 +16,23 @@
  const start=el('button','경기 개설'),refresh=el('button','명단 새로 고침'),close=el('button','닫기');start.type='submit';start.id='hojaMultiCreate';refresh.type=close.type='button';refresh.id='hojaMultiRefresh';
  const result=el('p');result.id='hojaMultiResult';result.setAttribute('role','status');
  form.append(linked,info,manualName,manualSeats,field('목표 입장 인원 (선택)',target),field('제한 시간 (초)',duration),start,refresh,close);
- const outcome=el('section');outcome.hidden=true;outcome.id='hojaMultiOutcome';const readResult=el('button','경기 결과 확인');readResult.type='button';const resultRows=el('div'),prize=el('button','선택 상품 지급 확정');prize.type='button';prize.hidden=true;outcome.append(readResult,resultRows,prize);d.append(title,sub,msg,form,result,outcome);document.body.append(d);
- let roster=null,busy=false,creation=null,epoch=0,selectedRecord=null,prizeInputs=[],settled=false;
- function update(){use.disabled=busy||!roster;manualName.hidden=manualSeats.hidden=use.checked;start.disabled=busy||!!creation;refresh.disabled=busy||!!creation;readResult.disabled=busy;prize.disabled=busy||settled;info.textContent=roster?roster.label+' · '+roster.rows.length+'명 사용 가능':'연동 명단 없음 · 직접 입장 가능';}
+ const lobby=el('section');lobby.hidden=true;lobby.id='hojaMultiLobby';const phase=el('p'),links=el('div'),joined=el('div'),begin=el('button','경기 시작 (3초 후)'),reload=el('button','입장 현황 확인');begin.type=reload.type='button';begin.id='hojaMultiStart';reload.id='hojaMultiReload';phase.id='hojaMultiPhase';joined.id='hojaMultiJoined';links.id='hojaMultiLinks';lobby.append(el('h3','학생 입장'),phase,links,joined,begin,reload);const outcome=el('section');outcome.hidden=true;outcome.id='hojaMultiOutcome';const readResult=el('button','경기 결과 확인');readResult.type='button';const resultRows=el('div'),prize=el('button','선택 상품 지급 확정');prize.type='button';prize.hidden=true;outcome.append(readResult,resultRows,prize);d.append(title,sub,msg,form,result,lobby,outcome);document.body.append(d);
+ let roster=null,busy=false,creation=null,epoch=0,selectedRecord=null,prizeInputs=[],settled=false,gameTransport=null,lastStatus=null,checking=false,invitesReady=false;
+ function update(){use.disabled=busy||!roster;manualName.hidden=manualSeats.hidden=use.checked;start.disabled=busy||!!creation;refresh.disabled=busy||!!creation;readResult.disabled=busy;begin.disabled=busy||checking||!lastStatus?.admissionOpen||lastStatus?.phase!=='waiting'||lastStatus?.startAt!=null||lastStatus?.roster?.length<2;reload.disabled=busy||checking;prize.disabled=busy||settled;info.textContent=roster?roster.label+' · '+roster.rows.length+'명 사용 가능':'연동 명단 없음 · 직접 입장 가능';}
  async function load(){const e=++epoch;busy=true;roster=null;use.checked=false;update();try{const r=await A.readRoster();if(e!==epoch)return;roster=r;use.checked=!!r;msg.textContent=r?'명단 확인 완료':'명단 없음 · 무료 직접 입장';}catch(err){if(e===epoch)msg.textContent=err.message+' · 직접 입장 가능';}finally{if(e===epoch){busy=false;update();}}}
  use.onchange=update;refresh.onclick=load;
- button.onclick=()=>{if(!d.open)d.showModal();if(!creation&&!busy)void load();};
+ button.onclick=()=>{if(!d.open)d.showModal();if(!creation&&!busy)void load();else if(creation)void checkLobby();};
  close.onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  form.onsubmit=async e=>{e.preventDefault();if(busy||creation)return;busy=true;update();result.textContent='';try{const transport=window.HojaMultigameTransport;
   const created=await A.createMatch({transport,displayedRoster:roster,options:{linked:use.checked,label:name.value,seats:Number(seats.value),expected:target.value===''?null:Number(target.value),durationMs:Number(duration.value)*1000}});
-  creation=created;outcome.hidden=false;result.textContent='경기 개설 완료 · '+(created.localBinding?'학급 명단 연동':'직접 입장')+' · 참가 무료';
+  creation=created;gameTransport=transport;lobby.hidden=false;outcome.hidden=false;form.hidden=true;result.textContent='경기 개설 완료 · '+(created.localBinding?'학급 명단 연동':'직접 입장')+' · 참가 무료';
   // No admission fee or automatic payout. Local mapping stays in this dialog closure.
- }catch(err){result.textContent=err.message;}finally{busy=false;update();}};
+ }catch(err){result.textContent=err.message;}finally{busy=false;update();if(creation)void checkLobby();}};
+ async function checkLobby(){if(!creation||!B||busy||checking||!d.open)return;checking=true;update();try{if(gameTransport!==window.HojaMultigameTransport)throw Error('서버 연결이 변경되었습니다.');const s=await B.status(gameTransport,creation.sessionId);lastStatus=s;phase.textContent=(s.startAt!=null?'시작 예약됨':({waiting:'입장 대기',playing:'경기 중',finished:'경기 종료'}[s.phase]))+' · '+s.roster.length+'명 입장 / '+s.connected+'명 접속';if(!invitesReady){const list=await B.invitations(gameTransport,creation.sessionId);links.replaceChildren();for(const i of list){const a=el('a',i.classLabel+' 입장 링크');a.href=i.url;a.target='_blank';a.rel='noopener noreferrer';const c=el('button','링크 복사');c.type='button';c.onclick=async()=>{try{await navigator.clipboard.writeText(i.url);result.textContent='입장 링크 복사 완료';}catch{result.textContent='링크를 직접 복사하세요.';}};links.append(a,c);}invitesReady=true;}links.hidden=!s.admissionOpen;joined.replaceChildren();for(const p of s.roster){const row=el('div',p.number+'번 '+p.name+(p.connected?'':' (미접속)'));if(s.admissionOpen){const x=el('button','해제');x.type='button';x.onclick=async()=>{if(busy||checking||!confirm(p.number+'번 학생의 입장을 해제할까요?'))return;busy=true;update();try{await B.release(gameTransport,creation.sessionId,p.id);}catch(e){result.textContent=e.message;}finally{busy=false;update();void checkLobby();}};row.append(x);}joined.append(row);}
+ }catch(e){lastStatus=null;phase.textContent=e.message;}finally{checking=false;update();}}
+ reload.onclick=checkLobby;begin.onclick=async()=>{if(busy||checking||!creation)return;busy=true;update();try{await B.start(gameTransport,creation.sessionId);lastStatus=null;result.textContent='경기 시작 요청 완료';}catch(e){result.textContent=e.message;}finally{busy=false;update();void checkLobby();}};setInterval(()=>{if(d.open&&creation)void checkLobby();},1000);
  async function showResult(){if(!creation||busy||!P)return;busy=true;update();result.textContent='';try{
-  const record=await P.latest({transport:window.HojaMultigameTransport,sessionId:creation.sessionId});
+  const record=await P.latest({transport:gameTransport,sessionId:creation.sessionId});
   selectedRecord=record;prizeInputs=[];resultRows.replaceChildren(el('h3',record.round+'라운드 종료'));
   const reasons={'time-limit':'시간 종료 · 승자 미확정','all-eliminated':'전원 탈락','last-player':'최후의 생존자','last-class':'최후의 생존 학급'};resultRows.append(el('p',reasons[record.result.reason]||record.result.reason));
   let names=null,coinEnabled=false;if(creation.localBinding){names=P.mapped(record,creation.localBinding);try{const snap=await window.TTCoins.snapshot(true);coinEnabled=snap.roster.cls===creation.localBinding.classId&&snap.seatRevision===creation.localBinding.revision&&window.TTCoins.stateOf(snap.events,snap.roster.cls).settings.enabled;settled=snap.events.some(e=>e.cls===snap.roster.cls&&e.type==='multigame-prize-settle'&&e.sessionId===creation.sessionId);}catch{}}
@@ -38,7 +41,7 @@
  }catch(err){result.textContent=err.message;selectedRecord=null;prize.hidden=true;}finally{busy=false;update();}}
  readResult.onclick=showResult;
  prize.onclick=async()=>{if(busy||settled||!selectedRecord||!creation?.localBinding)return;const awards=prizeInputs.map(x=>({seatId:x.seatId,amount:Number(x.select.value)})).filter(a=>a.amount>0);if(!awards.length){result.textContent='지급할 상품을 선택하세요.';return;}if(!confirm('이 경기의 최종 상품으로 '+awards.length+'명에게 총 '+awards.reduce((n,a)=>n+a.amount,0)+'코인을 지급할까요? 기존 상한이 적용되며 한 경기당 한 번만 지급합니다.'))return;
-  busy=true;update();try{const auth=window.ttPodo;if(!auth?.hasTeacherPin?.())throw Error('교사 공통 인증번호를 먼저 설정하세요.');const transport=window.HojaMultigameTransport,record=selectedRecord,game=creation;
+  busy=true;update();try{const auth=window.ttPodo;if(!auth?.hasTeacherPin?.())throw Error('교사 공통 인증번호를 먼저 설정하세요.');const transport=gameTransport,record=selectedRecord,game=creation;
    const paid=await P.settle({transport,binding:game.localBinding,selectedRecord:record,awards,authorize:()=>auth.requestCoinAccess(),stillValid:()=>d.open&&creation===game&&window.HojaMultigameTransport===transport});
    settled=true;prize.hidden=true;for(const x of prizeInputs)x.select.disabled=true;result.textContent=(paid.already?'기존 지급 확인':'상품 지급 완료')+' · 실제 지급 '+paid.receipt.results.reduce((n,r)=>n+r.given,0)+'코인';
   }catch(err){result.textContent=err.message;}finally{busy=false;update();}};

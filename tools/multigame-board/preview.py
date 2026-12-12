@@ -10,7 +10,7 @@ with zipfile.ZipFile(archive) as z:
     html=z.read(prefix+"dashboard.html").decode("utf-8-sig")
     assert html.count('id="openMiniGames"')==1
     assert "HojaBoardAdmission" not in html
-    sources=[(ROOT/n).read_text(encoding="utf-8") for n in ("board-admission.js","board-prize.js","board-panel.js")]
+    sources=[(ROOT/n).read_text(encoding="utf-8") for n in ("board-admission.js","board-control.js","board-prize.js","board-panel.js")]
     assert all("</script" not in s.lower() for s in sources)
     end=list(re.finditer(r"</body\s*>",html,re.I))
     assert len(end)==1
