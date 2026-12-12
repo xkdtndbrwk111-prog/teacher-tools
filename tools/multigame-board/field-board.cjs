@@ -26,7 +26,7 @@ async function request(base,p,token,body){
 async function free(port){await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',()=>reject(Error('local port '+port+' already in use; do not stop an existing app automatically')));s.listen({host:'127.0.0.1',port,exclusive:true},()=>s.close(resolve));});}
 async function until(fn,ms=15000){const end=Date.now()+ms;while(Date.now()<end){try{const v=await fn();if(v)return v;}catch{}await wait(150);}fail('service readiness timeout');}
 async function stop(p){if(!p||p.exitCode!==null||p.signalCode!==null)return;await new Promise(resolve=>{p.once('exit',resolve);p.kill();});}
-async function run(c,{headless=false,smoke=false}={}){
+async function run(c,{headless=false,smoke=false,display=null}={}){
  const {chromium}=require(process.env.HOJA_TEST_PLAYWRIGHT||'playwright');
  await free(17451);await free(28781);
  const student='http://'+c.studentEndpoint;
@@ -43,7 +43,7 @@ async function run(c,{headless=false,smoke=false}={}){
  await fsp.writeFile(path.join(root,'seating.json'),JSON.stringify(fixture));
  const C=require(path.join(kit,'assets','coins.js')),ledger=path.join(root,'coins.log');await fsp.writeFile(ledger,JSON.stringify(C.encodeEvent({cls:fixture.classId,type:'setting',enabled:true,cap:5,weeklyOn:false,at:new Date().toISOString()}))+'\n');
  await fsp.writeFile(cfg,JSON.stringify(c),{mode:0o600}); // OS temp profile ACL; never log contents.
- const env={...process.env,HOJA_LAB_ROOT:lab,LOCALAPPDATA:local,HOJA_TEST_GAME_PORT:'28781',HOJA_TEST_GAME_TOKEN:c.boardToken,HOJA_TEST_STUDENT_BASE:student+'/'};
+ const env={...process.env,HOJA_LAB_ROOT:lab,LOCALAPPDATA:local,HOJA_TEST_GAME_PORT:'28781',HOJA_TEST_GAME_TOKEN:c.boardToken,HOJA_TEST_STUDENT_BASE:student+'/',...(display?{HOJA_TEST_DISPLAY_BASE:'https://'+display.endpoint+'/',HOJA_TEST_DISPLAY_TOKEN:display.readToken,HOJA_TEST_DISPLAY_PIN:display.certSha256}:{})};
  let controller=null,board=null,browser=null,page=null,closing=false;
  const start=(exe,args,e)=>spawn(path.join(kit,exe),args,{env:e,stdio:'ignore',windowsHide:true});
  async function controllerUp(){if(controller&&controller.exitCode===null)fail('controller already running');await free(28781);controller=start('p6bridge-TEST.exe',['-listen',bridgeEndpoint,'-config',cfg],process.env);await until(async()=>{if(controller.exitCode!==null)return false;const s=await request('http://'+bridgeEndpoint,'/api/admin/teacher-status',c.boardToken,{});return s.hostBoot===game.hostBoot&&s.studentBase===student+'/';});}
@@ -62,7 +62,7 @@ async function run(c,{headless=false,smoke=false}={}){
  let rl;const interrupt=()=>{rl?.close();cleanup().catch(()=>{console.error('local cleanup incomplete');process.exitCode=1;});};
  process.once('SIGINT',interrupt);process.once('SIGTERM',interrupt);
  try{await controllerUp();await boardUp();console.log('FIELD_BOARD_READY (synthetic seats only, test PIN 4826; no live install touched)');
-  if(smoke){await page.locator('#hojaMultiOpen').evaluate(e=>e.click());await page.waitForFunction(()=>document.querySelector('#hojaMultiStatus')?.textContent.includes('명단 확인 완료'));await boardDown();await boardUp();console.log('FIELD_BOARD_LAUNCHER_SMOKE_PASS');return;}
+  if(smoke){await page.locator('#hojaMultiOpen').evaluate(e=>e.click());await page.waitForFunction(()=>document.querySelector('#hojaMultiStatus')?.textContent.includes('명단 확인 완료'));await boardDown();await boardUp();if(display){await page.locator('#hojaDisplayOpen').click();await page.waitForFunction(()=>document.querySelector('#hojaDisplayStatus')?.textContent==='메인 서버 연결됨');await page.locator('#hojaDisplayClose').click();}console.log('FIELD_BOARD_LAUNCHER_SMOKE_PASS');return;}
   rl=readline.createInterface({input:process.stdin,output:process.stdout});
   console.log('Commands: board-down / board-up / controller-down / controller-up / status / quit');
   while(!closing){const cmd=(await rl.question('p6> ')).trim();if(cmd==='quit')break;
@@ -71,5 +71,5 @@ async function run(c,{headless=false,smoke=false}={}){
  }finally{rl?.close();process.removeListener('SIGINT',interrupt);process.removeListener('SIGTERM',interrupt);await cleanup();}
 }
 if(require.main===module){(async()=>{verify();if(process.argv[2]==='--verify')return;if(process.argv[2]==='--self-test'){const c={p5Endpoint:'127.0.0.1:28880',gameEndpoint:'127.0.0.1:28881',studentEndpoint:'192.168.1.2:28862',p5Token:'a'.repeat(48),gameToken:'b'.repeat(48),boardToken:'c'.repeat(48),reservationId:'d'.repeat(48),serverId:'test'};validate(c);for(const v of ['0.0.0.0:28862','8.8.8.8:28862','192.168.1.02:28862','192.168.1.2:80','192.168.1.2:65536'])assert.throws(()=>validate({...c,studentEndpoint:v}));assert.throws(()=>validate({...c,boardToken:c.gameToken}));assert.throws(()=>validate({...c,p5Endpoint:'127.0.0.1:17451'}));console.log('FIELD_BOARD_CONFIG_TEST_PASS');return;}
- if(process.platform!=='win32')fail('Windows field launcher only');if(!['--config','--smoke'].includes(process.argv[2])||!process.argv[3])fail('use --config PATH outside the kit');const p=path.resolve(process.argv[3]);if(p.startsWith(kit+path.sep))fail('private config must be outside kit');const c=validate(JSON.parse(fs.readFileSync(p,'utf8')));await run(c,{smoke:process.argv[2]==='--smoke',headless:process.argv[2]==='--smoke'});
+ if(process.platform!=='win32')fail('Windows field launcher only');if(!['--config','--smoke'].includes(process.argv[2])||!process.argv[3])fail('use --config PATH outside the kit');const p=path.resolve(process.argv[3]);if(p.startsWith(kit+path.sep))fail('private config must be outside kit');const c=validate(JSON.parse(fs.readFileSync(p,'utf8')));let display=null;if(process.argv[4]){const dp=path.resolve(process.argv[4]);if(dp.startsWith(kit+path.sep))fail('display config must be outside kit');display=JSON.parse(fs.readFileSync(dp,'utf8'));if(Object.keys(display).sort().join(',')!=='certSha256,endpoint,readToken'||!endpoint(display.endpoint,true)||!hex48(display.readToken)||[c.p5Token,c.gameToken,c.boardToken,c.reservationId].includes(display.readToken)||!/^[a-f0-9]{64}$/.test(display.certSha256))fail('invalid display config');}await run(c,{smoke:process.argv[2]==='--smoke',headless:process.argv[2]==='--smoke',display});
  })().catch(()=>{console.error('P6 isolated launcher failed; no credentials printed. Check config, ports, Node 22/Playwright/Edge and private upstreams.');process.exitCode=1;});}

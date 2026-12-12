@@ -18,6 +18,7 @@
   string expected="http://127.0.0.1:"+Port, alternate="http://localhost:"+Port;
   if(!coinWrites||!File.Exists(Path.Combine(labRoot,"multigame-direct-test.flag"))){Json(s,"404 Not Found","{\"error\":\"test bridge disabled\"}");return;}
   if(method!="POST"||site!="same-origin"||(origin!=expected&&origin!=alternate)){Json(s,"403 Forbidden","{\"error\":\"forbidden\"}");return;}
+  if(path=="/api/multigame/display"){MultiDisplay(s,payload);return;}
   string action;
   if(!MultiPaths.TryGetValue(path,out action)){Json(s,"404 Not Found","{\"error\":\"unknown operation\"}");return;}
   if(payload.Length==0||payload.Length>(action=="setup"?65536:4096)){Json(s,"400 Bad Request","{\"error\":\"request size\"}");return;}
@@ -60,5 +61,61 @@
    }
   }catch(Exception e){if(!(e is IOException||e is WebException||e is ArgumentException||e is InvalidOperationException||e is FormatException))throw;Json(s,"502 Bad Gateway","{\"error\":\"game bridge response failed\"}");}
   finally{MultiSlots.Release();}
+ }
+ // One native subscriber per process; browser sees only the bounded aggregate projection.
+ static readonly object DisplayGate=new object();
+ static bool DisplayStarted;
+ static string DisplaySnapshot;
+ static long DisplaySeen;
+ static long DisplayTick(){return Stopwatch.GetTimestamp();}
+ static void DisplayClear(){lock(DisplayGate){DisplaySnapshot=null;DisplaySeen=0;}}
+ static void MultiDisplay(Stream s,byte[] payload){
+  string endpoint=Environment.GetEnvironmentVariable("HOJA_TEST_DISPLAY_BASE")??"";
+  string token=Environment.GetEnvironmentVariable("HOJA_TEST_DISPLAY_TOKEN")??"";
+  string pin=Environment.GetEnvironmentVariable("HOJA_TEST_DISPLAY_PIN")??"";
+  if(payload.Length!=2||Utf8.GetString(payload)!="{}"){Json(s,"400 Bad Request","{\"error\":\"display request\"}");return;}
+  if(!endpoint.StartsWith("https://",StringComparison.Ordinal)||!MultiStudentBase("http://"+endpoint.Substring(8))||!Regex.IsMatch(token,@"\A[a-f0-9]{48}\z")||!Regex.IsMatch(pin,@"\A[a-f0-9]{64}\z")||token==(Environment.GetEnvironmentVariable("HOJA_TEST_GAME_TOKEN")??"")){
+   Json(s,"200 OK","{\"connection\":\"disabled\",\"snapshot\":null}");return;
+  }
+  string value=null;
+  lock(DisplayGate){
+   if(!DisplayStarted){DisplayStarted=true;var worker=new Thread(()=>DisplayLoop(endpoint,token,pin));worker.IsBackground=true;worker.Start();}
+   if(DisplaySnapshot!=null&&(DisplayTick()-DisplaySeen)/(double)Stopwatch.Frequency<=7.0)value=DisplaySnapshot;
+  }
+  Json(s,"200 OK",value==null?"{\"connection\":\"offline\",\"snapshot\":null}":"{\"connection\":\"live\",\"snapshot\":"+value+"}");
+ }
+ static void DisplayLoop(string endpoint,string token,string pin){
+  while(true){
+   try{
+    var req=(HttpWebRequest)WebRequest.Create(endpoint+"display/v1/events?hz=1");
+    req.Method="GET";req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=4000;req.ReadWriteTimeout=7000;req.KeepAlive=false;
+    req.Headers["Authorization"]="Bearer "+token;
+    req.ServerCertificateValidationCallback=(sender,cert,chain,errors)=>{
+     if(cert==null||(errors&System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch)!=0||(errors&System.Net.Security.SslPolicyErrors.RemoteCertificateNotAvailable)!=0)return false;
+     using(var c=new System.Security.Cryptography.X509Certificates.X509Certificate2(cert)){return DateTime.UtcNow>=c.NotBefore.ToUniversalTime()&&DateTime.UtcNow<=c.NotAfter.ToUniversalTime()&&Sha(c.RawData)==pin;}
+    };
+    using(var res=(HttpWebResponse)req.GetResponse()){
+     if(res.StatusCode!=HttpStatusCode.OK||!res.ContentType.StartsWith("text/event-stream",StringComparison.OrdinalIgnoreCase))throw new IOException("display response");
+     using(var input=res.GetResponseStream())using(var line=new MemoryStream()){
+      if(input.CanTimeout)input.ReadTimeout=7000;
+      int b;string pending=null;
+      while((b=input.ReadByte())>=0){
+       if(b!=10){if(line.Length>=65536)throw new IOException("display line limit");line.WriteByte((byte)b);continue;}
+       string text=Utf8.GetString(line.ToArray()).TrimEnd('\r');line.SetLength(0);
+       if(text.StartsWith("data: ",StringComparison.Ordinal)){
+        if(pending!=null)throw new FormatException();
+        var obj=Obj(Serializer().DeserializeObject(text.Substring(6)));
+        if(obj==null||Convert.ToInt32(Val(obj,"schema"))!=1||Arr(Val(obj,"matches")).Length>10)throw new FormatException();
+        pending=Serializer().Serialize(obj);
+       }else if(text.Length==0){
+        if(pending!=null){lock(DisplayGate){DisplaySnapshot=pending;DisplaySeen=DisplayTick();}pending=null;}
+       }else if(text==": heartbeat"){lock(DisplayGate){if(DisplaySnapshot!=null)DisplaySeen=DisplayTick();}}
+       else throw new FormatException();
+      }
+     }
+    }
+   }catch(Exception e){if(!(e is IOException||e is WebException||e is ArgumentException||e is InvalidOperationException||e is FormatException||e is OverflowException||e is System.Security.Authentication.AuthenticationException))throw;}
+   DisplayClear();Thread.Sleep(1000);
+  }
  }
 #endif

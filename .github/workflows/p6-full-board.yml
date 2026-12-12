@@ -1,7 +1,7 @@
-name: P6 full board integration (test only)
+name: P6 display board integration (test only)
 on:
   push:
-    branches: ['candidate/p6-full-board-20261212']
+    branches: ['candidate/p6-display-board-20261212']
 permissions:
   contents: read
 jobs:
@@ -21,12 +21,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: 71b1a4c1c515f8c4533a8010c8e52a52f46d8b89
+          ref: ed245a4a6731dae4412fb9413e267d8edb2fa6e2
           path: game-source
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: e0aeb80bd38b47b11916b95c0b6a45ce9bc7f47b
+          ref: df7e828d88aae4332ccae34add806b2d44e5a29c
           path: pool-source
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -109,6 +109,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: p6-full-board-field-kit-TEST-ONLY
+          name: p6-display-board-field-kit-TEST-ONLY
           path: ${{ runner.temp }}/p6-field-board-kit/
           if-no-files-found: error
