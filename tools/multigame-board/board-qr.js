@@ -1,7 +1,7 @@
 // Reuse archived board offline TTQR. No online QR service or credential logging.
 (()=>{'use strict';
 function draw(container,list,size=300){
- if(typeof window.TTQR!=='function'||!Array.isArray(list)||list.length<1||list.length>5)throw Error('QR 생성 정보를 확인하세요.');
+ if(typeof window.TTQR!=='function'||!Array.isArray(list)||list.length!==1)throw Error('QR 생성 정보를 확인하세요.');
  const frag=document.createDocumentFragment();
  for(const item of list){
   const u=new URL(item.url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.pathname!=='/'||u.search||!/^#entry=[a-f0-9]{48}$/.test(u.hash))throw Error('입장 주소 오류');

@@ -108,7 +108,7 @@
       if(input.CanTimeout)input.ReadTimeout=7000;
       int b;string pending=null;
       while((b=input.ReadByte())>=0){
-       if(b!=10){if(line.Length>=65536)throw new IOException("display line limit");line.WriteByte((byte)b);continue;}
+       if(b!=10){if(line.Length>=262144)throw new IOException("display line limit");line.WriteByte((byte)b);continue;}
        string text=Utf8.GetString(line.ToArray()).TrimEnd('\r');line.SetLength(0);
        if(text.StartsWith("data: ",StringComparison.Ordinal)){
         if(pending!=null)throw new FormatException();
