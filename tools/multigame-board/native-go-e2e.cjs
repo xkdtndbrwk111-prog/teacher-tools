@@ -1,0 +1,39 @@
+// Actual native server + actual canonical Go host (Windows test portability only).
+// Synthetic pupils, separate processes, real native ledger, no installed app/profile.
+const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{mkdtemp,mkdir,writeFile,copyFile,readFile,rm}=require('node:fs/promises'),{join}=require('node:path'),{tmpdir}=require('node:os'),{randomBytes}=require('node:crypto');
+const A=require('./board-admission.js'),B=require('./board-control.js'),P=require('./board-prize.js'),R=require('./board-recovery.js'),D=require('./board-direct.js'),C=require(process.env.HOJA_TEST_COINS),WS=require(process.env.HOJA_TEST_WS);
+const httpFetch=global.fetch,wait=ms=>new Promise(r=>setTimeout(r,ms)),boardBase='http://127.0.0.1:17451';
+const fixture={classId:'test-class',className:'시험반',roster:[{id:'private-1',number:3,name:'가상가'},{id:'private-2',number:7,name:'가상나'},{id:'private-3',number:9,name:'가상다'}]};
+async function until(fn,ms=20000){const end=Date.now()+ms;while(Date.now()<end){const x=await fn();if(x)return x;await wait(100);}throw Error('timeout');}
+async function stop(p){if(p&&p.exitCode===null&&p.signalCode===null){const exited=new Promise(r=>p.once('exit',r));p.kill();await exited;}}
+(async()=>{const temp=await mkdtemp(join(tmpdir(),'hoja-native-go-')),lab=join(temp,'hoja-webview-lab-'+randomBytes(16).toString('hex')),local=join(lab,'local'),root=join(local,'TeacherToolsLocal');let board,game;const sockets=[];
+try{
+ await mkdir(root,{recursive:true});await writeFile(join(root,'release.json'),JSON.stringify({release:'2026-12-12-V1.66.74-STABLE-PILOT'}));await writeFile(join(lab,'coin-write-fixture.flag'),'fixture');await writeFile(join(lab,'multigame-direct-test.flag'),'fixture');await copyFile(process.env.HOJA_PREVIEW,join(root,'dashboard.html'));
+ await writeFile(join(root,'seating.json'),JSON.stringify(fixture));const ledger=join(root,'coins.log');await writeFile(ledger,JSON.stringify(C.encodeEvent({cls:fixture.classId,type:'setting',enabled:true,cap:5}))+'\n');
+ game=spawn(process.env.HOJA_GO_HOST,['serve'],{env:{...process.env,HOJA_HOST_SEATS:'30',HOJA_RESULT_DIR:join(temp,'results')},stdio:['ignore','pipe','inherit'],windowsHide:true});let output='',ready;game.stdout.on('data',b=>{output+=b;ready=output.match(/GO_HOST_READY ([^ ]+) ([a-f0-9]{48})\r?\n/);});await until(()=>ready||game.exitCode!==null);assert.ok(ready,'Go host startup');const gameBase='http://'+ready[1],token=ready[2],port=new URL(gameBase).port;
+ const env={...process.env,HOJA_LAB_ROOT:lab,LOCALAPPDATA:local,HOJA_TEST_GAME_PORT:port,HOJA_TEST_GAME_TOKEN:token};
+ async function launch(){board=spawn(process.env.HOJA_NATIVE_EXE,['--lab-coin-server'],{env,stdio:['ignore','ignore','inherit'],windowsHide:true});await until(async()=>{if(board.exitCode!==null)throw Error('native exited '+board.exitCode);try{return (await httpFetch(boardBase+'/health')).ok;}catch{return false;}});}
+ const request=(path,opts={})=>httpFetch(boardBase+path,{...opts,headers:{...opts.headers,Origin:boardBase,'Sec-Fetch-Site':'same-origin'}});
+ global.fetch=(path,opts={})=>typeof path==='string'&&path.startsWith('/')?request(path,opts):httpFetch(path,opts);
+ async function post(path,data){const r=await httpFetch(gameBase+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;}
+ function connect(seat){const ws=new WS(gameBase.replace('http:','ws:')+'/match',{origin:gameBase});sockets.push(ws);const x={ws,view:null,ack:null,closed:false};ws.on('error',()=>{x.closed=true;});ws.on('close',()=>{x.closed=true;});ws.on('open',()=>ws.send(JSON.stringify({type:'hello',version:1,sessionId:seat.sessionId,playerToken:seat.playerToken})));ws.on('message',raw=>{const v=JSON.parse(raw);if(v.view)x.view=v.view;if(v.type==='ack')x.ack=v;});return x;}
+ await launch();let transport=D.create(request);const roster=await A.readRoster({request,coins:C}),created=await A.createMatch({transport,options:{linked:true,expected:3,durationMs:20000},displayedRoster:roster,request,coins:C}),sessionId=created.sessionId;
+ let marker=null;R.save({setItem:(k,v)=>marker=v,getItem:()=>marker},created);const markerFile=join(temp,'resume.json');await writeFile(markerFile,marker);
+ const [invite]=await B.invitations(transport,sessionId),entryToken=new URLSearchParams(new URL(invite.url).hash.slice(1)).get('entry');
+ const a=await post('join',{entryToken,number:3}),b=await post('join',{entryToken,number:7});await post('correct',{sessionId,playerToken:a.playerToken,number:9});
+ const x=connect(a),y=connect(b);await until(()=>x.view&&y.view);assert.equal((await B.status(transport,sessionId)).connected,2);
+ await B.start(transport,sessionId);await until(()=>x.view?.phase==='playing'&&y.view?.phase==='playing');const before=await B.status(transport,sessionId);assert.ok(B.projection(before).remainingMs>0);
+ await stop(board);board=null;assert.equal(game.exitCode,null);
+ // Only the game sockets remain: send actual accepted input during native process outage.
+ x.ws.send(JSON.stringify({type:'input',requestId:1,round:x.view.round,seq:x.view.field.nextInputSeq,action:'fire',angle:0}));await until(()=>x.ack?.requestId===1);assert.equal(x.ack.accepted,true);await wait(1500);assert.equal(x.closed,false);assert.equal(y.closed,false);
+ await launch();transport=D.create(request);const persisted=await readFile(markerFile,'utf8'),storage={getItem:()=>persisted};
+ const resumed=await R.restore({storage,transport,readRoster:()=>A.readRoster({request,coins:C})});assert.equal(resumed.kind,'restored');assert.deepEqual(resumed.creation,created);assert.equal(resumed.status.phase,'playing');assert.equal(resumed.status.round,before.round);assert.equal(resumed.status.connected,2);assert.ok(B.projection(resumed.status).remainingMs<B.projection(before).remainingMs-1000);
+ // Stop the board again until the host finishes, then resume the exact durable result.
+ await stop(board);board=null;await until(()=>x.view?.phase==='finished'&&y.view?.phase==='finished',30000);assert.equal(x.closed,false);assert.equal(y.closed,false);
+ await launch();transport=D.create(request);const finished=await R.restore({storage,transport,readRoster:()=>A.readRoster({request,coins:C})});assert.equal(finished.status.phase,'finished');
+ const record=await P.latest({transport,sessionId}),mapped=P.mapped(record,finished.creation.localBinding);assert.equal(mapped.get(a.id).studentId,'private-3');assert.equal(mapped.get(b.id).studentId,'private-2');
+ const award={transport,binding:finished.creation.localBinding,selectedRecord:record,awards:[{seatId:a.id,amount:2}],coins:C,authorize:async()=>()=>true};
+ const paid=await P.settle(award);assert.equal(paid.receipt.results[0].given,2);assert.equal(paid.receipt.results[0].id,'private-3');const raw=await readFile(ledger,'utf8');
+ await stop(board);board=null;await launch();transport=D.create(request);const duplicate=await P.settle({...award,transport});assert.equal(duplicate.already,true);assert.equal(await readFile(ledger,'utf8'),raw);assert.equal(C.stateOf((await C.snapshot(true)).events,fixture.classId).balances['private-3'],2);assert.equal((await transport.results()).results[0].acked,false);
+ console.log('NATIVE_GO_E2E_PASS Windows native relay + real Go game + two WS students, board killed during play and finish, recovered timer and result, real native coin ledger and restart dedup');
+}finally{global.fetch=httpFetch;for(const ws of sockets)ws.terminate();await stop(board);await stop(game);await rm(temp,{recursive:true,force:true,maxRetries:8,retryDelay:200});}})().catch(e=>{console.error(e);process.exitCode=1;});

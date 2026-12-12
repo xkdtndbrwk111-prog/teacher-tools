@@ -62,6 +62,37 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 9bdc8aee064e51eec1c07975d5496ae12a149ade
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build pinned canonical game host for Windows test
+        working-directory: game-source
+        shell: pwsh
+        run: |
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'engine bundle failed'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'host bundle failed'}
+          node multiplayer/go-engine-probe/pack-web.mjs
+          if($LASTEXITCODE -ne 0){throw 'web pack failed'}
+          python ../tools/multigame-board/patch-windows-host.py multiplayer/go-engine-probe
+          if($LASTEXITCODE -ne 0){throw 'test portability patch failed'}
+          Push-Location multiplayer/go-engine-probe
+          try{
+            go mod tidy
+            if($LASTEXITCODE -ne 0){throw 'go mod failed'}
+            go mod verify
+            if($LASTEXITCODE -ne 0){throw 'go verify failed'}
+            go build -trimpath -o (Join-Path $env:RUNNER_TEMP 'hoja-go-host-TEST.exe') .
+            if($LASTEXITCODE -ne 0){throw 'go build failed'}
+          }finally{Pop-Location}
       - name: Build isolated native direct bridge
         shell: pwsh
         run: |
@@ -78,6 +109,19 @@ jobs:
           $env:HOJA_PREVIEW="$env:RUNNER_TEMP/hoja-board-preview/dashboard-preview.html"
           node tools/multigame-board/native-direct-test.cjs
           if($LASTEXITCODE -ne 0){throw 'native direct test failed'}
+      - name: Actual Windows native and Go host integration
+        shell: pwsh
+        run: |
+          $dep=Join-Path $env:RUNNER_TEMP 'hoja-ws-fixture'
+          npm install --prefix $dep --no-save --ignore-scripts ws@8.18.3
+          if($LASTEXITCODE -ne 0){throw 'ws install failed'}
+          $env:HOJA_TEST_WS=Join-Path $dep 'node_modules/ws'
+          $env:HOJA_NATIVE_EXE=Join-Path $env:RUNNER_TEMP 'HOJA-Native-Direct-TEST.exe'
+          $env:HOJA_GO_HOST=Join-Path $env:RUNNER_TEMP 'hoja-go-host-TEST.exe'
+          $env:HOJA_TEST_COINS=Join-Path $env:RUNNER_TEMP 'hoja-board-preview/coins.js'
+          $env:HOJA_PREVIEW=Join-Path $env:RUNNER_TEMP 'hoja-board-preview/dashboard-preview.html'
+          node tools/multigame-board/native-go-e2e.cjs
+          if($LASTEXITCODE -ne 0){throw 'actual native-Go test failed'}
       - uses: actions/upload-artifact@v4
         with:
           name: native-direct-TEST-ONLY
