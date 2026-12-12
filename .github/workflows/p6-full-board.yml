@@ -101,6 +101,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'UI fixture failed'}
           python tools/multigame-board/pack-field-kit.py $env:RUNNER_TEMP
           if($LASTEXITCODE -ne 0){throw 'field kit pack failed'}
+          $env:HOJA_TEST_OPENSSL='C:\Program Files\Git\usr\bin\openssl.exe'
+          if(!(Test-Path $env:HOJA_TEST_OPENSSL)){throw 'openssl test certificate tool unavailable'}
           $env:HOJA_FIELD_KIT=Join-Path $env:RUNNER_TEMP 'p6-field-board-kit'
           node "$env:HOJA_FIELD_KIT/field-board.cjs" --self-test
           if($LASTEXITCODE -ne 0){throw 'field kit verification failed'}
