@@ -29,7 +29,15 @@ try{
  async function pool(path){const r=await httpFetch('http://'+p5Endpoint+'/v1/'+path,{headers:{Authorization:'Bearer '+p5Token},signal:AbortSignal.timeout(3000)});assert.equal(r.status,200);return r.json();}
  game=spawn(process.env.HOJA_GO_HOST,['serve'],{env:{...process.env,HOJA_HOST_SEATS:'30',HOJA_RESULT_DIR:join(temp,'results'),HOJA_STUDENT_BIND:studentEndpoint,HOJA_POOL_CONFIG:gameConfig},stdio:['ignore','pipe','inherit'],windowsHide:true});let output='',ready;game.stdout.on('data',b=>{output+=b;ready=output.match(/GO_HOST_READY ([^ ]+) ([a-f0-9]{48})\r?\n/);});await until(()=>ready||game.exitCode!==null);assert.ok(ready,'Go host startup');const gameBase=studentBase,token=ready[2],port=28781;
  await writeFile(bridgeConfig,JSON.stringify({p5Endpoint,p5Token,gameEndpoint:ready[1],gameToken:token,studentEndpoint,boardToken,serverId,reservationId}));
- await startMain();await startController();
+ await startMain();
+ if(process.env.HOJA_FIELD_KIT){
+  // Exercise the exact packaged launcher before the normal full-chain test, on the same fresh upstreams.
+  const smoke=spawn(process.execPath,[join(process.env.HOJA_FIELD_KIT,'field-board.cjs'),'--smoke',bridgeConfig],{stdio:'inherit',windowsHide:true});
+  const code=await new Promise((resolve,reject)=>{smoke.once('error',reject);smoke.once('exit',resolve);});
+  assert.equal(code,0,'packaged field launcher smoke');
+  assert.equal((await pool('snapshot')).rooms.length,0,'launcher smoke must not reserve a game');
+ }
+ await startController();
  assert.equal((await httpFetch(gameBase+'/')).status,200);assert.equal((await httpFetch(gameBase+'/teacher.html')).status,404);assert.equal((await httpFetch(gameBase+'/api/admin/teacher-status',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'})).status,403);
  const env={...process.env,HOJA_LAB_ROOT:lab,LOCALAPPDATA:local,HOJA_TEST_GAME_PORT:port,HOJA_TEST_GAME_TOKEN:boardToken,HOJA_TEST_STUDENT_BASE:studentBase+'/'};
  async function launch(){board=spawn(process.env.HOJA_NATIVE_EXE,['--lab-coin-server'],{env,stdio:['ignore','ignore','inherit'],windowsHide:true});await until(async()=>{if(board.exitCode!==null)throw Error('native exited '+board.exitCode);try{return (await httpFetch(boardBase+'/health')).ok;}catch{return false;}});}

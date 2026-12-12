@@ -99,16 +99,14 @@ jobs:
           $env:HOJA_UI_ASSETS=Join-Path $env:RUNNER_TEMP 'hoja-ui-assets'
           python tools/multigame-board/browser-fixture.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip $env:HOJA_UI_ASSETS
           if($LASTEXITCODE -ne 0){throw 'UI fixture failed'}
+          python tools/multigame-board/pack-field-kit.py $env:RUNNER_TEMP
+          if($LASTEXITCODE -ne 0){throw 'field kit pack failed'}
+          $env:HOJA_FIELD_KIT=Join-Path $env:RUNNER_TEMP 'p6-field-board-kit'
+          node "$env:HOJA_FIELD_KIT/field-board.cjs" --self-test
+          if($LASTEXITCODE -ne 0){throw 'field kit verification failed'}
           node tools/multigame-board/p6-full-board-e2e.cjs
           if($LASTEXITCODE -ne 0){throw 'full chain failed'}
 
-      - name: Package isolated Windows field launcher after full-chain PASS
-        shell: pwsh
-        run: |
-          python tools/multigame-board/pack-field-kit.py $env:RUNNER_TEMP
-          if($LASTEXITCODE -ne 0){throw 'field kit pack failed'}
-          node "$env:RUNNER_TEMP/p6-field-board-kit/field-board.cjs" --self-test
-          if($LASTEXITCODE -ne 0){throw 'field kit verification failed'}
       - uses: actions/upload-artifact@v4
         with:
           name: p6-full-board-field-kit-TEST-ONLY
