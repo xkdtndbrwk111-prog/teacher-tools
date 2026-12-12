@@ -1,0 +1,35 @@
+name: HOJA Board 76 Chromium screenshots
+on:
+  push:
+    branches: ['preview/multigame76-screens-20261213']
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 tools/multigame76/build-preview.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hoja76
+      - run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile('stable/native-v2/HOJA-NativeOnly-1.66.75.zip') as z:
+              prefix='payload/local/TeacherToolsLocal/'
+              for f in z.infolist():
+                  if f.filename.startswith(prefix) and not f.is_dir():
+                      p=Path('/tmp/hoja76')/f.filename[len(prefix):]
+                      if p.name!='dashboard.html':
+                          p.parent.mkdir(parents=True,exist_ok=True)
+                          p.write_bytes(z.read(f))
+          PY
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1 && npx playwright install --with-deps chromium
+      - run: node tools/multigame76/capture-preview.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HOJA76-Chromium-screens
+          path: preview-screens/
