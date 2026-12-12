@@ -4,6 +4,7 @@ on:
     branches: ['candidate/p6-display-board-20261212']
     paths:
       - 'tools/multigame-board/native75-migration-test.cs'
+      - 'tools/multigame-board/native75-migration-core.cs'
       - 'tools/multigame-board/patch-native75-migration.py'
       - 'tools/multigame-board/prepare-native75-migration.py'
       - '.github/workflows/native75-migration-test.yml'
@@ -29,13 +30,19 @@ jobs:
           $work=Join-Path $env:RUNNER_TEMP 'native75-migration-fixture'
           python tools/multigame-board/prepare-native75-migration.py $work
           if($LASTEXITCODE -ne 0){throw 'signed base fixture failed'}
-          $source=Join-Path $env:RUNNER_TEMP 'native75-migration-test.cs'
+          $candidate=Join-Path $env:RUNNER_TEMP 'migration-candidate-source'
+          $test=Join-Path $env:RUNNER_TEMP 'migration-test-source'
           $exe=Join-Path $env:RUNNER_TEMP 'HOJA-NATIVE-MIGRATION-TEST.exe'
-          python tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs $source
-          if($LASTEXITCODE -ne 0){throw 'patch failed'}
+          $production=Join-Path $env:RUNNER_TEMP 'HOJA-NATIVE-MIGRATION-CANDIDATE.exe'
+          python tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs $candidate candidate
+          if($LASTEXITCODE -ne 0){throw 'candidate patch failed'}
+          python tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs $test test
+          if($LASTEXITCODE -ne 0){throw 'test patch failed'}
           $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          $kernel=(Resolve-Path "native-source/tools/webview-lab/native-update-kernel.cs").Path
-          & $csc /nologo /codepage:65001 /target:exe /main:OnlineNativeStart /platform:x64 /define:HOJA_NATIVE_MIGRATION_TEST "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $source "$kernel"
-          if($LASTEXITCODE -ne 0){throw 'compile failed'}
-          & $exe --ci-native-migration $work
+          $common=@('/nologo','/codepage:65001','/target:exe','/main:OnlineNativeStart','/platform:x64','/reference:System.Web.Extensions.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
+          & $csc @common "/out:$production" (Join-Path $candidate 'online-native-start.cs') (Join-Path $candidate 'native-update-kernel.cs')
+          if($LASTEXITCODE -ne 0){throw 'production candidate compile failed'}
+          & $csc @common /define:HOJA_NATIVE_MIGRATION_TEST "/out:$exe" (Join-Path $test 'online-native-start.cs') (Join-Path $test 'native-update-kernel.cs')
+          if($LASTEXITCODE -ne 0){throw 'test compile failed'}
+          & $exe --ci-native-migration $work $production
           if($LASTEXITCODE -ne 0){throw 'migration proof failed'}
