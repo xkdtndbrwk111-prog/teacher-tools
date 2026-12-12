@@ -4,7 +4,8 @@ assert.equal(registry.filter(x=>x.enabled).length,2);assert.equal(hojaSnapshot(s
 let s=hojaSnapshot(state,'r1',6000);assert.equal(s.remainingSec,55);assert.deepEqual(s.rows,[]);assert.equal(s.canInvite,true);
 assert.equal(hojaSnapshot({...state,needsSync:true},'r1').canInvite,false);
 const result={roundId:'r1',classId:'c1',results:[{slot:3,score:200,correct:2,answered:3,complete:true}]};
-s=hojaSnapshot({...state,round:{...r,phase:'ended'},results:result},'r1');assert.equal(s.final,true);assert.equal(s.rows[0].score,200);assert.equal(s.canInvite,false);
+s=hojaSnapshot({...state,round:{...r,phase:'ended'},results:result},'r1');assert.equal(s.final,true);assert.equal(s.rows[0].score,200);assert.equal(s.rows[0].rank,1);assert.equal(s.canInvite,false);
 assert.equal(hojaSnapshot({...state,round:{...r,phase:'ended'},results:{...result,roundId:'other'}},'r1').final,false);
 assert.equal(hojaSnapshot({...state,round:{...r,phase:'ended'},results:{...result,results:[...result.results,...result.results]}},'r1'),null);
 console.log('COMMON_GAME_REGISTRY_PASS, HOJA15_READONLY_ADAPTER_PASS');
+const ties=hojaSnapshot({...state,round:{...r,phase:'ended'},results:{...result,results:[result.results[0],{...result.results[0],slot:2},{...result.results[0],slot:4,score:100}]}},'r1');assert.deepEqual(ties.rows.map(p=>[p.number,p.rank]),[[2,1],[3,1],[4,3]]);

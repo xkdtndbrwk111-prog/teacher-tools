@@ -16,7 +16,8 @@ with zipfile.ZipFile(archive) as z:
     # Preserve all archived HOJA 1.5 commands, pairing and ledger; only hook display.
     for old,new in [
         ("if (op === 'end') say", "if (op === 'start' && round?.phase === 'running') window.HojaGameHub?.showHoja();\n    if (op === 'end') say"),
-        ("function showBoard(){if(!results)return;", "function showBoard(){if(!results)return;if(window.HojaGameHub?.showHoja())return;"),
+        # Preserve the original final podium/table and previous-result view. The active shared display also shows final rows.
+        ("if(e.key!=='Escape')return;const top=[board,sq,panel]", "if(e.key!=='Escape'||(document.getElementById('hojaDisplayOverlay')&&!document.getElementById('hojaDisplayOverlay').hidden))return;const top=[board,sq,panel]"),
         ("return { pair: !!pair, round, status: lastStatus, results };", "return { pair: !!pair, round, status: lastStatus, results, needsSync };")
     ]:
         assert html.count(old)==1,old

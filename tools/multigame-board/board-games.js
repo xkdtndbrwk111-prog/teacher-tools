@@ -12,7 +12,7 @@ function hojaSnapshot(state,roundId,now=Date.now()){
  // The legacy phone protocol sends final results, not per-student live progress.
  const final=r.phase==='ended'&&b?.roundId===r.roundId&&b.classId===r.classId&&Array.isArray(b.results);
  if(final)for(const p of b.results){if(!int(p.slot,30)||p.slot<1||seen.has(p.slot)||!int(p.score,Number.MAX_SAFE_INTEGER)||!int(p.answered,10000)||!int(p.correct,p.answered)||typeof p.complete!=='boolean')return null;seen.add(p.slot);rows.push({number:p.slot,score:p.score,answered:p.answered,correct:p.correct,complete:p.complete});}
- rows.sort((a,b)=>b.score-a.score||a.number-b.number);
+ rows.sort((a,b)=>b.score-a.score||a.number-b.number);let rank=0,previous=null;for(let i=0;i<rows.length;i++){if(i===0||rows[i].score!==previous)rank=i+1;rows[i].rank=rank;previous=rows[i].score;}
  const confirmed=state.status?.peerFresh===true&&state.status?.liveSupported===true&&state.needsSync===false;
  const sec=int(r.remainingSec,3600)&&Number.isFinite(r.at)?Math.max(0,Math.round(r.remainingSec-(r.phase==='running'?Math.max(0,now-r.at)/1000:0))):null;
  return {phase:r.phase,remainingSec:sec,confirmed,final:!!final,rows,canInvite:confirmed&&['lobby','running','paused'].includes(r.phase)&&typeof r.studentUrl==='string'&&!!r.studentUrl};
@@ -34,9 +34,11 @@ function drawHoja(container,list,size){
 }
 function showHoja(){
  const state=root.HOJA_CLASSROOM_PANEL?.state,id=state?.round?.roundId;if(!id||!hojaSnapshot(state,id))return false;
+ for(const id of ['hojaCs','hojaCsStudentQr','hojaCsBoard'])doc.getElementById(id)?.classList.remove('on');
  root.HojaMatchDisplay.open(()=>{if(!doc.getElementById('hojaCs')?.classList.contains('on'))legacy.click();},()=>{
  const s=root.HOJA_CLASSROOM_PANEL?.state;if(!hojaSnapshot(s,id)?.canInvite)throw Error('입장 정보 확인 필요');return [{classLabel:'우리 반',url:s.round.studentUrl}];
  },{gameId:'hoja15',readSnapshot:()=>hojaSnapshot(root.HOJA_CLASSROOM_PANEL?.state,id),drawQR:drawHoja});return true;
 }
 root.HojaGameHub=Object.freeze({...api,showHoja});
+ const controls=doc.querySelector('#hojaCs .active-view .control-row');if(controls){const b=el('button','전광판 다시 보기');b.id='hoja15DisplayAgain';b.type='button';b.onclick=showHoja;controls.append(b);}
 })(typeof window!=='undefined'?window:globalThis);
