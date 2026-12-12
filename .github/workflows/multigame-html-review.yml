@@ -1,0 +1,49 @@
+name: Interactive HTML review from actual board and game candidates
+on:
+  push:
+    branches: ['preview/multigame-html-20261213']
+    paths: ['.github/workflows/multigame-html-review.yml','tools/multigame76/html-review/**']
+permissions:
+  contents: write
+  pages: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: '295570760ca9bb3b6b650b74f0fd6ecb4c6c5ff1'
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts esbuild@0.25.12 playwright@1.56.1 && npx playwright install --with-deps chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+      - run: python3 tools/multigame76/build-preview.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hoja76
+      - run: node tools/multigame76/html-review/build.mjs && python3 tools/multigame76/html-review/board.py && cp tools/multigame76/html-review/index.html review-output/index.html
+      - run: node tools/multigame76/html-review/check.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interactive-HTML-review
+          path: review-output/
+      - name: Publish only synthetic HTML review directory to existing Pages site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mv review-output "$RUNNER_TEMP/multigame76-review"
+          git fetch origin main
+          git worktree add --detach "$RUNNER_TEMP/public-review" origin/main
+          cd "$RUNNER_TEMP/public-review"
+          mkdir -p preview/multigame76-review
+          cp -a "$RUNNER_TEMP/multigame76-review/." preview/multigame76-review/
+          git add -- preview/multigame76-review
+          git diff --cached --name-only | python -c 'import sys; p=sys.stdin.read().splitlines(); assert p and all(x.startswith("preview/multigame76-review/") for x in p)'
+          git config user.name preview-screens
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish isolated interactive synthetic multigame HTML review'
+          git push origin HEAD:main
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

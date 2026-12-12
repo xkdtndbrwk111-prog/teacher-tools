@@ -1,0 +1,1 @@
+export function randomBytes(n){const v=new Uint8Array(n);globalThis.crypto.getRandomValues(v);return {toString(enc){if(enc!=='hex')throw Error('hex only');return Array.from(v,x=>x.toString(16).padStart(2,'0')).join('');}};}
