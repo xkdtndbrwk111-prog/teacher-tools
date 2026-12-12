@@ -5,3 +5,5 @@
 {"type":"adb_process_observation","condition":"after_wakeup","result":"probe_pid_present_and_wlan_ipv4_present","notes":"presence is not proof of response or cause"}
 {"type":"pixel_probe_restart","result":"ready","ttl_s":300}
 {"type":"windows_wired_http","condition":"pixel_probe_restarted","attempts":1,"success":0,"result":"timeout_or_error"}
+{"type":"ipad_user_observation","target":"pixel1","result":"page_did_not_open","ipad_model":"unspecified"}
+{"type":"cleanup","all_three_trial_directories_removed":true}
