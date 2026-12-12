@@ -1,7 +1,7 @@
 name: Multigame board admission candidate
 on:
   push:
-    branches: ['candidate/multigame-board-20261212']
+    branches: ['candidate/multigame-board-20261212', 'candidate/multigame-p6-board-20261212']
 permissions:
   contents: read
 jobs:

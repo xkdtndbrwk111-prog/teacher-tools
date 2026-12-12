@@ -7,6 +7,13 @@
   {"/api/multigame/invitations","invitations"},{"/api/multigame/start","prepare"},
   {"/api/multigame/release","release"},{"/api/multigame/results","results"}
  };
+ // The operator configures one exact private student endpoint for this isolated lab.
+ static bool MultiStudentBase(string value){
+  var m=Regex.Match(value??"",@"\Ahttp://([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}):([0-9]{1,5})/\z");
+  if(!m.Success)return false;
+  int[] parts=new int[5];for(int i=0;i<5;i++){if(!Int32.TryParse(m.Groups[i+1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out parts[i])||parts[i].ToString(CultureInfo.InvariantCulture)!=m.Groups[i+1].Value||parts[i]>(i==4?65535:255))return false;}
+  return parts[4]>=1024&&(parts[0]==10||parts[0]==172&&parts[1]>=16&&parts[1]<=31||parts[0]==192&&parts[1]==168);
+ }
  static void MultigameDirect(Stream s,string path,string method,string site,string origin,byte[] payload){
   string expected="http://127.0.0.1:"+Port, alternate="http://localhost:"+Port;
   if(!coinWrites||!File.Exists(Path.Combine(labRoot,"multigame-direct-test.flag"))){Json(s,"404 Not Found","{\"error\":\"test bridge disabled\"}");return;}
@@ -38,7 +45,15 @@
      var obj=Obj(Serializer().DeserializeObject(Utf8.GetString(body.ToArray())));
      if(obj==null)throw new FormatException();
      // Never expose upstream response headers, credential or arbitrary destination.
-     if(code==200&&action=="teacher-status")obj["studentBase"]="http://127.0.0.1:"+port+"/";
+     if(code==200&&action=="teacher-status"){
+      string lan=Environment.GetEnvironmentVariable("HOJA_TEST_STUDENT_BASE")??"";
+      if(lan.Length==0){obj["studentBase"]="http://127.0.0.1:"+port+"/";obj["fieldLan"]=false;}
+      else{
+       object claimed;
+       if(!MultiStudentBase(lan)||!obj.TryGetValue("studentBase",out claimed)||!(claimed is string)||(string)claimed!=lan){Json(s,"502 Bad Gateway","{\"error\":\"student endpoint mismatch\"}");return;}
+       obj["studentBase"]=lan;obj["fieldLan"]=true;
+      }
+     }
      string reason=code==200?"200 OK":code==400?"400 Bad Request":code==403?"403 Forbidden":code==409?"409 Conflict":"503 Service Unavailable";
      Reply(s,reason,"application/json; charset=utf-8",Utf8.GetBytes(Serializer().Serialize(obj)));
     }

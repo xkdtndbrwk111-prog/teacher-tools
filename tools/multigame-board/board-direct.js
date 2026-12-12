@@ -1,6 +1,14 @@
 // Candidate native same-origin bridge. No bearer in JS or localStorage.
 (function(root){
 'use strict';
+function validBase(value,field){
+ if(typeof value!=='string')return false;
+ const m=/^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})\/$/.exec(value);
+ if(!m||m[0]!==value)return false;const n=m.slice(1).map(Number);
+ if(n.some((x,i)=>String(x)!==m[i+1]||x>(i===4?65535:255))||n[4]<1024)return false;
+ if(field===true)return n[0]===10||n[0]===172&&n[1]>=16&&n[1]<=31||n[0]===192&&n[1]===168;
+ return n[0]===127&&n[1]===0&&n[2]===0&&n[3]===1;
+}
 function create(request=fetch){
  let studentBase=null;
  async function post(action,data={}){
@@ -9,7 +17,7 @@ function create(request=fetch){
  }
  return Object.freeze({
   get studentBase(){return studentBase;},
-  async status(){const s=await post('status');if(!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/$/.test(s.studentBase||''))throw Error('시험 서버 주소를 확인하세요.');studentBase=s.studentBase;return s;},
+  async status(){const s=await post('status');if(!validBase(s.studentBase,s.fieldLan))throw Error('시험 서버 주소를 확인하세요.');studentBase=s.studentBase;return s;},
   setup:d=>post('setup',d),invitations:()=>post('invitations'),start:(sessionId,delayMs)=>post('start',{sessionId,delayMs}),release:(sessionId,id)=>post('release',{sessionId,id}),results:()=>post('results')
  });
 }
