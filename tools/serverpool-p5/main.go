@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +22,7 @@ func run() error {
 	listen := flag.String("listen", "127.0.0.1:28780", "loopback only")
 	config := flag.String("config", "", "private JSON config")
 	state := flag.String("state", "", "private state file")
+	displayConfig := flag.String("display-config", "", "optional isolated read-only LAN TLS config")
 	game := flag.String("game-bin", "", "independent candidate game executable")
 	resultDir := flag.String("game-results", "", "private game results directory")
 	flag.Parse()
@@ -104,6 +106,15 @@ func run() error {
 	ln, e := net.Listen("tcp", *listen)
 	if e != nil {
 		return e
+	}
+	defer ln.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if *displayConfig != "" {
+		d, err := openDisplay(m, *displayConfig)
+		if err != nil { return err }
+		defer d.close()
+		d.start(ctx)
 	}
 	srv := &http.Server{Handler: m.handler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	sig := make(chan os.Signal, 1)
