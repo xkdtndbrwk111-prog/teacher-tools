@@ -51,7 +51,7 @@ try{
  await fire(peers[0],1);
  assert.equal((await displayOnce(p5Token)).status,403);assert.equal((await displayOnce(displayToken,'/v1/snapshot')).status,404);
  const getLive=async()=>{const x=await displayOnce();return x.data?.matches?.[0]?.status==='live'?x.data.matches[0]:null;};
- const first=await until(getLive);assert.equal(first.phase,'playing');assert.equal(first.classes[0].joined,2);assert.ok(!JSON.stringify(first).includes(created.sessionId));
+ const first=await until(async()=>{const v=await getLive();return v?.phase==='playing'?v:null;});assert.equal(first.phase,'playing');assert.equal(first.classes[0].joined,2);assert.ok(!JSON.stringify(first).includes(created.sessionId));
  await stop(bridge);bridge=null;
  await sleep(2200);const later=await until(getLive);assert.ok(later.remainingMs<first.remainingMs-1000,'independent display must advance after controller shutdown');
  await fire(peers[0],2);await startBridge();
@@ -63,7 +63,7 @@ try{
  const actual=await until(async()=>{const r=await board('results');return r.status===200?r.data.results.find(x=>x.sessionId===created.sessionId):null});
  const record=JSON.parse(saved.payload.recordJson);assert.equal(record.resultId,actual.resultId);assert.equal(record.digest,actual.digest);assert.equal(record.sessionId,created.sessionId);assert.notEqual(saved.digest,actual.digest);assert.equal(actual.acked,false);
  await stop(main);main=null;await startP5();await sleep(1600);assert.equal((await must(()=>p5('results'))).length,1);
- const finished=await until(getLive);assert.equal(finished.phase,'finished');
+ const finished=await until(async()=>{const v=await getLive();return v?.phase==='finished'?v:null;});assert.equal(finished.phase,'finished');
  await stop(game);game=null;await sleep(5000);
  const unavailable=(await displayOnce()).data.matches[0];assert.equal(unavailable.status,'unavailable');assert.equal(unavailable.classes,undefined);
  console.log('P6_DISPLAY_E2E_PASS actual authenticated game aggregates, independent countdown with controller stopped, TLS read-only scope, restart, stale projection hidden');
