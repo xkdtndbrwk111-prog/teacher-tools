@@ -19,6 +19,9 @@ replace("if(!s.final)card.append(el('p','남은 시간은 마지막 확인 상�
 replace("p.rank+'위 · '+p.number+'번'","p.rank+'위 · '+p.number+'번'+(p.name?' '+p.name:'')")
 replace("p.correct+'/'+p.answered+' 정답 · '+(p.complete?'완료':'미완료')","p.correct+'/'+p.answered+' 정답 · '+(p.complete?'완료':s.live?(p.online?(p.playing?'진행 중':'대기 중'):'재접속 대기'):'미완료')")
 replace("if(!s.rows.length)card.append(el('p','저장된 학생 결과가 없습니다.'));","if(!s.rows.length)card.append(el('p',s.live?'아직 입장한 학생이 없습니다.':'저장된 학생 결과가 없습니다.'));")
+# Keep the internal launcher for the existing panel and result recovery, not a visible tool.
+replace('<button data-app="hoja" id="hojaCsLaunch" type="button">🎮 호자게임</button>','<button id="hojaCsLaunch" type="button" hidden tabindex="-1" aria-hidden="true" style="display:none!important">🎮 호자게임</button>')
+assert 'data-app="hoja" id="hojaCsLaunch"' not in dash
 scripts=[(root/n).read_text(encoding="utf-8") for n in ("toolbar.js","shared-roster.js","game-modes.js","hoja15-display.js")]
 assert all("</script" not in s.lower() for s in scripts)
 end=list(re.finditer(r"</body\s*>",dash,re.I));assert len(end)==1
