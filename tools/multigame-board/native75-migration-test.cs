@@ -28,6 +28,8 @@
   Require(Hash(manifest)==Text(d,"manifestSha256")&&Hash(setup)==Text(d,"setupSha256"),"Migration package hash");
   Verify(Path.Combine(package,"payload"),target);
   Require(ReadVersion(Path.Combine(package,"payload"))==version,"Migration payload version");
+  var meta=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(LocalPath(Path.Combine(package,"payload"),"local/TeacherToolsLocal/release.json")));
+  Require(Regex.IsMatch(Text(meta,"release")??"",@"\A[0-9-]+-V1\.66\.75-STABLE-PILOT\z"),"Native server release identity");
  }
  static void MigRecover(string parent,string root){
   string pending=MigFile(parent,"native-migration-test.pending"),backup=MigFile(parent,"native-migration-test-backup");
@@ -75,7 +77,7 @@
    string dest=LocalPath(payload,e.Path);Directory.CreateDirectory(Path.GetDirectoryName(dest));
    byte[] bytes=File.ReadAllBytes(LocalPath(root,e.Path));
    if(e.Path=="local/TeacherToolsLocal/release.json"){
-    var d=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'));d["version"]="1.66.75";d["release"]="CI-NATIVE-MIGRATION-TEST-ONLY";bytes=JsonBytes(d);
+    var d=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'));string release=Text(d,"release");Require(release!=null&&Regex.IsMatch(release,@"\A[0-9-]+-V1\.66\.74-STABLE-PILOT\z"),"Source release identity");d["version"]="1.66.75";d["release"]=release.Replace("-V1.66.74-","-V1.66.75-");bytes=JsonBytes(d);
    }else if(e.Path=="local/TeacherToolsLocal/dashboard.html"){
     bytes=Encoding.UTF8.GetBytes(broken?"<!doctype html><title>broken migration fixture</title>":Encoding.UTF8.GetString(bytes).Replace("1.66.74","1.66.75"));
    }else if(e.Path=="bin/HOJA-Native-Server.exe"){
@@ -117,10 +119,13 @@
      MigWrite(pending,Encoding.ASCII.GetBytes("HOJA-NATIVE-MIGRATION-TEST-1"));Directory.Move(root,backup);MigRecover(work,root);
      Require(MigCurrent(root,old,PublisherKey)=="1.66.74"&&File.ReadAllText(sentinel)=="synthetic classroom data","Interrupted migration recovery");
      Console.WriteLine("MIGRATION_INTERRUPTED_RENAME_RECOVERY_PASS");
-     bool rolledBack=false;try{MigApply(work,root,bad,PublisherKey,pub,()=>Run(root,true,"window"));}catch(Exception){rolledBack=true;}
-     Require(rolledBack&&MigCurrent(root,old,PublisherKey)=="1.66.74"&&Hash(LocalPath(root,"bin/HOJA-Native-Server.exe"))==originalHash&&File.ReadAllText(sentinel)=="synthetic classroom data","Failed readiness rollback");
+     bool rolledBack=false,brokenServerReady=false,brokenBoardReady=false;try{MigApply(work,root,bad,PublisherKey,pub,()=>Run(root,true,"window",()=>{brokenBoardReady=true;},_=>{brokenServerReady=true;}));}catch(Exception e){rolledBack=true;Console.WriteLine("MIGRATION_EXPECTED_BOARD_FAILURE "+e.GetType().Name+": "+e.Message);}
+     Require(rolledBack&&brokenServerReady&&!brokenBoardReady&&MigCurrent(root,old,PublisherKey)=="1.66.74"&&Hash(LocalPath(root,"bin/HOJA-Native-Server.exe"))==originalHash&&File.ReadAllText(sentinel)=="synthetic classroom data","Failed readiness rollback");
      Run(root,true,"window");Console.WriteLine("MIGRATION_BROKEN_READINESS_ROLLBACK_PASS");
-     MigApply(work,root,good,PublisherKey,pub,()=>Run(root,true,"window"));
+     bool newServerReady=false,newBoardReady=false;
+     MigApply(work,root,good,PublisherKey,pub,()=>Run(root,true,"window",()=>{newBoardReady=true;},_=>{newServerReady=true;}));
+     Require(newServerReady&&newBoardReady,"New server and WebView2 readiness missing");
+     Console.WriteLine("MIGRATION_NEW_SERVER_AND_BOARD_READY_PASS");
      Require(ReadVersion(root)=="1.66.75"&&Hash(LocalPath(root,"bin/HOJA-Native-Server.exe"))!=originalHash&&File.ReadAllText(sentinel)=="synthetic classroom data"&&Directory.Exists(backup)&&!File.Exists(pending),"Native migration verification");
      Run(root,true,"wallpaper");
      Require(MigCurrent(backup,old,PublisherKey)=="1.66.74","Original signed backup verification");
