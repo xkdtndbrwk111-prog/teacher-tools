@@ -1,0 +1,182 @@
+name: NativeOnly 1.66.75 manual foundation verified publication
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-owner-16675-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-v2-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Require exact passing artifact and update tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/r75"; mkdir -p "$d"
+          for run in 48991761480 48991761353 48991761399 48991761288; do
+            gh run watch "$run" --exit-status --interval 5
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | python -c 'import sys,json; r=json.load(sys.stdin); assert r["head_sha"]=="78079b6b96790985421ef95c6e32feb50f4281ca" and r["conclusion"]=="success"'
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16623582586" > "$d/artifact-meta.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16623582586/zip" > "$d/artifact.zip"
+          python tools/native-classroom-16675/publish.py "$d" prepare
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native75-verified-unsigned
+          path: ${{ runner.temp }}/r75/candidate/
+          if-no-files-found: error
+          retention-days: 7
+  sign:
+    needs: prepare
+    runs-on: windows-latest
+    environment: teacher-tools-signing
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          persist-credentials: false
+      - name: Retrieve exact approved payloads only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'r75'
+          New-Item -ItemType Directory $d|Out-Null
+          gh run download $env:GITHUB_RUN_ID --name native75-verified-unsigned --dir "$d/candidate"
+          if($LASTEXITCODE -ne 0){throw 'download'}
+          if((Get-FileHash "$d/candidate/migration.json").Hash.ToLowerInvariant() -cne '51b1dcc8f333798374914d6ffcbcfb1d4f92db21f422ae676f51448655fd9c32' -or (Get-FileHash "$d/candidate/snapshot.json").Hash.ToLowerInvariant() -cne '00038aa46445855951f1e95a3c225b52c5c30b0fe3f5c913ea486b9d66d597d3'){throw 'payload identity'}
+      - name: Sign exact native migration manifest
+        shell: pwsh
+        env:
+          TT_PFX: ${{ secrets.TT_SIGNING_PFX_B64 }}
+          TT_PASSWORD: ${{ secrets.TT_SIGNING_PFX_PASSWORD }}
+        run: |
+          $d=Join-Path $env:RUNNER_TEMP 'r75'
+          & tools/r8-publisher/sign.ps1 "$d/candidate/migration.json" "$d/migration.sig"
+          if($LASTEXITCODE -ne 0){throw 'migration signature'}
+      - name: Sign exact native-v2 initial snapshot
+        shell: pwsh
+        env:
+          TT_PFX: ${{ secrets.TT_SIGNING_PFX_B64 }}
+          TT_PASSWORD: ${{ secrets.TT_SIGNING_PFX_PASSWORD }}
+        run: |
+          $d=Join-Path $env:RUNNER_TEMP 'r75'
+          & tools/r8-publisher/sign.ps1 "$d/candidate/snapshot.json" "$d/snapshot.sig"
+          if($LASTEXITCODE -ne 0){throw 'snapshot signature'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native75-signatures
+          path: ${{ runner.temp }}/r75/*.sig
+          if-no-files-found: error
+          retention-days: 7
+  stage:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Verify signatures and assemble exact installer and feed
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/r75"; mkdir -p "$d"
+          gh run download "$GITHUB_RUN_ID" --name native75-verified-unsigned --dir "$d/candidate"
+          gh run download "$GITHUB_RUN_ID" --name native75-signatures --dir "$d/signatures"
+          python tools/native-classroom-16675/publish.py "$d" stage
+          python tools/native-classroom-16675/publish.py "$d" verify
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native75-signed-release
+          path: ${{ runner.temp }}/r75/public/
+          if-no-files-found: error
+          retention-days: 14
+  signed_windows:
+    needs: stage
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test exact publisher-signed installer, migration and worker startup
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'signed75'
+          gh run download $env:GITHUB_RUN_ID --name native75-signed-release --dir $d
+          if($LASTEXITCODE -ne 0){throw 'signed artifact'}
+          & tools/native-classroom-16675/signed-smoke.ps1 $d
+          if($LASTEXITCODE -and $LASTEXITCODE -ne 0){throw 'signed installer test'}
+  publish:
+    needs: signed_windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Publish 75 manual foundation and native-v2 feed atomically; retain 74 v1
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/r75"; mkdir -p "$d"
+          gh run download "$GITHUB_RUN_ID" --name native75-signed-release --dir "$d/public"
+          python tools/native-classroom-16675/publish.py "$d" verify
+          cp tools/native-classroom-16675/download-page.html "$d/page.html"
+          git fetch origin main
+          git checkout -B publish origin/main
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          f=Path('stable/native-v1');m=json.loads((f/'installer.json').read_bytes())
+          assert m['version']=='1.66.74' and m['sha256']=='cc61be4b49112f66f59c3079a5660e879ba570c6154dcd3f99fecaae05a59123'
+          assert hashlib.sha256((f/m['file']).read_bytes()).hexdigest()==m['sha256']
+          assert not Path('stable/native-v2').exists(), 'v2 already published'
+          PY
+          mkdir stable/native-v2
+          cp -a "$d/public/." stable/native-v2/
+          cp "$d/page.html" hoja-board/index.html
+          git add -- stable/native-v2 hoja-board/index.html
+          git diff --cached --name-only | python -c 'import sys,re; p=sys.stdin.read().splitlines(); assert all(x=="hoja-board/index.html" or re.fullmatch(r"stable/native-v2/(latest\.json|installer\.json|HOJA-NativeOnly-1\.66\.75\.zip|blobs/[a-f0-9]{64}\.bin)",x) for x in p); assert {"hoja-board/index.html","stable/native-v2/latest.json","stable/native-v2/installer.json","stable/native-v2/HOJA-NativeOnly-1.66.75.zip"}<=set(p)'
+          git config user.name teacher-tools-release
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish signed HOJA Board 1.66.75 manual native-v2 foundation and future automatic-update feed'
+          git push origin HEAD:main
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
