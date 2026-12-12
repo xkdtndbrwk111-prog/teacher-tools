@@ -1,5 +1,7 @@
 // Isolated full-screen classroom display; no remote credentials or direct browser LAN requests.
-(()=>{'use strict';
+(function(root){'use strict';
+function ownMatch(snapshot,key,slot){if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)||!Number.isInteger(slot)||slot<1||!Array.isArray(snapshot?.matches))return null;const matches=snapshot.matches.filter(m=>m?.matchKey===key);if(matches.length!==1)return null;const m=matches[0];return m.status==='live'&&Array.isArray(m.classes)&&m.classes.some(c=>c.slot===slot)?m:null;}
+if(typeof module!=='undefined'&&module.exports){module.exports={ownMatch};return;}
 const anchor=document.getElementById('hojaMultiOpen');if(!anchor)return;
 const el=(tag,txt,cls)=>{const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x;};
 const overlay=el('section',undefined,'hoja-display-overlay');overlay.id='hojaDisplayOverlay';overlay.hidden=true;overlay.setAttribute('aria-label','교실 경기 전광판');
@@ -16,7 +18,7 @@ function hideQR(){qrEpoch++;clearTimeout(qrTimer);qrTimer=null;qrPanel.hidden=tr
 qrClose.onclick=hideQR;
 qrBtn.onclick=async()=>{hideQR();qrPanel.hidden=false;qrHint.textContent=source?'같은 기기에서 우리 반 학생 접속 QR을 사용하세요.':'같은 기기·브라우저에서 QR을 다시 스캔하세요. 경기 시작 후 신규 참가자는 입장할 수 없습니다.';content.inert=true;qrClose.focus();const seq=qrEpoch;qrState.textContent='QR 불러오는 중';qrTimer=setTimeout(hideQR,30000);try{const list=await inviteProvider();if(seq!==qrEpoch||qrPanel.hidden)return;(source?.drawQR||window.HojaBoardQR.draw)(qrCodes,list,Math.max(240,Math.min(540,Math.floor(innerHeight*.58),Math.floor(innerWidth*.72))));qrState.textContent='30초 후 자동으로 숨겨집니다.';}catch{if(seq===qrEpoch)qrState.textContent='접속 QR을 불러오지 못했습니다. 경기 관리에서 연결을 확인하세요.';}};
 function render(message,s){
- const own=s?.matches?.find(m=>ownKey&&m.matchKey===ownKey&&m.status==='live'&&m.classes.some(c=>c.slot===ownSlot));if(own?.phase==='finished')ownFinished=true;status.textContent=s&&!own?'우리 반 경기 정보 확인 중':message;qrBtn.hidden=!inviteProvider||ownFinished;if(ownFinished&&!qrPanel.hidden)hideQR();close.textContent=ownFinished?'경기 결과 확인':'경기 관리';const key=JSON.stringify(s);if(key===last)return;last=key;content.replaceChildren();
+ const own=ownMatch(s,ownKey,ownSlot);if(own?.phase==='finished')ownFinished=true;status.textContent=message;qrBtn.hidden=!inviteProvider||ownFinished;if(ownFinished&&!qrPanel.hidden)hideQR();close.textContent=ownFinished?'경기 결과 확인':'경기 관리';const key=JSON.stringify(s);if(key===last)return;last=key;content.replaceChildren();
  if(!s){content.append(el('p','현재 경기 정보를 받을 수 없습니다.','hoja-display-muted'));return;}
  if(!own){content.append(el('p','우리 반 경기 정보 확인 중입니다.','hoja-display-muted'));return;}
  for(const m of [own]){const card=el('article',undefined,'hoja-display-match');card.dataset.slot=m.slot;card.append(el('h2','퍼즐버블 · 우리 반'));
@@ -36,4 +38,4 @@ async function refresh(){if(overlay.hidden)return;if(source){try{renderHoja(sour
 window.HojaMatchDisplay=Object.freeze({open(returnToMatch,getInvites,context){hideQR();source=context?.gameId==='hoja15'&&typeof context.readSnapshot==='function'?context:null;title.textContent=source?'호자게임 1.5 전광판':'퍼즐버블 전광판';ownKey=null;ownSlot=null;ownNames=new Map();ownFinished=false;const expectedEpoch=epoch+1,b=context?.binding;if(context?.sessionId&&/^[a-f0-9]{48}$/.test(context.sessionId)){const valid=b&&b.sessionId===context.sessionId&&/^[A-Z]$/.test(b.gameClassId)&&Array.isArray(b.students),slot=valid?b.gameClassId.charCodeAt(0)-64:1,names=new Map(valid?b.students.map(p=>[p.number,p.name]):[]);crypto.subtle.digest('SHA-256',new TextEncoder().encode(context.sessionId)).then(buf=>{if(epoch!==expectedEpoch||overlay.hidden)return;ownKey=Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');ownSlot=slot;ownNames=names;last=null;}).catch(()=>{});}inviteProvider=typeof getInvites==='function'?getInvites:null;onClose=typeof returnToMatch==='function'?returnToMatch:null;overlay.hidden=false;epoch++;last=null;render('연결 대기',null);clearInterval(timer);timer=setInterval(refresh,1000);void refresh();}});
 close.onclick=()=>{if(overlay.hidden)return;hideQR();inviteProvider=null;source=null;qrBtn.hidden=true;epoch++;overlay.hidden=true;clearInterval(timer);timer=null;last=null;content.replaceChildren();const cb=onClose;onClose=null;if(cb)cb();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!overlay.hidden){e.preventDefault();e.stopImmediatePropagation();if(!qrPanel.hidden)hideQR();else close.click();}},true);
-})();
+})(typeof window!=='undefined'?window:globalThis);
