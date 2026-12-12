@@ -35,7 +35,7 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'patch failed'}
           $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $kernel=(Resolve-Path "native-source/tools/webview-lab/native-update-kernel.cs").Path
-          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /define:HOJA_NATIVE_MIGRATION_TEST "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $source "$kernel"
+          & $csc /nologo /codepage:65001 /target:exe /main:OnlineNativeStart /platform:x64 /define:HOJA_NATIVE_MIGRATION_TEST "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $source "$kernel"
           if($LASTEXITCODE -ne 0){throw 'compile failed'}
           & $exe --ci-native-migration $work
           if($LASTEXITCODE -ne 0){throw 'migration proof failed'}
