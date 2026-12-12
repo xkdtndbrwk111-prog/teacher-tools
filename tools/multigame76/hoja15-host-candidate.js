@@ -25,6 +25,23 @@ const POLL_MS=Math.max(150,Math.min(1000,Number(new URLSearchParams(location.sea
 let session=null,busy=false,final=null,finalStored=false,timer=0,lastArc=null,launched=false,phase='',remaining=0,failures=0,nextAt=0,launching=false,autoStarted=false,spectating=false,seatTimer=0,nameSupported=false,myName='';
 const el=(t,css,txt)=>{const e=document.createElement(t);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e};
 let pill,veil,veilText,picker,go,nameRow,nameInput,nameSave,nameNote,editBtn,cancelBtn,launchedAt=0;
+// BEGIN HOJA15_LOBBY_GEOMETRY
+function lobbyGeometry(width,height,x=0,y=0){
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return null;
+ const rotated=height>width,W=rotated?height:width,H=rotated?width:height;
+ return {width:W,height:H,left:x,top:y,rotated,transform:rotated?'translateX('+width+'px) rotate(90deg)':'none',compact:H<440,columns:W>=1000?5:W>=700?4:3};
+}
+// END HOJA15_LOBBY_GEOMETRY
+let lobbyLayout=null,lobbyFrame=0;
+function fitLobby(){
+ if(!veil)return;const vv=window.visualViewport,g=lobbyGeometry(vv?.width??window.innerWidth,vv?.height??window.innerHeight,vv?.offsetLeft??0,vv?.offsetTop??0);if(!g)return;
+ lobbyLayout=g;Object.assign(veil.style,{inset:'auto',left:g.left+'px',top:g.top+'px',width:g.width+'px',height:g.height+'px',boxSizing:'border-box',transformOrigin:'0 0',transform:g.transform,gap:g.compact?'6px':'12px',padding:g.compact?'8px':'16px',fontSize:Math.max(16,Math.min(30,g.height*.058))+'px',overflowX:'hidden',overflowY:'auto',justifyContent:'safe center'});
+ veil.dataset.rotated=String(g.rotated);veil.dataset.landscape='true';veilText.style.maxWidth='92%';nameInput.style.width='min(220px,60%)';go.style.minHeight=g.compact?'42px':'56px';go.style.fontSize=g.compact?'18px':'24px';editBtn.style.minHeight=cancelBtn.style.minHeight=g.compact?'36px':'48px';
+ picker.style.gridTemplateColumns=linked?'repeat('+g.columns+',minmax(0,1fr))':'repeat(6,minmax(0,1fr))';picker.style.width=Math.min(g.width*.92,1000)+'px';picker.style.maxWidth='92%';picker.style.maxHeight=Math.max(70,g.height*.56)+'px';picker.style.gap=g.compact?'5px':'10px';
+ for(const b of picker.children){b.style.minHeight=g.compact?'35px':'48px';b.style.fontSize=g.compact?'13px':'18px';}
+}
+function scheduleLobby(){if(!lobbyFrame)lobbyFrame=requestAnimationFrame(()=>{lobbyFrame=0;fitLobby();});}
+
 function ui(){
  if(pill)return;
  pill=el('div','position:fixed;bottom:4px;right:6px;padding:4px 10px;background:#162c38;color:#fff;font:12px system-ui;z-index:2147483600;pointer-events:none;border-radius:6px','교실 서버 연결 중');pill.id='hojaLiveStatus';
@@ -46,9 +63,10 @@ function ui(){
  editBtn=el('button','display:none;min-height:48px;padding:0 20px;border-radius:12px;font:700 18px system-ui','이름 다시 선택하기');editBtn.type='button';editBtn.id='hojaLiveEditSeat';editBtn.onclick=()=>{if(busy||phase!=='lobby')return;editing=true;selected=0;choose();};
  cancelBtn=el('button','display:none;min-height:48px;padding:0 20px;border-radius:12px;font:700 18px system-ui','취소');cancelBtn.type='button';cancelBtn.onclick=()=>{editing=false;selected=0;stopSeats();void tick();};
  veil.style.overflowY='auto';veil.append(veilText,picker,nameRow,editBtn,cancelBtn,go);document.body.append(veil,pill);
+ for(const t of ['resize','orientationchange','pageshow'])window.addEventListener(t,scheduleLobby);window.visualViewport?.addEventListener('resize',scheduleLobby);window.visualViewport?.addEventListener('scroll',scheduleLobby);fitLobby();
  for(const t of ['keydown','keyup','keypress'])veil.addEventListener(t,e=>e.stopPropagation());
 }
-function show(text,withPicker,withGo,withName){ui();const was=veil.style.display;veil.style.display='flex';veilText.textContent=text;picker.style.display=withPicker?'grid':'none';go.style.display=withGo?'inline-block':'none';nameRow.style.display=withName&&nameSupported&&!linked?'flex':'none';editBtn.style.display=session&&phase==='lobby'&&linked&&!editing?'inline-block':'none';cancelBtn.style.display=editing&&withPicker?'inline-block':'none';if(!withPicker)stopSeats();veil.tabIndex=-1;
+function show(text,withPicker,withGo,withName){ui();const was=veil.style.display;veil.style.display='flex';fitLobby();veilText.textContent=text;picker.style.display=withPicker?'grid':'none';go.style.display=withGo?'inline-block':'none';nameRow.style.display=withName&&nameSupported&&!linked?'flex':'none';editBtn.style.display=session&&phase==='lobby'&&linked&&!editing?'inline-block':'none';cancelBtn.style.display=editing&&withPicker?'inline-block':'none';if(!withPicker)stopSeats();veil.tabIndex=-1;
  // Re-shown every poll: never pull focus away from the name field.
  if(was==='none'||!veil.contains(document.activeElement)){try{veil.focus({preventScroll:true})}catch(_){}}}
 function hide(){if(veil){veil.style.display='none';stopSeats()}}
@@ -67,9 +85,10 @@ let capacity=30,taken=new Set(),linked=false,rosterPending=false,rows=[],selecte
 function paintSeats(){
  if(!picker)return;
  const opts=linked?rows:Array.from({length:capacity},(_,i)=>({number:i+1,name:''}));
- const key=JSON.stringify([opts,linked]);picker.style.gridTemplateColumns=linked?'repeat(2,minmax(100px,1fr))':'repeat(6,minmax(40px,1fr))';picker.style.width='min(92vw,560px)';picker.style.maxHeight='55vh';picker.style.overflowY='auto';
+ const key=JSON.stringify([opts,linked]);picker.style.overflowY='auto';
  if(picker.dataset.key!==key){picker.dataset.key=key;picker.replaceChildren();for(const row of opts){const b=el('button','min-height:48px;padding:4px;font:700 18px system-ui;border-radius:12px;border:0;cursor:pointer;touch-action:manipulation',row.number+'번'+(linked?' '+row.name:''));b.type='button';b.dataset.n=String(row.number);b.onclick=()=>{selected=row.number;paintSeats();};picker.append(b)}}
  for(const b of picker.children){const n=Number(b.dataset.n),t=taken.has(n)&&!(editing&&session?.slot===n);b.disabled=t||busy||!seatsReady||rosterPending;b.style.background=t?'#3b4756':selected===n?'#fff1bd':'#ffd85e';b.style.color=t?'#9ba7b2':'#10253c';b.style.outline=selected===n?'3px solid white':'none';b.setAttribute('aria-pressed',String(selected===n));b.setAttribute('aria-disabled',String(b.disabled));}
+ fitLobby();
  if(taken.has(selected)&&!(editing&&session?.slot===selected))selected=0;
  go.textContent=editing?'이름 변경 완료':'입장하기';go.disabled=busy||!selected||!seatsReady||rosterPending;
 }
