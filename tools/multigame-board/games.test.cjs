@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),{registry,hojaSnapshot}=require('./board-games.js');
+const r={roundId:'r1',classId:'c1',phase:'running',remainingSec:60,at:1000,studentUrl:'http://192.168.1.2:8000/'},state={round:r,status:{peerFresh:true,liveSupported:true},needsSync:false};
+assert.equal(registry.filter(x=>x.enabled).length,2);assert.equal(hojaSnapshot(state,'r2'),null);
+let s=hojaSnapshot(state,'r1',6000);assert.equal(s.remainingSec,55);assert.deepEqual(s.rows,[]);assert.equal(s.canInvite,true);
+assert.equal(hojaSnapshot({...state,needsSync:true},'r1').canInvite,false);
+const result={roundId:'r1',classId:'c1',results:[{slot:3,score:200,correct:2,answered:3,complete:true}]};
+s=hojaSnapshot({...state,round:{...r,phase:'ended'},results:result},'r1');assert.equal(s.final,true);assert.equal(s.rows[0].score,200);assert.equal(s.canInvite,false);
+assert.equal(hojaSnapshot({...state,round:{...r,phase:'ended'},results:{...result,roundId:'other'}},'r1').final,false);
+assert.equal(hojaSnapshot({...state,round:{...r,phase:'ended'},results:{...result,results:[...result.results,...result.results]}},'r1'),null);
+console.log('COMMON_GAME_REGISTRY_PASS, HOJA15_READONLY_ADAPTER_PASS');

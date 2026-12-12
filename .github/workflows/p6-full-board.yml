@@ -33,6 +33,8 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: false
+      - name: Common game adapter unit tests
+        run: node tools/multigame-board/games.test.cjs
       - name: Build pinned canonical game host for Windows test
         working-directory: game-source
         shell: pwsh

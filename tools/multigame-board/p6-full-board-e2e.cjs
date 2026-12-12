@@ -11,7 +11,7 @@ async function stop(p){if(p&&p.exitCode===null&&p.signalCode===null){const exite
 try{
  await mkdir(root,{recursive:true});await writeFile(join(root,'release.json'),JSON.stringify({release:'2026-12-12-V1.66.74-STABLE-PILOT'}));await writeFile(join(lab,'coin-write-fixture.flag'),'fixture');await writeFile(join(lab,'multigame-direct-test.flag'),'fixture');await copyFile(process.env.HOJA_PREVIEW,join(root,'dashboard.html'));
  if(process.env.HOJA_UI_ASSETS){for(const name of await readdir(process.env.HOJA_UI_ASSETS))await copyFile(join(process.env.HOJA_UI_ASSETS,name),join(root,name));}
- await writeFile(join(root,'seating.json'),JSON.stringify(fixture));const ledger=join(root,'coins.log');await writeFile(ledger,JSON.stringify(C.encodeEvent({cls:fixture.classId,type:'setting',enabled:true,cap:5,weeklyOn:false,at:new Date().toISOString()}))+'\n');
+ await writeFile(join(root,'seating.json'),JSON.stringify(fixture));await writeFile(join(root,'school.json'),JSON.stringify({office:'B10',code:'0000000',name:'가상 시험 학교',kind:'초등학교',grade:'5',cls:'1',sheet:''}));const ledger=join(root,'coins.log');await writeFile(ledger,JSON.stringify(C.encodeEvent({cls:fixture.classId,type:'setting',enabled:true,cap:5,weeklyOn:false,at:new Date().toISOString()}))+'\n');
  const privateIP=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
  assert.ok(privateIP,'Windows runner needs an assigned private IPv4');
  const studentEndpoint=privateIP+':28862',studentBase='http://'+studentEndpoint,p5Endpoint='127.0.0.1:28780',bridgeEndpoint='127.0.0.1:28781';
@@ -62,12 +62,12 @@ try{
    page=browser.pages()[0]||await browser.newPage();page.on('dialog',d=>d.type()==='confirm'?d.accept():d.dismiss());
    if(initial){await page.addInitScript(({origin,pinHash})=>{if(location.origin===origin&&!localStorage.getItem('class-podo-board'))localStorage.setItem('class-podo-board',JSON.stringify({version:1,configured:true,pinHash,goal:30,reward:'시험',type:'purple',stamps:[],events:[]}));},{origin:boardBase,pinHash});}
    await page.goto(boardBase+'/',{waitUntil:'domcontentloaded'});
-   await page.waitForFunction(()=>window.TTCoins&&window.ttPodo?.hasTeacherPin()&&document.querySelector('#hojaMultiOpen'),{},{timeout:20000});
+   await page.waitForFunction(()=>window.TTCoins&&window.ttPodo?.hasTeacherPin()&&document.querySelector('#hojaMultiOpen')&&document.querySelector('#schoolNow')?.textContent.includes('가상 시험 학교')&&!document.querySelector('#schoolSetup')?.open,{},{timeout:20000});
   }
   async function closeBrowser(){await browser.close();browser=null;}
   const visible=sel=>page.locator(sel).waitFor({state:'visible',timeout:20000});
   const text=async(sel,word)=>page.waitForFunction(({sel,word})=>document.querySelector(sel)?.textContent.includes(word),{sel,word},{timeout:20000});
-  await openBrowser(true);await page.locator('#hojaMultiOpen').evaluate(e=>e.click());await text('#hojaMultiStatus','명단 확인 완료');
+  await openBrowser(true);await page.locator('#hojaMultiOpen').click();assert.ok(await page.locator('#hojaGame-hoja15').isEnabled());await page.locator('#hojaMultiPuzzle').click();await text('#hojaMultiStatus','명단 확인 완료');
   assert.equal(await page.locator('#hojaMultiLinked').isChecked(),true);
   await page.locator('#hojaMultiExpected').fill('3');await page.locator('#hojaMultiDuration').fill('90');await page.locator('#hojaMultiCreate').click();await visible('#hojaMultiLinks a');await visible('#hojaMultiQR canvas');assert.equal(await page.locator('#hojaMultiQR canvas').count(),1);
   const link=await page.locator('#hojaMultiLinks a').getAttribute('href'),entryToken=new URLSearchParams(new URL(link).hash.slice(1)).get('entry');assert.equal(new URL(link).origin,studentBase);const reserved=await pool('snapshot');assert.equal(reserved.rooms.length,1);assert.equal(reserved.rooms[0].id,reservationId);assert.ok(reserved.rooms[0].binding.gameSessionId);

@@ -11,8 +11,16 @@ with zipfile.ZipFile(archive) as z:
     assert html.count('id="openMiniGames"')==1
     assert "HojaBoardAdmission" not in html
     assert "window.TTQR=" in html
-    sources=[(ROOT/n).read_text(encoding="utf-8") for n in ("board-admission.js","board-control.js","board-prize.js","board-recovery.js","board-direct.js","board-qr.js","board-panel.js","board-display.js")]
+    sources=[(ROOT/n).read_text(encoding="utf-8") for n in ("board-admission.js","board-control.js","board-prize.js","board-recovery.js","board-direct.js","board-qr.js","board-panel.js","board-display.js","board-games.js")]
     assert all("</script" not in s.lower() for s in sources)
+    # Preserve all archived HOJA 1.5 commands, pairing and ledger; only hook display.
+    for old,new in [
+        ("if (op === 'end') say", "if (op === 'start' && round?.phase === 'running') window.HojaGameHub?.showHoja();\n    if (op === 'end') say"),
+        ("function showBoard(){if(!results)return;", "function showBoard(){if(!results)return;if(window.HojaGameHub?.showHoja())return;"),
+        ("return { pair: !!pair, round, status: lastStatus, results };", "return { pair: !!pair, round, status: lastStatus, results, needsSync };")
+    ]:
+        assert html.count(old)==1,old
+        html=html.replace(old,new)
     end=list(re.finditer(r"</body\s*>",html,re.I))
     assert len(end)==1
     pos=end[0].start()
