@@ -12,9 +12,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tools/multigame-board/test.cjs tools/tournament-bridge/test.cjs
-      - run: node --check tools/multigame-board/board-panel.js && node --check tools/multigame-board/board-admission.js
+      - run: node --test tools/multigame-board/test.cjs tools/multigame-board/prize.test.cjs tools/tournament-bridge/test.cjs
+      - run: node --check tools/multigame-board/board-panel.js && node --check tools/multigame-board/board-admission.js && node --check tools/multigame-board/board-prize.js
       - run: python tools/multigame-board/preview.py stable/native-v1/HOJA-NativeOnly-1.66.74.zip /tmp/hoja-board-preview
+      - run: HOJA_TEST_COINS=/tmp/hoja-board-preview/coins.js node --test tools/multigame-board/prize.test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: multigame-board-preview-TEST-ONLY
