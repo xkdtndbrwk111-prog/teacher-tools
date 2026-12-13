@@ -38,10 +38,10 @@ The field candidate supports only own-class individual Puzzle Bubble through the
 
 ## Guided local provisioning
 
-The field artifact now includes `field-admin-android-arm64` (loopback-only provisioning, no match mutations) and `field-lan-setup.mjs`. On the technician computer, extract the exact verified artifact, with Node 22, ADB and OpenSSL available. Run:
+The field artifact now includes `field-admin-android-arm64` (loopback-only provisioning, no match mutations) and `field-lan-setup.mjs`. On the technician computer, extract the exact verified artifact, with Node 22+, ADB and PowerShell 7 available. On Windows the helper uses Windows CNG via .NET CertificateRequest for ephemeral ECDSA P-256 self-signed certificates with private-IP SANs, verifies the IP, curve, signature and key match, and derives the SHA-256 pin from DER; it does not call OpenSSL. Run:
 
 ```sh
-node field-lan-setup.mjs main=<authorized-S25-serial> game=<authorized-Flip5-serial> expectedP5=<artifact-P5_SOURCE_COMMIT>
+node field-lan-setup.mjs main=<authorized-S25-serial> game=<authorized-Flip5-serial> expectedP5=<artifact-P5_SOURCE_COMMIT> pwsh=<absolute-path-to-pwsh.exe>
 ```
 
 Use the actual authorized USB serials; do not put them into reports. Script checks model, WLAN address, ARM64, every packaged hash, then transfers verified binaries and creates dedicated configs/certificates. It provisions discovery over local S25 admin only and requests an explicit match of the Windows native pairing ID. All actual room/QR/start actions stay in the Windows board. `status` and `results` print sanitized aggregates; `restart-p5` explicitly restarts only the owned P5 candidate. `stop` terminates owned processes and removes temporary phone files. No ADB forwarding. If USB disconnects, ownership cannot be verified and cleanup may need manual inspection; do not kill arbitrary processes. This helper is syntax/unit tested, not a claim of actual device operation.
