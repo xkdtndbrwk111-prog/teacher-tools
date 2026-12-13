@@ -52,7 +52,7 @@ jobs:
           Set-Content -Encoding utf8 "$d/page/index.html" '<!doctype html><title>Isolated native pipe smoke</title>'
           Set-Content -Encoding utf8 "$d/page/other.html" '<!doctype html><title>Untrusted document</title>'
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          & $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$out/smoke.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$out/Microsoft.Web.WebView2.Core.dll" "/reference:$out/Microsoft.Web.WebView2.WinForms.dll" tools/multigame76/native-webview-pipe.cs tools/multigame76/native-webview-smoke.cs
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$out/smoke.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$out/Microsoft.Web.WebView2.Core.dll" "/reference:$out/Microsoft.Web.WebView2.WinForms.dll" (Join-Path $env:GITHUB_WORKSPACE "tools/multigame76/native-webview-pipe.cs") (Join-Path $env:GITHUB_WORKSPACE "tools/multigame76/native-webview-smoke.cs")
           if($LASTEXITCODE -ne 0){throw 'compile'}
           $proc=Start-Process -FilePath "$out/smoke.exe" -ArgumentList @("`"$d/page`"","`"$env:RUNNER_TEMP/hoja-board-native-candidate.exe`"","`"$d/profile`"") -PassThru -NoNewWindow
           try{if(!$proc.WaitForExit(90000)){$proc.Kill();throw 'WebView2 smoke timeout'};if($proc.ExitCode -ne 0){throw 'WebView2 smoke failed'}}finally{$proc.Dispose()}
