@@ -1,0 +1,28 @@
+"""Build full isolated payload from exact baseline + tested overlay, not an installer."""
+import hashlib,json,shutil,sys
+from pathlib import Path
+base,overlay,out=map(Path,sys.argv[1:4])
+assert not out.exists()
+payload=out/"payload"
+shutil.copytree(base,payload)
+meta=json.loads((overlay/"overlay-NOT-RELEASE.json").read_text(encoding="utf-8"))
+assert meta["publishReady"] is False
+for f in meta["files"]:
+    src=overlay/f["path"];dst=payload/f["path"]
+    assert hashlib.sha256(src.read_bytes()).hexdigest()==f["sha256"]
+    if f["baselineSha256"] is not None:
+        assert hashlib.sha256(dst.read_bytes()).hexdigest()==f["baselineSha256"]
+    else:
+        assert not dst.exists()
+    shutil.copyfile(src,dst)
+files=[]
+for p in sorted(payload.rglob("*")):
+    if p.is_file():
+        raw=p.read_bytes();files.append(dict(path=p.relative_to(payload).as_posix(),bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest()))
+assert len(files)==34 and not (payload/"Setup.exe").exists()
+manifest=dict(kind="isolated-field-test-NOT-RELEASE",publishReady=False,baseVersion=meta["baseVersion"],brokerCommit=meta["brokerCommit"],launcherBlob=meta["launcherBlob"],files=files)
+(out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+root=Path(__file__).parent
+for name in ("Run-Isolated-Field.ps1","FIELD_TEST_README.md"):
+    shutil.copyfile(root/name,out/name)
+print("Full isolated field payload: "+str(len(files))+" verified files; NOT RELEASE")
