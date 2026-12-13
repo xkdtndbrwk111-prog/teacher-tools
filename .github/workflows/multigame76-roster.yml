@@ -51,8 +51,18 @@ jobs:
           Copy-Item "$bin/Microsoft.Web.WebView2.Core.dll","$bin/Microsoft.Web.WebView2.WinForms.dll","$bin/WebView2Loader.dll" $out
           Set-Content -Encoding utf8 "$d/page/index.html" '<!doctype html><title>Isolated native pipe smoke</title>'
           Set-Content -Encoding utf8 "$d/page/other.html" '<!doctype html><title>Untrusted document</title>'
+          Copy-Item tools/multigame76/native-room-adapter.js,tools/multigame76/native-webview-bootstrap.js "$d/page"
+          Set-Content -Encoding utf8 "$d/page/pair.html" '<!doctype html><title>Pair fixture</title><script src="native-room-adapter.js"></script><script src="native-webview-bootstrap.js"></script>'
+          go build -trimpath -o "$out/wire-fixture.exe" (Join-Path $env:GITHUB_WORKSPACE "tools/multigame76/native-p5-wire-fixture.go")
+          if($LASTEXITCODE -ne 0){throw 'fixture build'}
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           & $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$out/smoke.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$out/Microsoft.Web.WebView2.Core.dll" "/reference:$out/Microsoft.Web.WebView2.WinForms.dll" (Join-Path $env:GITHUB_WORKSPACE "tools/multigame76/native-webview-pipe.cs") (Join-Path $env:GITHUB_WORKSPACE "tools/multigame76/native-webview-smoke.cs") (Join-Path $env:GITHUB_WORKSPACE "tools/multigame76/native-pair-dialog.cs")
           if($LASTEXITCODE -ne 0){throw 'compile'}
-          $proc=Start-Process -FilePath "$out/smoke.exe" -ArgumentList @("`"$d/page`"","`"$env:RUNNER_TEMP/hoja-board-native-candidate.exe`"","`"$d/profile`"") -PassThru -NoNewWindow
-          try{if(!$proc.WaitForExit(90000)){$proc.Kill();throw 'WebView2 smoke timeout'};if($proc.ExitCode -ne 0){throw 'WebView2 smoke failed'}}finally{$proc.Dispose()}
+          $info=Join-Path $d 'fixture.json'
+          $fixture=Start-Process -FilePath "$out/wire-fixture.exe" -ArgumentList @("`"$info`"") -PassThru -NoNewWindow
+          try{
+            for($i=0;$i -lt 50 -and !(Test-Path $info);$i++){if($fixture.HasExited){throw 'fixture exited'};Start-Sleep -Milliseconds 100}
+            if(!(Test-Path $info)){throw 'fixture timeout'}
+            $proc=Start-Process -FilePath "$out/smoke.exe" -ArgumentList @("`"$d/page`"","`"$env:RUNNER_TEMP/hoja-board-native-candidate.exe`"","`"$d/profile`"","`"$info`"") -PassThru -NoNewWindow
+            try{if(!$proc.WaitForExit(120000)){$proc.Kill();throw 'WebView2 smoke timeout'};if($proc.ExitCode -ne 0){throw 'WebView2 smoke failed'}}finally{$proc.Dispose()}
+          }finally{if(!$fixture.HasExited){$fixture.Kill()};$fixture.Dispose();Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue}
