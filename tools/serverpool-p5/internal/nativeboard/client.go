@@ -55,6 +55,7 @@ func newClient(c Credential,loopback bool)(*Client,error){
  return &Client{credential:c,transport:t,http:&http.Client{Transport:t,Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("redirect denied")}}},nil
 }
 func(c *Client)Close(){c.transport.CloseIdleConnections()}
+type bootContextKey struct{}
 type HTTPError struct{Status int}
 func(e HTTPError)Error()string{return "P5 HTTP "+strconv.Itoa(e.Status)}
 func(c *Client)call(ctx context.Context,path string,body any,auth bool,out any)error{
@@ -62,6 +63,7 @@ func(c *Client)call(ctx context.Context,path string,body any,auth bool,out any)e
  if body!=nil{method="POST";data,e=json.Marshal(body);if e!=nil||len(data)>4096{return errors.New("invalid request body")}}
  q,e:=http.NewRequestWithContext(ctx,method,"https://"+c.credential.Endpoint+"/board/v1/"+path,bytes.NewReader(data));if e!=nil{return errors.New("invalid request")}
  if body!=nil{q.Header.Set("Content-Type","application/json")}
+ if boot,ok:=ctx.Value(bootContextKey{}).(string);ok{if !hexN(boot,48){return errors.New("invalid boot fence")};q.Header.Set("X-Hoja-P5-Boot",boot)}
  if auth{if !hexN(c.credential.Token,64){return errors.New("board is not paired")};q.Header.Set("Authorization","Bearer "+c.credential.Token);q.Header.Set("X-Hoja-Board-ID",c.credential.BoardID)}
  r,e:=c.http.Do(q);if e!=nil{return errors.New("P5 connection failed")};defer r.Body.Close()
  if r.StatusCode!=200{return HTTPError{r.StatusCode}}

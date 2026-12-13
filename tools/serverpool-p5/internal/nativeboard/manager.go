@@ -94,7 +94,7 @@ func(m *Manager)refresh(ctx context.Context)(State,error){
 }
 func(m *Manager)Refresh(ctx context.Context)(State,error){m.mu.Lock();defer m.mu.Unlock();return m.refresh(ctx)}
 func(m *Manager)send(ctx context.Context)(State,error){
- i:=m.intent;var e error
+ i:=m.intent;ctx=context.WithValue(ctx,bootContextKey{},i.Boot);var e error
  if i.Open!=nil{_,e=m.net.Open(ctx,*i.Open)}else{_,e=m.net.Command(ctx,i.Action,*i.Command)}
  if e!=nil{return State{Unresolved:true},e}
  return m.refresh(ctx)
@@ -127,5 +127,6 @@ func(m *Manager)Retry(ctx context.Context)(State,error){
  m.mu.Lock();defer m.mu.Unlock()
  s,e:=m.refresh(ctx);if e!=nil||m.intent==nil{return s,e}
  if s.Receipt!="pending"&&s.Receipt!="missing"{return s,errors.New("cannot reconcile")}
+ if m.intent.Boot!=s.Current.P5Boot{next:=*m.intent;next.Boot=s.Current.P5Boot;if e=m.store.Save(&next);e!=nil{return s,e};m.intent=&next}
  return m.send(ctx)
 }

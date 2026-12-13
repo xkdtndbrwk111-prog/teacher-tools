@@ -28,6 +28,9 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
  if r.TLS==nil||r.Host!=s.cfg.Bind||r.URL.RawQuery!=""||r.Header.Get("Origin")!=""{http.Error(w,"forbidden",403);return}
  for k:=range r.Header{l:=strings.ToLower(k);if l=="forwarded"||strings.HasPrefix(l,"x-forwarded-"){http.Error(w,"forbidden",403);return}}
  select{case s.clients<-struct{}{}:defer func(){<-s.clients}();default:http.Error(w,"busy",503);return}
+ if r.Method=="POST"&&(r.URL.Path=="/board/v1/rooms/open"||r.URL.Path=="/board/v1/rooms/setup"||r.URL.Path=="/board/v1/rooms/ready"||r.URL.Path=="/board/v1/rooms/start"){
+  boot:=r.Header.Values("X-Hoja-P5-Boot");if len(boot)>0&&(len(boot)!=1||boot[0]!=s.m.boardBoot){http.Error(w,"P5 boot changed",409);return}
+ }
  switch{
  case r.Method=="POST"&&r.URL.Path=="/board/v1/pair/request":
   var q struct{Code string `json:"code"`;BoardID string `json:"boardId"`}
