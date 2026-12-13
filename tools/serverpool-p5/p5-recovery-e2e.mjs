@@ -58,18 +58,18 @@ try{
  for(const offset of [-6000,6000])assert.equal(await skew(first,offset),403);
  const makeCommand=async()=>({commandId:token(),expectedRevision:(await must(()=>board('rooms'))).revision,roomId:id});
  const setup=await makeCommand();assert.equal((await must(()=>board('rooms/setup',setup))).roomId,id);assert.equal((await must(()=>board('rooms/setup',setup))).roomId,id);
- const inv=await must(()=>board('rooms/invitation',{roomId:id}));assert.equal(inv.classId,'class-1');assert.equal(inv.studentEndpoint,student);assert.equal(inv.roomId,id);assert.equal(inv.classes,undefined);
+ const inv=await must(()=>board('rooms/invitation',{roomId:id}));assert.equal(inv.classId,'class-1');assert.equal(inv.studentEndpoint,student);assert.equal(inv.roomId,id);assert.equal(inv.classes,undefined);assert.equal(inv.url,student+'/#entry='+inv.entryToken);const waiting=await must(()=>board('current'));assert.equal(waiting.room.phase,'waiting');assert.equal(waiting.room.canStart,false);assert.equal(waiting.p5Boot,inv.p5Boot);
  const created={sessionId:inv.sessionId};
  const premature=await makeCommand();assert.equal((await board('rooms/start',premature)).status,409);
  const ready=await makeCommand();await must(()=>board('rooms/ready',ready));assert.equal((await board('rooms/start',await makeCommand())).status,409);
  for(let n=1;n<=2;n++)connect(await must(()=>req(student,'/api/join',null,{entryToken:inv.entryToken,number:n,name:n===1?'가':'나'})));
  await until(()=>peers.every(x=>x.view&&!x.closed));
  const start=await makeCommand();await must(()=>board('rooms/start',start));assert.equal((await must(()=>board('rooms/start',start))).roomId,id);
- assert.equal((await board('rooms/invitation',{roomId:id})).status,409);
- await until(()=>peers.every(x=>x.view?.phase==='playing'));console.log('PASS authenticated board setup, scoped invitation, ready and start; duplicate commands and early start rejected');
+ const rejoin=await must(()=>board('rooms/invitation',{roomId:id}));assert.equal(rejoin.rejoinOnly,true);assert.equal(rejoin.url,inv.url);assert.equal((await req(student,'/api/join',null,{entryToken:inv.entryToken,number:2,name:'다'})).status>=400,true);
+ await until(()=>peers.every(x=>x.view?.phase==='playing'));const playing=await must(()=>board('current'));assert.equal(playing.room.phase,'playing');assert.equal(playing.room.canStart,false);console.log('PASS authenticated board setup, scoped invitation, ready and start; duplicate commands and early start rejected');
  await fire(peers[0],1);
  const rev1=(await snapshot()).revision;const before=peers.map(x=>x.states);await stop(main);main=null;await sleep(1000);assert.ok(peers.every((x,i)=>!x.closed&&x.states>before[i]));await fire(peers[1],1);
- await startP5();const rev2=(await snapshot()).revision;assert.equal((await must(()=>board('me'))).classId,'class-1');assert.equal((await must(()=>board('rooms'))).rooms[0].roomId,id);assert.ok(rev2>rev1);await until(async()=>{const s=await snapshot();return s.servers.some(x=>x.id===server&&x.online)});
+ await startP5();const rev2=(await snapshot()).revision;assert.equal((await must(()=>board('me'))).classId,'class-1');assert.equal((await must(()=>board('rooms'))).rooms[0].roomId,id);assert.notEqual((await must(()=>board('current'))).p5Boot,waiting.p5Boot);assert.ok(rev2>rev1);await until(async()=>{const s=await snapshot();return s.servers.some(x=>x.id===server&&x.online)});
  assert.equal((await snapshot()).rooms[0].active,true);console.log('PASS P5 SIGKILL, monotonic revision and independent student packets');
  // Stop P5 BEFORE completion so it cannot ACK the result. Crash game AFTER durable result.
  await stop(main);main=null;

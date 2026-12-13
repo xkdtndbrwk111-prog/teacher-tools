@@ -79,11 +79,13 @@ func(m *Main) boardInvitation(id,token,roomID string)(map[string]any,error){
  m.boardMu.Lock();defer m.boardMu.Unlock()
  m.mu.RLock();b,ok:=m.boardAuthLocked(id,token);r,found:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];m.mu.RUnlock()
  if !ok||!found||!ownBoardRoom(r,b)||r.Complete||r.Binding==nil||!hex48(r.Binding.GameSessionID){return nil,errors.New("invitation unavailable")}
- status,e:=m.boundBoardStatus(r);if e!=nil||status.Phase!="waiting"||!status.AdmissionOpen||status.StartAt!=nil{return nil,errors.New("admission unavailable")}
+ status,e:=m.boundBoardStatus(r);if e!=nil||(status.Phase!="waiting"&&status.Phase!="playing"){return nil,errors.New("admission unavailable")}
+ // After admission closes the same class link is usable only with a previously saved student credential. The host still rejects all fresh joins.
+ rejoinOnly:=!status.AdmissionOpen||status.StartAt!=nil||status.Phase=="playing"
  raw,e:=m.controlInvitations(roomID);if e!=nil{return nil,e}
  var v struct{SessionID string `json:"sessionId"`;Classes []struct{ClassID string `json:"classId"`;EntryToken string `json:"entryToken"`} `json:"classes"`}
  if json.Unmarshal(raw,&v)!=nil||v.SessionID!=r.Binding.GameSessionID||len(v.Classes)!=1||v.Classes[0].ClassID!="A"||!hex48(v.Classes[0].EntryToken){return nil,errors.New("invitation binding mismatch")}
  m.mu.RLock();defer m.mu.RUnlock();current:=m.data.Rooms[roomID];now:=m.sessions[r.Server]
- if current.Complete||current.Active||current.Quarantined||now.Boot!=sess.Boot||now.Epoch!=sess.Epoch||now.Endpoint!=sess.Endpoint||!m.liveLocked(r.Server){return nil,errors.New("invitation stale")}
- return map[string]any{"roomId":roomID,"classId":b.ClassID,"sessionId":v.SessionID,"studentEndpoint":"http://"+sess.Endpoint,"entryToken":v.Classes[0].EntryToken},nil
+ if current.Complete||current.Quarantined||now.Boot!=sess.Boot||now.Epoch!=sess.Epoch||now.Endpoint!=sess.Endpoint||!m.liveLocked(r.Server){return nil,errors.New("invitation stale")}
+ return map[string]any{"roomId":roomID,"classId":b.ClassID,"p5Boot":m.boardBoot,"sessionId":v.SessionID,"studentEndpoint":"http://"+sess.Endpoint,"entryToken":v.Classes[0].EntryToken,"url":"http://"+sess.Endpoint+"/#entry="+v.Classes[0].EntryToken,"rejoinOnly":rejoinOnly},nil
 }

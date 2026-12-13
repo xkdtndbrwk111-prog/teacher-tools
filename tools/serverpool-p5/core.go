@@ -99,6 +99,8 @@ type Main struct {
 	mu sync.RWMutex
 	controlMu sync.Mutex
 	boardMu sync.Mutex
+	boardBoot string
+	boardReadRevision uint64
 	pairing *pairingWindow
 	cfg Config
 	path string
@@ -126,7 +128,8 @@ func openMain(path string, c Config) (*Main, error) {
 		p2,e1:=base64.StdEncoding.DecodeString(en.Secret);control,e2:=base64.StdEncoding.DecodeString(en.ControlSecret);pin,e3:=hex.DecodeString(en.ControlPin)
 		if !validControlEndpoint(en.ControlEndpoint,c.AllowLoopback)||e1!=nil||len(p2)!=32||e2!=nil||len(control)!=32||hmac.Equal(p2,control)||e3!=nil||len(pin)!=32{return nil,errors.New("invalid game control enrollment")}
 	}
-	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{},Boards:map[string]BoardBinding{},BoardReceipts:map[string]BoardReceipt{}}}
+	boot,err:=randomControlID();if err!=nil{return nil,err}
+	m:=&Main{boardBoot:boot,cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{},Boards:map[string]BoardBinding{},BoardReceipts:map[string]BoardReceipt{}}}
 	b,e:=os.ReadFile(path)
 	if e==nil {
 		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }

@@ -1,0 +1,55 @@
+package main
+import("errors";"encoding/json";"sort")
+// Separate read revision (per boot) from durable mutation revision. Never use
+// read projections to synthesize a final score or claim a host is ready.
+type boardCurrentRoom struct{
+ RoomID string `json:"roomId"`
+ HostBoardID string `json:"hostBoardId"`
+ Scope string `json:"scope"`
+ Game string `json:"game"`
+ Mode string `json:"mode"`
+ DurationMS int `json:"durationMs"`
+ Seats int `json:"seats"`
+ Classes []BoardRoomClass `json:"classes"`
+ Phase string `json:"phase"`
+ Available bool `json:"available"`
+ CanStart bool `json:"canStart"`
+ Joined *int `json:"joined"`
+ Connected *int `json:"connected"`
+ ResultID string `json:"resultId,omitempty"`
+}
+func(m *Main) boardCurrent(id,token string)(map[string]any,error){
+ m.boardMu.Lock();defer m.boardMu.Unlock()
+ m.mu.RLock();b,ok:=m.boardAuthLocked(id,token)
+ if !ok{m.mu.RUnlock();return nil,errors.New("unauthorized")}
+ var r Room;finished:=[]string{};for _,x:=range m.data.Rooms{if ownBoardRoom(x,b){if !x.Complete{if r.ID!=""{m.mu.RUnlock();return nil,errors.New("multiple active rooms")};r=x}else{finished=append(finished,x.ID)}}}
+ // Completed rooms remain available in /rooms; do not select a random historical match.
+ _=finished
+ epoch:=m.sessions[r.Server].Epoch
+ m.mu.RUnlock()
+ var status boardHostStatus;fresh:=false
+ if r.ID!=""&&r.Binding!=nil&&hex48(r.Binding.GameSessionID){v,e:=m.boundBoardStatus(r);if e==nil{status=v;fresh=true}}
+ m.mu.Lock();defer m.mu.Unlock()
+ if _,ok=m.boardAuthLocked(id,token);!ok{return nil,errors.New("unauthorized")}
+ var room *boardCurrentRoom
+ pending:=[]map[string]string{}
+ if r.ID!=""{
+  current,ok:=m.data.Rooms[r.ID];if !ok||!ownBoardRoom(current,b){return nil,errors.New("room changed")}
+  r=current
+  v:=&boardCurrentRoom{RoomID:r.ID,HostBoardID:r.BoardRoom.HostBoardID,Scope:r.BoardRoom.Scope,Game:r.Game,Mode:r.BoardRoom.Mode,DurationMS:r.BoardRoom.DurationMS,Seats:r.Seats,Classes:append([]BoardRoomClass{},r.BoardRoom.Classes...),Phase:"unavailable"}
+  for _,x:=range m.data.BoardReceipts{if x.RoomID==r.ID&&x.Pending&&x.BoardID==id{pending=append(pending,map[string]string{"commandId":x.CommandID,"action":x.Action})}}
+  sort.Slice(pending,func(i,j int)bool{return pending[i]["commandId"]<pending[j]["commandId"]})
+  if r.Complete{v.Phase="results";if res,ok:=m.data.Results[r.ResultID];ok&&res.Acked{v.ResultID=r.ResultID;v.Available=true}}
+  if !r.Complete&&!r.Quarantined&&m.liveLocked(r.Server)&&m.sessions[r.Server].Epoch==epoch&&r.ServerEpoch==epoch{
+   if r.Binding==nil||r.Binding.GameSessionID==""{v.Phase="reserved";v.Available=true}else if fresh&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest{
+    switch status.Phase{case "waiting":v.Phase="waiting";if status.StartAt!=nil{v.Phase="countdown"};case "playing":v.Phase="playing";case "finished":v.Phase="result-pending"}
+    v.Available=v.Phase!="unavailable";v.Joined=&status.Joined;v.Connected=&status.Connected
+    v.CanStart=v.Phase=="waiting"&&status.AdmissionOpen&&status.Connected>=2&&r.BoardRoom.Classes[0].Ready&&len(pending)==0&&!r.Active
+   }
+  }
+  room=v
+ }
+ // Increment only the in-memory per-boot read ordering; mutations use m.revision.
+ m.boardReadRevision++
+ return map[string]any{"kind":"board-current-v1","p5Boot":m.boardBoot,"revision":m.boardReadRevision,"expectedRevision":m.revision,"controlReady":len(pending)==0&&(room==nil||room.Available),"room":room,"rooms":[]json.RawMessage{},"pending":pending},nil
+}
