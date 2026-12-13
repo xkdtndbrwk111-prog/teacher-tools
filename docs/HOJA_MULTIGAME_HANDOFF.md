@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-13. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+
+## 2026-12-14 참가자 선택 기반 후보
+- 기준 049530f, 독립 브랜치 `codex/participant-selection-foundation-20261214`. 공통 선택 검증 코드 56e3f97, 단위 시험 091c31f. `selectParticipants`는 교사에게 보여준 학급 명부 전체와 새로 읽은 명부를 비교하고, 선택 번호의 중복/존재/인원과 선택적 짝수 조건을 검사해 번호·이름만 반환한다. 25명 학급에서 3·25번 선택, 동명이인·한글·ID 비노출, 명부 변경·읽기 실패·없는 번호·중복·인원 경계 단위 시험 2/2 PASS (Node 로컬, 가상 데이터).
+- **아직 UI, 양 게임 adapter/open-linked, 빌드/실제 서버/Windows E2E에 연결하지 않았다.** 별도 후보 기본 OFF를 유지하고 구현 완료·교실 사용 가능으로 간주하지 않는다. 다음: 교사에게 실제 명부를 표시해 참가자를 선택하게 하고 선택 전체 snapshot 변경 fencing 및 game별 인원 제약 적용; 두 adapter 연결 및 누락·변조·재접속·서버 결과 시험. 명부 없음/실패 구분 및 운영 보존·삭제 정책 유지.
+- 기존 Windows CI 최종 확인: [에어하키](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49124492274) 가상 2/20명 success, [퍼즐버블](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49124993414) 가상 2/20명 success (양쪽 units/launcher도 success). Windows CI WebView/합성 학생 시험이며 실기기·학교 LAN·실명 사용 검증 아님. 안정 배포 manifest 1.66.75, 퍼즐버블 미활성 확인.
+
 ## 현재 상태 — 2026-12-13 최신 (아래는 과거 이력)
 - **Codex 학생 UI 후보:** hoja-minigames `candidate/hockey-ui-common-20261213` commit `3ca71d7`, 서버 후보 `dcc4e2b` 기반. 퍼즐버블 공통 입장/선택/대기, 인증된 본인 이름, 공통 duel HUD와 양쪽 기세, 검토 전용 라운드 모형. 서버에 없는 상대 이름·팀/대진/라운드 판정은 추정하거나 활성화하지 않음. Node 회귀 128/128, 실제 Go 두 브라우저와 에뮬레이터 터치 시험. 실기기/청음 미확인.
 - **Codex 보드 후보:** teacher-tools `candidate/hockey-board-roster-ui-20261213`는 WIP `59a8825`에 방 범위 확인을 호출자가 담당하는 로컬 명부 이름 표시 지점과 번호 대체를 추가. 실제 P5 명부 결합, Windows WebView 런처 연결과 실제 P5 E2E는 미완료. 전광판과 학생 경기 HUD는 구분. 기존 퍼즐버블 시험판/정식판 미변경.
