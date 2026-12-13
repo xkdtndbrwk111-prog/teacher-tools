@@ -1186,7 +1186,21 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (!this.#classLive(p.identity.classId).length) throw Error("class eliminated");
       p.lastSeq = seq;
       p.lastSupport = now2;
-      this.#emit("support-pulse", { helper: id, classId: p.identity.classId, targets: this.#classLive(p.identity.classId).map(q=>q.identity.id) }, now2);
+      const live=this.#classLive(p.identity.classId);
+      this.#emit("support-pulse", { helper: id, classId: p.identity.classId, targets: live.map(q=>q.identity.id) }, now2);
+      // A new support action can also clear rows already waiting to land.
+      // Keep the existing alive/effective-support fraction; never credit a ready row on idle ticks.
+      const effective=this.#weights(p.identity.classId,now2).reduce((sum,x)=>sum+x.w,0);
+      for(const target of live){
+        const index=target.queue.findIndex(row=>row.state==="ready");
+        if(index<0)continue;
+        target.credit+=defenseFraction(live.length,effective);
+        if(target.credit+1e-9<1)continue;
+        target.credit=Math.max(0,target.credit-1);
+        const [row]=target.queue.splice(index,1);
+        p.defended++;
+        this.#emit("defense",{target:target.identity.id,helper:id,attackId:row.id,rocks:row.rocks},now2);
+      }
       return true;
     }
     // Trusted adapter only. Cancel pending rows FIFO, whether still waiting or ready.
@@ -2290,11 +2304,14 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         for(const e of events)if(e.type==='attack'&&e.target===v.selfId)for(const id of e.attackIds||[])arrivals.set(id,e.at);
         const delay=reduced()?0:460;
         const rows=raw.filter(r=>!arrivals.has(r.id)||v.asOf-arrivals.get(r.id)>=delay);
-        const blocked=new Set(events.filter(e=>['defense','self-cancel','shield'].includes(e.type)&&e.target===v.selfId).map(e=>e.attackId));
+        const blocked=new Map(events.filter(e=>['defense','self-cancel','shield'].includes(e.type)&&e.target===v.selfId).map(e=>[e.attackId,e]));
         const ids=new Set(rows.map(r=>r.id));
         for(const [id,node] of pendingNodes)if(!ids.has(id)){
+          const event=blocked.get(id);
+          const pulse=event?.type==='defense'&&events.some(e=>e.type==='support-pulse'&&e.helper===event.helper&&e.at===event.at);
+          if(pulse&&v.asOf-event.at<delay)continue;
           pendingNodes.delete(id);
-          if(blocked.has(id)){node.classList.remove('review-arrive');node.classList.add('review-cancel');node.addEventListener('animationend',()=>node.remove(),{once:true});setTimeout(()=>node.remove(),500);}
+          if(event){node.classList.remove('review-arrive');node.classList.add('review-cancel');node.addEventListener('animationend',()=>node.remove(),{once:true});setTimeout(()=>node.remove(),500);}
           else node.remove();
         }
         let added=false;
@@ -4720,7 +4737,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     const point=u=>[x+dx*u+nx*Math.sin(u*Math.PI)*bend,y+dy*u+ny*Math.sin(u*Math.PI)*bend];
     function glow(px,py,r,alpha){g.globalAlpha=alpha;g.shadowColor=color;g.shadowBlur=12;g.fillStyle=color;g.beginPath();g.arc(px,py,r,0,Math.PI*2);g.fill();g.shadowBlur=0;g.fillStyle='#fff';g.beginPath();g.arc(px,py,r*.38,0,Math.PI*2);g.fill();g.globalAlpha=1;}
     function frame(now){
-      if(!src.isConnected||!dest.isConnected){c.remove();return;}
+      if(!document.querySelector('.bubble-match-canvas')){c.remove();return;}
       const t=now-t0;g.clearRect(0,0,w,h);
       if(t<0){requestAnimationFrame(frame);return;}
       if(t<charge){
