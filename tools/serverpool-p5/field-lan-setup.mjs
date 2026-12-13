@@ -101,7 +101,7 @@ async function pair(pin){
  console.log('Approved. Finish Claim in the native dialog; start room from the board UI only.');
 }
 try{
- console.log('Verified exact test artifact and two authorized ARM64 phones; no port forwarding.');
+ console.log('Verified test package manifest and two authorized ARM64 phones; no port forwarding.');
  assert.equal((await rl.question('Type FIELD to start isolated servers (no existing app/profile changes): ')).trim(),'FIELD');
  const mc=cert('main',mainIP),gc=cert('game',gameIP);
  const secret=randomBytes(32).toString('base64'),controlSecret=randomBytes(32).toString('base64'),adminToken=randomBytes(24).toString('hex');
