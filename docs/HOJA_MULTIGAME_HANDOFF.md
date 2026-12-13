@@ -54,7 +54,11 @@
 
 ## 퍼즐버블 공격 도착 연출 후속 (2026-12-13)
 - GPT 게임 후보 [5b566ef](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/5b566ef029d260ca5a4861a8edda4626e2f59a18): 실제 pending ID에 맞춰 투명한 대기 슬롯을 먼저 확보, 해당 버블 중심에 빔 도착, 580ms에 표시. 먼저 방어되어 사라진 미도착 공격의 제거 연출 생략, geometry 변경 시 표시 지연 해제. 곡선 레이저 흰 중심광/색상 외곽/충돌 입자 추가. 기존 판정/시간/오디오/서버 프로토콜 유지. 첫 12줄 시각 표시 한도 유지.
-- 실제 후보 Chromium에 합성 attack event의 slot 숨김→도착 표시 회귀 추가, slot ID/geometry 단위 시험 추가. [CI 49081176030](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49081176030) 기록 시 진행 중. 정식 운영/서버폰/Codex 브랜치 미변경. 실제 가로형 고정 정책은 AGENTS.md 468294a. 다음: 실제 화면 시각 검토 및 방어/발사대 디자인 보완, 동작 HTML 검토판 확보.
+- 실제 후보 Chromium에 합성 attack event의 slot 숨김→도착 표시 회귀 추가, slot ID/geometry 단위 시험 추가. [CI 49081176030](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49081176030) 7/7 SUCCESS 확인. 정식 운영/서버폰/Codex 브랜치 미변경. 실제 가로형 고정 정책은 AGENTS.md 468294a. 다음: 실제 화면 시각 검토 및 방어/발사대 디자인 보완, 동작 HTML 검토판 확보.
+
+## 퍼즐버블 방어·발사대·오프라인 실플레이 검토 (2026-12-13)
+- [262f59a](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/262f59af256771e099720f04980978815b695009): 확정된 defense/shield/self-cancel 이벤트에만 360ms 기존 버블·돌 팝/이중 충격파, shield 황금색, 취소 아이콘 크기 고정. launcher 원래 pivot/입력 유지, 입체 받침·노즐·10칸 필살기 게이지/충전 표시, 다음/보관 버블 받침 통일. [CI 49082084005](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49082084005) Node 및 실제 Chromium 시험 SUCCESS, 전체 CI 잔여 jobs 확인 필요.
+- [d984362](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/d9843626684df8d5acd57c7c29f773cee2239da5) / [6ff9df9](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/6ff9df9ea43c646af4d41209269ba5216dea3b09): 실제 BubbleSurvival/학생 adapter 및 원본 얼굴·MP3 내장 오프라인 단일 HTML 검토판, 가상 상대 8/25/30명, 개인/팀/학급전, 90초, 실제 조준·발사·필살기·결과. 초기 빌드 CI 49082177991 SUCCESS(검토 artifact 생성), 후속 가상 상대 명령 round 수정 및 file:// Chromium smoke 추가. [최신 CI 49082259112](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49082259112) 진행 전/검증 대기. 운영 LAN 인증·실기기·청음 검증이 아님. 기존 물리·싱글게임·Codex 브랜치/운영판 유지.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
