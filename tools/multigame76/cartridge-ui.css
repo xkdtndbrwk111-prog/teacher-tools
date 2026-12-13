@@ -1,0 +1,49 @@
+/* The original game supplies the cartridge skin and subject art. These overrides
+   adapt its landscape rail to the full-width teacher setup and persistent selection tray. */
+#hojaCs .setup-view{max-width:none!important;grid-template-columns:minmax(0,1fr) clamp(235px,19vw,330px)!important;align-items:stretch;gap:clamp(10px,1.4vw,24px)}
+#hojaCs .settings-box{max-width:none}
+#hojaCs .hcCatalog{position:relative;min-width:0;display:flex;flex-direction:column;gap:12px;min-height:clamp(440px,70vh,820px);background:radial-gradient(ellipse at 50% -15%,#315c66,#142d3e 70%,#091926);color:#fff3cf;border:1px solid #56736e;padding:clamp(12px,1.6vw,26px)}
+#hojaCs .hcCatalog .hcHeader{position:relative;flex:none;padding:10px 86px 6px;width:100%;text-align:center;min-width:0;box-sizing:border-box}
+#hojaCs .hcCatalog .hcKicker{font-size:clamp(10px,1vw,14px);letter-spacing:.18em;font-weight:900;color:#9ec4b8}
+#hojaCs .hcCatalog .hcTitle{margin:5px 0;font-weight:1000;font-size:clamp(25px,3vw,46px);line-height:1.16;color:#fff1c6;text-shadow:3px 4px #1c2028}
+#hojaCs .hcCatalog .hcContext{min-height:20px;font-weight:700;font-size:clamp(12px,1.25vw,18px);color:#d3e1db;overflow-wrap:anywhere}
+#hojaCs .hcCatalog .hcBack{position:absolute;left:0;top:4px;min-height:38px;min-width:0;padding:7px 12px;background:#14354a;color:#fff1cc;border:2px solid #e5c78c;border-radius:8px;box-shadow:3px 4px 0 #101e2c;font-size:clamp(12px,1.15vw,17px)}
+#hojaCs .hcCatalog .hcRail{width:100%;max-height:none;min-height:0;flex:1 0 auto;display:grid;grid-template-columns:repeat(var(--hc-cols,2),minmax(0,240px));justify-content:center;align-content:center;align-items:stretch;gap:clamp(12px,1.2vw,22px);padding:12px 8px 14px;overflow:visible;box-sizing:border-box}
+#hojaCs .hcCatalog .hcPak,#hojaCs .hcCatalog .hcPakWrap{width:100%;height:clamp(195px,30vh,320px);min-width:0;max-height:none;box-sizing:border-box}
+#hojaCs .hcCatalog .hcPakWrap{position:relative;min-width:0}
+#hojaCs .hcCatalog .hcPakWrap>.hcPak{height:100%;max-height:none}
+#hojaCs .hcCatalog .hcRail:is([data-count="6"],[data-count="7"],[data-count="8"]) :is(.hcPakWrap,.hcPak){height:clamp(165px,23vh,245px)}
+#hojaCs .hcCatalog .hcRail:is([data-count="6"],[data-count="7"],[data-count="8"]) .hcPakWrap>.hcPak{height:100%}
+#hojaCs .hcCatalog .hcPak{display:block;min-height:0;padding:0;touch-action:manipulation;line-height:1.15}
+#hojaCs .hcCatalog .hcPak.isSelected,#hojaCs .hcCatalog .hcPak.isSelected:hover,#hojaCs .hcCatalog .hcPak.isSelected:focus-visible{outline:4px solid #8ee5b0;outline-offset:3px}
+#hojaCs .hcCatalog .hcPak.isGrade .hcFace{gap:0;padding:5px}
+#hojaCs .hcCatalog .hcPak.isGrade .hcFace strong{font-size:clamp(28px,3.8vw,55px);white-space:nowrap}
+#hojaCs .hcCatalog .hcFace{min-width:0;min-height:0;overflow:hidden;gap:7px}
+#hojaCs .hcCatalog .hcFace strong{font-size:clamp(15px,1.95vw,30px);word-break:keep-all}
+#hojaCs .hcCatalog .hcEmblem{width:clamp(36px,3.7vw,64px);height:clamp(36px,3.7vw,64px);flex:none}
+#hojaCs .hcCatalog .hcSubjectIcon{width:76%;height:76%;object-fit:contain;aspect-ratio:1}
+#hojaCs .hcCatalog .hcFace small{font-size:clamp(10px,1.1vw,16px);flex:none}
+#hojaCs .hcCatalog .hcPak.isUnit .hcFace{padding:6px 8px;gap:6px}
+#hojaCs .hcCatalog .hcPak.isUnit .hcEmblem{width:clamp(34px,3.2vw,52px);height:clamp(34px,3.2vw,52px)}
+#hojaCs .hcCatalog .hcUnitName{font-size:clamp(13px,1.45vw,24px);line-height:1.2;font-weight:1000;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;display:block;white-space:normal;max-width:100%;flex:0 0 auto}
+#hojaCs .hcCatalog .hcPublisherAuthor{font-size:clamp(12px,1.25vw,18px);font-weight:900;color:#fff2cc}
+#hojaCs .hcCatalog .hcInfoBtn{position:absolute;right:12px;top:26px;z-index:2;width:26px;height:28px;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:#ffe4a0;font:24px/28px Arial,sans-serif;text-shadow:2px 2px #07202b;transition:transform .15s}
+#hojaCs .hcCatalog .hcPakWrap:hover>.hcInfoBtn,#hojaCs .hcCatalog .hcPakWrap:hover>.hcPak{transform:translateY(-7px)}
+#hojaCs .hcCatalog .hcSelectedTray{flex:none;border:1px solid #a88755;border-radius:10px;padding:10px 12px;background:#102d3b;min-width:0;display:grid;gap:8px}
+#hojaCs .hcCatalog .hcSelectionHeading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:clamp(12px,1.15vw,17px);color:#c5e1dc}
+#hojaCs .hcCatalog .hcSelectionHeading strong{font-size:clamp(15px,1.4vw,22px);color:#fff2d0}
+#hojaCs .hcCatalog .hcSelectedChips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+#hojaCs .hcCatalog .hcChip{display:flex;align-items:center;gap:10px;max-width:100%;min-width:0;min-height:32px;padding:5px 9px;border:1px solid #8ee5b0;border-radius:6px;background:#214a42;color:#e7f9e9;font-size:clamp(11px,1vw,15px);text-align:left;line-height:1.4}
+#hojaCs .hcCatalog .hcChip span{min-width:0;overflow-wrap:anywhere}
+#hojaCs .hcCatalog .hcChip b{flex:none;font-size:18px}
+#hojaCs .hcCatalog .hcEmpty{color:#a6c0c3;font-size:13px}
+#hojaCs .hcCatalog .hcFoot{display:flex;justify-content:center;padding:0;margin:0;min-height:0}
+#hojaCs .hcCatalog .hcAction{min-height:40px;min-width:0;padding:8px 25px;border-radius:8px;border:2px solid #fff0c7;background:#d6a86c;color:#152c39;font-weight:900;font-size:clamp(14px,1.3vw,20px)}
+#hojaCs .hcCatalog .hcUnitInfoPanel{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:16px;background:#081720cf;border-radius:14px}
+#hojaCs .hcCatalog .hcUnitInfoBox{width:min(590px,94%);padding:24px;border:3px solid #e1be7c;border-radius:12px;background:#163c45;box-shadow:10px 10px 0 #06131a;text-align:center;color:#fff5d8}
+#hojaCs .hcCatalog .hcUnitInfoKicker{font-size:14px;color:#d2b87e}
+#hojaCs .hcCatalog .hcUnitInfoName{font-weight:900;font-size:clamp(18px,2.2vw,29px);line-height:1.5;margin:20px 0;overflow-wrap:anywhere}
+#hojaCs .hcCatalog button:focus-visible{outline:3px solid #fff1c7;outline-offset:3px}
+@media(max-width:1100px){#hojaCs .setup-view{grid-template-columns:minmax(0,1fr) 205px!important;gap:10px}#hojaCs .hcCatalog .hcRail{gap:10px;padding-inline:3px}#hojaCs .hcCatalog .hcFace{inset:23px 8px 20px;padding:5px 3px}#hojaCs .hcCatalog .hcInfoBtn{right:8px;top:22px;font-size:19px;width:22px}}
+@media(max-width:800px){#hojaCs .setup-view{grid-template-columns:minmax(0,1fr)!important}#hojaCs .hcCatalog .hcRail{grid-template-columns:repeat(min(var(--hc-cols,2),3),minmax(0,200px))}#hojaCs .hcCatalog .hcHeader{padding-inline:60px}}
+@media(prefers-reduced-motion:reduce){#hojaCs .hcCatalog .hcPak,#hojaCs .hcCatalog .hcInfoBtn{transition:none}}
