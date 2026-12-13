@@ -78,7 +78,7 @@ func(b *Broker)claimPair(ctx context.Context)(any,error){
 }
 type SafeStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score int `json:"score"`;Connected bool `json:"connected"`}
 type SafeFinalStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score *int `json:"score"`;Rank *int `json:"rank,omitempty"`}
-type SafeFinal struct{Reason string `json:"reason"`;WinnerNumber *int `json:"winnerNumber"`;Students []SafeFinalStudent `json:"students"`}
+type SafeFinal struct{Reason string `json:"reason"`;WinnerNumber *int `json:"winnerNumber"`;Students []SafeFinalStudent `json:"students"`;SharedMetrics map[string]*int `json:"sharedMetrics,omitempty"`}
 type SafeRoom struct{
  RoomID string `json:"roomId"`
  HostBoardID string `json:"hostBoardId"`
@@ -96,6 +96,7 @@ type SafeRoom struct{
  ResultID string `json:"resultId,omitempty"`
  LiveStudents []SafeStudent `json:"liveStudents"`
  RemainingMS *int `json:"remainingMs"`
+ SharedMetrics map[string]*int `json:"sharedMetrics,omitempty"`
  Final *SafeFinal `json:"final"`
 }
 type SafeState struct{
@@ -107,6 +108,11 @@ type SafeState struct{
  Recovery string `json:"recovery,omitempty"`
  Room *SafeRoom `json:"room"`
 }
+func isCoop(game string)bool{return game=="fish-bread"||game=="dance"}
+func validSharedMetrics(game string,v map[string]*int)bool{
+ keys:=[]string{"score","combo","miss"};if game=="fish-bread"{keys=[]string{"earned","served","lost","combo"}}
+ if !isCoop(game)||len(v)!=len(keys){return false};for _,k:=range keys{n:=v[k];if n==nil||*n<0||*n>1000000000{return false}};return true
+}
 func safeState(s State,c Credential)(SafeState,error){
  v:=s.Current;out:=SafeState{Kind:"native-board-state-v1",P5Boot:v.P5Boot,Revision:v.Revision,ControlReady:v.ControlReady&&!s.Unresolved,Unresolved:s.Unresolved}
  if s.Unresolved&&(s.Receipt=="missing"||s.Receipt=="pending"){out.Recovery=s.Receipt}
@@ -117,23 +123,30 @@ func safeState(s State,c Credential)(SafeState,error){
  switch room.Phase{case "reserved","waiting","countdown","playing","result-pending","results","unavailable":default:return SafeState{},errors.New("unknown room phase")}
  if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
  if room.Phase=="results"{if room.ResultID==""{return SafeState{},errors.New("result unavailable")}}else if room.ResultID!=""{return SafeState{},errors.New("unexpected result ID")}
- if room.Phase!="waiting"||!room.Available||!out.ControlReady{room.CanStart=false}
- if !room.Available{out.ControlReady=false;room.Joined=nil;room.Connected=nil;room.LiveStudents=nil;room.RemainingMS=nil}
+ coop:=isCoop(room.Game)
+ if room.Phase!="waiting"||!room.Available||!out.ControlReady||coop&&(room.Joined==nil||room.Connected==nil||*room.Joined!=room.Seats||*room.Connected!=room.Seats){room.CanStart=false}
+ if !room.Available{out.ControlReady=false;room.Joined=nil;room.Connected=nil;room.LiveStudents=nil;room.RemainingMS=nil;room.SharedMetrics=nil}
  if room.LiveStudents!=nil{
   if room.Joined==nil||room.Connected==nil||len(room.LiveStudents)!=*room.Joined||(room.Phase!="waiting"&&room.Phase!="countdown"&&room.Phase!="playing"){return SafeState{},errors.New("invalid live students")}
   last,connected,total:=0,0,0
   for _,p:=range room.LiveStudents{if p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-total{return SafeState{},errors.New("invalid live student")};last=p.Number;total+=p.Score;if p.Connected{connected++}
-   if room.Game=="infinite-stairs"{
+   if coop{
+    expected:="waiting";if room.Phase=="playing"{expected="cooperating"};if p.Number>room.Seats||p.Score!=0||p.Status!=expected{return SafeState{},errors.New("invalid cooperative student")}
+   }else if room.Game=="infinite-stairs"{
     expected:="waiting";if room.Phase=="playing"{expected="racing"};if p.Number>room.Seats||p.Score>2000||p.Status!=expected||expected=="waiting"&&p.Score!=0{return SafeState{},errors.New("invalid race student")}
    }else{switch p.Status{case "alive","support","out":case "waiting":if room.Phase=="playing"{return SafeState{},errors.New("invalid player status")};default:return SafeState{},errors.New("invalid player status")}}
   }
   if connected!=*room.Connected{return SafeState{},errors.New("invalid live connection count")}
   if room.RemainingMS!=nil&&(*room.RemainingMS<0||*room.RemainingMS>room.DurationMS){return SafeState{},errors.New("invalid remaining time")}
   if room.Phase=="playing"&&room.RemainingMS==nil{return SafeState{},errors.New("missing remaining time")}
- }else{room.RemainingMS=nil}
+  if coop&&room.Phase=="playing"{if *room.Joined!=room.Seats||!validSharedMetrics(room.Game,room.SharedMetrics){return SafeState{},errors.New("invalid cooperative live metrics")}}else if room.SharedMetrics!=nil{return SafeState{},errors.New("unexpected shared metrics")}
+ }else{room.RemainingMS=nil;if room.SharedMetrics!=nil{return SafeState{},errors.New("metrics without roster")}}
  if room.Final!=nil{
   f:=room.Final;if room.Phase!="results"||!room.Available||len(f.Students)<2||len(f.Students)>room.Seats{return SafeState{},errors.New("invalid final")};last,alive:=0,0;winner:=false
-  if room.Game=="infinite-stairs"{
+  if coop{
+   if f.Reason!="cooperative-complete"||f.WinnerNumber!=nil||len(f.Students)!=room.Seats||!validSharedMetrics(room.Game,f.SharedMetrics){return SafeState{},errors.New("invalid cooperative final")}
+   for _,p:=range f.Students{if p.Number<=last||p.Number>room.Seats||p.Status!="finished"||p.Score!=nil||p.Rank!=nil{return SafeState{},errors.New("invalid cooperative final row")};last=p.Number}
+  }else if f.SharedMetrics!=nil{return SafeState{},errors.New("unexpected final metrics")}else if room.Game=="infinite-stairs"{
    if f.Reason!="race-complete"||f.WinnerNumber!=nil{return SafeState{},errors.New("invalid race outcome")}
    for _,p:=range f.Students{if p.Number<=last||p.Number>room.Seats||p.Status!="finished"||p.Score==nil||*p.Score<0||*p.Score>2000||p.Rank==nil{return SafeState{},errors.New("invalid race row")};last=p.Number}
    for _,p:=range f.Students{rank:=1;for _,other:=range f.Students{if *other.Score>*p.Score{rank++}};if *p.Rank!=rank{return SafeState{},errors.New("invalid race rank")}}
