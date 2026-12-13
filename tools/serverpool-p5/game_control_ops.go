@@ -30,12 +30,12 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 		if e=m.persistAuxLocked(d);e!=nil{m.mu.Unlock();return nil,e}
 	}
 	m.mu.Unlock()
-	response,e:=m.callGameControl(server,room,action,payload,receipt.CommandID)
+	response,e:=m.callGameControl(server,room,action,payload,receipt.CommandID,sess)
 	if e!=nil{return nil,e} // leave the durable intent pending; retry same command ID
 	if response.Status!="ok"&&response.Status!="rejected"{return nil,controlError(response.Status)}
 	m.mu.Lock()
 	d:=cloneState(m.data);current,ok:=d.ControlReceipts[receipt.CommandID]
-	if !ok||current.Server!=server||current.Room!=room||current.Action!=action||current.PayloadSHA256!=digest||current.HostBoot!=receipt.HostBoot{m.mu.Unlock();return nil,errors.New("control receipt changed during request")}
+	if !ok||current.Server!=server||current.Room!=room||current.Action!=action||current.PayloadSHA256!=digest||current.HostBoot!=receipt.HostBoot||m.sessions[server].Boot!=sess.Boot||m.sessions[server].Epoch!=sess.Epoch{m.mu.Unlock();return nil,errors.New("control receipt changed during request")}
 	current.Status=response.Status;current.Payload=append(json.RawMessage(nil),response.Payload...);d.ControlReceipts[receipt.CommandID]=current
 	e=m.persistAuxLocked(d);m.mu.Unlock()
 	if e!=nil{return nil,e}
@@ -46,9 +46,9 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 func (m *Main) controlStatus(roomID string)(json.RawMessage,error){
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
 	if !ok||r.Game!=boundGame||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
-	resp,e:=m.callGameControl(r.Server,roomID,"status",json.RawMessage(`{}`),"");if e!=nil{return nil,e}
+	resp,e:=m.callGameControl(r.Server,roomID,"status",json.RawMessage(`{}`),"",sess);if e!=nil{return nil,e}
 	if resp.Status!="ok"{return nil,controlError(resp.Status)}
-	var status struct{HostBoot string `json:"hostBoot"`;SessionID string `json:"sessionId"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Connected int `json:"connected"`}
+	var status struct{HostBoot string `json:"hostBoot"`;SessionID string `json:"sessionId"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Joined int `json:"joined"`;Connected int `json:"connected"`}
 	if json.Unmarshal(resp.Payload,&status)!=nil||status.HostBoot!=sess.Boot||!hex48(status.SessionID){return nil,errors.New("invalid authenticated host status")}
 	if status.Reservation!=nil&&status.Reservation.ReservationID!=roomID{return nil,errors.New("host reserved by another room")}
 	return resp.Payload,nil
@@ -65,13 +65,13 @@ func (m *Main) controlSetup(roomID string,raw json.RawMessage)(json.RawMessage,e
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
 	if !ok||r.Game!=boundGame||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
 	statusRaw,e:=m.controlStatus(roomID);if e!=nil{return nil,e}
-	var status struct{SessionID string `json:"sessionId"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Connected int `json:"connected"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`}
+	var status struct{SessionID string `json:"sessionId"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Joined int `json:"joined"`;Connected int `json:"connected"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`}
 	if json.Unmarshal(statusRaw,&status)!=nil||!hex48(status.SessionID){return nil,errors.New("invalid host setup status")}
 	prior:=status.SessionID
 	if status.Reservation!=nil{
 		if status.Reservation.ReservationID!=roomID||!hex48(status.Reservation.PriorSessionID)||!hex64(status.Reservation.SetupDigest){return nil,errors.New("host reservation binding invalid")}
 		prior=status.Reservation.PriorSessionID
-	}else if status.Phase!="waiting"||status.StartAt!=nil||!status.AdmissionOpen||len(status.Roster)!=0||status.Connected!=0{return nil,errors.New("host setup locked")}
+	}else if status.Phase!="waiting"||status.StartAt!=nil||!status.AdmissionOpen||len(status.Roster)!=0||status.Joined!=0||status.Connected!=0{return nil,errors.New("host setup locked")}
 	fields["sessionId"],_=json.Marshal(prior);fields["reservationId"],_=json.Marshal(roomID)
 	body,e:=json.Marshal(fields);if e!=nil{return nil,e};digest:=controlDigest(body)
 	if status.Reservation!=nil&&status.Reservation.SetupDigest!=digest{return nil,errors.New("existing host setup digest conflicts")}
@@ -101,7 +101,7 @@ func (m *Main) controlInvitations(roomID string)(json.RawMessage,error){
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
 	if !ok||r.Game!=boundGame||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
 	body:=json.RawMessage(`{}`)
-	resp,e:=m.callGameControl(r.Server,roomID,"invitations",body,"");if e!=nil{return nil,e}
+	resp,e:=m.callGameControl(r.Server,roomID,"invitations",body,"",sess);if e!=nil{return nil,e}
 	if resp.Status!="ok"{return nil,controlError(resp.Status)}
 	return resp.Payload,nil
 }

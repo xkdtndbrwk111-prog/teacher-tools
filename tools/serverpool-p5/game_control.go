@@ -106,10 +106,11 @@ func validControlReceipt(r ControlReceipt)bool{
 	switch r.Action{case "setup","prepare","resultAck":default:return false}
 	switch r.Status{case "pending":return len(r.Payload)==0;case "ok","rejected":return len(r.Payload)>0&&len(r.Payload)<=131072&&json.Valid(r.Payload);default:return false}
 }
-func (m *Main) callGameControl(server,room,action string,payload json.RawMessage,commandID string)(controlResponse,error){
+func (m *Main) callGameControl(server,room,action string,payload json.RawMessage,commandID string,expected ...Session)(controlResponse,error){
 	var zero controlResponse
 	m.mu.RLock();sess,ok:=m.sessions[server];en,found:=m.cfg.Servers[server];now:=m.now();m.mu.RUnlock()
 	if !ok||!found||!m.liveAt(sess,now)||!validControlEndpoint(en.ControlEndpoint,m.cfg.AllowLoopback){return zero,errors.New("game control host offline or not enrolled")}
+	if len(expected)>0&&(sess.Boot!=expected[0].Boot||sess.Epoch!=expected[0].Epoch||sess.Endpoint!=expected[0].Endpoint){return zero,errors.New("host identity changed before control request")}
 	studentHost,studentPort,err:=net.SplitHostPort(sess.Endpoint);if err!=nil{return zero,errors.New("invalid authenticated student endpoint")}
 	controlHost,controlPort,err:=net.SplitHostPort(en.ControlEndpoint);if err!=nil||controlHost!=studentHost||controlPort==studentPort{return zero,errors.New("control endpoint does not match authenticated host")}
 	key,err:=base64.StdEncoding.DecodeString(en.ControlSecret);if err!=nil||len(key)!=32{return zero,errors.New("invalid game control key")}
@@ -132,7 +133,7 @@ func (m *Main) callGameControl(server,room,action string,payload json.RawMessage
 	req.Header.Set("Content-Type","application/json")
 	res,err:=client.Do(req);if err!=nil{return zero,fmt.Errorf("game control unavailable: %w",err)};defer res.Body.Close()
 	raw,err:=io.ReadAll(io.LimitReader(res.Body,140001));if err!=nil||len(raw)>140000||res.StatusCode!=200{return zero,errors.New("game control HTTP response rejected")}
-	response,err:=verifyBoundControlResponse(raw,key,q);if err!=nil{return zero,err};return response,nil
+	response,err:=verifyBoundControlResponse(raw,key,q);if err!=nil{return zero,err};m.mu.RLock();current:=m.sessions[server];live:=m.liveLocked(server);m.mu.RUnlock();if !live||current.Boot!=sess.Boot||current.Epoch!=sess.Epoch||current.Endpoint!=sess.Endpoint{return zero,errors.New("host identity changed during control request")};return response,nil
 }
 func (m *Main) liveAt(s Session,now time.Time)bool{return now.UnixMilli()>=s.Seen&&now.UnixMilli()-s.Seen<=15000}
 func canonicalControlPayload(v any)(json.RawMessage,error){b,e:=json.Marshal(v);return json.RawMessage(b),e}
