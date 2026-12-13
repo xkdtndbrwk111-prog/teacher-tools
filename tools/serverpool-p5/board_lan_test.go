@@ -28,6 +28,7 @@ func TestBoardLANPairingRoutesAndIsolation(t *testing.T){
  if st,_:=call(lan.Client(),lan.URL,"/board/v1/me","GET","","wrong",token,id,nil);st!=403{t.Fatal("wrong host")}
  if st,_:=call(lan.Client(),lan.URL,"/board/v1/me","GET","",s.cfg.Bind,token,id,map[string]string{"Origin":"https://example.test"});st!=403{t.Fatal("browser origin")}
  if st,_:=call(lan.Client(),lan.URL,"/board/v1/me","GET","",s.cfg.Bind,token,id,map[string]string{"X-Forwarded-For":"192.168.1.2"});st!=403{t.Fatal("proxy header")}
+ if st,_:=board("/board/v1/rooms/open","POST",`{}`,token,id);st!=409{t.Fatal("missing boot fence",st)}
  revoke,_:=json.Marshal(map[string]string{"boardId":id});if st,_:=local("/v1/board/revoke",string(revoke));st!=200{t.Fatal(st)}
  if st,_:=board("/board/v1/me","GET","",token,id);st!=403{t.Fatal("revoked token accepted")}
 }
