@@ -9,3 +9,5 @@ func TestProvisioningOnly(t *testing.T){
  raw,e:=call(context.Background(),srv.URL,token,path,body);if e!=nil{t.Fatal(e)};p,e:=project("discover",raw);if e!=nil{t.Fatal(e)};s,_:=json.Marshal(p);if string(s)!="{\"ok\":true}"{t.Fatal("leaked raw response")}
  raw=json.RawMessage(`[{"acked":true,"payload":{"studentName":"secret"}},{"acked":false}]`);p,e=project("results",raw);if e!=nil{t.Fatal(e)};s,_=json.Marshal(p);if string(s)!=`{"acked":1,"results":2}`{t.Fatal("result projection")}
 }
+
+func TestDualDiscoverFixedEndpoint(t *testing.T){p,b,e:=request("discover-hockey","192.168.1.5:28865","","","");if e!=nil||p!="/v1/discover"||b["id"]!="field-hockey"{t.Fatal("hockey discover")};if _,_,e=request("discover-hockey","192.168.1.5:28862","","","");e==nil{t.Fatal("wrong port")};if _,_,e=request("discover","192.168.1.5:28865","","","");e==nil{t.Fatal("crossed port")}}
