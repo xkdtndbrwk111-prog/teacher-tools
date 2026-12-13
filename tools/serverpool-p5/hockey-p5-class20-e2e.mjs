@@ -81,9 +81,11 @@ try{
  await stop(main);main=null;
  for(let i=1;i<18;i+=2)peers[i].ws.terminate();
  const rid=created.sessionId+'-1',recordPath=join(resultDir,created.sessionId+'.class-result.json');
+ console.log('PASS actual P5 start, 20 WS, signed live score projection, P5 restart and independent pause');
  // Aggregate is assembled by authenticated results poll. After all ten durable
  // constituent records exist, restart game and P5, recover exact aggregate.
- await until(async()=>{const {readdir}=await import('node:fs/promises');return (await readdir(resultDir)).filter(x=>/^[a-f0-9]{48}-1\\.json$/.test(x)).length===10},35000);
+ await until(async()=>{const {readdir}=await import('node:fs/promises');return (await readdir(resultDir)).filter(x=>/^[a-f0-9]{48}-1\.json$/.test(x)).length===10},35000);
+ console.log('PASS ten constituent result files durable');
  await stop(game);game=null;const second=await startGame();assert.notEqual(first,second);await startP5();
  const saved=await until(async()=>{const v=await must(()=>p5('results'));return v.length===1&&v[0].acked?v[0]:null},35000);
  const original=await readFile(recordPath,'utf8');assert.equal(saved.payload.recordJson,original);assert.equal(saved.gameDigest,JSON.parse(original).digest);
