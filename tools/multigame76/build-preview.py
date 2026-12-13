@@ -25,8 +25,10 @@ replace('<button data-app="hoja" id="hojaCsLaunch" type="button">🎮 호자게�
 assert 'data-app="hoja" id="hojaCsLaunch"' not in dash
 # Reuse the authenticated game's exact original cartridge skin and subject PNGs.
 source=root.parents[1]/"stable/hoja15-live/v0.7-beta2/index.html"
-assert hashlib.sha256(source.read_bytes()).hexdigest()=="26b423819223938a382dfef36d3cd5e8e6845a578980e845c5bd3e58dc75b97e"
-original=source.read_text(encoding="utf-8")
+import subprocess
+original_bytes=subprocess.check_output(["git","-C",str(root.parents[1]),"cat-file","blob","HEAD:stable/hoja15-live/v0.7-beta2/index.html"])
+assert hashlib.sha256(original_bytes).hexdigest()=="26b423819223938a382dfef36d3cd5e8e6845a578980e845c5bd3e58dc75b97e"
+original=original_bytes.decode("utf-8").replace("\r\n","\n")
 match=re.search(r'const HOJA_SUBJECT_EMOJI = Object\.freeze\((\{[^\r\n]+\})\);',original)
 assert match
 import json

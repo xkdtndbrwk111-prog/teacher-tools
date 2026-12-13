@@ -1,12 +1,13 @@
 """Patch pinned native launcher source; never mutate the release archive.
 Candidate only; intentionally requires the isolated field flag.
 """
-import hashlib,sys
+import hashlib,sys,subprocess
 from pathlib import Path
 src=Path(sys.argv[1]);out=Path(sys.argv[2])
-raw=src.read_bytes()
+repo=src.resolve().parents[2]
+raw=subprocess.check_output(['git','-C',str(repo),'cat-file','blob','HEAD:tools/webview-lab/native-launch.cs'])
 assert hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()=="c93bd0af8284f36a66c1d6aea34f814e7f27a50b"
-s=raw.decode("utf-8-sig")
+s=raw.decode("utf-8-sig").replace("\r\n","\n")
 def replace(a,b):
     global s
     assert s.count(a)==1,a
