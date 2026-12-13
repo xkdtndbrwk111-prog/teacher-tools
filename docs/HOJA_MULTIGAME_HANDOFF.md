@@ -132,6 +132,11 @@
 - P5 [1d42885](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1d428858c20275632ccba283f5c6d02c28198545): 자기 학급 결과의 저장/ACK/해시/세션 검증 후 번호·최종 생존 상태·최종 점수·실제 승자만 투영. 미확인/구버전 점수는 null. 시간 제한/전원 탈락의 기존 무승부 규칙 유지. 실제 호스트 E2E 및 재시작 후 동일 final 시험 추가.
 - UI [9f8dee6](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9f8dee616118d9216b1970ac30d0a37d935da059): native 및 JS 최종 결과 검증, 실제 승자와 점수순 목록 별개로 표시. 생존 우승자를 점수 최고자로 바꾸지 않음. 공식 최종 순위 산정 규칙 미확정이므로 임의 순위 생성 금지. 신규 CI 확인 전. 실제 명부 이름·launcher 장착·실기기 시험 및 운영 배포 미완료.
 
+## 실제 launcher 원본 기반 통합 overlay 후보 (2026-12-13)
+- 최종 결과 [P5 CI 49094210584](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49094210584) 3/3 SUCCESS, [UI CI 49094245770](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49094245770) 2/2 SUCCESS. 실제 Go host 재시작 후 동일 final, Windows wire fixture/JS 시험 통과.
+- 1.66.44 release 승인 workflow가 실제 1.66.43 Windows CI 47116432706의 소스 1e4f826을 pin한 것 확인. 해당 native-launch.cs git blob c93bd0af8284f36a66c1d6aea34f814e7f27a50b는 기존 setup source 616116f와 동일. 75 payload launcher 전체 계승의 바이너리 해시 비교는 아직 안 됨.
+- [0811dfe](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0811dfee6061a805c1089aebeb030e15f26ccb4d): 원본 NativeBoardLaunch 전체 C# 컴파일에 pipe 및 교사 트레이 메뉴 연결, 기존 정확한 board document 및 viewport inset 범위만 허용, candidate flag로 opt-in, 별도 native profile/종료 정리. 정확한 75 archive에서 dashboard 및 DLL 활용. launcher exe/broker exe/dashboard 3개 파일만 NOT-RELEASE overlay로 생성, baseline/후보 SHA-256 inventory. Setup.exe·서명·자동 업데이트·운영판 변경 없음. CI 컴파일 결과 확인 전, 실제 설치판 launcher 런타임 시험 및 전체 장치 통합 미완료.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
