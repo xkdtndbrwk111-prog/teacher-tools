@@ -264,6 +264,11 @@
 
 - Follow-up: P5 aggregate validation [49114832991](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49114832991) 1/1 PASS (race tests + vet, not signed integration). Embedded browser CI 49114401740 failed only at Playwright waitForFunction using eval blocked by actual CSP. [a520ba5](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/a520ba5f1b624ce39d2bdbb6525e86c278741ac8) replaces test polling with CDP evaluation, no CSP change; CI 49114984608 queued pending, do not claim browser PASS.
 
+## 2026-12-13 — Codex actual goal/special/touch follow-up
+- Verified remote commit [9916f90](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/9916f9063618b068736c3a2e1e099884124c8917) changes tests + README only. Codex reports actual 4:0, gauge100, SUMAKSAE swipe special, cut-in and force0 audio start, landscape/portrait both seats touch coordinate/mallet motion (Chrome emulation, not physical). Two-seat class host 5bf0e9d with local Node proxy. Actual auditory check and full match final still unqualified.
+- [fc30338](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/fc303381648d437ab2caf7a4254f5cd1b638f0e1) copied exact tests and added direct embedded Go variants without Node proxy, CSP unchanged, both clients must show canonical cut-in and start charge audio, no synthetic state injection; [CI 49115199997](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49115199997). No student runtime changes or Codex branch changes. [8e8deaf](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/8e8deaf096d0b40e9f1a0c90a21cb980f5581773) P5 validator accepts actual canonical time draw with no winner; new regression, CI 49115258946 in_progress. 
+- Latest CI: 49114916366 shared-games=success; real-native-host=in_progress / 49114984608 shared-games=success; real-native-host=in_progress / 49115199997 real-native-host=in_progress; shared-games=success. Signed live P5 binding/display and physical LAN/Android tests outstanding. Existing bubble pilot/75 production preserved. Codex may focus on full final result and device visual/audio checks; no shared server modifications.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
