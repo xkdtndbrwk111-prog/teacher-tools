@@ -251,6 +251,11 @@
 - GitHub branch lookup 404 and commit 0c6467a lookup 422 at review: local candidate not accessible remotely, ask Codex to push the existing exact branch (no force, no main merge), then integrate only reviewed student files into a separate candidate. Dev proxy loopback Node only; do not ship it or expose it to LAN. Native Go embedded static asset allowlist and HTTP/WS origin/auth boundaries must be preserved. Actual goal/special/final and mobile tests remain required. Do not reopen root 503 until embedded renderer tests pass.
 - Single listener class routing candidate 5bf0e9d CI [49113673084](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49113673084): real-native-host=in_progress, shared-games=success. No change to production or phones.
 
+## 2026-12-13 — single address class20 PASS / embedded student candidate
+- [49113673084](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49113673084) class20 single listener CI 2/2 PASS. Actual loopback 20 WS / 10 independent duels, one class invitation, cross-session rejection, per-duel pause and durable pending result/ACK. Not physical school LAN.
+- Codex remote candidate/hockey-student-client-20261213 now accessible at 0c6467a31fa5892cc07a00be32120b80ae4b1cc5. [b397047](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/b3970472c48feed6568837799e9454b5cca5e0b9) copied pinned student modules and unit tests into GPT integration branch, not Codex branch. Explicit embedded Go asset allowlist, same-origin HTTP/WS, loopback class pilot opt-in; no Node proxy or demo in embedded web. Default root 503 retained without opt-in; teacher files denied, CSP restricted. Added actual Chromium two-context direct Go class router E2E, independent existing class20 WS test retained. CI 49114401740 in_progress not yet verified. Actual goal/special, mobile rendering/listening, LAN/P5, persistent class mapping and production release remain gates. No device changes.
+- Release exact update 49113340514 1/1 PASS remains fixed; 75 public release untouched. Focus next on actual worker/manual install gate and signed P5 class result routing.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
