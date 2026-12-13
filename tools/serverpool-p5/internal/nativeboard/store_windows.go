@@ -34,6 +34,9 @@ func dpapi(raw []byte,decrypt bool)([]byte,error){
 func SaveCredential(path string,c Credential)error{
  if !validCredential(c,false){return errors.New("invalid credential")}
  raw,e:=json.Marshal(c);if e!=nil{return e};defer clear(raw)
+ return saveProtected(path,raw)
+}
+func saveProtected(path string,raw []byte)error{
  encrypted,e:=dpapi(raw,false);if e!=nil{return e}
  if e=os.MkdirAll(filepath.Dir(path),0700);e!=nil{return e}
  f,e:=os.CreateTemp(filepath.Dir(path),".board-*.tmp");if e!=nil{return e};name:=f.Name();defer os.Remove(name)
@@ -42,9 +45,12 @@ func SaveCredential(path string,c Credential)error{
  ok,_,_:=moveFile.Call(uintptr(unsafe.Pointer(src)),uintptr(unsafe.Pointer(dst)),9)
  runtime.KeepAlive(src);runtime.KeepAlive(dst);if ok==0{return errors.New("credential replace failed")};return nil
 }
+func loadProtected(path string)([]byte,error){
+ f,e:=os.Open(path);if e!=nil{return nil,e};defer f.Close()
+ raw,e:=io.ReadAll(io.LimitReader(f,65537));if e!=nil||len(raw)>65536{return nil,errors.New("invalid protected file")}
+ return dpapi(raw,true)
+}
 func LoadCredential(path string)(Credential,error){
- var c Credential;f,e:=os.Open(path);if e!=nil{return c,e};defer f.Close()
- raw,e:=io.ReadAll(io.LimitReader(f,65537));if e!=nil||len(raw)>65536{return c,errors.New("invalid credential file")}
- cleartext,e:=dpapi(raw,true);if e!=nil{return c,e};defer clear(cleartext)
- if json.Unmarshal(cleartext,&c)!=nil||!validCredential(c,false){return Credential{},errors.New("invalid credential")};return c,nil
+ var c Credential;raw,e:=loadProtected(path);if e!=nil{return c,e};defer clear(raw)
+ if json.Unmarshal(raw,&c)!=nil||!validCredential(c,false){return Credential{},errors.New("invalid credential")};return c,nil
 }
