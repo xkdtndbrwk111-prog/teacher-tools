@@ -2,7 +2,7 @@
 갱신: 2026-12-13. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
 ## 현재 상태 — 2026-12-13 최신 (아래는 과거 이력)
-- **최신 PO 요구:** [에어하키 명부·이름·팀 대진 계약](HOCKEY_ROSTER_TEAM_CONTRACT.md). 이름 최우선/번호 대체, 실제 보드 명부 연동 및 무명부 이름 입력, 팀 색상, 초반 다른 팀 우선(불균형 예외)/상위 동일팀 허용. 기존 단판 키트는 그대로. Codex WIP 59a8825 로컬 보고, 원격 브랜치 미조회·실제 WebView/P5 통합 미완료. 대진 순수 후보 3ac70b9, 실제 연동 미완료.
+- **최신 PO 요구:** [에어하키 명부·이름·다학급 개인 토너먼트 계약](HOCKEY_ROSTER_TEAM_CONTRACT.md). 이름 최우선/번호 대체, 실제 보드 명부 연동 및 무명부 이름 입력. 토너먼트는 개인전(학급 합산 승패 없음), 학급 색상은 소속 표시, 다학급 1라운드 다른 학급 우선(불균형 예외), 이후 학급 제한 없음. 기존 단판 키트는 그대로. Codex WIP 59a8825 로컬 보고, 원격 브랜치 미조회·실제 WebView/P5 통합 미완료. 대진 순수 후보 3ac70b9, 실제 연동 미완료.
 - **현장 1순위 퍼즐버블:** [폰 20인 키트](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49109417575/artifacts/16674112542) + [격리 Windows 보드](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49109485153/artifacts/16674167079) 고정. S25·Flip5 USB/전원 유지, 2명 실제 시험 후 20명. 학교 LAN/실기기 미검증.
 - **에어하키:** P5 [49117251591](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49117251591) 2/2 PASS (P5 7bbbde4, host 1d45f90), Go 브라우저 강화 시험 [49117318214](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49117318214) 2/2 PASS. [Android 키트](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49117834370/artifacts/16677312843) 제작 완료. 대응 Windows 브리지/전광판 Codex 담당. 별도 시험판, 짝수 2–20/90초/번호순/한 학급·프로세스; 실기기·자유 게임 전환 미검증.
 - **정식 배포:** 75 유지. 76 exact overlay [49113340514](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49113340514) 및 실제 외부 CI worker 자동/수동/rollback [49118181888](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49118181888) PASS. 후자는 테스트 키/복제 Setup; 운영 서명·신규 수동 설치판·게시 미완료.
