@@ -242,6 +242,10 @@
 - Hockey presentation v2 CI 49112854961 2/2 PASS. Codex can use a4036da contract. Claude investigating shell vs foreground app service; no device access by GPT.
 - Pixel1 excluded from servers; A plan unchanged. Do not publish unqualified 76; 75 remains live and previous isolated 20 pilot retained.
 
+## 2026-12-13 — exact 76 transaction PASS / single listener hockey class candidate
+- [49113340514](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49113340514) exact signed-overlay transaction CI 1/1 SUCCESS. Exact 75 published base, c5be0b3 tested 76 overlay, ephemeral target signing, invalid inventory/signature rejection, interrupted/broken WebView rollback, real memo and preference preservation. Actual full external bootstrap/worker, manual installer, production signature/feed still not qualified. Do not publish.
+- [5bf0e9d](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/5bf0e9dd00ca8e6e59a2bb6edc2d183494ec5f44) class hockey loopback candidate: one class entry grant, one HTTP/WS listener, independent 10 Goja matchHost runtimes and clocks, hello routed by session then player token validated, class start/status/results/ACK. Pilot adjacent-number fixed pairs, even 2–20 all connected, no bot/random/missing-seat handling. Result numbers preserved. CI 49113673084 in_progress includes 20 actual WS synthetic clients, cross-token rejection, one-pair pause while others advance, durable pending result. Not real QR or P5/LAN yet; no class reservation recovery across restart, renderer 503 until qualified. Student contract V2 preserved. No production/phone changes.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
