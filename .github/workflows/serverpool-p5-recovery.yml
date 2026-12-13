@@ -35,13 +35,13 @@ jobs:
           path: ${{ runner.temp }}/p5-recovery
   actual-host-recovery:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: f63f3e8665ae6a05eaf2fc48ac255a438f4462a5
+          ref: ceb1a64dc1d3950827fb52455c0ab0945f3608c8
           path: game-source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -63,6 +63,9 @@ jobs:
       - run: npm install --prefix /tmp/p6-ws --no-save --ignore-scripts ws@8.18.3
       - run: HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
       - run: HOJA_TEST_GAME=infinite-stairs HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=fish-bread HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=fish-bread HOJA_TEST_SEATS=4 HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=dance HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
       - name: Build both exact Android field candidates only after actual host E2E passes
         if: github.ref_name == 'candidate/p5-recovery-gate-b-20261213'
         shell: bash

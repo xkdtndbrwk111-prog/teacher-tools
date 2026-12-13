@@ -48,7 +48,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
  // ordinary precondition failures do not leave a pending command.
  if action=="start"{
   v,e:=m.boundBoardStatus(r);if e!=nil{return nil,e}
-  if v.Phase!="playing"&&v.StartAt==nil&&(v.Phase!="waiting"||!v.AdmissionOpen||v.Joined<2||v.Connected<2){return nil,errors.New("waiting for two connected students")}
+  if v.Phase!="playing"&&v.StartAt==nil&&(v.Phase!="waiting"||!v.AdmissionOpen||!requiredStudents(r,v.Joined,v.Connected)){return nil,errors.New("waiting for two connected students")}
   if !has&&(v.Phase=="playing"||v.StartAt!=nil){return nil,errors.New("already started")}
  }else if r.Binding!=nil&&hex48(r.Binding.GameSessionID){
   if _,e:=m.boundBoardStatus(r);e!=nil{return nil,e}
@@ -68,7 +68,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
   if v.Phase=="playing"||v.StartAt!=nil{
    if e=m.start(r.ID,bindingProof{Server:r.Server,Boot:r.ServerBoot,Session:r.Binding.GameSessionID});e!=nil{return nil,e}
   }else{
-   if v.Phase!="waiting"||!v.AdmissionOpen||v.Joined<2||v.Connected<2{return nil,errors.New("not ready")}
+   if v.Phase!="waiting"||!v.AdmissionOpen||!requiredStudents(r,v.Joined,v.Connected){return nil,errors.New("not ready")}
    if _,e=m.controlPrepare(r.ID,json.RawMessage(`{"delayMs":3000}`));e!=nil{return nil,e}
   }
  }

@@ -53,6 +53,7 @@ type displayClass struct {
 type gameDisplay struct {
  Schema int `json:"schema"`
  GameID string `json:"gameId,omitempty"`
+ Metrics map[string]*int `json:"metrics,omitempty"`
  ReservationID string `json:"reservationId"`
  SessionID string `json:"sessionId"`
  HostBoot string `json:"hostBoot"`
@@ -112,9 +113,11 @@ func(d *displayService)start(ctx context.Context){
 }
 func displayMAC(key []byte,items ...any)[]byte{raw,_:=json.Marshal(items);mac:=hmac.New(sha256.New,key);mac.Write(raw);return mac.Sum(nil)}
 func validGameDisplay(g gameDisplay,r Room)bool{
- if (r.Game==stairsGame&&(g.Schema!=2||g.GameID!=stairsGame)||r.Game!=stairsGame&&(g.Schema!=1||g.GameID!=""))||r.Binding==nil||g.ReservationID!=r.ID||g.SessionID!=r.Binding.GameSessionID||g.HostBoot!=r.ServerBoot||g.Round!=1||(g.Phase!="waiting"&&g.Phase!="playing"&&g.Phase!="finished")||len(g.Classes)<1||len(g.Classes)>2{return false}
+ if (r.Game!=boundGame&&(g.Schema!=2||g.GameID!=r.Game)||r.Game==boundGame&&(g.Schema!=1||g.GameID!=""))||r.Binding==nil||g.ReservationID!=r.ID||g.SessionID!=r.Binding.GameSessionID||g.HostBoot!=r.ServerBoot||g.Round!=1||(g.Phase!="waiting"&&g.Phase!="playing"&&g.Phase!="finished")||len(g.Classes)<1||len(g.Classes)>2{return false}
  if g.RemainingMS!=nil&&(*g.RemainingMS<0||*g.RemainingMS>300000){return false}
  if g.Phase=="playing"&&g.RemainingMS==nil{return false}
+ if isCoopGame(r.Game){return validCoopDisplay(g,r)}
+ if g.Metrics!=nil{return false}
  if r.Game==stairsGame{return validRaceDisplay(g,r)}
  capacity:=0
  for i,c:=range g.Classes{
@@ -150,7 +153,7 @@ func(d *displayService)projection()[]publicMatch{
   d.mu.RLock();v,ok:=d.cache[id];d.mu.RUnlock()
   p:=publicMatch{Slot:i+1,Status:"unavailable"}
   d.m.mu.RLock();s:=d.m.sessions[id];r,bound:=d.m.data.Rooms[v.value.ReservationID];valid:=ok&&bound&&r.Server==id&&r.ServerEpoch==s.Epoch&&v.epoch==s.Epoch&&d.m.eligibleLocked(id)&&validGameDisplay(v.value,r);d.m.mu.RUnlock()
-  if valid&&r.Game!=stairsGame&&time.Since(v.received)<=4*time.Second{p.Status="live";sum:=sha256.Sum256([]byte(v.value.SessionID));p.MatchKey=hex.EncodeToString(sum[:]);p.Phase=v.value.Phase;p.Round=v.value.Round;p.RemainingMS=v.value.RemainingMS;p.Classes=v.value.Classes}
+  if valid&&r.Game==boundGame&&time.Since(v.received)<=4*time.Second{p.Status="live";sum:=sha256.Sum256([]byte(v.value.SessionID));p.MatchKey=hex.EncodeToString(sum[:]);p.Phase=v.value.Phase;p.Round=v.value.Round;p.RemainingMS=v.value.RemainingMS;p.Classes=v.value.Classes}
   out=append(out,p)
  }
  return out

@@ -20,5 +20,15 @@ func TestCoopResultContract(t *testing.T){
  }{if _,ok:=parseCoopOutcome(json.RawMessage(bad),fishGame,2);ok{t.Fatal("invalid outcome accepted",bad)}}
  if _,ok:=parseCoopOutcome(json.RawMessage(fish),fishGame,4);ok{t.Fatal("partial roster accepted")}
  if _,ok:=parseCoopOutcome(json.RawMessage(dance),danceGame,4);ok{t.Fatal("unsupported dance size accepted")}
- if isBoundGame(fishGame)||isBoundGame(danceGame){t.Fatal("premature signed capability enablement")}
+ if !isBoundGame(fishGame)||!isBoundGame(danceGame){t.Fatal("signed candidate games missing")}
+}
+
+func TestCoopSignedDisplayAndReadiness(t *testing.T){
+ r:=Room{Game:fishGame,Seats:4,ID:strings.Repeat("a",48),ServerBoot:strings.Repeat("b",48),Binding:&GameBinding{GameSessionID:strings.Repeat("c",48)}}
+ if requiredStudents(r,3,3)||requiredStudents(r,4,3)||!requiredStudents(r,4,4){t.Fatal("partial cooperative start")}
+ if !validPrivateGameConfig(fishGame,"individual",4,120000)||validPrivateGameConfig(fishGame,"individual",3,120000)||validPrivateGameConfig(danceGame,"individual",4,63000){t.Fatal("configuration")}
+ var g gameDisplay
+ raw:=`{"schema":2,"gameId":"fish-bread","reservationId":"`+r.ID+`","sessionId":"`+r.Binding.GameSessionID+`","hostBoot":"`+r.ServerBoot+`","phase":"playing","round":1,"remainingMs":1000,"metrics":{"earned":5,"served":1,"lost":0,"combo":1},"classes":[{"slot":1,"capacity":4,"joined":4,"connected":3,"score":0,"students":[{"number":1,"status":"cooperating","score":0,"connected":true},{"number":2,"status":"cooperating","score":0,"connected":true},{"number":3,"status":"cooperating","score":0,"connected":true},{"number":4,"status":"cooperating","score":0,"connected":false}]}]}`
+ if json.Unmarshal([]byte(raw),&g)!=nil||!validGameDisplay(g,r){t.Fatal("valid cooperative display rejected")}
+ g.Classes[0].Students[0].Score=5;if validGameDisplay(g,r){t.Fatal("duplicated individual score")}
 }

@@ -19,6 +19,7 @@ type boardCurrentRoom struct{
  ResultID string `json:"resultId,omitempty"`
  LiveStudents []displayStudent `json:"liveStudents"`
  RemainingMS *int `json:"remainingMs"`
+ SharedMetrics map[string]int `json:"sharedMetrics,omitempty"`
  Final *boardFinal `json:"final"`
 }
 func(m *Main) boardCurrent(id,token string)(map[string]any,error){
@@ -62,9 +63,9 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
    if r.Binding==nil||r.Binding.GameSessionID==""{v.Phase="reserved";v.Available=true}else if fresh&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest{
     switch status.Phase{case "waiting":v.Phase="waiting";if status.StartAt!=nil{v.Phase="countdown"};case "playing":v.Phase="playing";case "finished":v.Phase="result-pending"}
     v.Available=v.Phase!="unavailable";v.Joined=&status.Joined;v.Connected=&status.Connected
-    v.CanStart=v.Phase=="waiting"&&status.AdmissionOpen&&status.Connected>=2&&r.BoardRoom.Classes[0].Ready&&len(pending)==0&&!r.Active
+    v.CanStart=v.Phase=="waiting"&&status.AdmissionOpen&&requiredStudents(r,status.Joined,status.Connected)&&r.BoardRoom.Classes[0].Ready&&len(pending)==0&&!r.Active
     // Missing, stale or mismatched roster is unknown, never zero students.
-    if displayOK&&m.eligibleLocked(r.Server){if rows,remaining,ok:=ownLiveStudents(display,r,status);ok{v.LiveStudents=rows;v.RemainingMS=remaining}}
+    if displayOK&&m.eligibleLocked(r.Server){if rows,remaining,ok:=ownLiveStudents(display,r,status);ok{v.LiveStudents=rows;v.RemainingMS=remaining;if isCoopGame(r.Game){v.SharedMetrics,_=coopMetrics(r.Game,display.Metrics)}}}
    }
   }
   room=v

@@ -64,7 +64,7 @@ func (m *Main) controlSetup(roomID string,raw json.RawMessage)(json.RawMessage,e
 	if v.Expected!=nil&&(*v.Expected<1||*v.Expected>total){return nil,errors.New("invalid expected player count")}
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
 	if !ok||!isBoundGame(r.Game)||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
- if r.Game==stairsGame{if !validPrivateGameConfig(r.Game,v.Mode,total,v.DurationMS)||len(v.Classes)!=1{return nil,errors.New("invalid stairs configuration")};fields["gameId"],_=json.Marshal(r.Game)}
+ if r.Game!=boundGame{if !validPrivateGameConfig(r.Game,v.Mode,total,v.DurationMS)||len(v.Classes)!=1||isCoopGame(r.Game)&&v.Expected!=nil&&*v.Expected!=total{return nil,errors.New("invalid extra game configuration")};fields["gameId"],_=json.Marshal(r.Game)}
 	statusRaw,e:=m.controlStatus(roomID);if e!=nil{return nil,e}
 	var status struct{SessionID string `json:"sessionId"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Joined int `json:"joined"`;Connected int `json:"connected"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`}
 	if json.Unmarshal(statusRaw,&status)!=nil||!hex48(status.SessionID){return nil,errors.New("invalid host setup status")}
