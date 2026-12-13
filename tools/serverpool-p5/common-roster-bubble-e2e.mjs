@@ -52,7 +52,7 @@ try{
  const current=await must(()=>board('current'));activeBoardBoot=current.p5Boot;
  const students=[{number:3,name:'가상학생'},{number:25,name:'가상학생'}];
  const roster={classId:'class-1',students};
- const open={commandId:token(),expectedRevision:current.revision,game:gameId,mode:'individual',scope:'private',seats,durationMs:duration,roster:{...roster,students:[...students].reverse()}};
+ const open={commandId:token(),expectedRevision:current.expectedRevision,game:gameId,mode:'individual',scope:'private',seats,durationMs:duration,roster:{...roster,students:[...students].reverse()}};
  assert.equal((await board('rooms/open',{...open,roster:null})).status,400);
  assert.equal((await board('rooms/open',{...open,roster:{...roster,classId:'other-class'}})).status,409);
  id=(await must(()=>board('rooms/open',open))).roomId;
