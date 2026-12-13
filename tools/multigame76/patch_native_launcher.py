@@ -50,4 +50,20 @@ replace(anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
     }
 #endif
 """+anchor)
+identity_anchor='        // Explicit isolated update fixture: exercise actual dashboard memo persistence.'
+replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-smoke.flag"))){
+            Require(multigamePipe!=null,"multigame bridge missing");
+            Require(await core.ExecuteScriptAsync(@"(()=>{window.__nativeOverlayProbe=null;chrome.webview.addEventListener('message',e=>{if(e.data?.kind==='hoja-native-reply'&&e.data.id>=9100000)window.__nativeOverlayProbe=e.data;});return !!window.HojaNativeRoomAdapter&&!!window.HojaRoomQR&&!!window.HojaRoomWorkspace;})()")=="true","multigame scripts missing");
+            bool identity=false;
+            for(int probe=0;probe<20&&!identity;probe++){
+                await core.ExecuteScriptAsync("chrome.webview.postMessage(JSON.stringify({kind:'hoja-native-request',id:"+(9100000+probe)+",op:'identity',args:{}}))");
+                await Task.Delay(300);
+                identity=await core.ExecuteScriptAsync("window.__nativeOverlayProbe?.ok===true&&window.__nativeOverlayProbe?.data?.paired===false")=="true";
+            }
+            Require(identity,"actual dashboard native identity");
+            File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual 75 native server + dashboard + rebuilt launcher + unpaired broker");
+        }
+#endif
+"""+identity_anchor)
 out.write_text(s,encoding="utf-8")

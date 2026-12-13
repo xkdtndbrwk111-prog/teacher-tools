@@ -118,6 +118,7 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
           python "$candidate/native_overlay_inventory.py" $base $out
           if($LASTEXITCODE -ne 0){throw 'inventory'}
+          & (Join-Path $candidate 'native-overlay-smoke.ps1') -Base $base -Overlay $out
       - uses: actions/upload-artifact@v4
         with:
           name: hoja76-native-launcher-overlay-NOT-RELEASE
