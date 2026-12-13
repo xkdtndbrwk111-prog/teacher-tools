@@ -49,11 +49,11 @@ test("boot fence accepts authenticated full restart baseline and rejects old boo
 });
 test("bounded read deadline rejects and clears timers",async()=>{assert.equal(await W.withDeadline(Promise.resolve(7),100),7);await assert.rejects(W.withDeadline(new Promise(()=>{}),10),/시간 초과/);});
 function fakeDOM(){
- class E{constructor(tag,doc){this.tagName=tag;this.ownerDocument=doc;this.children=[];this.attributes={};this.textContent="";this.className="";this.classList={add:()=>{}};}append(e){this.children.push(e);}replaceChildren(){this.children=[];}setAttribute(k,v){this.attributes[k]=v;}closest(){return null;}querySelector(q){if(q==="[data-rw-open]")return walk(this).find(e=>Object.hasOwn(e.attributes,"data-rw-open"));return null;}}
- const doc={createElement(t){return new E(t,doc)},addEventListener(){},removeEventListener(){}};
+ class E{constructor(tag,doc){this.tagName=tag;this.ownerDocument=doc;this.children=[];this.attributes={};this.textContent="";this.className="";this.classList={add:()=>{}};}append(...e){this.children.push(...e);}replaceChildren(){this.children=[];}setAttribute(k,v){this.attributes[k]=v;}closest(){return null;}querySelector(q){if(q==="[data-rw-open]")return walk(this).find(e=>Object.hasOwn(e.attributes,"data-rw-open"));return null;}}
+ const doc={createElement(t){return new E(t,doc)},createTextNode(t){const e=new E("#text",doc);e.textContent=t;return e;},addEventListener(){},removeEventListener(){}};
  const walk=e=>[e,...e.children.flatMap(walk)];
  const el=new E("root",doc);
- return {el,read:()=>walk(el).map(x=>x.textContent).join(" "),button:name=>walk(el).find(x=>x.tagName==="button"&&x.textContent===name)};
+ return {el,read:()=>walk(el).map(x=>x.textContent).join(" "),button:name=>walk(el).find(x=>x.tagName==="button"&&x.textContent===name),checkboxes:()=>walk(el).filter(x=>x.tagName==="input"&&x.type==="checkbox")};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test("mounted board restores same room on P5 restart; old boot hides stale scores and QR",async()=>{
@@ -85,6 +85,16 @@ test("mounted setup stays responsive, rechecks runtime capability and restores c
  supported=true;next=state(BOOT_A,2,null);await ctrl.refresh();assert.equal(d.button("경기 개설").disabled,false);
  d.button("경기 개설").onclick();await tick();await tick();assert.equal(opens,1);assert.match(d.read(),/입장 대기실/);assert.doesNotMatch(d.read(),/경기 전광판/);
  }finally{ctrl.dispose();}
+});
+test("actual setup requires selected students and passes their snapshot to adapter",async()=>{
+ const R=require('./shared-roster.js'),old=globalThis.HojaSharedRoster;globalThis.HojaSharedRoster=R;
+ const d=fakeDOM(),roster={classId:board.classId,revision:'a'.repeat(64),students:Array.from({length:25},(_,i)=>({number:i+1,name:'가상'+(i+1),studentId:'private'+i}))};let config;
+ const api={async current(){return state(BOOT_A,1,null)},supports:c=>Number.isInteger(c.expected)&&c.expected>=2&&c.expected<=20,async participants(){return roster},async open(b,c){config=c}};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();d.button("방 만들기").onclick();await tick();assert.match(d.read(),/참가 학생 선택/);assert.equal(d.button("경기 개설").disabled,true);
+ let boxes=d.checkboxes();boxes[2].checked=true;boxes[2].onchange();boxes=d.checkboxes();boxes[24].checked=true;boxes[24].onchange();assert.equal(d.button("경기 개설").disabled,false);
+ d.button("경기 개설").onclick();await tick();assert.equal(config.expected,2);assert.deepEqual(config.rosterChoice.selection,[3,25]);
+ }finally{ctrl.dispose();globalThis.HojaSharedRoster=old;}
 });
 
 

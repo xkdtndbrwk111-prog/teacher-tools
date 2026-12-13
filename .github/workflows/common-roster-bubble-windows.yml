@@ -1,7 +1,7 @@
 name: Puzzle Bubble linked roster Windows integration (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/p6-linked-bubble-windows-20261214']
+    branches: ['candidate/p6-linked-bubble-windows-20261214', 'codex/participant-selection-foundation-20261214']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
           go-version: '1.23.x'
           cache: false
       - run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs tools/hockey-board-candidate/linked-roster.test.cjs
+      - run: node --test tools/multigame76/shared-roster.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/room-workspace.test.cjs tools/hockey-board-candidate/participant-workspace.test.cjs
       - run: go test -race ./... && go vet ./...
         working-directory: tools/hockey-board-candidate/native-broker
       - run: python3 tools/hockey-board-candidate/native-launcher/build-hockey-pilot.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hockey-web

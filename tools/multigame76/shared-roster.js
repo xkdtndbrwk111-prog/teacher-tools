@@ -13,5 +13,28 @@ async function selectParticipants({displayed,selection,classId,max=20,even=false
  if(students.length!==selection.length)throw Error('명단에 없는 학생입니다');
  return {classId,students};
 }
-const api={snapshot,read,payload,prepare,selectParticipants};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HojaSharedRoster=Object.freeze(api);
+async function resolveChoice({choice,classId,expected,max=20,even=false,readRoster=read}){
+ if(choice===null){if(await readRoster()!==null)throw Error('명단 변경 · 다시 불러오세요');return null;}
+ if(!choice||!Array.isArray(choice.selection)||choice.selection.length!==expected)throw Error('참가 인원 확인 필요');
+ return selectParticipants({displayed:choice.displayed,selection:choice.selection,classId,max,even,readRoster});
+}
+function createSelection({classId,loadRoster,max=20,even=false,onChange=()=>{}}){
+ let state='loading',displayed=null,selected=new Set(),generation=0;
+ async function load(){const token=++generation;state='loading';onChange();try{const r=await loadRoster();if(token!==generation)return;if(r!==null&&(r.classId!==classId||!Array.isArray(r.students)||!r.students.length))throw Error('학급 명부 확인 실패');displayed=r;selected=new Set(r&&r.students.length<=max?r.students.map(s=>s.number):[]);state=r?'ready':'absent';}catch{if(token!==generation)return;displayed=null;selected.clear();state='error';}onChange();}
+ function render(parent){const d=parent.ownerDocument,add=(tag,text)=>{const el=d.createElement(tag);if(text!==undefined)el.textContent=text;parent.append(el);return el;};add('h3','참가 학생 선택');
+  if(state==='loading'){add('p','학급 명부를 불러오는 중입니다.');return;}
+  if(state==='error'){add('p','학급 명부를 확인하지 못했습니다. 다시 불러오세요.');const retry=add('button','다시 불러오기');retry.type='button';retry.onclick=()=>void load();return;}
+  if(state==='absent'){add('p','저장된 명부가 없습니다. 학생이 입장할 때 이름을 입력합니다.');return;}
+  add('p',selected.size+'명 선택 · 최대 '+max+'명'+(even?' · 짝수 선택':''));
+  const reload=add('button','명부 다시 불러오기');reload.type='button';reload.onclick=()=>void load();
+  const all=add('button','전체 선택');all.type='button';all.disabled=displayed.students.length>max;all.onclick=()=>{selected=new Set(displayed.students.map(s=>s.number));onChange();};
+  const clear=add('button','전체 해제');clear.type='button';clear.onclick=()=>{selected.clear();onChange();};
+  const list=add('div');list.className='rw-students';
+  for(const s of displayed.students){const label=d.createElement('label'),box=d.createElement('input');box.type='checkbox';box.checked=selected.has(s.number);box.disabled=!box.checked&&selected.size>=max;box.onchange=()=>{if(box.checked)selected.add(s.number);else selected.delete(s.number);onChange();};label.append(box,d.createTextNode(' '+s.number+'번 '+s.name));list.append(label);}
+ }
+ function value(){return state==='ready'?{displayed,selection:[...selected]}:null;}
+ function valid(){return state==='absent'||state==='ready'&&selected.size>=2&&selected.size<=max&&(!even||selected.size%2===0);}
+ return {load,render,value,valid,count:()=>selected.size,state:()=>state,destroy(){generation++;}};
+}
+const api={snapshot,read,payload,prepare,selectParticipants,resolveChoice,createSelection};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HojaSharedRoster=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

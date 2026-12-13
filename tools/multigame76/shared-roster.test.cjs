@@ -12,3 +12,15 @@ test('selection uses confirmed canonical roster and exposes no local IDs',async(
  await assert.rejects(A.selectParticipants({...q,readRoster:async()=>({...displayed,revision:'b'.repeat(64)})}));
  await assert.rejects(A.selectParticipants({...q,readRoster:async()=>{throw Error('read failed')}}));
 });
+test('picker handles large classes, selection limit, even rule, and read errors',async()=>{
+ const raw={classId:'c1',className:'우리 반',roster:Array.from({length:25},(_,i)=>({id:'s'+i,number:i+1,name:'학생'+i}))},displayed=A.snapshot(raw,rev,C);
+ let now=displayed,changes=0;const p=A.createSelection({classId:'c1',loadRoster:async()=>{if(now instanceof Error)throw now;return now},max:20,even:true,onChange:()=>changes++});
+ class E{constructor(tag,doc){this.tagName=tag;this.ownerDocument=doc;this.children=[];this.disabled=false;}append(...x){this.children.push(...x)}}
+ const doc={createElement:t=>new E(t,doc),createTextNode:t=>({textContent:t})},host=new E('section',doc);
+ await p.load();assert.equal(p.state(),'ready');assert.equal(p.count(),0);assert.equal(p.valid(),false);p.render(host);
+ const list=host.children.at(-1),first=list.children[0].children[0],last=list.children[24].children[0];
+ first.checked=true;first.onchange();assert.equal(p.valid(),false);last.checked=true;last.onchange();assert.equal(p.valid(),true);assert.deepEqual(p.value().selection,[1,25]);
+ now=Error('read failed');await p.load();assert.equal(p.state(),'error');assert.equal(p.valid(),false);assert.equal(p.value(),null);
+ now=null;await p.load();assert.equal(p.state(),'absent');assert.equal(p.valid(),true);assert.ok(changes>=5);
+});
+test('no-roster choice fails closed when a roster appears',async()=>{await assert.rejects(A.resolveChoice({choice:null,classId:'c1',expected:2,readRoster:async()=>({classId:'c1',students:[]})}));assert.equal(await A.resolveChoice({choice:null,classId:'c1',expected:2,readRoster:async()=>null}),null);});
