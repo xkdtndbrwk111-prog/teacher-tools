@@ -361,7 +361,7 @@ func (m *Main) releasePending(id string) error {
 		if !ok {
 			return false, nil
 		}
-		if r.Active || r.Complete || r.Binding != nil {
+		if r.Active || r.Complete || r.Binding != nil || r.BoardRoom != nil {
 			return false, errors.New("active reservation locked")
 		}
 		delete(d.Rooms, id)

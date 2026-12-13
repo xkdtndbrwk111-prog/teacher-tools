@@ -11,14 +11,16 @@ import https from 'node:https';
 const {WebSocket}=createRequire(import.meta.url)(process.env.HOJA_TEST_WS);
 const ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
 assert.ok(ip,'private IPv4 required');
-const dir=await mkdtemp(join(tmpdir(),'p5-gate-b-')),token=()=>randomBytes(24).toString('hex'),secret=randomBytes(32),controlKey=randomBytes(32),admin=token(),id=token(),server='game-1',network='isolated';
+const dir=await mkdtemp(join(tmpdir(),'p5-gate-b-')),token=()=>randomBytes(24).toString('hex'),secret=randomBytes(32),controlKey=randomBytes(32),admin=token(),server='game-1',network='isolated';
+let id;const boardEP=ip+':28864',boardID=token();let boardToken;
 const studentEP=ip+':28862',controlEP=ip+':28863',student='http://'+studentEP,mainEP='127.0.0.1:28780';
-const cert=join(dir,'cert.pem'),key=join(dir,'key.pem'),pool=join(dir,'pool.json'),control=join(dir,'control.json'),config=join(dir,'p5.json'),state=join(dir,'p5-state.json'),resultDir=join(dir,'results');
+const cert=join(dir,'cert.pem'),key=join(dir,'key.pem'),pool=join(dir,'pool.json'),control=join(dir,'control.json'),config=join(dir,'p5.json'),boardConfig=join(dir,'board.json'),state=join(dir,'p5-state.json'),resultDir=join(dir,'results');
 execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=isolated-test','-addext','subjectAltName=IP:'+ip,'-keyout',key,'-out',cert],{stdio:'ignore'});
 const ca=await readFile(cert),pin=createHash('sha256').update(new X509Certificate(ca).raw).digest('hex');
 await writeFile(pool,JSON.stringify({id:server,network,secret:secret.toString('base64')}),{mode:0o600});
 await writeFile(control,JSON.stringify({bind:controlEP,cert,key,controlSecret:controlKey.toString('base64'),receiptDir:join(dir,'receipts')}),{mode:0o600});
 await writeFile(config,JSON.stringify({adminToken:admin,servers:{[server]:{secret:secret.toString('base64'),network,capacity:2,qualified:true,games:{'puzzle-bubble':2},externalUsed:0,controlEndpoint:controlEP,controlSecret:controlKey.toString('base64'),controlPin:pin}}}),{mode:0o600});
+await writeFile(boardConfig,JSON.stringify({bind:boardEP,cert,key}),{mode:0o600});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),children=new Set(),peers=[];
 async function until(fn,ms=15000){const end=Date.now()+ms;let last;while(Date.now()<end){try{const v=await fn();if(v)return v}catch(e){last=e}await sleep(100)}throw Error('timeout '+(last?.message??''))}
 async function launch(bin,args,env,marker){const p=spawn(bin,args,{env:{...process.env,...env},stdio:['ignore','pipe','pipe']});children.add(p);let out='',err='';p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>err+=d);await until(()=>{if(p.exitCode!==null)throw Error('child exited '+marker+': '+err.slice(-400));return out.includes(marker+' ')},25000);return p}
@@ -27,10 +29,11 @@ async function req(base,path,t,body){const r=await fetch(base+path,{method:body=
 const p5=(path,body)=>req('http://'+mainEP,'/v1/'+path,admin,body);
 async function must(fn){const r=await fn();assert.equal(r.status,200,JSON.stringify(r.data));return r.data}
 const snapshot=()=>must(()=>p5('snapshot'));
+async function board(path,body,auth=true){const raw=body===undefined?'':JSON.stringify(body);return new Promise((resolve,reject)=>{const q=https.request('https://'+boardEP+'/board/v1/'+path,{method:body===undefined?'GET':'POST',ca,checkServerIdentity:(host,c)=>{if(createHash('sha256').update(c.raw).digest('hex')!==pin)return Error('pin mismatch');return undefined},headers:{...(auth?{Authorization:'Bearer '+boardToken,'X-Hoja-Board-ID':boardID}:{}),...(raw?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(raw)}:{})},timeout:8000},r=>{let buf='';r.on('data',d=>buf+=d);r.on('end',()=>{let data;try{data=JSON.parse(buf)}catch{}resolve({status:r.statusCode,data})})});q.on('error',reject);q.on('timeout',()=>q.destroy(Error('timeout')));q.end(raw)})}
 const gameOp=(op,payload)=>must(()=>p5('game/'+op,{id,...(payload?{payload}:{})}));
 let main,game;
 async function startGame(){game=await launch(process.env.HOJA_GAME,['serve'],{HOJA_STUDENT_BIND:studentEP,HOJA_POOL_CONFIG:pool,HOJA_CONTROL_CONFIG:control,HOJA_RESULT_DIR:resultDir,HOJA_HOST_SEATS:'2'},'GO_HOST_READY');return until(async()=>{const r=await req(student,'/pool/v1/hello');return r.status===200&&r.data?.boot?r.data.boot:null})}
-async function startP5(){main=await launch(process.env.HOJA_P5,['-mode','main','-listen',mainEP,'-config',config,'-state',state],{},'P5_READY')}
+async function startP5(){main=await launch(process.env.HOJA_P5,['-mode','main','-listen',mainEP,'-config',config,'-state',state,'-board-config',boardConfig],{},'P5_READY')}
 function connect(s){const peer={view:null,acks:new Map(),states:0,closed:false},ws=new WebSocket(student.replace('http:','ws:')+'/match',{origin:student});peer.ws=ws;peers.push(peer);ws.on('open',()=>ws.send(JSON.stringify({type:'hello',version:1,sessionId:s.sessionId,playerToken:s.playerToken})));ws.on('message',d=>{const x=JSON.parse(d);if(x.view)peer.view=x.view;if(x.type==='state')peer.states++;if(x.type==='ack')peer.acks.set(x.requestId,x.accepted)});ws.on('error',()=>peer.closed=true);ws.on('close',()=>peer.closed=true);return peer}
 async function fire(peer,requestId){await until(()=>peer.view?.phase==='playing'&&!peer.view?.field?.shot&&!peer.closed);peer.ws.send(JSON.stringify({type:'input',requestId,round:1,seq:peer.view.field.nextInputSeq,action:'fire',angle:0}));await until(()=>peer.acks.has(requestId));assert.equal(peer.acks.get(requestId),true)}
 // Read-only signed status calls exercise actual game-host time window without changing system time.
@@ -41,7 +44,15 @@ async function skew(boot,offset){const issuedAt=Date.now()+offset,expiresAt=issu
 try{
  const first=await startGame();await startP5();
  await must(()=>p5('discover',{id:server,endpoint:studentEP}));
- await must(()=>p5('reserve',{id,server,game:'puzzle-bubble',seats:2}));
+ const code=await must(()=>p5('board/pair/open',{classId:'class-1',classLabel:'시험'}));
+ const claim=await must(()=>board('pair/request',{code:code.code,boardId:boardID},false));
+ assert.equal((await board('pair/claim',claim,false)).status,403);
+ await must(()=>p5('board/pair/approve',{requestId:claim.requestId,boardId:boardID,classId:'class-1'}));
+ const binding=await must(()=>board('pair/claim',claim,false));boardToken=binding.token;
+ const rooms=await must(()=>board('rooms'));const open={commandId:token(),expectedRevision:rooms.revision,game:'puzzle-bubble',mode:'individual',scope:'private',seats:2,durationMs:30000};
+ id=(await must(()=>board('rooms/open',open))).roomId;assert.ok(id);assert.equal((await must(()=>board('rooms/open',open))).roomId,id);
+ assert.equal((await must(()=>board('rooms'))).rooms.length,1);
+ console.log('PASS real private-IP board TLS pairing and durable board room reservation');
  for(const offset of [-1000,1000])assert.equal(await skew(first,offset),200);
  for(const offset of [-6000,6000])assert.equal(await skew(first,offset),403);
  const created=await gameOp('setup',{mode:'individual',classes:[{label:'시험',capacity:2}],durationMs:30000,expected:2});
@@ -51,7 +62,7 @@ try{
  await gameOp('prepare',{sessionId:created.sessionId,delayMs:3000});await until(()=>peers.every(x=>x.view?.phase==='playing'));
  await fire(peers[0],1);
  const rev1=(await snapshot()).revision;const before=peers.map(x=>x.states);await stop(main);main=null;await sleep(1000);assert.ok(peers.every((x,i)=>!x.closed&&x.states>before[i]));await fire(peers[1],1);
- await startP5();const rev2=(await snapshot()).revision;assert.ok(rev2>rev1);await until(async()=>{const s=await snapshot();return s.servers.some(x=>x.id===server&&x.online)});
+ await startP5();const rev2=(await snapshot()).revision;assert.equal((await must(()=>board('me'))).classId,'class-1');assert.equal((await must(()=>board('rooms'))).rooms[0].roomId,id);assert.ok(rev2>rev1);await until(async()=>{const s=await snapshot();return s.servers.some(x=>x.id===server&&x.online)});
  assert.equal((await snapshot()).rooms[0].active,true);console.log('PASS P5 SIGKILL, monotonic revision and independent student packets');
  // Stop P5 BEFORE completion so it cannot ACK the result. Crash game AFTER durable result.
  await stop(main);main=null;
