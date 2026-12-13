@@ -25,7 +25,7 @@ internal sealed class HojaNativePipe : IDisposable {
  static bool Int(object o,int min,int max){return o is int&&(int)o>=min&&(int)o<=max;}
  static bool Allowed(string op,Dictionary<string,object> a){
   switch(op){
-   case "identity":case "current":case "retry":return Keys(a);
+   case "identity":case "current":case "retry":case "recover":return Keys(a);
    case "open":return Keys(a,"seats","durationMs")&&Int(a["seats"],2,150)&&Int(a["durationMs"],10000,300000);
    case "setup":case "ready":case "start":return Keys(a,"roomId")&&Hex(a["roomId"],48);
    case "invitation":return Keys(a,"roomId","p5Boot")&&Hex(a["roomId"],48)&&Hex(a["p5Boot"],48);

@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 'a9666d3b1e5648e1d6a518a890d793395fab8895'
+          ref: '4dd07c8a6310c56e018aeed1ec95401e11161172'
           path: p5-source
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 'a9666d3b1e5648e1d6a518a890d793395fab8895'
+          ref: '4dd07c8a6310c56e018aeed1ec95401e11161172'
           path: p5-source
           persist-credentials: false
       - uses: actions/setup-go@v5
