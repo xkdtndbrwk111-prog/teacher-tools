@@ -43,45 +43,55 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 	return append(json.RawMessage(nil),response.Payload...),nil
 }
 
+func (m *Main) controlStatus(roomID string)(json.RawMessage,error){
+	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
+	if !ok||r.Game!=boundGame||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	resp,e:=m.callGameControl(r.Server,roomID,"status",json.RawMessage(`{}`),"");if e!=nil{return nil,e}
+	if resp.Status!="ok"{return nil,controlError(resp.Status)}
+	var status struct{HostBoot string `json:"hostBoot"`;SessionID string `json:"sessionId"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Joined int `json:"joined"`}
+	if json.Unmarshal(resp.Payload,&status)!=nil||status.HostBoot!=sess.Boot||!hex48(status.SessionID){return nil,errors.New("invalid authenticated host status")}
+	if status.Reservation!=nil&&status.Reservation.ReservationID!=roomID{return nil,errors.New("host reserved by another room")}
+	return resp.Payload,nil
+}
 func (m *Main) controlSetup(roomID string,raw json.RawMessage)(json.RawMessage,error){
 	var fields map[string]json.RawMessage
 	if uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&fields)!=nil||fields==nil{return nil,errors.New("invalid setup body")}
-	for k:=range fields{switch k{case "sessionId","mode","classes","durationMs","expected":default:return nil,errors.New("unsupported setup field")}}
-	var v struct{
-		SessionID string `json:"sessionId"`
-		Mode string `json:"mode"`
-		Classes []struct{Capacity int `json:"capacity"`} `json:"classes"`
-		DurationMS int `json:"durationMs"`
-		Expected *int `json:"expected"`
-	}
-	if json.Unmarshal(raw,&v)!=nil||!hex48(v.SessionID)||v.DurationMS<5000||v.DurationMS>300000{return nil,errors.New("invalid setup values")}
+	for k:=range fields{switch k{case "mode","classes","durationMs","expected":default:return nil,errors.New("unsupported setup field")}}
+	var v struct{Mode string `json:"mode"`;Classes []struct{Capacity int `json:"capacity"`} `json:"classes"`;DurationMS int `json:"durationMs"`;Expected *int `json:"expected"`}
+	if json.Unmarshal(raw,&v)!=nil||v.DurationMS<5000||v.DurationMS>300000{return nil,errors.New("invalid setup values")}
 	if (v.Mode=="individual"&&len(v.Classes)!=1)||(v.Mode=="class"&&len(v.Classes)!=2)||(v.Mode!="individual"&&v.Mode!="class"){return nil,errors.New("unsupported setup mode")}
 	total:=0;for _,c:=range v.Classes{if c.Capacity<1||c.Capacity>150{return nil,errors.New("invalid class capacity")};total+=c.Capacity}
 	if v.Expected!=nil&&(*v.Expected<1||*v.Expected>total){return nil,errors.New("invalid expected player count")}
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
 	if !ok||r.Game!=boundGame||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
-	fields["reservationId"],_=json.Marshal(roomID)
-	body,e:=json.Marshal(fields);if e!=nil{return nil,e}
-	digest:=controlDigest(body)
-	if e=m.bindIntent(roomID,r.Server,sess.Boot,v.SessionID,digest);e!=nil{return nil,e}
+	statusRaw,e:=m.controlStatus(roomID);if e!=nil{return nil,e}
+	var status struct{SessionID string `json:"sessionId"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Joined int `json:"joined"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`}
+	if json.Unmarshal(statusRaw,&status)!=nil||!hex48(status.SessionID){return nil,errors.New("invalid host setup status")}
+	prior:=status.SessionID
+	if status.Reservation!=nil{
+		if status.Reservation.ReservationID!=roomID||!hex48(status.Reservation.PriorSessionID)||!hex64(status.Reservation.SetupDigest){return nil,errors.New("host reservation binding invalid")}
+		prior=status.Reservation.PriorSessionID
+	}else if status.Phase!="waiting"||status.StartAt!=nil||!status.AdmissionOpen||status.Joined!=0{return nil,errors.New("host setup locked")}
+	fields["sessionId"],_=json.Marshal(prior);fields["reservationId"],_=json.Marshal(roomID)
+	body,e:=json.Marshal(fields);if e!=nil{return nil,e};digest:=controlDigest(body)
+	if status.Reservation!=nil&&status.Reservation.SetupDigest!=digest{return nil,errors.New("existing host setup digest conflicts")}
+	if e=m.bindIntent(roomID,r.Server,sess.Boot,prior,digest);e!=nil{return nil,e}
 	receipt,e:=m.gameMutation(r.Server,roomID,"setup",body);if e!=nil{return nil,e}
-	var got struct{
-		ReservationID string `json:"reservationId"`
-		PriorSessionID string `json:"priorSessionId"`
-		SetupDigest string `json:"setupDigest"`
-		SessionID string `json:"sessionId"`
-		HostBoot string `json:"hostBoot"`
-	}
-	if json.Unmarshal(receipt,&got)!=nil||got.ReservationID!=roomID||got.PriorSessionID!=v.SessionID||got.SetupDigest!=digest||got.HostBoot!=sess.Boot||!hex48(got.SessionID)||got.SessionID==v.SessionID||got.SessionID==roomID{return nil,errors.New("game setup receipt binding mismatch")}
+	var got struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`;SessionID string `json:"sessionId"`;HostBoot string `json:"hostBoot"`}
+	if json.Unmarshal(receipt,&got)!=nil||got.ReservationID!=roomID||got.PriorSessionID!=prior||got.SetupDigest!=digest||got.HostBoot!=sess.Boot||!hex48(got.SessionID)||got.SessionID==prior||got.SessionID==roomID{return nil,errors.New("game setup receipt binding mismatch")}
 	if e=m.bindGame(roomID,r.Server,sess.Boot,got.SessionID,digest);e!=nil{return nil,e}
 	return receipt,nil
 }
-
 func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage,error){
+	var fields map[string]json.RawMessage
+	if uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&fields)!=nil||fields==nil{return nil,errors.New("invalid prepare body")}
+	for k:=range fields{if k!="sessionId"&&k!="delayMs"{return nil,errors.New("unsupported prepare field")}}
 	var v struct{SessionID string `json:"sessionId"`;DelayMS int `json:"delayMs"`}
-	if uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&v)!=nil||!hex48(v.SessionID)||v.DelayMS<0||v.DelayMS>10000{return nil,errors.New("invalid prepare body")}
+	if json.Unmarshal(raw,&v)!=nil||v.DelayMS<0||v.DelayMS>10000{return nil,errors.New("invalid prepare values")}
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
-	if !ok||r.Game!=boundGame||r.Binding==nil||r.Binding.GameSessionID!=v.SessionID||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	if !ok||r.Game!=boundGame||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	if v.SessionID!=""&&v.SessionID!=r.Binding.GameSessionID{return nil,errors.New("game session mismatch")}
+	v.SessionID=r.Binding.GameSessionID
 	body,e:=json.Marshal(v);if e!=nil{return nil,e}
 	out,e:=m.gameMutation(r.Server,roomID,"prepare",body);if e!=nil{return nil,e}
 	if e=m.start(roomID,bindingProof{Server:r.Server,Boot:sess.Boot,Session:v.SessionID});e!=nil{return nil,e}

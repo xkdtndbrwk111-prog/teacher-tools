@@ -138,6 +138,8 @@ func (m *Main) handler() http.Handler {
 			e = m.roster(q.Server, q.ID, q.Students, q.Score, q.Seq,proof)
 		case "/v1/result":
 			e = m.result(q.Server, q.ID, q.ResultID, q.Payload,proof)
+		case "/v1/game/status":
+			output,e=m.controlStatus(q.ID)
 		case "/v1/game/setup":
 			output,e=m.controlSetup(q.ID,q.Payload)
 		case "/v1/game/prepare":
