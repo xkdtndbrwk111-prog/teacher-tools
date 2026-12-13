@@ -12,10 +12,46 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tools/multigame76/shared-roster.test.cjs tools/multigame76/hoja15-landscape.test.cjs tools/multigame76/game-modes.test.cjs tools/multigame76/hoja15-display.test.cjs tools/multigame76/room-workspace.test.cjs tools/multigame76/bubble-board-projection.test.cjs tools/multigame76/native-room-adapter.test.cjs
+      - run: node --test tools/multigame76/shared-roster.test.cjs tools/multigame76/hoja15-landscape.test.cjs tools/multigame76/game-modes.test.cjs tools/multigame76/hoja15-display.test.cjs tools/multigame76/room-workspace.test.cjs tools/multigame76/bubble-board-projection.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/native-webview-bootstrap.test.cjs
       - run: node --check tools/multigame76/toolbar.js && node --check tools/multigame76/hoja15-host-candidate.js && node --check tools/multigame76/room-workspace.js && node --check tools/multigame76/room-workspace-mount.js && node --check tools/multigame76/bubble-board-projection.js
       - run: python3 tools/multigame76/build-preview.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hoja76
       - uses: actions/upload-artifact@v4
         with:
           name: multigame76-preview-NOT-RELEASE
           path: /tmp/hoja76/
+  webview-native-pipe:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 'b4014e935852633e0b5ec8374cf9097cd2aa2629'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Actual Windows broker build
+        shell: pwsh
+        run: |
+          go build -trimpath -o "$env:RUNNER_TEMP/hoja-board-native-candidate.exe" ./cmd/boardnative
+          if($LASTEXITCODE -ne 0){throw 'broker build'}
+        working-directory: p5-source/tools/serverpool-p5
+      - name: Actual WebView2 private pipe smoke (isolated profile)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'hoja-native-webview'
+          Expand-Archive -LiteralPath stable/native-v2/HOJA-NativeOnly-1.66.75.zip -DestinationPath "$d/base"
+          $bin=Join-Path $d 'base/payload/bin'
+          $out=Join-Path $d 'smoke'
+          New-Item -ItemType Directory $out,"$d/page","$d/profile" -Force|Out-Null
+          Copy-Item "$bin/Microsoft.Web.WebView2.Core.dll","$bin/Microsoft.Web.WebView2.WinForms.dll","$bin/WebView2Loader.dll" $out
+          Set-Content -Encoding utf8 "$d/page/index.html" '<!doctype html><title>Isolated native pipe smoke</title>'
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$out/smoke.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$out/Microsoft.Web.WebView2.Core.dll" "/reference:$out/Microsoft.Web.WebView2.WinForms.dll" tools/multigame76/native-webview-pipe.cs tools/multigame76/native-webview-smoke.cs
+          if($LASTEXITCODE -ne 0){throw 'compile'}
+          $proc=Start-Process -FilePath "$out/smoke.exe" -ArgumentList @("`"$d/page`"","`"$env:RUNNER_TEMP/hoja-board-native-candidate.exe`"","`"$d/profile`"") -PassThru -NoNewWindow
+          try{if(!$proc.WaitForExit(90000)){$proc.Kill();throw 'WebView2 smoke timeout'};if($proc.ExitCode -ne 0){throw 'WebView2 smoke failed'}}finally{$proc.Dispose()}
