@@ -29,7 +29,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
  b,ok:=m.boardAuthLocked(id,token);r,found:=m.data.Rooms[q.RoomID]
  if !ok||!found||!ownBoardRoom(r,b){m.mu.Unlock();return nil,errors.New("unauthorized")}
  existing,has:=m.data.BoardReceipts[key]
- if has{if existing.Action!=action||existing.Digest!=digest||existing.RoomID!=q.RoomID{m.mu.Unlock();return nil,errors.New("command conflict")};if !existing.Pending{m.mu.Unlock();return receiptOut(),nil}}
+ if has{if existing.Action!=action||existing.Digest!=digest||existing.RoomID!=q.RoomID{m.mu.Unlock();return nil,errors.New("command conflict")};if !existing.Pending{m.mu.Unlock();return receiptOut(),nil};if r.Complete&&!r.Quarantined{d:=cloneState(m.data);if reconcileSettledBoardReceipts(&d,r){e:=m.persistAuxLocked(d);m.mu.Unlock();if e!=nil{return nil,e};return receiptOut(),nil}}}
  if r.Complete||r.Quarantined||!m.liveLocked(r.Server)||m.sessions[r.Server].Epoch!=r.ServerEpoch{m.mu.Unlock();return nil,errors.New("room unavailable")}
  if !has&&m.revision!=q.ExpectedRevision{m.mu.Unlock();return nil,errors.New("stale revision")}
  for k,x:=range m.data.BoardReceipts{if k!=key&&x.RoomID==r.ID&&x.Pending{m.mu.Unlock();return nil,errors.New("reconcile pending command first")}}
@@ -72,7 +72,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
   }
  }
  m.mu.Lock();defer m.mu.Unlock();d:=cloneState(m.data);x:=d.BoardReceipts[key]
- if x.Digest!=digest||x.Action!=action||!x.Pending{return nil,errors.New("receipt changed")}
+ if x.Digest!=digest||x.Action!=action{return nil,errors.New("receipt changed")};if !x.Pending{return receiptOut(),nil}
  x.Pending=false;d.BoardReceipts[key]=x;if e:=m.persistAuxLocked(d);e!=nil{return nil,e};return receiptOut(),nil
 }
 func(m *Main) boardInvitation(id,token,roomID string)(map[string]any,error){

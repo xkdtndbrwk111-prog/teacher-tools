@@ -52,6 +52,8 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  if r.ID!=""{
   current,ok:=m.data.Rooms[r.ID];if !ok||!ownBoardRoom(current,b){return nil,errors.New("room changed")}
   r=current
+  // Also reconcile already-settled rooms from earlier candidate versions.
+  if r.Complete&&!r.Quarantined{d:=cloneState(m.data);if reconcileSettledBoardReceipts(&d,r){if e:=m.persistAuxLocked(d);e!=nil{return nil,e}}}
   v:=&boardCurrentRoom{RoomID:r.ID,HostBoardID:r.BoardRoom.HostBoardID,Scope:r.BoardRoom.Scope,Game:r.Game,Mode:r.BoardRoom.Mode,DurationMS:r.BoardRoom.DurationMS,Seats:r.Seats,Classes:append([]BoardRoomClass{},r.BoardRoom.Classes...),Phase:"unavailable"}
   for _,x:=range m.data.BoardReceipts{if x.RoomID==r.ID&&x.Pending&&x.BoardID==id{pending=append(pending,map[string]string{"commandId":x.CommandID,"action":x.Action})}}
   sort.Slice(pending,func(i,j int)bool{return pending[i]["commandId"]<pending[j]["commandId"]})

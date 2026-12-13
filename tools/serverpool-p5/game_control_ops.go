@@ -135,7 +135,7 @@ func (m *Main) releaseQuarantine(roomID string)error{
 		if !r.Quarantined{return false,nil}
 		res,ok:=d.Results[r.ResultID]
 		if !r.Complete||!ok||res.Room!=roomID||!res.Acked||res.GameDigest==""||res.GameDigest!=r.ResultDigest{return false,errors.New("quarantine requires durable acknowledged result")}
-		r.Quarantined=false;r.QuarantineReason="";r.Active=false;d.Rooms[roomID]=r;return true,nil
+		r.Quarantined=false;r.QuarantineReason="";r.Active=false;d.Rooms[roomID]=r;reconcileSettledBoardReceipts(d,r);return true,nil
 	})
 }
 func (m *Main) ackRecoveredResult(server,roomID,resultID string)error{
