@@ -2,6 +2,11 @@
 갱신: 2026-12-13. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
 
+## 2026-12-14 참가자 부분 선택 Windows CI 최종
+- 코드 기준 [99eabf3](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/99eabf38240caa07166766650d162be98150d73f). [퍼즐버블 Windows](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49126527777), [에어하키 Windows](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49126527867): 각각 units, 격리 런처 빌드, 실제 WebView2→P5→Go 호스트의 가상 25명 명부 중 2명 및 20명 선택/입장/결과 확인 성공. 기존 전체 명부 선택도 [Bubble](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49126307592)·[Hockey](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49126307625) 2/20인 성공.
+- 저장 명부/서버 결과는 선택된 번호·이름으로 확인, 내부 ID는 전송하지 않으며, 명부 변경·읽기 오류·학급 불일치·중복/없는 번호·짝수 제한은 로컬 단위 시험. CI 시험 데이터는 가상이고 Windows 실제 교사 PC·휴대폰·학교 LAN·실명 보존/삭제는 미검증. 정식 운영판과 고정 현장 키트는 변경하지 않았다. 실제 부분선택 중 명부 변경 및 결과 복구의 기기별 현장 시험은 미실시.
+- 다음: 승인된 실명 보존·삭제 정책 정리와 허용된 Windows 환경에서 실제 학생 단말 2인부터 QR 입장·경기·결과 확인, 이후 20인 부하 및 장애/재접속 검증. 신규 후보의 서명/수동 설치/자동 업데이트·rollback 동시 검증 전 배포 금지.
+
 ## 2026-12-14 참가자 선택 통합 후보
 - 독립 브랜치 codex/participant-selection-foundation-20261214: 퍼즐버블·에어하키 경기 설정에 공통 참가자 선택 UI와 open-linked 연결. 20명 초과 명부는 선택 없이 시작, 최대 20명, 에어하키는 짝수. 명부 없음은 별도 확인하고 새 명부가 생기거나 명부가 변경되면 개설 차단. 번호·이름만 브리지 전달. 선택 이후 다시 읽기 포함. 저장된 명부 및 기존 운영·현장판 변경 없음.
 - 로컬 Node 선택 UI(가상 DOM), 공통 로스터, 두 adapter, 워크스페이스 회귀 시험 수행. Windows 실서버 E2E 및 빌드는 이 커밋의 Actions 결과를 확인해야 한다. 종전 Windows 2/20인 통과는 선택 기능 추가 이전 기준이며 새 선택 부분집합의 실제 서버/Windows 실기기는 미검증. 기존 아래 기록은 이전 상태다.
