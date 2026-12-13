@@ -183,6 +183,12 @@
 - [9136855](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/91368555c9c9e187db1bc94ac7cbaa658d7dc58e) (candidate/p6-stairs-board-20261213, Windows 기준 84708d0): WebView 명령 allowlist, JS adapter, 40초 고정 개설·층수/최종 순위 UI 및 검증 시험 추가. [CI 49106470993](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49106470993) 확인 당시 진행 중. 이 UI CI의 기존 실제 호스트/패키지 pin은 퍼즐버블 기준이므로 무한의 계단 전체 E2E 증거 아님.
 - 다음: 양쪽 CI 최종 확인 및 오류 수정, 새 P5/native+game pin으로 별도 무한의 계단 실제 Windows E2E(개설/QR/입력/층수/결과/재접속), 원본 학생 그래픽·음향/HUD. 붕어빵·댄스 P5 협동 결과 연결 후속. 클로드는 별도 에어하키 분석, Codex 현장 시험 중단 유지. 운영판/현장 키트/다른 작업 브랜치 미변경.
 
+## 2026-12-13 — 무한의 계단 실제 Windows E2E 및 협동 결과 계약
+- [49106381876](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49106381876) P5/native 3/3 SUCCESS, [49106470993](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49106470993) UI 4/4 SUCCESS (기존 실제 E2E는 퍼즐버블).
+- [1db0bca](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1db0bca004ddb56b5e8154a4f85c15e975aa4aae) stairs board 후보: P5 1476706 / game f63f3e8 exact pins, 실제 Windows E2E를 퍼즐버블·무한의 계단 매트릭스로 분리. 계단 개설, QR 독립 디코딩, 실제 입력 ACK와 전광판 층수 증가, 재접속 QR, 최종 rank/ACK 검증. [49107436899](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107436899) 현재 candidate/WebView PASS, 전체 launcher 및 E2E 진행 중. 학생 기기는 합성 클라이언트임.
+- [4324a13](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/4324a1319889245d19070ecd1ea580660e547ae6) extra P5 후보: 붕어빵 2/4인, 댄스 2인 schema2 협동 결과 독립 검증 함수 및 음성 시험(개인 점수/순위·중복·누락·다른 학급·잘못된 지표 거부). 실제 reservation/capability/ACK 경로는 아직 연결하지 않고 차단 유지. [49107549223](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107549223) 진행 중.
+- 다음: CI 확인 후 coop signed setup (정확한 정원 입장 필수), 원본 경기 길이, shared metrics live/final/ACK 검증을 연결. 에어하키 Claude H2 별도 진행; 공통 Go snapshotHz/VM 스케줄링은 GPT 담당. 운영판/현장 키트 미변경.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
