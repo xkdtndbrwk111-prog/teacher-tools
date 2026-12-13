@@ -8,14 +8,14 @@
 - `supports(config): boolean` — 실제 지원되는 조합만 true. 서버 capability 기반.
 - async `list(board)` — 공개 대기방 요약 배열: id,scope:"public",phase:"waiting",hostBoardId,hostLabel,game,mode,format,classCount,playerCount. 명부/QR/token 제외, 서버에서 전용방 제외.
 - async `current(board)` — 기존 참가 경기 snapshot 또는 null. 호자보드 재실행 시 같은 방 복원, 새 방 자동 생성 금지.
-- async `open(board,config)`, `join(board,roomId)`, `snapshot(board,roomId)`, `ready(board,roomId)`, `start(board,roomId)`, `end(board,roomId)`, `rematch(board,roomId)`, `close(board,roomId)` — 최신 권위적 snapshot. 명령 ID/중복 방지/revision/실패 원자성 및 실제 전송은 P6-C 계약에 따라 구현.
+- async `open(board,config)`, `join(board,roomId)`, `snapshot(board,roomId)`, `ready(board,roomId)`, `start(board,roomId)`, `end(board,roomId)`, `rematch(board,roomId)`, `close(board,roomId)` — 최신 권위적 snapshot. 명령 ID/중복 방지/revision/실패 원자성 및 실제 전송은 P6-C 계약에 따라 구현. `end`/`rematch`/`close`는 서버가 허용한 경우에만 호출할 수 있다.
 - async `invitation(board,roomId)` — {roomId,classId,url}; 해당 교사 자신의 학급만, 경기 시작 이후에는 기존 학생 자격 재접속용. URL의 유효성/만료/권한은 서버 검증.
 - `subscribe(callback)` — 변화 알림을 받고 unsubscribe 반환. 실제 전송 주기/연결 관리/이벤트 버전은 메인 서버 협의. Supabase 정상 경로 0건, 예비 경로 보존.
 - `demo` 및 가상 fill/step은 HTML 검토 전용. 운영 adapter에 노출 금지.
 
 ## 설정 및 snapshot
 config: scope private/public, game registry id, mode individual/team/class, format normal/battle-royale/tournament, rounds, durationSec, expected(null 또는 인원). 지원 조합과 시작 준비 조건은 서버 권위로 결정. 현재 UI의 후보 기본값: 퍼즐버블 일반전 90초, 예상 인원 미지정. 가상 준비 완료 조건은 후보이며 실제 운영 규칙 확정 아님.
-snapshot: id,hostBoardId,hostLabel,scope,game,mode,format,rounds,durationSec,expected,phase(waiting/playing/results/closed),round,remainingSec,canStart(boolean),classes:[{id,label,ready,players:[{id,number,name?,teamId?,bot?,status,score}]}],winner(확정 label 또는 null),ranks?(서버 확정 rank/number/name/score). 학생 상태/점수/집계는 실제 게임에서 가져오며 UI에서 승패나 점수를 추정하지 않는다. 자기 반 이름만 적절한 로컬 명부와 결합, 타 반 이름·개인 식별자는 불필요한 전송 금지. 실제 서버의 학생 상태/랭킹 스키마는 별도 어댑터 매핑 필요.
+snapshot: id,revision(monotonic integer),hostBoardId,hostLabel,scope,game,mode,format,rounds,durationSec,expected,phase(waiting/playing/results/closed),round,remainingSec,canStart(boolean),canClose(boolean),canEnd(boolean),canRematch(boolean),classes:[{id,label,ready,players:[{id,number,name?,teamId?,bot?,status,score}]}],winner(확정 label 또는 null),ranks?(서버 확정 rank/number/name/score). `revision`은 동일 room/round 안에서 단조 증가한다. UI는 낮은 revision 또는 같은 round의 phase 역행 snapshot을 무시한다. 새 round에서만 phase가 waiting으로 초기화될 수 있다. 연결/heartbeat 실패 시 UI는 마지막으로 받은 생존·점수·승패를 숨긴다. `canClose`, `canEnd`, `canRematch`는 서버 권위 capability이며 true일 때만 해당 버튼을 표시한다. 학생 상태/점수/집계는 실제 게임에서 가져오며 UI에서 승패나 점수를 추정하지 않는다. 자기 반 이름만 적절한 로컬 명부와 결합, 타 반 이름·개인 식별자는 불필요한 전송 금지. 실제 서버의 학생 상태/랭킹 스키마는 별도 어댑터 매핑 필요.
 
 ## 현재 구현 / 미완료
-기존 76 chooser에 room-workspace-mount.js 연결 및 build-preview.py 후보 입력 추가. room-workspace.test.cjs 기반 로직 332 assertion PASS(도구 JS 실행; Node CI/브라우저/실기기 별도). 공개 검토 HTML은 가상 두 반이며 퍼즐버블 일반전만 진행. 진짜 QR, 팀 물리, 봇 AI, 서버 endpoint, 실제 명부 설치, 원장 정산, 서명 배포 아직 미연결. `ready`/승패/재경기 실제 동작은 Codex API 확인 후 완성. 실제 운영 연결 전에는 학생 또는 교사 기능을 완료로 표시하지 않는다.
+기존 76 chooser에 room-workspace-mount.js 연결 및 build-preview.py 후보 입력 추가. room-workspace.test.cjs 및 bubble-board-projection.test.cjs는 CI에서 함께 실행하도록 추가했다. room-workspace.test.cjs 기반 기존 로직 332 assertion은 도구 JS 실행으로 확인했으나, 이 후보의 신규 회귀시험은 CI 결과 확인 전. 공개 검토 HTML은 가상 두 반이며 퍼즐버블 일반전만 진행. 진짜 QR, 팀 물리, 봇 AI, 서버 endpoint, 실제 명부 설치, 원장 정산, 서명 배포 아직 미연결. `ready`/승패/재경기 실제 동작은 Codex API 확인 후 완성. 실제 운영 연결 전에는 학생 또는 교사 기능을 완료로 표시하지 않는다.
