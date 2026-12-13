@@ -104,10 +104,12 @@ type SafeState struct{
  Revision uint64 `json:"revision"`
  ControlReady bool `json:"controlReady"`
  Unresolved bool `json:"unresolved"`
+ Recovery string `json:"recovery,omitempty"`
  Room *SafeRoom `json:"room"`
 }
 func safeState(s State,c Credential)(SafeState,error){
  v:=s.Current;out:=SafeState{Kind:"native-board-state-v1",P5Boot:v.P5Boot,Revision:v.Revision,ControlReady:v.ControlReady&&!s.Unresolved,Unresolved:s.Unresolved}
+ if s.Unresolved&&(s.Receipt=="missing"||s.Receipt=="pending"){out.Recovery=s.Receipt}
  if !hexN(v.P5Boot,48)||v.Revision==0||len(v.Room)==0{return SafeState{},errors.New("invalid state")}
  if bytes.Equal(bytes.TrimSpace(v.Room),[]byte("null")){return out,nil}
  var room SafeRoom;if json.Unmarshal(v.Room,&room)!=nil||!hexN(room.RoomID,48)||room.HostBoardID!=c.BoardID||room.Scope!="private"||room.Game!="puzzle-bubble"||room.Mode!="individual"||room.Seats<2||room.Seats>150||room.DurationMS<10000||room.DurationMS>300000||len(room.Classes)!=1{return SafeState{},errors.New("room scope invalid")}
@@ -139,9 +141,9 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
  if b.manager==nil{return nil,errors.New("board unpaired")}
  var s State;var e error
  switch q.Op{
- case "current","retry":
+ case "current","retry","recover":
   var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")}
-  if q.Op=="current"{s,e=b.manager.Refresh(ctx)}else{s,e=b.manager.Retry(ctx)}
+  if q.Op=="current"{s,e=b.manager.Refresh(ctx)}else if q.Op=="recover"{s,e=b.manager.Recover(ctx)}else{s,e=b.manager.Retry(ctx)}
  case "open":
   var a struct{Seats int `json:"seats"`;DurationMS int `json:"durationMs"`};if !strictObject(q.Args,[]string{"seats","durationMs"},&a){return nil,errors.New("invalid arguments")};s,e=b.manager.OpenRoom(ctx,a.Seats,a.DurationMS)
  case "setup","ready","start":

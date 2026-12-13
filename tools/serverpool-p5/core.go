@@ -94,6 +94,7 @@ type persisted struct {
 	ControlReceipts map[string]ControlReceipt `json:"controlReceipts,omitempty"`
 	Boards map[string]BoardBinding `json:"boards,omitempty"`
 	BoardReceipts map[string]BoardReceipt `json:"boardReceipts,omitempty"`
+ BoardAbandoned map[string]bool `json:"boardAbandoned,omitempty"`
 }
 type Main struct {
 	mu sync.RWMutex
@@ -138,6 +139,7 @@ func openMain(path string, c Config) (*Main, error) {
 		if m.data.Boards==nil{m.data.Boards=map[string]BoardBinding{}}
 		if !validBoardBindings(m.data.Boards){return nil,errors.New("invalid stored board bindings")}
 		if m.data.BoardReceipts==nil{m.data.BoardReceipts=map[string]BoardReceipt{}}
+		if !validBoardAbandoned(m.data){return nil,errors.New("invalid abandoned board commands")}
 		if !validBoardRooms(m.data){return nil,errors.New("invalid stored board rooms")}
 		if len(m.data.ControlReceipts)>10000{return nil,errors.New("too many stored control receipts")}
 		for id,r:=range m.data.ControlReceipts{if id!=r.CommandID||!validControlReceipt(r){return nil,errors.New("invalid stored control receipt")}}
@@ -219,6 +221,7 @@ func cloneState(d persisted) persisted {
 	if copy.ControlReceipts==nil{copy.ControlReceipts=map[string]ControlReceipt{}}
 	if copy.Boards==nil{copy.Boards=map[string]BoardBinding{}}
 	if copy.BoardReceipts==nil{copy.BoardReceipts=map[string]BoardReceipt{}}
+ if copy.BoardAbandoned==nil{copy.BoardAbandoned=map[string]bool{}}
 	return copy
 }
 func (m *Main) change(f func(*persisted) (bool,error)) error {

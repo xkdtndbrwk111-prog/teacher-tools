@@ -45,6 +45,7 @@ type intentStore interface{Load()(*Intent,error);Save(*Intent)error}
 type transport interface{
  Current(context.Context)(Current,error)
  ReceiptState(context.Context,string)(ReceiptState,error)
+ AbandonMissing(context.Context,string,string)error
  Open(context.Context,Open)(Receipt,error)
  Command(context.Context,string,Command)(Receipt,error)
 }
@@ -81,13 +82,13 @@ func(m *Manager)refresh(ctx context.Context)(State,error){
  i:=m.intent
  r,e:=m.net.ReceiptState(ctx,i.id());if e!=nil{return out,e}
  if r.P5Boot!=s.P5Boot||r.CommandID!=i.id(){return out,errors.New("receipt boot or ID changed")}
- if r.State!="missing"&&(r.Action!=i.Action||!hexN(r.RoomID,48)||i.Command!=nil&&r.RoomID!=i.Command.RoomID){return out,errors.New("receipt intent mismatch")}
+ if r.State!="missing"&&r.State!="abandoned"&&(r.Action!=i.Action||!hexN(r.RoomID,48)||i.Command!=nil&&r.RoomID!=i.Command.RoomID){return out,errors.New("receipt intent mismatch")}
  out.Receipt=r.State
  // Confirm a later complete read from the same boot, never apply a mutation
  // reply directly to the UI. Same-boot missing may still be in flight.
  newer,e:=m.read(ctx);if e!=nil{return out,e};if newer.P5Boot!=s.P5Boot{return out,errors.New("P5 restarted during reconciliation")}
  out.Current=newer;out.Current.ControlReady=false
- if r.State=="committed"||r.State=="missing"&&s.P5Boot!=i.Boot{
+ if r.State=="committed"||r.State=="abandoned"||r.State=="missing"&&s.P5Boot!=i.Boot{
   if e=m.store.Save(nil);e!=nil{return out,e};m.intent=nil;out.Unresolved=false;out.Current.ControlReady=newer.ControlReady
  }
  return out,nil
@@ -127,6 +128,20 @@ func(m *Manager)Retry(ctx context.Context)(State,error){
  m.mu.Lock();defer m.mu.Unlock()
  s,e:=m.refresh(ctx);if e!=nil||m.intent==nil{return s,e}
  if s.Receipt!="pending"&&s.Receipt!="missing"{return s,errors.New("cannot reconcile")}
+ if m.intent.Boot!=s.Current.P5Boot{next:=*m.intent;next.Boot=s.Current.P5Boot;if e=m.store.Save(&next);e!=nil{return s,e};m.intent=&next}
+ return m.send(ctx)
+}
+
+// Teacher explicitly selects recovery. A missing command is durably retired,
+// not replayed with a stale revision. Pending effects can only retry original ID.
+func(m *Manager) Recover(ctx context.Context)(State,error){
+ m.mu.Lock();defer m.mu.Unlock()
+ s,e:=m.refresh(ctx);if e!=nil||m.intent==nil{return s,e}
+ if s.Receipt=="missing"{
+  if e=m.net.AbandonMissing(ctx,s.Current.P5Boot,m.intent.id());e!=nil{return s,e}
+  return m.refresh(ctx)
+ }
+ if s.Receipt!="pending"{return s,errors.New("cannot reconcile")}
  if m.intent.Boot!=s.Current.P5Boot{next:=*m.intent;next.Boot=s.Current.P5Boot;if e=m.store.Save(&next);e!=nil{return s,e};m.intent=&next}
  return m.send(ctx)
 }

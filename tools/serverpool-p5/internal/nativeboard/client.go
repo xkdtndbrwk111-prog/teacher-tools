@@ -140,6 +140,13 @@ func(c *Client)ReceiptState(ctx context.Context,command string)(ReceiptState,err
  e:=c.call(ctx,"receipt",map[string]string{"commandId":command},true,&v)
  if e!=nil{return v,e}
  if !hexN(v.P5Boot,48)||v.CommandID!=command{return v,errors.New("receipt scope mismatch")}
- switch v.State{case "missing":if v.RoomID!=""||v.Action!=""{return v,errors.New("invalid missing receipt")};case "pending","committed":if !hexN(v.RoomID,48){return v,errors.New("invalid receipt room")};switch v.Action{case "open","setup","ready","start":default:return v,errors.New("invalid receipt action")};default:return v,errors.New("invalid receipt state")}
+ switch v.State{case "missing","abandoned":if v.RoomID!=""||v.Action!=""{return v,errors.New("invalid missing receipt")};case "pending","committed":if !hexN(v.RoomID,48){return v,errors.New("invalid receipt room")};switch v.Action{case "open","setup","ready","start":default:return v,errors.New("invalid receipt action")};default:return v,errors.New("invalid receipt state")}
  return v,nil
+}
+
+func(c *Client) AbandonMissing(ctx context.Context,boot,command string)error{
+ if !hexN(boot,48)||!hexN(command,48){return errors.New("invalid recovery scope")}
+ var v struct{OK bool `json:"ok"`}
+ if e:=c.call(ctx,"receipt/abandon",map[string]string{"p5Boot":boot,"commandId":command},true,&v);e!=nil{return e}
+ if !v.OK{return errors.New("retirement unconfirmed")};return nil
 }

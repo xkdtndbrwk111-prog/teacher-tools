@@ -28,6 +28,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
  m.mu.Lock()
  b,ok:=m.boardAuthLocked(id,token);r,found:=m.data.Rooms[q.RoomID]
  if !ok||!found||!ownBoardRoom(r,b){m.mu.Unlock();return nil,errors.New("unauthorized")}
+ if m.data.BoardAbandoned[key]{m.mu.Unlock();return nil,errors.New("command retired")}
  existing,has:=m.data.BoardReceipts[key]
  if has{if existing.Action!=action||existing.Digest!=digest||existing.RoomID!=q.RoomID{m.mu.Unlock();return nil,errors.New("command conflict")};if !existing.Pending{m.mu.Unlock();return receiptOut(),nil};if r.Complete&&!r.Quarantined{d:=cloneState(m.data);if reconcileSettledBoardReceipts(&d,r){e:=m.persistAuxLocked(d);m.mu.Unlock();if e!=nil{return nil,e};return receiptOut(),nil}}}
  if r.Complete||r.Quarantined||!m.liveLocked(r.Server)||m.sessions[r.Server].Epoch!=r.ServerEpoch{m.mu.Unlock();return nil,errors.New("room unavailable")}
