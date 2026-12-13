@@ -1,6 +1,13 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-13. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 현재 상태 — 2026-12-13 최신 (아래는 과거 이력)
+- **현장 1순위 퍼즐버블:** [폰 20인 키트](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49109417575/artifacts/16674112542) + [격리 Windows 보드](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49109485153/artifacts/16674167079) 고정. S25·Flip5 USB/전원 유지, 2명 실제 시험 후 20명. 학교 LAN/실기기 미검증.
+- **에어하키:** P5 [49117251591](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49117251591) 2/2 PASS (P5 7bbbde4, host 1d45f90), Go 브라우저 강화 시험 [49117318214](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49117318214) 2/2 PASS. [Android 키트](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49117834370/artifacts/16677312843) 제작 완료. 대응 Windows 브리지/전광판 Codex 담당. 별도 시험판, 짝수 2–20/90초/번호순/한 학급·프로세스; 실기기·자유 게임 전환 미검증.
+- **정식 배포:** 75 유지. 76 exact overlay [49113340514](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49113340514) 및 실제 외부 CI worker 자동/수동/rollback [49118181888](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49118181888) PASS. 후자는 테스트 키/복제 Setup; 운영 서명·신규 수동 설치판·게시 미완료.
+- **역할:** GPT=P5/호스트 통합 및 배포 검증, Codex=별도 보드 네이티브/전광판, Claude=폰 실측 완료·APK 변경 보류. FGS는 Flip5 프로브에서 ADB보다 지연 증가. 실측 전 APK 이관 금지.
+- **다음:** 고정 퍼즐버블 현장 준비, Codex 보드 결과와 호환 검증, 에어하키 2명→20명 별도 실기기, 정식 수동/자동 동시 검증. 실제 학교 정책 우회 금지. [Notion 상세](https://app.notion.com/p/433db6acf1ea81bd9bfbc8d0b4d0f985).
+
 ## 목표
 호자보드 멀티게임 허브를 공통 방/입장/명부/게임/전광판/결과 구조로 통합한다. 퍼즐버블을 먼저 정리하고 나머지 미니게임으로 확장한다. 실제 학생 기기와 서버폰 검증 후 운영판에 반영한다.
 
@@ -308,11 +315,7 @@
 - Stronger touch regression 49117318214 shared-games=success, real-native-host=success. No physical phone changes. Codex owns board integration separate branch.
 
 ## 다음 우선순위
-1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
-2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
-3. 학급 내 팀전: classId와 teamId 분리, 같은 팀 지원/공격 제한 및 승리 판정, 봇 실제 AI 및 난이도, 봇 기록 제외. 학급 QR 유지.
-4. 실제 결과 데이터와 학생/전광판 화면 연결, 개인전 라운드·학급/팀 승패·교사 제어. 제한 시간 종료 승자 규칙 확정 전에는 현재 무승부 처리 유지.
-5. 브라우저·서버폰·아이패드·전자칠판 실기기 시험, 회귀 시험 및 성능 확인. 운영판 배포는 별도 승인/요청에 따라 진행.
+상단 **현재 상태** 참조. 이후 명부·공개방·팀전·봇·HOJA1.5 및 나머지 게임은 기능별 승인/실측으로 확대한다.
 
 ## 미확정/주의
 - 공개방 검색의 정확한 학교/네트워크/인증 범위, 개설 교사 장애 시 권한 승계, 참가 교사의 준비 및 시작 조건, 타임아웃 승패, 봇 난이도.
