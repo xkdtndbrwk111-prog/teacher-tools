@@ -137,6 +137,10 @@
 - 1.66.44 release 승인 workflow가 실제 1.66.43 Windows CI 47116432706의 소스 1e4f826을 pin한 것 확인. 해당 native-launch.cs git blob c93bd0af8284f36a66c1d6aea34f814e7f27a50b는 기존 setup source 616116f와 동일. 75 payload launcher 전체 계승의 바이너리 해시 비교는 아직 안 됨.
 - [0811dfe](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0811dfee6061a805c1089aebeb030e15f26ccb4d): 원본 NativeBoardLaunch 전체 C# 컴파일에 pipe 및 교사 트레이 메뉴 연결, 기존 정확한 board document 및 viewport inset 범위만 허용, candidate flag로 opt-in, 별도 native profile/종료 정리. 정확한 75 archive에서 dashboard 및 DLL 활용. launcher exe/broker exe/dashboard 3개 파일만 NOT-RELEASE overlay로 생성, baseline/후보 SHA-256 inventory. Setup.exe·서명·자동 업데이트·운영판 변경 없음. CI 컴파일 결과 확인 전, 실제 설치판 launcher 런타임 시험 및 전체 장치 통합 미완료.
 
+## 실제 호자보드 launcher 격리 구동 시험 후보 (2026-12-13)
+- [CI 49094748610](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49094748610): UI/Windows pipe PASS, full launcher overlay FAIL(Windows checkout byte hash mismatch; C# 컴파일 전). [8971940](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/8971940e2849859e9e5543e13d52d6c3b917c81f) 원본 launcher 및 1.5 UI 원본 검증을 Git cat-file raw blob으로 변경, 기존 해시 유지; [CI 49095135418](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095135418) 진행 중.
+- [8aa7fc6](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/8aa7fc61a53c3e3575f56dcff3f59b437fd9c827) 실제 75 native server + overlay launcher + 실제 dashboard + unpaired broker를 무작위 격리 root에서 window/wallpaper 모드로 구동, 원본/overlay hash 및 서버 PID/port 소유권·UI script·native identity 응답·정상 종료 검증. CI 전용 probe와 flag, 기존 profile/설치/업데이트 불변. [CI 49095201477](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095201477) 진행 중, 실제 launcher 구동 PASS 아직 아님. 실기기 LAN 및 paired full launcher 시험, 명부 이름/운영 배포 남음.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
