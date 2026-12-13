@@ -215,7 +215,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .bubble-audio-enable{background:#fff9ee;border:1px solid #b5ad96}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
-</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required></select></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script>(() => {
+</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required></select></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script>(() => {
   // tools/multigame76/html-review/crypto.mjs
   function randomBytes(n) {
     const v = new Uint8Array(n);
@@ -1542,7 +1542,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     const BB = { sprites: [], dangerSprites: [], faces: [], dangerFaces: [] };
     let disposed = false;
     function bBuildSprites() {
-      const S = 96;
+      const S = 192;
       BB.sprites = [];
       BB.dangerSprites = [];
       for (const [sprites, faces] of [[BB.sprites, BB.faces], [BB.dangerSprites, BB.dangerFaces]]) for (let v = 1; v <= 5; v++) {
@@ -2322,6 +2322,8 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       canvas.style.height=(B_FH/(B_FH+72)*100)+'%';
       shell.game.append(canvas);
       const g = canvas.getContext("2d", { alpha: false }), left = make("aside", "bubble-match-status"), round = make("strong", "bubble-round"), clock = make("strong", "bubble-clock"), score2 = make("strong", "bubble-score"), portrait = make("img", "bubble-character"), skill = make("span", "bubble-skill"), role = make("span", "bubble-role"), connection = make("span", "bubble-connection"), pending = make("div", "bubble-pending");
+      const renderSurface=window.HojaRenderSurface.attach(canvas,{logicalWidth:B_W,logicalHeight:B_FH,context:g});
+      document.fonts?.load('bold 27px HojaTitle').catch(()=>{});
       portrait.alt = "";
       pending.setAttribute("aria-label", "\uB300\uAE30 \uACF5\uACA9");
       const identity = make("div", "bubble-identity"), soundButton = make("button", "bubble-audio-enable", "\uC18C\uB9AC \uCF1C\uAE30");
@@ -2340,7 +2342,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       const reduced = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
       const sprites = makeBubbleSprites(() => {if(state)renderPending(state,true);}), effects = makeBubbleEffects({ reduced, sound, skillSound: bubbleSkillSound });
       function pendingColor(row,v){if(!pendingColors.has(row.id)){const n=B_STAGES.find(x=>x.id===v.field?.stage)?.colors||4;pendingColors.set(row.id,1+Math.floor(Math.random()*n));}return pendingColors.get(row.id);}
-      function pendingSprite(value,broken=false){const c=make('canvas','review-pending-sprite'+(broken?' review-break':''));c.width=c.height=96;c.setAttribute('aria-hidden','true');sprites.draw(c.getContext('2d'),value,48,48,96/B_D);if(broken)c.addEventListener('animationend',()=>c.remove(),{once:true});return c;}
+      function pendingSprite(value,broken=false){const c=make('canvas','review-pending-sprite'+(broken?' review-break':''));c.width=c.height=128;c.setAttribute('aria-hidden','true');sprites.draw(c.getContext('2d'),value,64,64,128/B_D);if(broken)c.addEventListener('animationend',()=>c.remove(),{once:true});return c;}
       const pendingNodes=new Map();
       function renderPending(v,force=false){
         if(pendingRound!==v.round){pendingRound=v.round;pendingKey='';previousRows=[];pendingColors.clear();pendingNodes.clear();pendingIcons.replaceChildren();}
@@ -2479,8 +2481,8 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         if (destroyed) return;
         raf = requestAnimationFrame(draw);
         if (!state?.field) return;
-        const f = state.field, k = f.skill, motion = sampleBubbleMotion(f, now2 - receivedAt, { online: online2 && state.phase === "playing", reduced: reduced() }), scale = canvas.width / B_W;
-        g.setTransform(scale, 0, 0, canvas.height / B_FH, 0, 0);
+        const f = state.field, k = f.skill, motion = sampleBubbleMotion(f, now2 - receivedAt, { online: online2 && state.phase === "playing", reduced: reduced() });
+        renderSurface.begin();
         const bg = g.createLinearGradient(0, 0, 0, B_FH);
         bg.addColorStop(0, "#2d6f78");
         bg.addColorStop(0.62, "#7fc3b8");
@@ -2583,7 +2585,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         g.setTransform(1, 0, 0, 1, 0, 0);
       }
       raf = requestAnimationFrame(draw);
-      return { update: update2, releaseInputs, connectionChanged(status) {
+      return { update: update2, releaseInputs, geometryChanged(){renderSurface.resize();}, connectionChanged(status) {
         online2 = status === "connected";
         connection.textContent = online2 ? "" : "\uC5F0\uACB0 \uBCF5\uAD6C \uC911";
         if (!online2) {
@@ -2596,6 +2598,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         stopMusic();
         releaseInputs();
         cancelAnimationFrame(raf);
+        renderSurface.destroy();
         sprites.destroy();
         effects.clear();
         canvas.remove();
@@ -4795,9 +4798,11 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       else X=B.left+Math.min(18,B.width/2);
     }
     if(matchMedia('(prefers-reduced-motion: reduce)').matches){dest.animate([{filter:'brightness(1.5)'},{filter:'brightness(1)'}],{duration:150});return;}
-    const c=document.createElement('canvas'),dpr=Math.min(2,devicePixelRatio||1);
-    const w=innerWidth,h=innerHeight;c.width=w*dpr;c.height=h*dpr;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:2100;pointer-events:none';document.body.append(c);
-    const g=c.getContext('2d');g.scale(dpr,dpr);
+    const c=document.createElement('canvas'),w=innerWidth,h=innerHeight;
+    const surface=window.HojaRenderSurface.plan(w,h,devicePixelRatio,{maxDpr:2,maxPixels:2000000,maxDimension:2560});
+    if(!surface)return;
+    c.width=surface.width;c.height=surface.height;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:2100;pointer-events:none';document.body.append(c);
+    const g=c.getContext('2d');g.setTransform(c.width/w,0,0,c.height/h,0,0);
     const t0=performance.now()+delay,charge=160,flight=420,impact=190;
     const dx=X-x,dy=Y-y,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;
     const lift=Math.min(115,Math.max(28,L*.22));
