@@ -120,7 +120,12 @@
 
 ## 학급별 실제 QR 오프라인 생성 후보 (2026-12-13)
 - [CI 49092941336](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49092941336) 2/2 PASS: 실제 WebView2/Windows broker + TLS wire fixture에서 native pairing/승인 전 거부/DPAPI/방 개설/setup/invitation/ready/start/rejoin. fixture는 실 P5 아님.
-- [799d54b](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/799d54b370188edef364da983e281c75bb397ea4): 기존 classroom/host/qr-vendor를 빌드 시 로컬 bundle로 포함(원 라이선스 보존). Native 자기 학급 실제 #entry 주소만 QR 생성, 사설 IPv4 및 포트/토큰 형식 검사, quiet zone 4모듈/30초 중앙 모달 유지, 경기 중 재접속 전용 표시. 독립 jsQR decode로 주소 전체/fragment 일치 시험 추가. CI 결과 확인 전, 실제 카메라 스캔 및 호자보드 launcher 장착·실기기 미검증. 운영판 유지.
+- [799d54b](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/799d54b370188edef364da983e281c75bb397ea4): 기존 classroom/host/qr-vendor를 빌드 시 로컬 bundle로 포함(원 라이선스 보존). Native 자기 학급 실제 #entry 주소만 QR 생성, 사설 IPv4 및 포트/토큰 형식 검사, quiet zone 4모듈/30초 중앙 모달 유지, 경기 중 재접속 전용 표시. 독립 jsQR decode로 주소 전체/fragment 일치 시험 추가. [CI 49093420425](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093420425) 2/2 SUCCESS(독립 QR decode 포함), 실제 카메라 스캔 및 호자보드 launcher 장착·실기기 미검증. 운영판 유지.
+
+## 자기 학급 학생별 실시간 전광판 후보 (2026-12-13)
+- [QR CI 49093420425](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093420425) 2/2 PASS. 독립 decoder로 사설 주소와 #entry 전체 일치 확인. 카메라 실기기 시험은 별도.
+- P5 [bd198e8](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/bd198e8e6cacfd70b72cea936fc0f1236f6bc14c): 기존 host HMAC display 요청/응답 검증 공통화, 인증된 자기 방의 단일 학급과 reservation/session/boot/epoch/phase/인원 일치 시에만 번호·생존 상태·점수·연결·남은 시간 전달. 별도 public display 설정 필요 없음, 실패/불일치 시 학생별 정보 null(0명으로 합성하지 않음). 1.2초 추가 조회 제한. 기존 실제 Go host E2E 학생별 정보/완료 후 live 데이터 제거 시험 추가. [CI 49093791817](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093791817) 진행 중.
+- UI [2df7f94](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/2df7f94c020c66e5b90db619e9915d06d1306075): Native safe projection 및 JS 학생별 번호 타일/점수/생존·연결 상태/남은 시간 표시, 이름·순위 합성 없음. 잘못된 학생 번호/중복/연결 수 거부. Windows WebView2 TLS fixture 회귀 확장(시험 데이터) [CI 49093826690](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093826690) 진행 중. 최종 결과 학생별 데이터, 실제 명부 이름, 조회 성능 및 실기기·launcher 장착 미완료. 운영판 유지.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
