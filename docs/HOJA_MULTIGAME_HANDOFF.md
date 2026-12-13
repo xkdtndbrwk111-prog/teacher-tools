@@ -47,6 +47,11 @@
 - Codex 게임 호스트 후보 최신 조회 d917fcd: TLS 제어 listener/durable receipt 및 예약/TLS/대용량 결과 테스트 커밋 확인, CI 49079724952 진행 중. 실제 서버폰 설치 및 경기 완주 확인되지 않음. Codex 브랜치와 운영판 미변경.
 - 다음: Codex P5/Windows bridge 실제 API 및 페어링·capability 정본 확인 후 UI transport 연결, 첫 전용방 퍼즐버블 Pixel+iPad 실기기 경기 및 전광판/결과 복구 검증. 정상 Supabase 0건, ADB forward 0건, 운영판 유지.
 
+## 퍼즐버블 학생 실제 화면 개선 (2026-12-13)
+- GPT 격리 게임 후보 [candidate/bubble-team-76-20261213](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/candidate/bubble-team-76-20261213) baseline d936b27, CI 49072261232 SUCCESS (학생 실제 결과 패널 포함).
+- [5fe6fd8](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/5fe6fd8acc337e7b8b2ed2dcba450f0a29f8860d): 개인전 한 학급 HUD 양쪽 분할, 25명 13/12, 동일 학생 중복 없음·탈락 후 배치 고정. 팀/학급 그룹 배치 유지. 기존 버블/돌 스프라이트에 논리 폭/높이 및 수량 기반 아이콘 크기, ready 노란 표시, 자기 금색 테두리, 종료 시 빔/큐 정리. [CI 49080355453](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49080355453) Node 전체 회귀 및 syntax PASS 확인, 브라우저/나머지 jobs 진행 중.
+- [69a59da](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/69a59da10e25e218947efb03348e1d861ba08efb): queue box-sizing 보완, 실제 Chromium 후보 25명/합성 대기열 가로·강제 회전 화면 캡처를 CI artifact bubble-actual-screen-review로 저장하도록 추가. 최신 CI 및 캡처 미확인. 물리/밸런스/서버 API/Codex 브랜치/운영판 미변경. 다음: 화면 캡처 실측, HUD/공격 도착 연출 검토, 실제 서버폰 통합.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
