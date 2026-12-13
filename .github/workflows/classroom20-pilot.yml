@@ -1,0 +1,59 @@
+name: Classroom20 Bubble pilot NOT RELEASE
+on:
+  push:
+    branches: ['candidate/p6-classroom20-20261214']
+permissions:
+  contents: read
+jobs:
+  actual-20-and-phone-kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: ceb1a64dc1d3950827fb52455c0ab0945f3608c8
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/p6-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -trimpath -o /tmp/p6-main .
+        working-directory: tools/serverpool-p5
+      - run: npm install --prefix /tmp/p6-ws --no-save --ignore-scripts ws@8.18.3
+      - run: HOJA_TEST_SEATS=20 HOJA_TEST_GAME=puzzle-bubble HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/classroom20-e2e.mjs
+      - name: Package exact phone binaries after 20-seat test
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/classroom20"
+          mkdir -p "$d"
+          (cd tools/serverpool-p5 && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/p5-android-arm64" .)
+          (cd game-source/multiplayer/go-engine-probe && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/game-android-arm64" .)
+          (cd tools/serverpool-p5 && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/field-admin-android-arm64" ./cmd/fieldadmin)
+          printf '%s\n' "$GITHUB_SHA" > "$d/P5_SOURCE_COMMIT"
+          git -C game-source rev-parse HEAD > "$d/GAME_SOURCE_COMMIT"
+          printf '%s\n' 'TEST ONLY: no APK, no credentials, no production deployment' > "$d/NOT-RELEASE.txt"
+          cp tools/serverpool-p5/CLASSROOM20_PLAN.md "$d/FIELD_LAN_TEST_PLAN.md"
+          cp tools/serverpool-p5/classroom20-setup.mjs "$d/field-lan-setup.mjs"
+          node --check "$d/field-lan-setup.mjs"
+          (cd "$d" && sha256sum p5-android-arm64 game-android-arm64 field-admin-android-arm64 P5_SOURCE_COMMIT GAME_SOURCE_COMMIT NOT-RELEASE.txt FIELD_LAN_TEST_PLAN.md field-lan-setup.mjs > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hoja-classroom20-phone-pair-NOT-RELEASE
+          path: ${{ runner.temp }}/classroom20/
+          retention-days: 14
+          if-no-files-found: error
