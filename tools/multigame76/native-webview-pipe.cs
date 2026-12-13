@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using Microsoft.Web.WebView2.Core;
@@ -11,9 +12,9 @@ using Microsoft.Web.WebView2.Core;
 internal sealed class HojaNativePipe : IDisposable {
  readonly CoreWebView2 core; readonly Func<string,bool> boardDocument;
  readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=131072,RecursionLimit=16};
- readonly string exe,profile; Process child; bool busy,disposed; long seq,epoch;
- public HojaNativePipe(CoreWebView2 c,Func<string,bool> allowed,string executable,string nativeProfile) {
-  core=c;boardDocument=allowed;exe=Path.GetFullPath(executable);profile=Path.GetFullPath(nativeProfile).TrimEnd(Path.DirectorySeparatorChar);
+ readonly string exe,profile; readonly Action<string> trace; Process child; bool busy,disposed; long seq,epoch;
+ public HojaNativePipe(CoreWebView2 c,Func<string,bool> allowed,string executable,string nativeProfile,Action<string> diagnostic=null) {
+  core=c;boardDocument=allowed;trace=diagnostic??(x=>{});exe=Path.GetFullPath(executable);profile=Path.GetFullPath(nativeProfile).TrimEnd(Path.DirectorySeparatorChar);
   if(profile.Contains("\"")||!File.Exists(exe))throw new InvalidOperationException("native candidate missing");
   core.NavigationStarting+=OnNavigation;core.WebMessageReceived+=OnMessage;
  }
@@ -33,36 +34,38 @@ internal sealed class HojaNativePipe : IDisposable {
  }
  void Start(){
   if(child!=null&&!child.HasExited)return;
-  Stop();var pi=new ProcessStartInfo{FileName=exe,Arguments="--profile \""+profile+"\"",UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+  Stop();var pi=new ProcessStartInfo{FileName=exe,Arguments="--profile \""+profile+"\"",UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=new UTF8Encoding(false,true),StandardErrorEncoding=new UTF8Encoding(false,true)};
   child=Process.Start(pi);if(child==null)throw new InvalidOperationException("native unavailable");
-  child.ErrorDataReceived+=(s,e)=>{};child.BeginErrorReadLine();seq=0;
+  child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)trace("child stderr received");};child.BeginErrorReadLine();seq=0;trace("child started");
  }
  void Stop(){var p=child;child=null;if(p==null)return;try{p.StandardInput.Close();if(!p.WaitForExit(200))p.Kill();}catch{}finally{p.Dispose();}}
  async Task<Dictionary<string,object>> Send(string op,Dictionary<string,object> args){
   Start();long id=++seq;var p=child;
   try{
-   await p.StandardInput.WriteLineAsync(json.Serialize(new{ id=id,op=op,args=args }));await p.StandardInput.FlushAsync();
+   // Explicit UTF-8 without BOM; console code page is not a pipe protocol.
+   byte[] frame=new UTF8Encoding(false,true).GetBytes(json.Serialize(new{ id=id,op=op,args=args })+"\n");
+   await p.StandardInput.BaseStream.WriteAsync(frame,0,frame.Length);await p.StandardInput.BaseStream.FlushAsync();trace("frame sent");
    var read=p.StandardOutput.ReadLineAsync();if(await Task.WhenAny(read,Task.Delay(42000))!=read)throw new TimeoutException();
-   var raw=await read;if(raw==null||raw.Length>131072)throw new InvalidOperationException("invalid response");
+   var raw=await read;trace(raw==null?"child EOF":"child reply received");if(raw==null||raw.Length>131072)throw new InvalidOperationException("invalid response");
    var d=json.DeserializeObject(raw) as Dictionary<string,object>;if(d==null||!d.ContainsKey("id")||Convert.ToInt64(d["id"])!=id||!d.ContainsKey("ok")||!(d["ok"] is bool))throw new InvalidOperationException("invalid response");return d;
-  }catch{Stop();throw;}
+  }catch(Exception e){trace("pipe error "+e.GetType().Name);Stop();throw;}
  }
  void Reply(long id,bool ok,object data){if(disposed)return;core.PostWebMessageAsJson(json.Serialize(new{kind="hoja-native-reply",id=id,ok=ok,data=data}));}
  async void OnMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e){
-  if(!Own(e.Source))return;long id=0;Dictionary<string,object> a;string op;
+  trace("web message received");if(!Own(e.Source)){trace("document denied");return;}long id=0;Dictionary<string,object> a;string op;
   try{
    string raw=e.TryGetWebMessageAsString();if(raw.Length>8192)return;
    var d=json.DeserializeObject(raw) as Dictionary<string,object>;
-   if(!Keys(d,"kind","id","op","args")||!Object.Equals(d["kind"],"hoja-native-request")||!(d["id"] is int||d["id"] is long))return;
+   if(!Keys(d,"kind","id","op","args")||!Object.Equals(d["kind"],"hoja-native-request")||!(d["id"] is int||d["id"] is long)){trace("invalid envelope");return;}
    id=Convert.ToInt64(d["id"]);if(id<1||id>9007199254740991L)return;
    op=d["op"] as string;a=d["args"] as Dictionary<string,object>;
-  }catch{return;}
-  if(busy||!Allowed(op,a)){Reply(id,false,null);return;}
+  }catch(Exception ex){trace("web parse error "+ex.GetType().Name);return;}
+  if(busy||!Allowed(op,a)){trace("operation denied");Reply(id,false,null);return;}
   busy=true;long fence=epoch;string source=e.Source;bool ok=false;object data=null;
   try{var d=await Send(op,a);ok=(bool)d["ok"];if(ok)d.TryGetValue("data",out data);}
-  catch{}
+  catch(Exception ex){trace("operation error "+ex.GetType().Name);}
   finally{busy=false;}
-  if(fence==epoch&&Own(source))Reply(id,ok,data);
+  if(fence==epoch&&Own(source)){try{Reply(id,ok,data);trace(ok?"web reply success":"web reply rejected");}catch(Exception ex){trace("web reply error "+ex.GetType().Name);}}else trace("navigation fence denied reply");
  }
  // These methods are callable only by the native teacher UI, not the page.
  public async Task<object> PairRequest(string endpoint,string pin,string code){

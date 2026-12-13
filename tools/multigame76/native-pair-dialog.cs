@@ -47,8 +47,8 @@ internal sealed class HojaNativePairDialog : Form {
   }catch{status.Text="연결 요청 실패. 서버 주소와 지문, 코드 유효기간을 확인하세요.";}finally{Busy(false);}
  }
  async Task Claim(){
-  if(busy||!pending)return;Busy(true);try{await pipe.PairClaim();DialogResult=DialogResult.OK;}
+  if(busy||!pending)return;bool success=false;Busy(true);try{await pipe.PairClaim();success=true;}
   catch{status.Text="아직 승인이 확인되지 않았거나 연결 요청이 만료됐습니다. S25에서 확인하세요. 필요하면 창을 닫고 새 코드로 연결하세요.";}finally{Busy(false);}
-  if(DialogResult==DialogResult.OK)Close();
+  if(success){DialogResult=DialogResult.OK;Close();}
  }
 }
