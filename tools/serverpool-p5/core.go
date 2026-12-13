@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"net"
+	"strconv"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -38,23 +40,39 @@ type Session struct {
 	Seen     int64  `json:"seen"`
 }
 type Room struct {
-	ID          string   `json:"id"`
-	Server      string   `json:"server"`
-	ServerBoot  string   `json:"serverBoot"`
-	ServerEpoch string   `json:"serverEpoch"`
-	Game        string   `json:"game"`
-	Seats       int      `json:"seats"`
-	Active      bool     `json:"active"`
-	Complete    bool     `json:"complete"`
-	Roster      []string `json:"roster"`
-	Score       *int     `json:"score"`
-	Binding     *GameBinding `json:"binding,omitempty"`
+	ID string `json:"id"`
+	Server string `json:"server"`
+	ServerBoot string `json:"serverBoot"`
+	ServerEpoch string `json:"serverEpoch"`
+	Game string `json:"game"`
+	Seats int `json:"seats"`
+	Active bool `json:"active"`
+	Complete bool `json:"complete"`
+	Roster []string `json:"roster"`
+	Score *int `json:"score"`
+	ScoreSeq uint64 `json:"scoreSeq,omitempty"`
+	ScoreDigest string `json:"scoreDigest,omitempty"`
+	Quarantined bool `json:"quarantined,omitempty"`
+	QuarantineReason string `json:"quarantineReason,omitempty"`
+	ResultID string `json:"resultId,omitempty"`
+	ResultDigest string `json:"resultDigest,omitempty"`
+	Binding *GameBinding `json:"binding,omitempty"`
+}
+type ServerState struct {
+	ID string `json:"id"`
+	Boot string `json:"boot"`
+	Endpoint string `json:"endpoint"`
+	Epoch string `json:"epoch"`
 }
 type Result struct {
-	ID      string          `json:"id"`
-	Room    string          `json:"room"`
-	Digest  string          `json:"digest"`
+	ID string `json:"id"`
+	Room string `json:"room"`
+	Digest string `json:"digest"`
+	GameDigest string `json:"gameDigest,omitempty"`
 	Payload json.RawMessage `json:"payload"`
+	Acked bool `json:"acked,omitempty"`
+	AckCommandID string `json:"ackCommandId,omitempty"`
+	AckBoot string `json:"ackBoot,omitempty"`
 }
 type Command struct {
 	ID     string `json:"id"`
@@ -62,57 +80,65 @@ type Command struct {
 	Kind   string `json:"kind"`
 }
 type persisted struct {
-	Version  int               `json:"version"`
-	Revision uint64            `json:"revision"`
-	Rooms    map[string]Room   `json:"rooms"`
-	Results  map[string]Result `json:"results"`
+	Version int `json:"version"`
+	Revision uint64 `json:"revision"` // durable upper bound of the current revision lease
+	Rooms map[string]Room `json:"rooms"`
+	Results map[string]Result `json:"results"`
+	ServerStates map[string]ServerState `json:"serverStates,omitempty"`
 }
 type Main struct {
-	mu               sync.RWMutex
-	cfg              Config
-	path             string
-	data             persisted
-	sessions         map[string]Session
-	commands         map[string]Command
-	scores           map[string]int
-	sequences        map[string]uint64
-	revision         uint64
-	displayHz        float64
-	storageFault     bool
+	mu sync.RWMutex
+	cfg Config
+	path string
+	data persisted
+	sessions map[string]Session
+	commands map[string]Command
+	scores map[string]int
+	sequences map[string]uint64
+	revision uint64
+	revisionLimit uint64
+	displayHz float64
+	storageFault bool
 	localGameRunning *atomic.Bool
-	now              func() time.Time
+	now func() time.Time
 }
+const revisionBlockSize uint64 = 1024
 
 func openMain(path string, c Config) (*Main, error) {
-	if len(c.AdminToken) < 32 || len(c.Servers) == 0 {
-		return nil, errors.New("invalid config")
-	}
-	m := &Main{cfg: c, path: path, sessions: map[string]Session{}, commands: map[string]Command{}, scores: map[string]int{}, sequences: map[string]uint64{}, displayHz: 2, now: time.Now, data: persisted{Version: 1, Rooms: map[string]Room{}, Results: map[string]Result{}}}
-	b, e := os.ReadFile(path)
-	if e == nil {
-		if json.Unmarshal(b, &m.data) != nil || m.data.Version != 1 || m.data.Rooms == nil || m.data.Results == nil {
-			return nil, errors.New("invalid state")
+	if len(c.AdminToken)<32 || len(c.Servers)==0 { return nil,errors.New("invalid config") }
+	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{}}}
+	b,e:=os.ReadFile(path)
+	if e==nil {
+		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }
+		if m.data.ServerStates==nil { m.data.ServerStates=map[string]ServerState{} }
+		for id,r:=range m.data.Rooms {
+			if id!=r.ID||!validID(id)||!validID(r.Server)||!validID(r.ServerBoot)||!validID(r.ServerEpoch)||!validID(r.Game)||r.Seats<1||len(r.Roster)>r.Seats||(r.ScoreSeq==0&&r.ScoreDigest!="")||(r.ScoreSeq>0&&!hex64(r.ScoreDigest)){return nil,errors.New("invalid stored room")}
 		}
-		for id, r := range m.data.Rooms {
-			if id != r.ID || !validID(id) || !validID(r.Server) || !validID(r.ServerBoot) || !validID(r.ServerEpoch) || !validID(r.Game) || r.Seats < 1 || len(r.Roster) > r.Seats {
-				return nil, errors.New("invalid stored room")
+		for _,r:=range m.data.Rooms { if !validStoredBinding(r){return nil,errors.New("invalid stored game binding")} }
+		for id,r:=range m.data.Results {
+			sum:=sha256.Sum256(r.Payload);room,ok:=m.data.Rooms[r.Room]
+			if id!=r.ID||!validID(id)||!ok||!room.Complete||!json.Valid(r.Payload)||hex.EncodeToString(sum[:])!=r.Digest||(room.Game==boundGame&&!validGameResult(room,id,r.Payload)){return nil,errors.New("invalid stored result")}
+			if room.Game==boundGame {
+				gd,ok:=storedGameDigest(room,id,r.Payload);if !ok||(r.GameDigest!=""&&r.GameDigest!=gd){return nil,errors.New("invalid stored game digest")}
+				if r.GameDigest==""{r.GameDigest=gd;m.data.Results[id]=r}
 			}
+			if room.ResultID!=""&&room.ResultID!=id{return nil,errors.New("stored result reference mismatch")}
 		}
-		for _, r := range m.data.Rooms {
-			if !validStoredBinding(r) { return nil, errors.New("invalid stored game binding") }
+		for id,s:=range m.data.ServerStates {
+			if id!=s.ID||!validID(id)||!validID(s.Boot)||!hex64(s.Epoch)||!validServerEndpoint(s.Endpoint){return nil,errors.New("invalid stored server state")}
+			m.sessions[id]=Session{ID:s.ID,Boot:s.Boot,Endpoint:s.Endpoint,Epoch:s.Epoch,Seen:0}
 		}
-		for id, r := range m.data.Results {
-			sum := sha256.Sum256(r.Payload)
-			room, ok := m.data.Rooms[r.Room]
-			if id != r.ID || !validID(id) || !ok || !room.Complete || !json.Valid(r.Payload) || hex.EncodeToString(sum[:]) != r.Digest || (room.Game == boundGame && !validGameResult(room,id,r.Payload)) {
-				return nil, errors.New("invalid stored result")
-			}
-		}
-		m.revision = m.data.Revision
-	} else if !errors.Is(e, os.ErrNotExist) {
-		return nil, e
-	}
-	return m, nil
+		for id,r:=range m.data.Rooms{if r.ScoreSeq>0{m.sequences[id]=r.ScoreSeq}}
+		m.data.Version=2
+	} else if !errors.Is(e,os.ErrNotExist){return nil,e}
+	// Reserve a durable revision range before serving. Crashes may skip unused
+	// values, but a restarted process can never publish a lower revision.
+	high:=m.data.Revision
+	if high>^uint64(0)-revisionBlockSize-1{return nil,errors.New("revision space exhausted")}
+	m.revision=high+1;m.revisionLimit=high+revisionBlockSize
+	m.data.Version=2;m.data.Revision=m.revisionLimit
+	if e=m.persist(m.data);e!=nil{return nil,e}
+	return m,nil
 }
 func (m *Main) persist(d persisted) error {
 	b, e := json.Marshal(d)
@@ -161,34 +187,43 @@ func cloneState(d persisted) persisted {
 	_ = json.Unmarshal(b, &copy)
 	return copy
 }
-func (m *Main) change(f func(*persisted) (bool, error)) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.storageFault {
-		return errors.New("storage fault; restart required")
-	}
-	d := cloneState(m.data)
-	changed, e := f(&d)
-	if e != nil {
-		return e
-	}
-	if !changed {
-		return nil
-	}
-	d.Revision = m.revision + 1
-	if e = m.persist(d); e != nil {
-		m.storageFault = true
-		return e
-	}
-	m.data = d
-	m.revision = d.Revision
-	for id := range m.scores {
-		if _, ok := d.Rooms[id]; !ok {
-			delete(m.scores, id)
-			delete(m.sequences, id)
-		}
-	}
+func (m *Main) change(f func(*persisted) (bool,error)) error {
+	m.mu.Lock();defer m.mu.Unlock()
+	if m.storageFault{return errors.New("storage fault; restart required")}
+	d:=cloneState(m.data);changed,e:=f(&d);if e!=nil{return e};if !changed{return nil}
+	return m.commitLocked(d)
+}
+func (m *Main) commitLocked(d persisted) error {
+	if m.storageFault{return errors.New("storage fault; restart required")}
+	next:=m.revision+1;limit:=m.revisionLimit
+	if next>limit {if limit>^uint64(0)-revisionBlockSize{m.storageFault=true;return errors.New("revision space exhausted")};limit+=revisionBlockSize}
+	d.Version=2;d.Revision=limit
+	if e:=m.persist(d);e!=nil{m.storageFault=true;return e}
+	m.data=d;m.revision=next;m.revisionLimit=limit
+	for id:=range m.scores{if _,ok:=d.Rooms[id];!ok{delete(m.scores,id);delete(m.sequences,id)}}
 	return nil
+}
+func (m *Main) persistAuxLocked(d persisted) error {
+	if m.storageFault{return errors.New("storage fault; restart required")}
+	d.Version=2;d.Revision=m.revisionLimit
+	if e:=m.persist(d);e!=nil{m.storageFault=true;return e}
+	m.data=d;return nil
+}
+func (m *Main) advanceRevisionLocked() error {
+	if m.storageFault{return errors.New("storage fault; restart required")}
+	next:=m.revision+1
+	if next>m.revisionLimit {
+		if m.revisionLimit>^uint64(0)-revisionBlockSize{m.storageFault=true;return errors.New("revision space exhausted")}
+		d:=cloneState(m.data);d.Revision=m.revisionLimit+revisionBlockSize
+		if e:=m.persist(d);e!=nil{m.storageFault=true;return e}
+		m.data=d;m.revisionLimit=d.Revision
+	}
+	m.revision=next;return nil
+}
+func validServerEndpoint(addr string) bool {
+	host,portText,e:=net.SplitHostPort(addr);if e!=nil{return false}
+	ip:=net.ParseIP(host);port,e:=strconv.Atoi(portText)
+	return ip!=nil&&ip.To4()!=nil&&port>0&&port<=65535&&(ip.IsPrivate()||ip.IsLoopback())&&e==nil
 }
 func validID(s string) bool {
 	if len(s) < 1 || len(s) > 80 {
@@ -206,13 +241,15 @@ func (m *Main) liveLocked(id string) bool {
 	return ok && m.now().UnixMilli() >= s.Seen && m.now().UnixMilli()-s.Seen <= 15000
 }
 func (m *Main) eligibleLocked(id string) bool {
-	if m.storageFault || !m.liveLocked(id) {
-		return false
-	}
-	epoch := m.sessions[id].Epoch
-	for _, r := range m.data.Rooms {
-		if r.Server == id && !r.Complete && r.ServerEpoch != epoch {
-			return false
+	if m.storageFault||!m.liveLocked(id){return false}
+	epoch:=m.sessions[id].Epoch
+	for _,r:=range m.data.Rooms{
+		if r.Server!=id{continue}
+		if r.Quarantined||(!r.Complete&&r.ServerEpoch!=epoch){return false}
+		if r.Game==boundGame&&r.Complete{
+			acked:=false
+			for _,x:=range m.data.Results{if x.Room==r.ID&&x.Acked{acked=true;break}}
+			if !acked{return false}
 		}
 	}
 	return true
@@ -300,89 +337,45 @@ func (m *Main) releasePending(id string) error {
 		return true, nil
 	})
 }
-func (m *Main) roster(server, id string, students []string, score int, seq uint64, proof ...bindingProof) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.storageFault {
-		return errors.New("storage fault; restart required")
-	}
-	r, ok := m.data.Rooms[id]
-	if !ok || r.Server != server || r.Complete || !m.eligibleLocked(server) || m.sessions[server].Epoch != r.ServerEpoch || len(students) > r.Seats || seq == 0 || !checkBinding(r,proof) {
-		return errors.New("room unavailable")
-	}
-	seen := map[string]bool{}
-	for _, s := range students {
-		if !validID(s) || seen[s] {
-			return errors.New("invalid roster")
-		}
-		seen[s] = true
-	}
-	sort.Strings(students)
-	old, hasScore := m.scores[id]
-	membershipChanged := !slices.Equal(r.Roster, students)
-	prior := m.sequences[id]
-	if seq < prior {
-		return errors.New("stale sequence")
-	}
-	if seq == prior && prior != 0 {
-		if !membershipChanged && hasScore && old == score {
-			return nil
-		}
-		return errors.New("sequence conflict")
-	}
-	if !membershipChanged && hasScore && old == score {
-		m.sequences[id] = seq
-		return nil
-	}
-	if membershipChanged {
-		d := cloneState(m.data)
-		r.Roster = append([]string{}, students...)
-		d.Rooms[id] = r
-		d.Revision = m.revision + 1
-		if e := m.persist(d); e != nil {
-			m.storageFault = true
-			return e
-		}
-		m.data = d
-		m.revision = d.Revision
-	} else {
-		m.revision++
-	}
-	m.scores[id] = score
-	m.sequences[id] = seq
-	return nil
+func rosterDigest(students []string,score int) string {
+	b,_:=json.Marshal(struct{Students []string `json:"students"`;Score int `json:"score"`}{append([]string{},students...),score})
+	h:=sha256.Sum256(b);return hex.EncodeToString(h[:])
 }
-func (m *Main) result(server, id, rid string, p json.RawMessage, proof ...bindingProof) error {
-	return m.change(func(d *persisted) (bool, error) {
-		if !validID(rid) || len(p) == 0 || len(p) > 65536 || !json.Valid(p) {
-			return false, errors.New("invalid result")
-		}
-		r, ok := d.Rooms[id]
-		if !ok || r.Server != server || !checkBinding(r,proof) || (r.Game==boundGame && !validGameResult(r,rid,p)) {
-			return false, errors.New("room or result binding unavailable")
-		}
-		var canonical any
-		decoder := json.NewDecoder(bytes.NewReader(p))
-		decoder.UseNumber()
-		if decoder.Decode(&canonical) != nil {
-			return false, errors.New("invalid result")
-		}
-		b, _ := json.Marshal(canonical)
-		sum := sha256.Sum256(b)
-		digest := hex.EncodeToString(sum[:])
-		if old, ok := d.Results[rid]; ok {
-			if old.Digest != digest || old.Room != id {
-				return false, errors.New("result conflict")
-			}
-			return false, nil
-		}
-		if !r.Active || r.Complete || !m.eligibleLocked(server) || m.sessions[server].Epoch != r.ServerEpoch {
-			return false, errors.New("room inactive or server offline")
-		}
-		d.Results[rid] = Result{ID: rid, Room: id, Digest: digest, Payload: b}
-		r.Complete = true
-		d.Rooms[id] = r
-		return true, nil
+func (m *Main) roster(server,id string,students []string,score int,seq uint64,proof ...bindingProof) error {
+	m.mu.Lock();defer m.mu.Unlock()
+	if m.storageFault{return errors.New("storage fault; restart required")}
+	r,ok:=m.data.Rooms[id]
+	if !ok||r.Server!=server||r.Complete||r.Quarantined||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch||len(students)>r.Seats||seq==0||!checkBinding(r,proof){return errors.New("room unavailable")}
+	seen:=map[string]bool{};for _,s:=range students{if !validID(s)||seen[s]{return errors.New("invalid roster")};seen[s]=true}
+	sort.Strings(students);digest:=rosterDigest(students,score);prior:=r.ScoreSeq
+	if seq<prior{return errors.New("stale sequence")}
+	if seq==prior&&prior!=0{
+		if digest!=r.ScoreDigest{return errors.New("sequence conflict")}
+		old,has:=m.scores[id]
+		if !has||old!=score{if e:=m.advanceRevisionLocked();e!=nil{return e};m.scores[id]=score}
+		m.sequences[id]=seq;return nil
+	}
+	membershipChanged:=!slices.Equal(r.Roster,students);old,has:=m.scores[id];visibleChanged:=membershipChanged||!has||old!=score
+	d:=cloneState(m.data);r=d.Rooms[id];if membershipChanged{r.Roster=append([]string{},students...)}
+	r.ScoreSeq=seq;r.ScoreDigest=digest;d.Rooms[id]=r
+	var e error;if visibleChanged{e=m.commitLocked(d)}else{e=m.persistAuxLocked(d)}
+	if e!=nil{return e};m.scores[id]=score;m.sequences[id]=seq;return nil
+}
+func (m *Main) result(server,id,rid string,p json.RawMessage,proof ...bindingProof) error {
+	return m.change(func(d *persisted)(bool,error){
+		if !validID(rid)||len(p)==0||len(p)>131072||!json.Valid(p){return false,errors.New("invalid result")}
+		r,ok:=d.Rooms[id]
+		if !ok||r.Server!=server||!checkBinding(r,proof)||(r.Game==boundGame&&!validGameResult(r,rid,p)){return false,errors.New("room or result binding unavailable")}
+		var canonical any;decoder:=json.NewDecoder(bytes.NewReader(p));decoder.UseNumber()
+		if decoder.Decode(&canonical)!=nil{return false,errors.New("invalid result")}
+		b,_:=json.Marshal(canonical);sum:=sha256.Sum256(b);digest:=hex.EncodeToString(sum[:])
+		gameDigest:="";if r.Game==boundGame{var ok bool;gameDigest,ok=storedGameDigest(r,rid,b);if !ok{return false,errors.New("invalid game result digest")}}
+		if old,ok:=d.Results[rid];ok{if old.Digest!=digest||old.Room!=id||old.GameDigest!=gameDigest{return false,errors.New("result conflict")};return false,nil}
+		if !r.Active||r.Complete||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch{return false,errors.New("room inactive or server offline")}
+		d.Results[rid]=Result{ID:rid,Room:id,Digest:digest,GameDigest:gameDigest,Payload:b,Acked:r.Game!=boundGame}
+		r.Complete=true;r.ResultID=rid;r.ResultDigest=gameDigest
+		if r.Game==boundGame{r.Quarantined=true;r.QuarantineReason="result-awaiting-ack"}
+		d.Rooms[id]=r;return true,nil
 	})
 }
 func (m *Main) snapshot() map[string]any {
