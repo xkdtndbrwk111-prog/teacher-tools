@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: deb3756f2ea3fe370ea9138055fb769b9b21e7d6
+          ref: e82f0d4fc27a2fcb0747a16094dd6fcbec8d45fc
           path: game-source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -62,6 +62,25 @@ jobs:
         working-directory: tools/serverpool-p5
       - run: npm install --prefix /tmp/p6-ws --no-save --ignore-scripts ws@8.18.3
       - run: HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - name: Build both exact Android field candidates only after actual host E2E passes
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/hoja-field-phone-pair"
+          mkdir -p "$d"
+          (cd tools/serverpool-p5 && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/p5-android-arm64" .)
+          (cd game-source/multiplayer/go-engine-probe && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/game-android-arm64" .)
+          printf '%s\n' "$GITHUB_SHA" > "$d/P5_SOURCE_COMMIT"
+          git -C game-source rev-parse HEAD > "$d/GAME_SOURCE_COMMIT"
+          printf '%s\n' 'TEST ONLY: isolated Android shell binaries, not APKs or a release. No credentials included.' > "$d/NOT-RELEASE.txt"
+          (cd "$d" && sha256sum p5-android-arm64 game-android-arm64 P5_SOURCE_COMMIT GAME_SOURCE_COMMIT NOT-RELEASE.txt > SHA256SUMS)
+          cp tools/serverpool-p5/FIELD_LAN_TEST_PLAN.md "$d/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hoja-p5-game-android-pair-NOT-RELEASE
+          path: ${{ runner.temp }}/hoja-field-phone-pair/
+          if-no-files-found: error
+          retention-days: 14
   native-board-windows:
     runs-on: windows-2025
     steps:
