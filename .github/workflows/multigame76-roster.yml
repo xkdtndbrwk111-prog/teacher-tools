@@ -153,3 +153,69 @@ jobs:
           path: ${{ runner.temp }}/hoja-native-overlay/overlay/
           if-no-files-found: error
           retention-days: 14
+  native-real-host-e2e:
+    needs: native-launcher-overlay
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '4dd07c8a6310c56e018aeed1ec95401e11161172'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 'e82f0d4fc27a2fcb0747a16094dd6fcbec8d45fc'
+          path: game-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: hoja76-full-isolated-field-kit-NOT-RELEASE
+          path: field-kit
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build actual host engine and embedded client
+        shell: pwsh
+        working-directory: game-source
+        run: |
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'engine bundle'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'host bundle'}
+          node multiplayer/go-engine-probe/pack-web.mjs
+          if($LASTEXITCODE -ne 0){throw 'pack web'}
+      - shell: pwsh
+        working-directory: game-source/multiplayer/go-engine-probe
+        run: |
+          go mod tidy
+          if($LASTEXITCODE -ne 0){throw 'mod tidy'}
+          go mod verify
+          if($LASTEXITCODE -ne 0){throw 'mod verify'}
+          go build -trimpath -o "$env:RUNNER_TEMP/hoja-real-game.exe" .
+          if($LASTEXITCODE -ne 0){throw 'game Windows build'}
+      - shell: pwsh
+        working-directory: p5-source/tools/serverpool-p5
+        run: |
+          go build -trimpath -o "$env:RUNNER_TEMP/hoja-real-p5.exe" .
+          if($LASTEXITCODE -ne 0){throw 'P5 Windows build'}
+      - name: Actual Windows UI through actual P5 and actual game host (synthetic students)
+        shell: pwsh
+        run: |
+          $deps=Join-Path $env:RUNNER_TEMP 'hoja-real-host-deps'
+          npm install --prefix $deps --no-save --ignore-scripts ws@8.18.3 pngjs@7.0.0 jsqr@1.4.0
+          if($LASTEXITCODE -ne 0){throw 'test dependencies'}
+          $env:HOJA_TEST_NODE_MODULES=$deps
+          $env:HOJA_GAME=Join-Path $env:RUNNER_TEMP 'hoja-real-game.exe'
+          $env:HOJA_P5=Join-Path $env:RUNNER_TEMP 'hoja-real-p5.exe'
+          $env:HOJA_FIELD_KIT=Join-Path $env:GITHUB_WORKSPACE 'field-kit'
+          node tools/multigame76/native-real-host-e2e.mjs
+          if($LASTEXITCODE -ne 0){throw 'actual host E2E'}
