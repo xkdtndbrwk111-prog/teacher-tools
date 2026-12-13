@@ -8,7 +8,7 @@ func ownFinal(r Room,res Result)*boardFinal{
  sum:=sha256.Sum256(res.Payload);if hex.EncodeToString(sum[:])!=res.Digest{return nil}
  gd,ok:=storedGameDigest(r,res.ID,res.Payload);if !ok||gd!=res.GameDigest{return nil}
  var env struct{RecordJSON string `json:"recordJson"`};if json.Unmarshal(res.Payload,&env)!=nil{return nil}
- if r.Game==hockeyGameID{v,ok:=parseHockeyClassRecord([]byte(env.RecordJSON),r.Binding.GameSessionID,r.Seats);if !ok||!hockeyClassEnabled{return nil};f:=&boardFinal{Reason:"class-complete",Students:[]boardFinalStudent{},Hockey:&v};for _,match:=range v.Matches{for _,p:=range match.Students{score:=p.Score;f.Students=append(f.Students,boardFinalStudent{Number:p.Number,Status:p.Outcome,Score:&score})}};return f}
+ if r.Game==hockeyGameID{v,ok:=parseHockeyClassRecord([]byte(env.RecordJSON),r.Binding.GameSessionID,r.Seats,hockeyRosterNumbers(r)...);if !ok||!hockeyClassEnabled{return nil};f:=&boardFinal{Reason:"class-complete",Students:[]boardFinalStudent{},Hockey:&v};for _,match:=range v.Matches{for _,p:=range match.Students{score:=p.Score;f.Students=append(f.Students,boardFinalStudent{Number:p.Number,Status:p.Outcome,Score:&score})}};return f}
  if r.Game==stairsGame{return stairsFinal([]byte(env.RecordJSON),r.Seats)}
  if isCoopGame(r.Game){return coopFinal([]byte(env.RecordJSON),r.Game,r.Seats)}
  var rec struct{Result struct{

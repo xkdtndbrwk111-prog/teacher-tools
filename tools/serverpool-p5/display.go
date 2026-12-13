@@ -129,6 +129,7 @@ func validGameDisplay(g gameDisplay,r Room)bool{
   if len(c.Students)!=c.Joined{return false}
   connected,alive,support,out,score,last:=0,0,0,0,0,0
   for _,p:=range c.Students{
+   if r.BoardRoom!=nil&&r.BoardRoom.Roster!=nil&&!roomRosterHasNumber(r,p.Number){return false}
    if p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-score{return false};last=p.Number;score+=p.Score
    if p.Connected{connected++}
    switch p.Status{case "alive":alive++;case "support":support++;case "out":out++;case "waiting":if g.Phase!="waiting"{return false};default:return false}
@@ -193,3 +194,5 @@ func fetchGameDisplay(ctx context.Context,id,ep string,s Session,key []byte,clie
  var g gameDisplay;dec:=json.NewDecoder(bytes.NewReader([]byte(env.Payload)));dec.DisallowUnknownFields();if dec.Decode(&g)!=nil||dec.Decode(new(any))!=io.EOF{return gameDisplay{},errors.New("invalid display payload")}
  return g,nil
 }
+
+func roomRosterHasNumber(r Room,number int)bool{if r.BoardRoom==nil||r.BoardRoom.Roster==nil{return true};for _,p:=range r.BoardRoom.Roster.Students{if p.Number==number{return true}};return false}

@@ -62,7 +62,8 @@ func validGameResult(room Room,rid string,p json.RawMessage)bool{
  if json.Unmarshal([]byte(envelope.RecordJSON),&r)!=nil||r.Schema!=1||r.ID!=rid||r.Session!=room.Binding.GameSessionID||r.Game!=room.Game||!isBoundGame(room.Game)||r.Round!=1||r.ID!=r.Session+"-1"||!hex64(r.Rules)||!hex64(r.Digest){return false}
  var result struct{Round int `json:"round"`;Reason string `json:"reason"`;Rows []json.RawMessage `json:"rows"`}
  if json.Unmarshal(r.Result,&result)!=nil||result.Round!=1||len(result.Rows)<2||len(result.Rows)>room.Seats{return false}
- if room.Game==hockeyGameID{_,ok:=parseHockeyClassRecord([]byte(envelope.RecordJSON),r.Session,room.Seats);return hockeyClassEnabled&&ok}
+ if room.BoardRoom!=nil&&room.BoardRoom.Roster!=nil{seen:=map[int]bool{};for _,raw:=range result.Rows{var row struct{Number int;ClassID string};if json.Unmarshal(raw,&row)!=nil||row.ClassID!="A"||!roomRosterHasNumber(room,row.Number)||seen[row.Number]{return false};seen[row.Number]=true}}
+ if room.Game==hockeyGameID{_,ok:=parseHockeyClassRecord([]byte(envelope.RecordJSON),r.Session,room.Seats,hockeyRosterNumbers(room)...);return hockeyClassEnabled&&ok}
  if room.Game==stairsGame{if _,ok:=parseStairsOutcome(r.Result,room.Seats);!ok{return false}}else if isCoopGame(room.Game){if _,ok:=parseCoopOutcome(r.Result,room.Game,room.Seats);!ok{return false}}else{switch result.Reason{case "last-player","last-class","all-eliminated","time-limit":default:return false}}
  raw,e:=json.Marshal(r.Result);if e!=nil{return false};sum:=sha256.Sum256(raw);return hex.EncodeToString(sum[:])==r.Digest
 }

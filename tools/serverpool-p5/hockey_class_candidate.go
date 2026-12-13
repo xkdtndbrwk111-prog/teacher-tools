@@ -71,12 +71,13 @@ func validHockeyRecord(r hockeyResultRecord,session,rules string)bool{
  if r.Schema!=1||r.GameID!="air-hockey"||r.Round!=1||!hex48(r.SessionID)||r.SessionID!=session||r.ResultID!=session+"-1"||!hex64(r.RulesBuild)||r.RulesBuild!=rules||!hex64(r.Digest){return false}
  b,e:=json.Marshal(r.Result);return e==nil&&controlDigest(b)==r.Digest
 }
-func parseHockeyDuel(raw json.RawMessage,slot int)(hockeyDuelOutcome,[]hockeyResultSeat,bool){
+func parseHockeyDuel(raw json.RawMessage,slot int,numbers ...int)(hockeyDuelOutcome,[]hockeyResultSeat,bool){
+ if len(numbers)==0{numbers=[]int{(slot-1)*2+1,(slot-1)*2+2}};if len(numbers)!=2{return hockeyDuelOutcome{},nil,false}
  var v hockeyDuelOutcome
  if !hockeyDecode(raw,&v,14)||v.Schema!=2||v.GameID!="air-hockey"||v.Round!=1||v.Mode!="duel"||v.Stage!="basic"||v.Profile.W!=1440||v.Profile.H!=760||v.DurationTicks<1||v.BestRally<0||v.Pauses<0||len(v.Rows)!=2||v.Rewards.HallOfFame==nil||*v.Rewards.HallOfFame||v.Rewards.Coins==nil||*v.Rewards.Coins{return v,nil,false}
  chars:=map[string]bool{"HOJA":true,"NAHANSANG":true,"SUMAKSAE":true,"CHILJIDO_ELDER":true,"MURYEONG_KING":true,"BANGASAYUSANG":true,"GWANGGAETO_KING":true}
  seats:=make([]hockeyResultSeat,2)
- for i,r:=range v.Rows{p:=&seats[i];if !hockeyDecode(r,p,9)||!hex48(p.ID)||p.ClassID!="A"||p.Number!=(slot-1)*2+i+1||p.Side!=i||!chars[p.Character]||p.Score<0||p.Score>5||p.Smash<0||p.Special<0{return v,nil,false}}
+ for i,r:=range v.Rows{p:=&seats[i];if !hockeyDecode(r,p,9)||!hex48(p.ID)||p.ClassID!="A"||p.Number!=numbers[i]||p.Side!=i||!chars[p.Character]||p.Score<0||p.Score>5||p.Smash<0||p.Special<0{return v,nil,false}}
  a,b:=seats[0],seats[1];if a.ID==b.ID{return v,nil,false}
  switch v.Reason{
  case "disconnect-timeout","teacher-stop":
@@ -89,9 +90,10 @@ func parseHockeyDuel(raw json.RawMessage,slot int)(hockeyDuelOutcome,[]hockeyRes
  default:return v,nil,false
  };return v,seats,true
 }
-func parseHockeyClassRecord(raw []byte,session string,seats int)(hockeyClassProjection,bool){
+func parseHockeyClassRecord(raw []byte,session string,seats int,numbers ...int)(hockeyClassProjection,bool){
  var out hockeyClassProjection
  if seats<2||seats>20||seats%2!=0||!hex48(session){return out,false}
+ if len(numbers)==0{numbers=make([]int,seats);for i:=range numbers{numbers[i]=i+1}};if len(numbers)!=seats{return out,false};last:=0;for _,n:=range numbers{if n<=last||n>150{return out,false};last=n}
  var rec hockeyResultRecord;if !hockeyDecode(raw,&rec,8)||!validHockeyRecord(rec,session,rec.RulesBuild){return out,false}
  var v struct {
  Schema,Round int
@@ -104,7 +106,7 @@ func parseHockeyClassRecord(raw []byte,session string,seats int)(hockeyClassProj
  for i,rawMatch:=range v.Matches{
   var m hockeyResultRecord
   if !hockeyDecode(rawMatch,&m,8)||sessions[m.SessionID]||!validHockeyRecord(m,m.SessionID,rec.RulesBuild){return hockeyClassProjection{},false};sessions[m.SessionID]=true
-  d,ps,ok:=parseHockeyDuel(m.Result,i+1);if !ok{return hockeyClassProjection{},false}
+  d,ps,ok:=parseHockeyDuel(m.Result,i+1,numbers[i*2:i*2+2]...);if !ok{return hockeyClassProjection{},false}
   item:=hockeyMatchProjection{Slot:i+1,Decision:d.Decision,Reason:d.Reason,Students:[]hockeyStudentProjection{}}
   for j,p:=range ps{
    if ids[p.ID]{return hockeyClassProjection{},false};ids[p.ID]=true
