@@ -8,6 +8,7 @@ internal sealed class NativePipeSmoke:Form{
  readonly WebView2 web=new WebView2();readonly string root,exe,profile;HojaNativePipe pipe;int result=1;
  NativePipeSmoke(string[] a){root=a[0];exe=a[1];profile=a[2];web.Dock=DockStyle.Fill;Controls.Add(web);Width=1000;Height=700;Shown+=async(s,e)=>{try{await Run();result=0;}catch(Exception x){Console.Error.WriteLine(x);result=1;}finally{Close();}};FormClosed+=(s,e)=>{if(pipe!=null)pipe.Dispose();};}
  async Task Run(){
+  if(!HojaNativePairDialog.Valid("192.168.1.2:28864",new string('a',64),"12345678")||HojaNativePairDialog.Valid("127.0.0.1:28864",new string('a',64),"12345678")||HojaNativePairDialog.Valid("192.168.1.2:28864",new string('a',64),"1234abcd"))throw new Exception("native pairing validation");
   var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(profile,"webview"));await web.EnsureCoreWebView2Async(env);var c=web.CoreWebView2;
   c.SetVirtualHostNameToFolderMapping("board.test",root,CoreWebView2HostResourceAccessKind.DenyCors);
   pipe=new HojaNativePipe(c,s=>s=="https://board.test/index.html",exe,Path.Combine(profile,"broker"));
