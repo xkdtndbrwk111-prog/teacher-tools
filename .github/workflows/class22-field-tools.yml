@@ -1,0 +1,25 @@
+name: Class22 field tool tests
+on:
+  push:
+    branches: ['candidate/class22-field-tools-20261214']
+permissions:
+  contents: read
+jobs:
+  units:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/serverpool-p5/dual-field/sample-field-resources.test.mjs tools/serverpool-p5/dual-field/synthetic-field-students.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: class22-field-tools-NOT-RELEASE
+          path: |
+            tools/serverpool-p5/dual-field/sample-field-resources.mjs
+            tools/serverpool-p5/dual-field/synthetic-field-students.mjs
+            tools/serverpool-p5/dual-field/CLASS22_FIELD_TOOLS.md
+          retention-days: 14
