@@ -43,7 +43,7 @@
 
 ## P6-C 보드 복구 후보 최신 (2026-12-13)
 - GPT 후보 [candidate/p6-field-ready-ui-20261213](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/p6-field-ready-ui-20261213): boot-scoped full-state 복구 및 미확정 명령 차단 baseline bb61e76, [CI 49078913801](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49078913801) SUCCESS. 운영 manifest 1.66.75, 퍼즐버블 비활성 확인.
-- 후속 [1f44f13](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1f44f13552dea7b5f29bdd82babaf8c8d73cc843): 경기창 닫기/기존 게임 선택 이동 시 QR 폐기, 다시 열 때 fresh current 확인 전 점수·조작 숨김, 이전 창에서 시작된 read/QR 응답 폐기, 이미 보낸 명령은 취소/재전송하지 않음. 중복 subscribe 제거. room-workspace.js/mount/test 및 계약 수정. 회귀 시험 3종 추가, [CI 49079913641](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49079913641) 기록 시 진행 중. HTML 후보이며 실제 native bridge/API/실기기 미검증.
+- 후속 [1f44f13](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1f44f13552dea7b5f29bdd82babaf8c8d73cc843): 경기창 닫기/기존 게임 선택 이동 시 QR 폐기, 다시 열 때 fresh current 확인 전 점수·조작 숨김, 이전 창에서 시작된 read/QR 응답 폐기, 이미 보낸 명령은 취소/재전송하지 않음. 중복 subscribe 제거. room-workspace.js/mount/test 및 계약 수정. 회귀 시험 3종 추가, [CI 49079913641](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49079913641) SUCCESS: Node 전체 회귀 시험, JS 구문 검사, 75 기반 HTML 후보 빌드 및 artifact 업로드 통과. HTML 후보이며 실제 native bridge/API/실기기 미검증.
 - Codex 게임 호스트 후보 최신 조회 d917fcd: TLS 제어 listener/durable receipt 및 예약/TLS/대용량 결과 테스트 커밋 확인, CI 49079724952 진행 중. 실제 서버폰 설치 및 경기 완주 확인되지 않음. Codex 브랜치와 운영판 미변경.
 - 다음: Codex P5/Windows bridge 실제 API 및 페어링·capability 정본 확인 후 UI transport 연결, 첫 전용방 퍼즐버블 Pixel+iPad 실기기 경기 및 전광판/결과 복구 검증. 정상 Supabase 0건, ADB forward 0건, 운영판 유지.
 
