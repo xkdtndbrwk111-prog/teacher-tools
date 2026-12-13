@@ -9,3 +9,4 @@ test('rejects invalid capacity, score, time and malformed final',()=>{for(const 
 test('final projection needs an available acknowledged result',()=>{const r=room();r.phase='results';r.final={hockey:final()};delete r.resultId;assert.throws(()=>project(r));r.resultId='confirmed';r.available=false;assert.throws(()=>project(r));});
 
 test('server result-pending never falls back to stale live score',()=>{const r=room();r.phase='result-pending';assert.equal(project(r).label,'최종 결과 확인 중');assert.deepEqual(project(r).matches,[]);});
+test('locally verified names take precedence, number remains fallback',()=>{const r=room();const p=project(r,{1:'가상 하나',2:'가상 둘'});assert.equal(p.matches[0].students[0].label,'가상 하나');assert.equal(project(r).matches[0].students[0].label,'1번');assert.equal(project(r,{1:'\u0000'}).matches[0].students[0].label,'1번');});

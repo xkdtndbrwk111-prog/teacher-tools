@@ -22,7 +22,7 @@ function project(room,names={}){
    if(!done&&(typeof p.connected!=='boolean'||p.status!==(state==='waiting'||state==='countdown'?'waiting':state==='finished'?'finished':'playing')||((state==='waiting'||state==='countdown')&&p.score!==0)))throw Error('invalid live status');
    if(done&&!Object.hasOwn(outcomes,p.outcome))throw Error('invalid outcome');
    if(done&&m.decision==='pending'&&p.outcome!=='undecided'||done&&m.decision==='final'&&p.outcome==='undecided')throw Error('invalid decision outcome');
-   const label=typeof names[p.number]==='string'&&names[p.number].trim()?names[p.number].trim():p.number+'번';
+   const raw=typeof names[p.number]==='string'?names[p.number].normalize('NFC').trim():'';const label=raw&&raw.length<=64&&!/[\p{C}]/u.test(raw)?raw:p.number+'번';
    return {number:p.number,label,score:p.score,connected:typeof p.connected==='boolean'?p.connected:null,...(done?{outcome:p.outcome}: {})};
   });
   if(done){const [a,b]=students;if(m.decision==='pending')pending++;else if(a.score===b.score?a.outcome!=='draw'||b.outcome!=='draw':a.score>b.score?a.outcome!=='win'||b.outcome!=='loss':a.outcome!=='loss'||b.outcome!=='win')throw Error('outcome mismatch');}
@@ -36,7 +36,7 @@ function render(host,model){
  const header=make('header','hockey-head');header.append(make('h2','','에어하키'),make('span','hockey-kind',model.label));host.append(header);
  if(!model.available){host.append(make('p','hockey-empty',model.label));return;}
  const grid=make('div','hockey-grid');for(const m of model.matches){const card=make('article','hockey-match');card.dataset.state=m.state;const head=make('div','hockey-line');head.append(make('strong','','경기 '+m.slot),make('span','hockey-status',m.label));card.append(head);const players=make('div','hockey-players');
- for(let i=0;i<2;i++){const p=m.students[i],tile=make('div','hockey-player');tile.append(make('span','hockey-name',p?.label??'입장 대기'),make('strong','hockey-score',p?String(p.score):'—'));if(model.final&&p)tile.append(make('span','hockey-outcome',outcomes[p.outcome]));players.append(tile);}card.append(players);const time=m.remainingMs===null?'--:--':String(Math.floor(Math.ceil(m.remainingMs/1000)/60)).padStart(2,'0')+':'+String(Math.ceil(m.remainingMs/1000)%60).padStart(2,'0');card.append(make('div','hockey-time',model.final?'확정 결과':time));grid.append(card);}host.append(grid);
+ for(let i=0;i<2;i++){const p=m.students[i],tile=make('div','hockey-player');const name=make('span','hockey-name'),full=make('span','hockey-name-full',p?.label??'입장 대기'),short=make('span','hockey-name-short',p?p.number+'번':'대기');name.title=p?.label??'입장 대기';name.append(full,short);tile.append(name,make('strong','hockey-score',p?String(p.score):'—'));if(model.final&&p)tile.append(make('span','hockey-outcome',outcomes[p.outcome]));players.append(tile);}card.append(players);const time=m.remainingMs===null?'--:--':String(Math.floor(Math.ceil(m.remainingMs/1000)/60)).padStart(2,'0')+':'+String(Math.ceil(m.remainingMs/1000)%60).padStart(2,'0');card.append(make('div','hockey-time',model.final?'확정 결과':time));grid.append(card);}host.append(grid);
 }
 const api={project,render};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HojaHockeyBoardCandidate=api;
 })(typeof window==='undefined'?globalThis:window);
