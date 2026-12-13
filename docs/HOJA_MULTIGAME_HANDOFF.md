@@ -112,7 +112,11 @@
 
 ## WebView2 child EOF 수정 후보 (2026-12-13)
 - [CI 49091775324](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49091775324)에서 WebView 메시지 전달과 C# child 실행 자체는 확인. child가 stderr 후 EOF, 정상 identity 응답 대신 거부. .NET Framework redirected stdin StreamWriter의 UTF-8 BOM 선행 가능성을 가설로 설정(아직 확정 아님).
-- P5 [0d83392](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0d83392589d5edd113d5e407f3053f3c4c3543ab): 비밀 없는 고정 startup stage code. [5719cc3](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/5719cc326dce0d2b812e5136fd0e0fd0c63e582e): stream 첫 프레임 단일 BOM만 허용, 이중/후속 BOM 거부 회귀. UI [fd61593](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fd6159374055c74a02e8ba55f7e0fc84bafb85d2): 해당 broker pin 및 고정 stderr stage만 출력. 양쪽 신규 CI 확인 전. 실제 Windows 통합·paired LAN/QR·학생별 전광판 및 운영판 미완료. 정식 배포 없음.
+- P5 [0d83392](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0d83392589d5edd113d5e407f3053f3c4c3543ab): 비밀 없는 고정 startup stage code. [5719cc3](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/5719cc326dce0d2b812e5136fd0e0fd0c63e582e): stream 첫 프레임 단일 BOM만 허용, 이중/후속 BOM 거부 회귀. UI [fd61593](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fd6159374055c74a02e8ba55f7e0fc84bafb85d2): 해당 broker pin 및 고정 stderr stage만 출력. P5 CI 49092063791 3/3 PASS, UI CI 49092011203 2/2 PASS(실제 WebView2/Windows broker). 실제 Windows paired 통합·paired LAN/QR·학생별 전광판 및 운영판 미완료. 정식 배포 없음.
+
+## WebView2 통신 회복 및 paired 시험 후보 (2026-12-13)
+- [P5 CI 49092063791](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49092063791) 3/3 SUCCESS, [UI CI 49092011203](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49092011203) 2/2 SUCCESS. Windows 실제 WebView2→broker identity, web pairing 금지, 미페어링 조작 거부 및 비보드 문서 차단 PASS. 단일 BOM 호환 후 기존 EOF 재현 안 됨. 실제 실패 바이트 캡처는 없어 BOM 원인 단정 금지.
+- [e716008](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/e71600838ab8de9861fefbaac82f0a052e5a11e9): 별도 Windows TLS wire fixture(실제 P5/게임 호스트 아님)로 실제 WebView2 bootstrap→native pairing/승인 전 거부→DPAPI→open/setup/invite/ready/start/rejoin 계약 시험 추가. 사설 테스트 IP, 임시 인증서와 무작위 시험 자격 사용, 운영 데이터·자격 없음. fixture의 인원 2명은 시뮬레이션이며 실제 학생 접속/경기 아님. 신규 CI 결과 확인 전. 실제 P5/게임 호스트 별도 Linux 통합 PASS와 혼동 금지. 실제 호자보드 launcher 장착, 명부/학생별 전광판, QR scan, 실기기 미완료. 운영판 유지.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
