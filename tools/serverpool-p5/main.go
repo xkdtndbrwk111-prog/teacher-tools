@@ -110,6 +110,7 @@ func run() error {
 	defer ln.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	m.startHeartbeat(ctx,5*time.Second)
 	if *displayConfig != "" {
 		d, err := openDisplay(m, *displayConfig)
 		if err != nil { return err }

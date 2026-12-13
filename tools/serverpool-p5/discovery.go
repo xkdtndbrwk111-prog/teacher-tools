@@ -98,18 +98,25 @@ func (m *Main) discover(id, addr string) error {
 	if e != nil || !hmac.Equal(got, expectedProof(ch, secret)) {
 		return errors.New("proof rejected")
 	}
-	identityBytes, _ := json.Marshal(ident)
-	fingerprint := sha256.Sum256(identityBytes)
-	epoch := hex.EncodeToString(fingerprint[:])
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	old, exists := m.sessions[id]
-	wasLive := m.liveLocked(id)
-	m.sessions[id] = Session{ID: id, Boot: ident.Boot, Endpoint: addr, Epoch: epoch, Seen: m.now().UnixMilli()}
-	if !exists || !wasLive || old.Epoch != epoch {
-		// Renewed identity is not evidence of a fresh scoreboard. Keep sequence guard.
-		for rid,r := range m.data.Rooms { if r.Server==id { delete(m.scores,rid) } }
-		m.revision++
+	identityBytes,_:=json.Marshal(ident);fingerprint:=sha256.Sum256(identityBytes);epoch:=hex.EncodeToString(fingerprint[:])
+	m.mu.Lock();defer m.mu.Unlock()
+	if m.storageFault{return errors.New("storage fault; restart required")}
+	old,exists:=m.sessions[id];wasLive:=m.liveLocked(id)
+	changed:=!exists||old.Boot!=ident.Boot||old.Endpoint!=addr||old.Epoch!=epoch
+	if changed {
+		d:=cloneState(m.data);d.ServerStates[id]=ServerState{ID:id,Boot:ident.Boot,Endpoint:addr,Epoch:epoch}
+		for rid,r:=range d.Rooms {
+			if r.Server==id&&!r.Complete&&r.ServerEpoch!=epoch {r.Quarantined=true;r.QuarantineReason="server-boot-changed";d.Rooms[rid]=r}
+			if r.Server==id&&r.Game==boundGame&&r.Complete {
+				acked:=false;for _,res:=range d.Results{if res.Room==rid&&res.Acked{acked=true;break}}
+				if !acked {r.Quarantined=true;r.QuarantineReason="result-awaiting-ack";d.Rooms[rid]=r}
+			}
+		}
+		if e:=m.commitLocked(d);e!=nil{return e}
+	} else if !wasLive {if e:=m.advanceRevisionLocked();e!=nil{return e}}
+	m.sessions[id]=Session{ID:id,Boot:ident.Boot,Endpoint:addr,Epoch:epoch,Seen:m.now().UnixMilli()}
+	if !exists||!wasLive||old.Epoch!=epoch {
+		for rid:=range m.scores {if r,ok:=m.data.Rooms[rid];ok&&r.Server==id{delete(m.scores,rid)}}
 	}
 	return nil
 }
