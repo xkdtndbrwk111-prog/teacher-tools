@@ -27,3 +27,62 @@ r=await t.open(a,{...c,mode:"team"});await t.fill(a,r.id,21);await t.ready(a,r.i
 r=await t.open(a,c);await t.fill(a,r.id,8);await t.ready(a,r.id);await t.start(a,r.id);await t.step(a,r.id);r=await t.end(a,r.id);assert.equal(r.ranks.length,8);assert.equal(r.ranks[0].rank,1);assert.equal(r.ranks.every((x,i)=>!i||x.score<=r.ranks[i-1].score),true);
 console.log("ROOM_WORKSPACE_PASS: config, privacy, authority, QR scope, lifecycle, team balance 2–149, rematch and result ranks");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+const test=require("node:test");
+const BOOT_A="a".repeat(48),BOOT_B="b".repeat(48);
+const board={id:"board-1",classId:"class-1",label:"시험 학급"};
+const sampleRoom=(phase="playing",revision=11)=>({id:"room-1",revision,round:1,phase,hostBoardId:board.id,hostLabel:board.label,scope:"private",game:"puzzle-bubble",mode:"individual",format:"normal",rounds:1,durationSec:90,expected:2,remainingSec:40,canStart:phase==="waiting",canClose:false,canEnd:false,canRematch:false,classes:[{id:board.classId,label:board.label,ready:true,players:[{id:"seat-1",number:1,name:"시험학생",status:phase==="waiting"?"waiting":"alive",score:42,connected:true},{id:"seat-2",number:2,status:"out",score:8,connected:true}]}]});
+const state=(boot,rev,room=sampleRoom("playing",rev),controlReady=true)=>({kind:"room-workspace-state",p5Boot:boot,revision:rev,room,rooms:[],controlReady});
+test("boot fence accepts authenticated full restart baseline and rejects old boot, rollback, conflicting phase",()=>{
+ const f=W.createStateFence(),a=state(BOOT_A,11),b=state(BOOT_B,6);
+ assert.equal(f.accept(a),a);
+ assert.throws(()=>f.accept(state(BOOT_A,10)));
+ assert.throws(()=>f.accept(state(BOOT_A,11,sampleRoom("waiting",11))));
+ assert.equal(f.accept(b),b);
+ assert.throws(()=>f.accept(state(BOOT_A,99)));
+ assert.throws(()=>f.accept(state(BOOT_B,7,sampleRoom("waiting",7))));
+ assert.throws(()=>f.accept({...b,controlReady:undefined}));
+ assert.throws(()=>f.accept({...b,room:{id:"bad"}}));
+ assert.equal(f.current,b);
+ const absent=state(BOOT_B,8,null);assert.equal(f.accept(absent),absent);
+ assert.throws(()=>f.accept(state(BOOT_B,7)));
+});
+test("bounded read deadline rejects and clears timers",async()=>{assert.equal(await W.withDeadline(Promise.resolve(7),100),7);await assert.rejects(W.withDeadline(new Promise(()=>{}),10),/시간 초과/);});
+function fakeDOM(){
+ class E{constructor(tag,doc){this.tagName=tag;this.ownerDocument=doc;this.children=[];this.attributes={};this.textContent="";this.className="";this.classList={add:()=>{}};}append(e){this.children.push(e);}replaceChildren(){this.children=[];}setAttribute(k,v){this.attributes[k]=v;}closest(){return null;}querySelector(q){if(q==="[data-rw-open]")return walk(this).find(e=>Object.hasOwn(e.attributes,"data-rw-open"));return null;}}
+ const doc={createElement(t){return new E(t,doc)},addEventListener(){},removeEventListener(){}};
+ const walk=e=>[e,...e.children.flatMap(walk)];
+ const el=new E("root",doc);
+ return {el,read:()=>walk(el).map(x=>x.textContent).join(" "),button:name=>walk(el).find(x=>x.tagName==="button"&&x.textContent===name)};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test("mounted board restores same room on P5 restart; old boot hides stale scores and QR",async()=>{
+ const d=fakeDOM();let next=state(BOOT_A,11);let reads=0;
+ const api={async current(){reads++;return next},supports:()=>true,async invitation(){return {roomId:"room-1",classId:board.classId,p5Boot:BOOT_A,url:"http://192.168.1.20:8000/#entry=test"}}};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();assert.match(d.read(),/경기 전광판/);assert.match(d.read(),/42점/);
+ next=state(BOOT_B,6);await ctrl.refresh();assert.match(d.read(),/42점/);
+ next=state(BOOT_A,100);await ctrl.refresh();assert.doesNotMatch(d.read(),/42점/);assert.equal(d.button("접속 QR"),undefined);
+ next=state(BOOT_B,7);await ctrl.refresh();assert.match(d.read(),/42점/);
+ next=state(BOOT_B,8,{...sampleRoom("results",8),resultPending:true,winner:{label:"시험학생"}});await ctrl.refresh();assert.doesNotMatch(d.read(),/시험학생 승리|42점/);assert.match(d.read(),/최종 결과 확인 중/);
+ next=state(BOOT_B,9,{...sampleRoom("results",9),resultPending:false,resultId:"test-final",winner:{label:"시험학생"}});await ctrl.refresh();assert.match(d.read(),/시험학생 승리/);assert.match(d.read(),/42점/);assert.ok(reads>=6);
+ }finally{ctrl.dispose();}
+});
+test("mounted board never adopts mutation response; uncertain command locks until verified current",async()=>{
+ const d=fakeDOM();let next=state(BOOT_A,1,sampleRoom("waiting",1)),starts=0;
+ const api={async current(){return next},supports:()=>true,async start(){starts++;next=state(BOOT_A,2,sampleRoom("waiting",2),false);throw Error("uncertain");}};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();const start=d.button("경기 시작");assert.ok(start&&!start.disabled);await start.onclick();await tick();assert.equal(starts,1);assert.equal(d.button("경기 시작"),undefined);assert.match(d.read(),/이전 명령 처리 상태/);
+ next=state(BOOT_A,3,sampleRoom("playing",3));await ctrl.refresh();assert.match(d.read(),/경기 전광판/);assert.equal(starts,1);
+ }finally{ctrl.dispose();}
+});
+test("mounted setup stays responsive, rechecks runtime capability and restores current room",async()=>{
+ const d=fakeDOM();let next=state(BOOT_A,1,null),supported=true,opens=0;
+ const api={async current(){return next},supports:()=>supported,async open(){opens++;next=state(BOOT_A,3,sampleRoom("waiting",3));return {id:"wrong",phase:"playing"};}};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();d.button("방 만들기").onclick();assert.equal(d.button("경기 개설").disabled,false);
+ supported=false;await ctrl.refresh();assert.equal(d.button("경기 개설").disabled,true);
+ supported=true;next=state(BOOT_A,2,null);await ctrl.refresh();assert.equal(d.button("경기 개설").disabled,false);
+ d.button("경기 개설").onclick();await tick();await tick();assert.equal(opens,1);assert.match(d.read(),/입장 대기실/);assert.doesNotMatch(d.read(),/경기 전광판/);
+ }finally{ctrl.dispose();}
+});
