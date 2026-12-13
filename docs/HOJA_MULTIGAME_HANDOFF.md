@@ -177,6 +177,12 @@
 - 에어하키는 기존 충돌/반사 일부 규칙 이외에 완전한 권위 물리/필살기/아이템/결과 엔진 필요. 호자1.5는 기존 LIVE 엔진·문제은행 연동 별도 유지. 공개방·팀전 및 실제 20/30/60인 성능 미확인.
 - 운영 1.66.75, 기존 Codex 브랜치 및 현장 artifact 불변. 배포/자동 업데이트 없음.
 
+## 2026-12-13 — 무한의 계단 Native/보드 후보 연결
+- 기존 무한의 계단 P5 `ee48eac` [49103127831](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49103127831) 3/3 SUCCESS 확인.
+- [1476706](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/147670671a0a4d0067963c02deb57c9672eb0ccc) (candidate/p6-extra-games-p5-20261213): native client/intent journal/broker의 게임별 검증, 무한의 계단 전용 개인전 2~30명/40초, 기존 퍼즐버블 open args 호환, 층수/동순위 검증 및 회귀 시험 추가. [CI 49106381876](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49106381876) 확인 당시 진행 중.
+- [9136855](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/91368555c9c9e187db1bc94ac7cbaa658d7dc58e) (candidate/p6-stairs-board-20261213, Windows 기준 84708d0): WebView 명령 allowlist, JS adapter, 40초 고정 개설·층수/최종 순위 UI 및 검증 시험 추가. [CI 49106470993](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49106470993) 확인 당시 진행 중. 이 UI CI의 기존 실제 호스트/패키지 pin은 퍼즐버블 기준이므로 무한의 계단 전체 E2E 증거 아님.
+- 다음: 양쪽 CI 최종 확인 및 오류 수정, 새 P5/native+game pin으로 별도 무한의 계단 실제 Windows E2E(개설/QR/입력/층수/결과/재접속), 원본 학생 그래픽·음향/HUD. 붕어빵·댄스 P5 협동 결과 연결 후속. 클로드는 별도 에어하키 분석, Codex 현장 시험 중단 유지. 운영판/현장 키트/다른 작업 브랜치 미변경.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
