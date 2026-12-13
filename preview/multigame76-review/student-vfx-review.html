@@ -2024,7 +2024,11 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     item: ["retro"],
     zap: ["laserS"],
     boom: ["crunch"],
-    low: ["low"]
+    low: ["low"],
+    beamCharge: ["force0"],
+    beamLaunch: ["laserS"],
+    beamImpact: ["hit0","hit1","hit2"],
+    beamSupport: ["force1"]
   };
   var BGM_POOLS = { action: ["battle", "menu"], calm: ["think", "menu"], bright: ["menu", "battle"] };
 
@@ -4807,7 +4811,13 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     const src=a===self?document.querySelector('.bubble-match-canvas'):find(a);
     const dest=b===self?document.querySelector('.review-pending-icons'):find(b);
     if(!src||!dest)return;
-    sound(kind==='support'?'shield':a===self?'shot':'hit',.65);
+    const beamSupport=kind==="support",beamOwn=a===self;
+    const beamVolume=beamOwn?1:.65;
+    const beamCue=phase=>{
+      if(phase===0){if(beamOwn||beamSupport)sound("beamCharge",.24*beamVolume,1.4);}
+      else if(phase===1)sound(beamSupport?"beamSupport":"beamLaunch",.72*beamVolume,beamSupport?1.28:.72);
+      else if(phase===2)sound(beamSupport?"soft":"beamImpact",.44*beamVolume,beamSupport?1.3:.82);
+    };
     const A=src.getBoundingClientRect(),B=dest.getBoundingClientRect();
     let x=A.x+A.width/2,y=A.y+A.height/2,X=B.x+B.width/2,Y=B.y+B.height/2;
     let gather=[];
@@ -4818,13 +4828,14 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       else if(rows.length){const R=rows.at(-1).getBoundingClientRect();X=Math.max(B.left+8,Math.min(B.right-8,R.right+12));}
       else X=B.left+Math.min(18,B.width/2);
     }
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){dest.animate([{filter:'brightness(1.5)'},{filter:'brightness(1)'}],{duration:150});return;}
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){beamCue(1);dest.animate([{filter:'brightness(1.5)'},{filter:'brightness(1)'}],{duration:150});return;}
     const c=document.createElement('canvas'),w=innerWidth,h=innerHeight;
     const surface=window.HojaRenderSurface.plan(w,h,devicePixelRatio,{maxDpr:2,maxPixels:2000000,maxDimension:2560});
     if(!surface)return;
     c.width=surface.width;c.height=surface.height;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:2100;pointer-events:none';document.body.append(c);
     const g=c.getContext('2d');g.setTransform(c.width/w,0,0,c.height/h,0,0);
     const t0=performance.now()+delay,charge=160,flight=420,impact=190;
+    let lastCue=-1;
     const dx=X-x,dy=Y-y,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;
     const lift=Math.min(115,Math.max(28,L*.22));
     const point=u=>[x+dx*u,y+dy*u-lift*Math.sin(Math.PI*Math.pow(u,.74))];
@@ -4833,6 +4844,8 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if(!document.querySelector('.bubble-match-canvas')){c.remove();return;}
       const t=now-t0;g.clearRect(0,0,w,h);
       if(t<0){requestAnimationFrame(frame);return;}
+      const cue=t<charge?0:t<charge+flight?1:t<charge+flight+impact?2:3;
+      if(cue!==lastCue){lastCue=cue;if(cue<3)beamCue(cue);}
       if(t<charge){
         const u=t/charge;
         for(const P of gather){const k=u*u;glow(P[0]+(x-P[0])*k,P[1]+(y-P[1])*k,2+u*2,.85);}
