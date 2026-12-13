@@ -183,6 +183,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Apply pinned Windows CI-only portability adapter
+        shell: pwsh
+        run: |
+          python tools/multigame76/prepare_windows_ci_hosts.py p5-source game-source
+          if($LASTEXITCODE -ne 0){throw 'CI adapter'}
       - name: Build actual host engine and embedded client
         shell: pwsh
         working-directory: game-source
@@ -200,12 +205,12 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'mod tidy'}
           go mod verify
           if($LASTEXITCODE -ne 0){throw 'mod verify'}
-          go build -trimpath -o "$env:RUNNER_TEMP/hoja-real-game.exe" .
+          go build -tags hoja_ci_windows -trimpath -o "$env:RUNNER_TEMP/hoja-real-game.exe" .
           if($LASTEXITCODE -ne 0){throw 'game Windows build'}
       - shell: pwsh
         working-directory: p5-source/tools/serverpool-p5
         run: |
-          go build -trimpath -o "$env:RUNNER_TEMP/hoja-real-p5.exe" .
+          go build -tags hoja_ci_windows -trimpath -o "$env:RUNNER_TEMP/hoja-real-p5.exe" .
           if($LASTEXITCODE -ne 0){throw 'P5 Windows build'}
       - name: Actual Windows UI through actual P5 and actual game host (synthetic students)
         shell: pwsh
