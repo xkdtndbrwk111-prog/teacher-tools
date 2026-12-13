@@ -74,7 +74,9 @@ jobs:
           git -C game-source rev-parse HEAD > "$d/GAME_SOURCE_COMMIT"
           printf '%s\n' 'TEST ONLY: isolated Android shell binaries, not APKs or a release. No credentials included.' > "$d/NOT-RELEASE.txt"
           (cd "$d" && sha256sum p5-android-arm64 game-android-arm64 P5_SOURCE_COMMIT GAME_SOURCE_COMMIT NOT-RELEASE.txt > SHA256SUMS)
+          (cd tools/serverpool-p5 && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/field-admin-android-arm64" ./cmd/fieldadmin)
           cp tools/serverpool-p5/FIELD_LAN_TEST_PLAN.md "$d/"
+          (cd "$d" && sha256sum field-admin-android-arm64 FIELD_LAN_TEST_PLAN.md >> SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: hoja-p5-game-android-pair-NOT-RELEASE
