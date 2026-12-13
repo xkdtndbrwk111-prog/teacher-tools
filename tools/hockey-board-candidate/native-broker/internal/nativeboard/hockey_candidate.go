@@ -36,6 +36,7 @@ type HockeyFinal struct {
 
 func validateHockeyRoom(r *SafeRoom, control bool) error {
 	bad := func() error { return errors.New("invalid hockey projection") }
+ nums:=make([]int,r.Seats);for i:=range nums{nums[i]=i+1};if r.Roster!=nil{if !validRoomRoster(r.Roster,r.Seats){return bad()};for i,p:=range r.Roster.Students{nums[i]=p.Number}}
 	if r.Phase != "waiting" || !r.Available || !control || r.Joined == nil || r.Connected == nil || *r.Joined != r.Seats || *r.Connected != r.Seats || !r.Classes[0].Ready {
 		r.CanStart = false
 	}
@@ -80,7 +81,7 @@ func validateHockeyRoom(r *SafeRoom, control bool) error {
 			}
 			last := 0
 			for _, p := range m.Students {
-				if p.Number <= last || (p.Number != 2*i+1 && p.Number != 2*i+2) || p.Score == nil || *p.Score < 0 || *p.Score > 5 || p.Connected == nil || p.Status != status || status == "waiting" && *p.Score != 0 || idx >= len(r.LiveStudents) {
+				if p.Number <= last || (p.Number != nums[2*i] && p.Number != nums[2*i+1]) || p.Score == nil || *p.Score < 0 || *p.Score > 5 || p.Connected == nil || p.Status != status || status == "waiting" && *p.Score != 0 || idx >= len(r.LiveStudents) {
 					return bad()
 				}
 				q := r.LiveStudents[idx]
@@ -124,7 +125,7 @@ func validateHockeyRoom(r *SafeRoom, control bool) error {
 				return bad()
 			}
 			for j, p := range m.Students {
-				if p.Number != 2*i+j+1 || p.Score == nil || *p.Score < 0 || *p.Score > 5 || !validHockeyCharacter(p.Character) || f.Students[2*i+j].Number != p.Number || f.Students[2*i+j].Score == nil || *f.Students[2*i+j].Score != *p.Score || f.Students[2*i+j].Status != p.Outcome || f.Students[2*i+j].Rank != nil {
+				if p.Number != nums[2*i+j] || p.Score == nil || *p.Score < 0 || *p.Score > 5 || !validHockeyCharacter(p.Character) || f.Students[2*i+j].Number != p.Number || f.Students[2*i+j].Score == nil || *f.Students[2*i+j].Score != *p.Score || f.Students[2*i+j].Status != p.Outcome || f.Students[2*i+j].Rank != nil {
 					return bad()
 				}
 				if m.Decision == "pending" && p.Outcome != "undecided" || m.Decision == "final" && p.Outcome != "win" && p.Outcome != "loss" && p.Outcome != "draw" {

@@ -19,6 +19,7 @@ import (
  "strconv"
  "strings"
  "time"
+ "unicode/utf8"
 )
 type Credential struct {
  Endpoint string `json:"endpoint"`
@@ -60,14 +61,14 @@ type HTTPError struct{Status int}
 func(e HTTPError)Error()string{return "P5 HTTP "+strconv.Itoa(e.Status)}
 func(c *Client)call(ctx context.Context,path string,body any,auth bool,out any)error{
  method:="GET";var data []byte;var e error
- if body!=nil{method="POST";data,e=json.Marshal(body);if e!=nil||len(data)>4096{return errors.New("invalid request body")}}
+ if body!=nil{method="POST";data,e=json.Marshal(body);limit:=4096;if path=="rooms/open"{limit=49152};if e!=nil||len(data)>limit{return errors.New("invalid request body")}}
  q,e:=http.NewRequestWithContext(ctx,method,"https://"+c.credential.Endpoint+"/board/v1/"+path,bytes.NewReader(data));if e!=nil{return errors.New("invalid request")}
  if body!=nil{q.Header.Set("Content-Type","application/json")}
  if boot,ok:=ctx.Value(bootContextKey{}).(string);ok{if !hexN(boot,48){return errors.New("invalid boot fence")};q.Header.Set("X-Hoja-P5-Boot",boot)}
  if auth{if !hexN(c.credential.Token,64){return errors.New("board is not paired")};q.Header.Set("Authorization","Bearer "+c.credential.Token);q.Header.Set("X-Hoja-Board-ID",c.credential.BoardID)}
  r,e:=c.http.Do(q);if e!=nil{return errors.New("P5 connection failed")};defer r.Body.Close()
  if r.StatusCode!=200{return HTTPError{r.StatusCode}}
- raw,e:=io.ReadAll(io.LimitReader(r.Body,131073));if e!=nil||len(raw)>131072{return errors.New("invalid P5 response size")}
+ raw,e:=io.ReadAll(io.LimitReader(r.Body,131073));if e!=nil||len(raw)>131072||!utf8.Valid(raw){return errors.New("invalid P5 response size or encoding")}
  d:=json.NewDecoder(bytes.NewReader(raw));if d.Decode(out)!=nil||d.Decode(new(any))!=io.EOF{return errors.New("invalid P5 response")};return nil
 }
 type PairRequest struct{RequestID string `json:"requestId"`;Claim string `json:"claim"`}
@@ -104,7 +105,7 @@ func(c *Client)Current(ctx context.Context)(Current,error){
  if e==nil&&(v.Kind!="board-current-v1"||!hexN(v.P5Boot,48)||v.Revision==0||v.Revision>9007199254740991||v.ExpectedRevision==0||v.ExpectedRevision>9007199254740991||len(v.Room)==0||v.Rooms==nil||v.Pending==nil){e=errors.New("invalid current envelope")}
  return v,e
 }
-type Open struct{CommandID string `json:"commandId"`;ExpectedRevision uint64 `json:"expectedRevision"`;Game string `json:"game"`;Mode string `json:"mode"`;Scope string `json:"scope"`;Seats int `json:"seats"`;DurationMS int `json:"durationMs"`}
+type Open struct{CommandID string `json:"commandId"`;ExpectedRevision uint64 `json:"expectedRevision"`;Game string `json:"game"`;Mode string `json:"mode"`;Scope string `json:"scope"`;Seats int `json:"seats"`;DurationMS int `json:"durationMs"`;Roster *RoomRoster `json:"roster,omitempty"`}
 type Command struct{CommandID string `json:"commandId"`;ExpectedRevision uint64 `json:"expectedRevision"`;RoomID string `json:"roomId"`}
 type Receipt struct{RoomID string `json:"roomId"`;CommandID string `json:"commandId"`;Action string `json:"action,omitempty"`}
 // Candidate games use explicit rules; never infer eligibility from the UI.
@@ -121,6 +122,7 @@ func validOpenGame(game string,seats,duration int)bool{
 func(c *Client)Open(ctx context.Context,q Open)(Receipt,error){
  var v Receipt
  if !hexN(q.CommandID,48)||q.ExpectedRevision==0||!validOpenGame(q.Game,q.Seats,q.DurationMS)||q.Mode!="individual"||q.Scope!="private"{return v,errors.New("unsupported open")}
+ if q.Roster!=nil{if (q.Game!="puzzle-bubble"&&q.Game!="air-hockey")||q.Roster.ClassID!=c.credential.ClassID||!validRoomRoster(q.Roster,q.Seats){return v,errors.New("invalid linked roster")}}
  e:=c.call(ctx,"rooms/open",q,true,&v);if e==nil&&(!hexN(v.RoomID,48)||v.CommandID!=q.CommandID||v.Action!=""){e=errors.New("receipt mismatch")};return v,e
 }
 func(c *Client)Command(ctx context.Context,action string,q Command)(Receipt,error){

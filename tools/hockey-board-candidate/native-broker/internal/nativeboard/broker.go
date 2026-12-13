@@ -10,6 +10,7 @@ import (
  "os"
  "path/filepath"
  "time"
+ "unicode/utf8"
 )
 
 // Broker is a private-pipe child of the trusted Windows host, not a web server.
@@ -99,6 +100,7 @@ type SafeRoom struct{
  RemainingMS *int `json:"remainingMs"`
  SharedMetrics map[string]*int `json:"sharedMetrics,omitempty"`
  Final *SafeFinal `json:"final"`
+ Roster *RoomRoster `json:"roster,omitempty"`
 }
 type SafeState struct{
  Kind string `json:"kind"`
@@ -121,6 +123,7 @@ func safeState(s State,c Credential)(SafeState,error){
  if bytes.Equal(bytes.TrimSpace(v.Room),[]byte("null")){return out,nil}
  var room SafeRoom;if json.Unmarshal(v.Room,&room)!=nil||!hexN(room.RoomID,48)||room.HostBoardID!=c.BoardID||room.Scope!="private"||!validOpenGame(room.Game,room.Seats,room.DurationMS)||room.Mode!="individual"||len(room.Classes)!=1{return SafeState{},errors.New("room scope invalid")}
  cl:=room.Classes[0];if cl.BoardID!=c.BoardID||cl.ClassID!=c.ClassID||cl.ClassLabel!=c.ClassLabel||cl.Seats!=room.Seats{return SafeState{},errors.New("class scope invalid")}
+ if room.Roster!=nil{if (room.Game!="puzzle-bubble"&&room.Game!="air-hockey")||room.Roster.ClassID!=c.ClassID||!validRoomRoster(room.Roster,room.Seats){return SafeState{},errors.New("invalid roster binding")};if !room.Available||room.Phase=="reserved"||room.Phase=="result-pending"||room.Phase=="unavailable"{return SafeState{},errors.New("roster without verified room")}}
  switch room.Phase{case "reserved","waiting","countdown","playing","result-pending","results","unavailable":default:return SafeState{},errors.New("unknown room phase")}
  if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
  if room.Phase=="results"{if room.ResultID==""{return SafeState{},errors.New("result unavailable")}}else if room.ResultID!=""{return SafeState{},errors.New("unexpected result ID")}
@@ -131,7 +134,7 @@ func safeState(s State,c Credential)(SafeState,error){
  if room.LiveStudents!=nil{
   if room.Joined==nil||room.Connected==nil||len(room.LiveStudents)!=*room.Joined||(room.Phase!="waiting"&&room.Phase!="countdown"&&room.Phase!="playing"){return SafeState{},errors.New("invalid live students")}
   last,connected,total:=0,0,0
-  for _,p:=range room.LiveStudents{if p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-total{return SafeState{},errors.New("invalid live student")};last=p.Number;total+=p.Score;if p.Connected{connected++}
+  for _,p:=range room.LiveStudents{if !rosterContains(room.Roster,p.Number)||p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-total{return SafeState{},errors.New("invalid live student")};last=p.Number;total+=p.Score;if p.Connected{connected++}
    if coop{
     expected:="waiting";if room.Phase=="playing"{expected="cooperating"};if p.Number>room.Seats||p.Score!=0||p.Status!=expected{return SafeState{},errors.New("invalid cooperative student")}
    }else if room.Game=="infinite-stairs"{
@@ -153,7 +156,7 @@ func safeState(s State,c Credential)(SafeState,error){
    for _,p:=range f.Students{if p.Number<=last||p.Number>room.Seats||p.Status!="finished"||p.Score==nil||*p.Score<0||*p.Score>2000||p.Rank==nil{return SafeState{},errors.New("invalid race row")};last=p.Number}
    for _,p:=range f.Students{rank:=1;for _,other:=range f.Students{if *other.Score>*p.Score{rank++}};if *p.Rank!=rank{return SafeState{},errors.New("invalid race rank")}}
   }else{
-  for _,p:=range f.Students{if p.Number<=last||p.Number>150||p.Score!=nil&&(*p.Score<0||*p.Score>1000000000)||p.Status!="alive"&&p.Status!="out"||p.Rank!=nil{return SafeState{},errors.New("invalid final row")};last=p.Number;if p.Status=="alive"{alive++};if f.WinnerNumber!=nil&&*f.WinnerNumber==p.Number&&p.Status=="alive"{winner=true}}
+  for _,p:=range f.Students{if !rosterContains(room.Roster,p.Number)||p.Number<=last||p.Number>150||p.Score!=nil&&(*p.Score<0||*p.Score>1000000000)||p.Status!="alive"&&p.Status!="out"||p.Rank!=nil{return SafeState{},errors.New("invalid final row")};last=p.Number;if p.Status=="alive"{alive++};if f.WinnerNumber!=nil&&*f.WinnerNumber==p.Number&&p.Status=="alive"{winner=true}}
   switch f.Reason{case "last-player":if !winner||alive!=1{return SafeState{},errors.New("invalid winner")};case "all-eliminated":if f.WinnerNumber!=nil||alive!=0{return SafeState{},errors.New("invalid outcome")};case "time-limit":if f.WinnerNumber!=nil{return SafeState{},errors.New("invalid outcome")};default:return SafeState{},errors.New("invalid result reason")}
   }
  }
@@ -169,6 +172,11 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
  case "current","retry","recover":
   var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")}
   if q.Op=="current"{s,e=b.manager.Refresh(ctx)}else if q.Op=="recover"{s,e=b.manager.Recover(ctx)}else{s,e=b.manager.Retry(ctx)}
+ case "open-linked":
+  var a struct{Game string `json:"game"`;Seats int `json:"seats"`;DurationMS int `json:"durationMs"`;Roster json.RawMessage `json:"roster"`}
+  if !strictObject(q.Args,[]string{"game","seats","durationMs","roster"},&a){return nil,errors.New("invalid arguments")}
+  roster,e:=decodeRoomRoster(a.Roster,a.Seats);if e!=nil||roster.ClassID!=b.credential.ClassID{return nil,errors.New("invalid roster scope")}
+  s,e=b.manager.OpenLinkedGameRoom(ctx,a.Game,a.Seats,a.DurationMS,roster);if e!=nil{return nil,e}
  case "open":
   var a struct{Game string `json:"game"`;Seats int `json:"seats"`;DurationMS int `json:"durationMs"`}
   if !strictObject(q.Args,[]string{"game","seats","durationMs"},&a){
@@ -189,14 +197,14 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
 }
 // No requests are logged. Only the sanitized response is written to the pipe.
 func(b *Broker)Serve(in io.Reader,out io.Writer)error{
- sc:=bufio.NewScanner(in);sc.Buffer(make([]byte,4096),8192);enc:=json.NewEncoder(out);last:=uint64(0)
+ sc:=bufio.NewScanner(in);sc.Buffer(make([]byte,4096),65536);enc:=json.NewEncoder(out);last:=uint64(0)
  for sc.Scan(){
   var q pipeRequest
   // Legacy .NET Framework Process.StandardInput may emit a UTF-8 preamble
   // before the first frame even when the caller writes to BaseStream.
   // Only one stream-leading preamble is permitted; later BOMs remain invalid.
   raw:=sc.Bytes();if last==0{raw=bytes.TrimPrefix(raw,[]byte{0xef,0xbb,0xbf})}
-  if !strictObject(raw,[]string{"id","op","args"},&q)||q.ID<=last||q.ID>9007199254740991{return errors.New("invalid pipe frame")}
+  if !utf8.Valid(raw)||!strictObject(raw,[]string{"id","op","args"},&q)||len(raw)>8192&&q.Op!="open-linked"||q.ID<=last||q.ID>9007199254740991{return errors.New("invalid pipe frame")}
   last=q.ID;ctx,cancel:=context.WithTimeout(context.Background(),40*time.Second);v,e:=b.run(ctx,q);cancel()
   res:=pipeResponse{ID:q.ID,OK:e==nil,Data:v}
   if e!=nil{res.Data=nil;res.Error="operation-unavailable"}
