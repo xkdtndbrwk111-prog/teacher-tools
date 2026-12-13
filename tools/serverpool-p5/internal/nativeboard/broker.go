@@ -143,7 +143,11 @@ func(b *Broker)Serve(in io.Reader,out io.Writer)error{
  sc:=bufio.NewScanner(in);sc.Buffer(make([]byte,4096),8192);enc:=json.NewEncoder(out);last:=uint64(0)
  for sc.Scan(){
   var q pipeRequest
-  if !strictObject(sc.Bytes(),[]string{"id","op","args"},&q)||q.ID<=last||q.ID>9007199254740991{return errors.New("invalid pipe frame")}
+  // Legacy .NET Framework Process.StandardInput may emit a UTF-8 preamble
+  // before the first frame even when the caller writes to BaseStream.
+  // Only one stream-leading preamble is permitted; later BOMs remain invalid.
+  raw:=sc.Bytes();if last==0{raw=bytes.TrimPrefix(raw,[]byte{0xef,0xbb,0xbf})}
+  if !strictObject(raw,[]string{"id","op","args"},&q)||q.ID<=last||q.ID>9007199254740991{return errors.New("invalid pipe frame")}
   last=q.ID;ctx,cancel:=context.WithTimeout(context.Background(),40*time.Second);v,e:=b.run(ctx,q);cancel()
   res:=pipeResponse{ID:q.ID,OK:e==nil,Data:v}
   if e!=nil{res.Data=nil;res.Error="operation-unavailable"}

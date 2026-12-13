@@ -14,3 +14,10 @@ func TestSafeStateOnlyProjectsOwnClass(t *testing.T){
  v,e:=safeState(s,c);if e!=nil{t.Fatal(e)};raw,_:=json.Marshal(v);if bytes.Contains(raw,[]byte("hidden"))||bytes.Contains(raw,[]byte("token")){t.Fatal("secret projection")}
  c.ClassID="c2";if _,e=safeState(s,c);e==nil{t.Fatal("wrong class accepted")}
 }
+
+func TestSingleStreamLeadingUTF8Preamble(t *testing.T){
+ b:=&Broker{};var out bytes.Buffer
+ if e:=b.Serve(strings.NewReader("\xef\xbb\xbf{\"id\":1,\"op\":\"identity\",\"args\":{}}\n"),&out);e!=nil{t.Fatal(e)}
+ if !strings.Contains(out.String(),"\"paired\":false"){t.Fatal("identity missing")}
+ for _,raw:=range []string{"\xef\xbb\xbf\xef\xbb\xbf{\"id\":1,\"op\":\"identity\",\"args\":{}}\n","{\"id\":1,\"op\":\"identity\",\"args\":{}}\n\xef\xbb\xbf{\"id\":2,\"op\":\"identity\",\"args\":{}}\n"}{if e:=b.Serve(strings.NewReader(raw),&bytes.Buffer{});e==nil{t.Fatal("unexpected BOM accepted")}}
+}
