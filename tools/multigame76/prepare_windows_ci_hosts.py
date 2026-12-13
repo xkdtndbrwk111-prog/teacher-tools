@@ -8,8 +8,8 @@ import sys, subprocess
 from pathlib import Path
 
 p5, game = map(Path,sys.argv[1:3])
-assert subprocess.check_output(["git","-C",str(p5),"rev-parse","HEAD"],text=True).strip()=="147670671a0a4d0067963c02deb57c9672eb0ccc"
-assert subprocess.check_output(["git","-C",str(game),"rev-parse","HEAD"],text=True).strip()=="f63f3e8665ae6a05eaf2fc48ac255a438f4462a5"
+assert subprocess.check_output(["git","-C",str(p5),"rev-parse","HEAD"],text=True).strip()=="94de67d93da9a783f8cd250651eab05e8af3b775"
+assert subprocess.check_output(["git","-C",str(game),"rev-parse","HEAD"],text=True).strip()=="ceb1a64dc1d3950827fb52455c0ab0945f3608c8"
 def change(path,a,b):
     s=path.read_text(encoding="utf-8")
     assert s.count(a)==1,(str(path),a)

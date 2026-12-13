@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: '147670671a0a4d0067963c02deb57c9672eb0ccc'
+          ref: '94de67d93da9a783f8cd250651eab05e8af3b775'
           path: p5-source
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: '147670671a0a4d0067963c02deb57c9672eb0ccc'
+          ref: '94de67d93da9a783f8cd250651eab05e8af3b775'
           path: p5-source
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -157,7 +157,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [puzzle-bubble, infinite-stairs]
+        include:
+          - {game: puzzle-bubble, seats: 25}
+          - {game: infinite-stairs, seats: 25}
+          - {game: fish-bread, seats: 2}
+          - {game: fish-bread, seats: 4}
+          - {game: dance, seats: 2}
     needs: native-launcher-overlay
     runs-on: windows-2025
     timeout-minutes: 12
@@ -167,13 +172,13 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: '147670671a0a4d0067963c02deb57c9672eb0ccc'
+          ref: '94de67d93da9a783f8cd250651eab05e8af3b775'
           path: p5-source
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: 'f63f3e8665ae6a05eaf2fc48ac255a438f4462a5'
+          ref: 'ceb1a64dc1d3950827fb52455c0ab0945f3608c8'
           path: game-source
           persist-credentials: false
       - uses: actions/download-artifact@v4
@@ -223,6 +228,7 @@ jobs:
           npm install --prefix $deps --no-save --ignore-scripts ws@8.18.3 pngjs@7.0.0 jsqr@1.4.0
           if($LASTEXITCODE -ne 0){throw 'test dependencies'}
           $env:HOJA_TEST_GAME='${{ matrix.game }}'
+          $env:HOJA_TEST_SEATS='${{ matrix.seats }}'
           $env:HOJA_TEST_NODE_MODULES=$deps
           $env:HOJA_GAME=Join-Path $env:RUNNER_TEMP 'hoja-real-game.exe'
           $env:HOJA_P5=Join-Path $env:RUNNER_TEMP 'hoja-real-p5.exe'

@@ -42,7 +42,7 @@ try{
  $owner=@(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 17439 -State Listen)
  if($owner.Count -ne 1 -or $owner[0].OwningProcess -ne $server.Id -or (Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw).Trim() -ne "$($server.Id)"){throw 'Server ownership verification failed'}
  $board=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Launch-Lab.exe') -ArgumentList "--lab-launch $Mode" -WorkingDirectory $root -PassThru
- Ready $board (Join-Path $root 'native-launch.ready') 120
+ Ready $board (Join-Path $root 'native-launch.ready') 240
  if($CiRealHostInfo){$proof=(Get-Content -LiteralPath (Join-Path $root 'multigame-ci-smoke.result') -Raw).Trim();if($proof -cne 'PASS actual Windows dashboard + actual P5 + actual game host + QR-decoded synthetic students + durable final display'){throw 'actual host proof missing'};Write-Host $proof}
  $ready=(Get-Content -LiteralPath (Join-Path $root 'native-launch.ready') -Raw).Trim().Split(' ')
  if($ready.Count -ne 3 -or $ready[0] -ne $Mode -or $ready[1] -ne "$($board.Id)"){throw 'Board ownership verification failed'}
