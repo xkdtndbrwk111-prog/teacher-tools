@@ -1,0 +1,2 @@
+# Alternating 20-seat candidate
+Separate branch from 47c3fe8 and exact game 7c7d37f; no server code changes. Four rounds Bubble/Hockey/Bubble/Hockey, 20 synthetic WebSocket clients each, ten Hockey duels, input ACK for every student, one disconnect and authenticated reconnection each round, fresh roster/QR, old credentials blocked, exclusive physical group, no host restarts, durable result preservation. Linux CI synthetic capacity, not actual phone performance. Existing 2-seat proof and field artifacts unchanged. No real student data.
