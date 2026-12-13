@@ -119,6 +119,7 @@ func (m *Main) handler() http.Handler {
 			return
 		}
 		var e error
+		var output json.RawMessage
 		proof:=bindingProof{Server:q.Server,Boot:q.ServerBoot,Session:q.GameSessionID}
 		switch r.URL.Path {
 		case "/v1/discover":
@@ -137,6 +138,16 @@ func (m *Main) handler() http.Handler {
 			e = m.roster(q.Server, q.ID, q.Students, q.Score, q.Seq,proof)
 		case "/v1/result":
 			e = m.result(q.Server, q.ID, q.ResultID, q.Payload,proof)
+		case "/v1/game/setup":
+			output,e=m.controlSetup(q.ID,q.Payload)
+		case "/v1/game/prepare":
+			output,e=m.controlPrepare(q.ID,q.Payload)
+		case "/v1/game/invitations":
+			output,e=m.controlInvitations(q.ID)
+		case "/v1/game/recover":
+			m.recoverServerResults(q.Server)
+		case "/v1/quarantine/release":
+			e=m.releaseQuarantine(q.ID)
 		case "/v1/command":
 			e = m.enqueue(Command{ID: q.ID, Server: q.Server, Kind: q.Kind})
 		case "/v1/command/ack":
@@ -159,6 +170,7 @@ func (m *Main) handler() http.Handler {
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": e.Error()})
 			return
 		}
+		if len(output)>0 { _,_=w.Write(output);return }
 		_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	})
 }

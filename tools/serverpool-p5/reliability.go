@@ -17,6 +17,12 @@ func (m *Main) heartbeatOnce() {
 	var wg sync.WaitGroup
 	for _,t:=range targets {t:=t;wg.Add(1);go func(){defer wg.Done();_ = m.discover(t.id,t.endpoint)}()}
 	wg.Wait()
+	var recoverWG sync.WaitGroup
+	for _,t:=range targets {
+		if m.cfg.Servers[t.id].ControlEndpoint=="" {continue}
+		t:=t;recoverWG.Add(1);go func(){defer recoverWG.Done();m.recoverServerResults(t.id)}()
+	}
+	recoverWG.Wait()
 }
 func (m *Main) startHeartbeat(ctx context.Context,interval time.Duration) {
 	if interval<time.Second {interval=time.Second}

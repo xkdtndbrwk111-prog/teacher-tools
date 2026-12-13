@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -140,4 +139,3 @@ func controlError(status string)error{return fmt.Errorf("game control action %s"
 func controlSessionID(p json.RawMessage)(string,error){var v struct{SessionID string `json:"sessionId"`};if json.Unmarshal(p,&v)!=nil||!hex48(v.SessionID){return "",errors.New("invalid game control session receipt")};return v.SessionID,nil}
 func controlResultID(session string)string{return session+"-1"}
 func controlNow()time.Time{return time.Now()}
-var _ = strings.TrimSpace
