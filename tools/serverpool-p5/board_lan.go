@@ -54,7 +54,7 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
   if e:=s.m.abandonMissingBoardCommand(id,token,q.P5Boot,q.CommandID);e!=nil{http.Error(w,"command already recorded or unavailable",409);return};boardJSON(w,map[string]any{"ok":true})
  case r.Method=="POST"&&r.URL.Path=="/board/v1/rooms/open":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardOpen
-  if !boardDecode(w,r,[]string{"commandId","expectedRevision","game","mode","scope","seats","durationMs"},&q){http.Error(w,"invalid request",400);return}
+  if !decodeBoardOpen(w,r,&q){http.Error(w,"invalid request",400);return}
   out,e:=s.m.openPrivateBoardRoom(id,token,q);if e!=nil{http.Error(w,"room unavailable or conflict",409);return};boardJSON(w,out)
  case r.Method=="POST"&&(r.URL.Path=="/board/v1/rooms/setup"||r.URL.Path=="/board/v1/rooms/ready"||r.URL.Path=="/board/v1/rooms/start"):
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardRoomCommand

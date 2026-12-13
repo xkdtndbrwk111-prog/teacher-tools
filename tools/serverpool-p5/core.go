@@ -423,6 +423,8 @@ func (m *Main) snapshot() map[string]any {
 	defer m.mu.RUnlock()
 	rooms := make([]Room, 0, len(m.data.Rooms))
 	for _, r := range m.data.Rooms {
+		// Administrative inventory must not serialize room-local student names.
+		if r.BoardRoom!=nil{b:=*r.BoardRoom;b.Roster=nil;r.BoardRoom=&b}
 		r.Score = nil
 		if score, ok := m.scores[r.ID]; ok && m.eligibleLocked(r.Server) {
 			v := score

@@ -22,6 +22,7 @@ type boardCurrentRoom struct{
  SharedMetrics map[string]int `json:"sharedMetrics,omitempty"`
  Final *boardFinal `json:"final"`
  HockeyMatches []hockeyLiveMatch `json:"hockeyMatches,omitempty"`
+ Roster *boardRosterSnapshot `json:"roster,omitempty"`
 }
 func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  m.boardMu.Lock();defer m.boardMu.Unlock()
@@ -69,6 +70,7 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
     if displayOK&&m.eligibleLocked(r.Server){if rows,remaining,ok:=ownLiveStudents(display,r,status);ok{v.LiveStudents=rows;v.RemainingMS=remaining;if r.Game==hockeyGameID{v.HockeyMatches=display.HockeyMatches};if isCoopGame(r.Game){v.SharedMetrics,_=coopMetrics(r.Game,display.Metrics)}}}
    }
   }
+  if r.BoardRoom.Roster!=nil&&v.Available&&((v.Phase=="results"&&v.Final!=nil)||(fresh&&r.Binding!=nil&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest)){v.Roster=r.BoardRoom.Roster}
   room=v
  }
  // Increment only the in-memory per-boot read ordering; mutations use m.revision.

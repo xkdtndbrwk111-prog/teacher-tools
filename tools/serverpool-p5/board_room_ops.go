@@ -60,7 +60,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
  m.mu.Unlock()
  if action=="setup"{
   if r.Binding==nil||!hex48(r.Binding.GameSessionID){
-   setup,_:=json.Marshal(map[string]any{"mode":"individual","classes":[]map[string]any{{"label":r.BoardRoom.Classes[0].ClassLabel,"capacity":r.Seats}},"durationMs":r.BoardRoom.DurationMS,"expected":nil})
+   setup:=boardRoomSetup(r)
    if _,e:=m.controlSetup(r.ID,setup);e!=nil{return nil,e}
   }
  }else{
