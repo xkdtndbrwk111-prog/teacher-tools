@@ -123,3 +123,21 @@ func(c *Client)Invitation(ctx context.Context,room,boot string)(Invitation,error
  if e==nil&&(v.RoomID!=room||v.ClassID!=c.credential.ClassID||v.P5Boot!=boot||!hexN(v.SessionID,48)||!hexN(v.EntryToken,48)||!strings.HasPrefix(v.StudentEndpoint,"http://")||!validEndpoint(strings.TrimPrefix(v.StudentEndpoint,"http://"),false)||v.URL!=v.StudentEndpoint+"/#entry="+v.EntryToken){e=errors.New("invitation scope mismatch")}
  return v,e
 }
+
+type ReceiptState struct{
+ P5Boot string `json:"p5Boot"`
+ CommandID string `json:"commandId"`
+ State string `json:"state"`
+ RoomID string `json:"roomId,omitempty"`
+ Action string `json:"action,omitempty"`
+}
+// A timeout is not failure. Use Current plus ReceiptState before any subsequent
+// mutation; never manufacture a new command ID to retry an uncertain mutation.
+func(c *Client)ReceiptState(ctx context.Context,command string)(ReceiptState,error){
+ var v ReceiptState;if !hexN(command,48){return v,errors.New("invalid command")}
+ e:=c.call(ctx,"receipt",map[string]string{"commandId":command},true,&v)
+ if e!=nil{return v,e}
+ if !hexN(v.P5Boot,48)||v.CommandID!=command{return v,errors.New("receipt scope mismatch")}
+ switch v.State{case "missing":if v.RoomID!=""||v.Action!=""{return v,errors.New("invalid missing receipt")};case "pending","committed":if !hexN(v.RoomID,48){return v,errors.New("invalid receipt room")};switch v.Action{case "open","setup","ready","start":default:return v,errors.New("invalid receipt action")};default:return v,errors.New("invalid receipt state")}
+ return v,nil
+}

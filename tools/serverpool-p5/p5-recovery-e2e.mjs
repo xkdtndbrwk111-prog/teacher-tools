@@ -51,7 +51,7 @@ try{
  await must(()=>p5('board/pair/approve',{requestId:claim.requestId,boardId:boardID,classId:'class-1'}));
  const binding=await must(()=>board('pair/claim',claim,false));boardToken=binding.token;
  const rooms=await must(()=>board('rooms'));const open={commandId:token(),expectedRevision:rooms.revision,game:'puzzle-bubble',mode:'individual',scope:'private',seats:2,durationMs:30000};
- id=(await must(()=>board('rooms/open',open))).roomId;assert.ok(id);assert.equal((await must(()=>board('rooms/open',open))).roomId,id);
+ id=(await must(()=>board('rooms/open',open))).roomId;assert.ok(id);assert.equal((await must(()=>board('rooms/open',open))).roomId,id);const openedReceipt=await must(()=>board('receipt',{commandId:open.commandId}));assert.equal(openedReceipt.state,'committed');assert.equal(openedReceipt.roomId,id);assert.equal(openedReceipt.action,'open');assert.equal((await must(()=>board('receipt',{commandId:token()}))).state,'missing');
  assert.equal((await must(()=>board('rooms'))).rooms.length,1);
  console.log('PASS real private-IP board TLS pairing and durable board room reservation');
  for(const offset of [-1000,1000])assert.equal(await skew(first,offset),200);
@@ -64,12 +64,12 @@ try{
  const ready=await makeCommand();await must(()=>board('rooms/ready',ready));assert.equal((await board('rooms/start',await makeCommand())).status,409);
  for(let n=1;n<=2;n++)connect(await must(()=>req(student,'/api/join',null,{entryToken:inv.entryToken,number:n,name:n===1?'가':'나'})));
  await until(()=>peers.every(x=>x.view&&!x.closed));
- const start=await makeCommand();await must(()=>board('rooms/start',start));assert.equal((await must(()=>board('rooms/start',start))).roomId,id);
+ const start=await makeCommand();await must(()=>board('rooms/start',start));assert.equal((await must(()=>board('rooms/start',start))).roomId,id);assert.equal((await must(()=>board('receipt',{commandId:start.commandId}))).state,'committed');
  const rejoin=await must(()=>board('rooms/invitation',{roomId:id}));assert.equal(rejoin.rejoinOnly,true);assert.equal(rejoin.url,inv.url);assert.equal((await req(student,'/api/join',null,{entryToken:inv.entryToken,number:2,name:'다'})).status>=400,true);
  await until(()=>peers.every(x=>x.view?.phase==='playing'));const playing=await must(()=>board('current'));assert.equal(playing.room.phase,'playing');assert.equal(playing.room.canStart,false);console.log('PASS authenticated board setup, scoped invitation, ready and start; duplicate commands and early start rejected');
  await fire(peers[0],1);
  const rev1=(await snapshot()).revision;const before=peers.map(x=>x.states);await stop(main);main=null;await sleep(1000);assert.ok(peers.every((x,i)=>!x.closed&&x.states>before[i]));await fire(peers[1],1);
- await startP5();const rev2=(await snapshot()).revision;assert.equal((await must(()=>board('me'))).classId,'class-1');assert.equal((await must(()=>board('rooms'))).rooms[0].roomId,id);assert.notEqual((await must(()=>board('current'))).p5Boot,waiting.p5Boot);assert.ok(rev2>rev1);await until(async()=>{const s=await snapshot();return s.servers.some(x=>x.id===server&&x.online)});
+ await startP5();const rev2=(await snapshot()).revision;assert.equal((await must(()=>board('me'))).classId,'class-1');assert.equal((await must(()=>board('rooms'))).rooms[0].roomId,id);assert.notEqual((await must(()=>board('current'))).p5Boot,waiting.p5Boot);const resumedReceipt=await must(()=>board('receipt',{commandId:start.commandId}));assert.equal(resumedReceipt.state,'committed');assert.notEqual(resumedReceipt.p5Boot,openedReceipt.p5Boot);assert.ok(rev2>rev1);await until(async()=>{const s=await snapshot();return s.servers.some(x=>x.id===server&&x.online)});
  assert.equal((await snapshot()).rooms[0].active,true);console.log('PASS P5 SIGKILL, monotonic revision and independent student packets');
  // Stop P5 BEFORE completion so it cannot ACK the result. Crash game AFTER durable result.
  await stop(main);main=null;

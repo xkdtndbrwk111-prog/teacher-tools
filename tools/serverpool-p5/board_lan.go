@@ -41,6 +41,10 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};out,e:=s.m.boardCurrent(id,token);if e!=nil{http.Error(w,"state unavailable",409);return};boardJSON(w,out)
  case r.Method=="GET"&&r.URL.Path=="/board/v1/rooms":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};out,e:=s.m.boardRooms(id,token);if e!=nil{http.Error(w,"forbidden",403);return};boardJSON(w,out)
+ case r.Method=="POST"&&r.URL.Path=="/board/v1/receipt":
+  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q struct{CommandID string `json:"commandId"`}
+  if !boardDecode(w,r,[]string{"commandId"},&q){http.Error(w,"invalid request",400);return}
+  out,e:=s.m.boardReceiptState(id,token,q.CommandID);if e!=nil{http.Error(w,"receipt unavailable",403);return};boardJSON(w,out)
  case r.Method=="POST"&&r.URL.Path=="/board/v1/rooms/open":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardOpen
   if !boardDecode(w,r,[]string{"commandId","expectedRevision","game","mode","scope","seats","durationMs"},&q){http.Error(w,"invalid request",400);return}
