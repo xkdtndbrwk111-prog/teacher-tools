@@ -1,7 +1,7 @@
 name: Dual-game single broker Windows candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/dual-board-windows-e2e-20261214']
+    branches: ['candidate/class22-board-20261214']
   workflow_dispatch:
 permissions:
   contents: read
@@ -116,13 +116,13 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: '47c3fe8674bc2263422c292be487f196897c7131'
+          ref: 'a67775b6360f02e4050e71b84837caafde630f8a'
           path: p5-source
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: '7c7d37fd22d57c72a63361c18b136a9e91155fdd'
+          ref: '0685e37fd4f3da47cbe0afc4c0955f82987f8c77'
           path: game-source
           persist-credentials: false
       - uses: actions/download-artifact@v4

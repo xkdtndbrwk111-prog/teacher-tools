@@ -4,7 +4,7 @@ const phases={waiting:'입장 대기',countdown:'시작 준비',live:'경기 중
 const outcomes={win:'승리',loss:'패배',draw:'무승부',undecided:'판정 보류'};
 const num=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 function project(room,names={}){
- if(!room||room.game!=='air-hockey'||room.scope!=='private'||room.mode!=='individual'||room.durationMs!==90000||!num(room.seats,2,20)||room.seats%2)throw Error('unsupported hockey room');
+ if(!room||room.game!=='air-hockey'||room.scope!=='private'||room.mode!=='individual'||room.durationMs!==90000||!num(room.seats,2,22)||room.seats%2)throw Error('unsupported hockey room');
  const done=room.phase==='results'||room.phase==='result-pending',final=room.phase==='results'?room.final?.hockey:null,source=done?final?.matches:room.hockeyMatches;
  // An unavailable final is distinct from the last live projection.
  if(!Array.isArray(source))return {available:false,final:done,matches:[],label:done?'최종 결과 확인 중':'경기 정보 확인 중'};

@@ -29,7 +29,7 @@ if($CiRealHostInfo){$env:HOJA_CI_REAL_HOST_INFO=(Get-Item -LiteralPath $CiRealHo
 if($CiRealHostInfo){
  $fixture=Get-Content -LiteralPath $CiRealHostInfo -Raw|ConvertFrom-Json
  if($fixture.linkedRoster -ceq 'true'){
-  $n=[int]$fixture.seats;if($n -ne 2 -and $n -ne 20){throw 'Invalid synthetic roster size'}
+  $n=[int]$fixture.seats;if($n -ne 2 -and $n -ne 20 -and $n -ne 22){throw 'Invalid synthetic roster size'}
   $rows=@(for($i=0;$i -lt 25;$i++){ @{id="fixture-$i";number=(3*($i+1));name=$(if($i%2){'가상학생나'}else{'가상학생가'});gender='none';excluded=$false} })
   [IO.File]::WriteAllText((Join-Path $root 'local/TeacherToolsLocal/seating.json'),(@{classId='class-1';className='시험 1반';roster=$rows}|ConvertTo-Json -Depth 6 -Compress),[Text.UTF8Encoding]::new($false))
  }
@@ -39,7 +39,7 @@ if($SyntheticRoster){
  . (Join-Path $kit 'New-SyntheticRoster.ps1')
  $roster=New-HojaFieldRoster
  [IO.File]::WriteAllText((Join-Path $root 'local/TeacherToolsLocal/seating.json'),($roster|ConvertTo-Json -Depth 6 -Compress),[Text.UTF8Encoding]::new($false))
- Write-Host 'Synthetic field-class roster: 25 entries; select at most 20. No classroom data.'
+ Write-Host 'Synthetic field-class roster: 25 entries; select at most 22. No classroom data.'
 }
 $server=$null;$board=$null
 function Ready($p,$file,[int]$seconds){

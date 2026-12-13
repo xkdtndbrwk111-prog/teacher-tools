@@ -27,12 +27,12 @@ func TestHockeyCandidateProjection(t *testing.T) {
 	check(strings.Replace(final, `"outcome":"loss"`, `"outcome":"win"`, 1), false)
 	check(strings.Replace(final, `"pending":0`, `"pending":1`, 1), false)
 	check(strings.Replace(final, `"score":5,`, "", 1), false)
-	for _, n := range []int{2, 4, 20} {
+	for _, n := range []int{2, 4, 20, 22} {
 		if !validOpenGame("air-hockey", n, 90000) {
 			t.Fatal(n)
 		}
 	}
-	for _, n := range []int{1, 3, 21} {
+	for _, n := range []int{1, 3, 21, 23, 24} {
 		if validOpenGame("air-hockey", n, 90000) {
 			t.Fatal(n)
 		}

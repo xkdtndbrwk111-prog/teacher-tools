@@ -111,7 +111,7 @@ type Receipt struct{RoomID string `json:"roomId"`;CommandID string `json:"comman
 // Candidate games use explicit rules; never infer eligibility from the UI.
 func validOpenGame(game string,seats,duration int)bool{
  switch game{
- case "air-hockey":return seats>=2&&seats<=20&&seats%2==0&&duration==90000
+ case "air-hockey":return seats>=2&&seats<=22&&seats%2==0&&duration==90000
  case "puzzle-bubble":return seats>=2&&seats<=150&&duration>=10000&&duration<=300000
  case "infinite-stairs":return seats>=2&&seats<=30&&duration==40000
  case "fish-bread":return (seats==2||seats==4)&&duration==120000
