@@ -57,10 +57,12 @@ type controlResponse struct {
 	MAC string `json:"mac"`
 	RequestMAC string `json:"requestMac"`
 }
-func validControlEndpoint(addr string) bool {
+func validControlEndpoint(addr string,allowLoopback ...bool) bool {
 	h,p,e:=net.SplitHostPort(addr);if e!=nil{return false}
 	ip,e:=netip.ParseAddr(h);n,ne:=strconv.Atoi(p)
-	return e==nil&&ip.Is4()&&ip.IsPrivate()&&ne==nil&&n>=1024&&n<=65535&&strconv.Itoa(n)==p
+	allowed:=e==nil&&ip.Is4()&&ip.IsPrivate()
+	if !allowed&&len(allowLoopback)>0&&allowLoopback[0]&&e==nil{allowed=ip.IsLoopback()}
+	return allowed&&ne==nil&&n>=1024&&n<=65535&&strconv.Itoa(n)==p
 }
 func randomControlID()(string,error){var b [24]byte;if _,e:=rand.Read(b[:]);e!=nil{return "",e};return hex.EncodeToString(b[:]),nil}
 func controlDigest(raw []byte)string{h:=sha256.Sum256(raw);return hex.EncodeToString(h[:])}
@@ -107,7 +109,7 @@ func validControlReceipt(r ControlReceipt)bool{
 func (m *Main) callGameControl(server,room,action string,payload json.RawMessage,commandID string)(controlResponse,error){
 	var zero controlResponse
 	m.mu.RLock();sess,ok:=m.sessions[server];en,found:=m.cfg.Servers[server];now:=m.now();m.mu.RUnlock()
-	if !ok||!found||!m.liveAt(sess,now)||!validControlEndpoint(en.ControlEndpoint){return zero,errors.New("game control host offline or not enrolled")}
+	if !ok||!found||!m.liveAt(sess,now)||!validControlEndpoint(en.ControlEndpoint,m.cfg.AllowLoopback){return zero,errors.New("game control host offline or not enrolled")}
 	studentHost,studentPort,err:=net.SplitHostPort(sess.Endpoint);if err!=nil{return zero,errors.New("invalid authenticated student endpoint")}
 	controlHost,controlPort,err:=net.SplitHostPort(en.ControlEndpoint);if err!=nil||controlHost!=studentHost||controlPort==studentPort{return zero,errors.New("control endpoint does not match authenticated host")}
 	key,err:=base64.StdEncoding.DecodeString(en.ControlSecret);if err!=nil||len(key)!=32{return zero,errors.New("invalid game control key")}

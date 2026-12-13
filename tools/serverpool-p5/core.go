@@ -119,7 +119,7 @@ func openMain(path string, c Config) (*Main, error) {
 		has:=en.ControlEndpoint!=""||en.ControlSecret!=""||en.ControlPin!=""
 		if !has {continue}
 		p2,e1:=base64.StdEncoding.DecodeString(en.Secret);control,e2:=base64.StdEncoding.DecodeString(en.ControlSecret);pin,e3:=hex.DecodeString(en.ControlPin)
-		if !validControlEndpoint(en.ControlEndpoint)||e1!=nil||len(p2)!=32||e2!=nil||len(control)!=32||hmac.Equal(p2,control)||e3!=nil||len(pin)!=32{return nil,errors.New("invalid game control enrollment")}
+		if !validControlEndpoint(en.ControlEndpoint,c.AllowLoopback)||e1!=nil||len(p2)!=32||e2!=nil||len(control)!=32||hmac.Equal(p2,control)||e3!=nil||len(pin)!=32{return nil,errors.New("invalid game control enrollment")}
 	}
 	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{}}}
 	b,e:=os.ReadFile(path)
