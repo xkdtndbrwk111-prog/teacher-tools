@@ -27,6 +27,12 @@
 - [시험 커밋 3330d01](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/3330d0188617e8605f697106f884c4bf03adc931): 저장 소스에서 332 assertion PASS, 2~149명 편성 포함. Node CI/브라우저/실기기 별도. Notion 통합 계획 76절 기록 완료.
 - 이후: Codex LAN API 매핑, 실제 roster/QR/snapshot/result·재접속, 퍼즐버블 정본 HUD/VFX/오디오·팀전/봇 AI 연결 및 실전 시험. 정식 75 유지.
 
+## 퍼즐버블 실제 팀전 엔진 후보 (2026-12-13)
+- [격리 후보](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/candidate/bubble-team-76-20261213), base c68ba55d (P6 roster), head 3575669. SurvivalSession은 mode=team에서 classId와 teamId를 분리하여 공격/지원/승리를 판정. 기존 개인전·학급 대항전의 규칙과 8:1 지원 비율 유지. 제한 시간 무승부 유지.
+- BubbleSurvival에 seed 기반 균형 편성 및 홀수 시 red 팀 서버 소유 봇 1명, number=null, 인간 좌석/자격 없음. 실제 조준 추적 13개 각도 및 1.2초마다 발사 판단(후보 난이도), 동일 BubbleField 물리/공격/지원 사용. 학생 명령/뷰로 봇 조작 불가. 결과의 인간 rows와 bots 분리. 팀 HUD 두 그룹 및 BOT 표시.
+- 저장 소스 8개 모듈을 동일 JS 실행 스코프에서 실행(ESM import/export 연결만 테스트용 변환, structuredClone JSON 대체), 787 assertion PASS. 2~150명 편성, 상대 팀 공격, 지원 전환·승리, 봇 실물리 10초 시험 최고 330점, 개인/학급 정책 중 기존 8:1 회귀 확인. [시험 파일](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/candidate/bubble-team-76-20261213/multiplayer/suite/bubble-team.test.mjs). [전체 CI 49068170836](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49068170836) 요청 당시 queued, 미통과 상태.
+- Go host setup은 아직 team 비활성(기존 개인/학급 유지). 서버폰 protocol, 팀별 전광판 payload, 학생 HUD/결과 전체 UI 실측, 실제 명부/QR·정산, 봇 난이도 확정과 검토판 VFX/오디오/렌더링 정본 이식은 다음 단계. 실제 서버폰 실기기/운영판 배포 없음. P6-C branch 미변경.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
