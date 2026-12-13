@@ -65,6 +65,7 @@ try{
  for(let i=0;i<seats;i++)peers[i].ws.send(JSON.stringify({type:'input',requestId:11,round:1,input:{seq:0,s:[[performance.now(),i%2?1200:200,200+i*10]]}}));
  await until(()=>peers.every(x=>x.acks.get(11)===true),'input ACK');
  // 7a. one student drops and rejoins with the same credentials
+ await step('clock-ok','board clock moving and rejoin QR',60000);
  const drop=peers[seats-1];drop.expectedClose=true;drop.ws.terminate();await mark('disconnected');
  await step('paused-seen','paused duel on board',30000);
  const back=connect(drop.cred);await until(()=>back.view&&!back.closed,'rejoin socket');await mark('reconnected');

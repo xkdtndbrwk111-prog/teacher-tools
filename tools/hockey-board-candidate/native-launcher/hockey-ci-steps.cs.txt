@@ -75,7 +75,7 @@
             await hwait(H+".querySelector('.hockey-time').textContent!=="+clock+"&&"+H+".querySelector('.hockey-time').textContent!=='--:--'","live clock",15);
             await hclick("접속 QR","#hojaHockeyCandidate");
             await hwait("!!document.querySelector('.hockey-qr canvas')&&document.querySelector('.hockey-qr').textContent.includes('기존 참가 학생 재접속 전용')","rejoin QR",20);
-            await hclick("닫기",".hockey-qr");
+            await hclick("닫기",".hockey-qr");await hfile("clock-ok");
             // 7a. Student reconnect: the duel pauses on the board, then resumes.
             await hawait("disconnected","student disconnect",30);
             await hwait("!!document.querySelector('#hojaHockeyCandidate .hockey-match[data-state=\"paused\"]')","paused duel",25);await hfile("paused-seen");
