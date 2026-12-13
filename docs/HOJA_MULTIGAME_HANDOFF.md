@@ -19,7 +19,7 @@
 - 실제 학교 LAN 연결·인증·장시간 안정성, 정상 경기 흐름에서 Supabase 0건, 예비 경로 분리/중복 결과 방지 시험 필요. P6-C 담당 Codex 작업 소스 미변경.
 
 ## 실전 시험 병렬 작업 (2026-12-13)
-- Codex: [P6-C 후속 서버폰 연동 지시서](HOJA_P6C_NEXT_FIELD_TEST.md). Windows에 S25/Flip5, Mac에 iPad/Pixel 연결(사용자 설명, inventory 재확인). 기존 격리 보드와 실제 퍼즐버블 시험 핀으로 LAN/전광판/복원/공개방 API 검증. USB/SSH는 디버그용. GPT는 호자보드 76 및 퍼즐버블 정본을 계속 완성. 최종 실기기 시험은 양쪽 후보 준비 후 결합.
+- Codex: [P6-C 후속 서버폰 연동 지시서](HOJA_P6C_NEXT_FIELD_TEST.md). 최신 사용자 설명: Windows Codex 설치, iPad와 스마트폰 3대 USB 연결. S25/Flip5/Pixel 1 및 iPad 역할은 inventory로 재확인. Mac SSH 불필요, iPad Safari 자동화 불가 시 수동 조작 허용. 기존 격리 보드와 실제 퍼즐버블 시험 핀으로 LAN/전광판/복원/공개방 API 검증. USB/ADB는 디버그용, 실제 경기/제어/전광판은 LAN. GPT는 호자보드 76 및 퍼즐버블 정본을 계속 완성. 최종 실기기 시험은 양쪽 후보 준비 후 결합.
 
 ## 76 경기방 후보 (2026-12-13)
 - 후보 브랜치 [candidate/multigame-76-roster-20261213](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/multigame-76-roster-20261213/tools/multigame76), room-workspace.js / room-workspace-mount.js / build-preview.py 연결. [UI 어댑터 계약](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/multigame-76-roster-20261213/tools/multigame76/ROOM_WORKSPACE_CONTRACT.md). 실제 서버 transport 미연결 상태에서 개설 차단, 기존 HOJA1.5 유지.
