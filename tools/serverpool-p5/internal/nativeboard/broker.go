@@ -77,6 +77,8 @@ func(b *Broker)claimPair(ctx context.Context)(any,error){
  return Identity{c.BoardID,c.ClassID,c.ClassLabel},nil
 }
 type SafeStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score int `json:"score"`;Connected bool `json:"connected"`}
+type SafeFinalStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score *int `json:"score"`}
+type SafeFinal struct{Reason string `json:"reason"`;WinnerNumber *int `json:"winnerNumber"`;Students []SafeFinalStudent `json:"students"`}
 type SafeRoom struct{
  RoomID string `json:"roomId"`
  HostBoardID string `json:"hostBoardId"`
@@ -94,6 +96,7 @@ type SafeRoom struct{
  ResultID string `json:"resultId,omitempty"`
  LiveStudents []SafeStudent `json:"liveStudents"`
  RemainingMS *int `json:"remainingMs"`
+ Final *SafeFinal `json:"final"`
 }
 type SafeState struct{
  Kind string `json:"kind"`
@@ -122,6 +125,11 @@ func safeState(s State,c Credential)(SafeState,error){
   if room.RemainingMS!=nil&&(*room.RemainingMS<0||*room.RemainingMS>300000){return SafeState{},errors.New("invalid remaining time")}
   if room.Phase=="playing"&&room.RemainingMS==nil{return SafeState{},errors.New("missing remaining time")}
  }else{room.RemainingMS=nil}
+ if room.Final!=nil{
+  f:=room.Final;if room.Phase!="results"||!room.Available||len(f.Students)<2||len(f.Students)>room.Seats{return SafeState{},errors.New("invalid final")};last,alive:=0,0;winner:=false
+  for _,p:=range f.Students{if p.Number<=last||p.Number>150||p.Score!=nil&&(*p.Score<0||*p.Score>1000000000)||p.Status!="alive"&&p.Status!="out"{return SafeState{},errors.New("invalid final row")};last=p.Number;if p.Status=="alive"{alive++};if f.WinnerNumber!=nil&&*f.WinnerNumber==p.Number&&p.Status=="alive"{winner=true}}
+  switch f.Reason{case "last-player":if !winner||alive!=1{return SafeState{},errors.New("invalid winner")};case "all-eliminated":if f.WinnerNumber!=nil||alive!=0{return SafeState{},errors.New("invalid outcome")};case "time-limit":if f.WinnerNumber!=nil{return SafeState{},errors.New("invalid outcome")};default:return SafeState{},errors.New("invalid result reason")}
+ }
  out.Room=&room;return out,nil
 }
 func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
