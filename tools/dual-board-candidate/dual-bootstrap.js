@@ -15,6 +15,6 @@ if(typeof module!=="undefined"){module.exports={connect};return;}
 if(root!==root.top||!root.chrome?.webview||!root.HojaNativeRoomAdapter)return;
 const link=connect(root.chrome.webview,{create:(identity,request)=>root.HojaDualNativeAdapter.create(identity,request,{enabled:true})},a=>{root.HojaMultigameTransport=Object.assign({},root.HojaMultigameTransport,{roomWorkspace:a});root.dispatchEvent(new Event("hoja-room-transport-ready"));});
 if(!link)return;
-let busy=false;const init=()=>{if(busy)return;busy=true;link.initialize().catch(()=>{}).finally(()=>busy=false);};
+let busy=false,again=false;const init=()=>{if(busy){again=true;return;}busy=true;link.initialize().catch(()=>{}).finally(()=>{busy=false;if(again){again=false;init();}});};
 root.addEventListener("hoja-native-paired",init);root.addEventListener("pagehide",()=>link.close(),{once:true});init();
 })(typeof window==="undefined"?globalThis:window);

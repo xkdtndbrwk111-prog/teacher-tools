@@ -49,7 +49,7 @@ try{
  const code=await local('board/pair/open',{classId:'class-1',classLabel:'시험 1반'});
  await writeFile(info,JSON.stringify({endpoint:boardEP,pin,code:code.code,game:'puzzle-bubble',seats:'2',linkedRoster:'true'}),{mode:0o600});
  const launch=run('pwsh',['-NoProfile','-File',join(resolve(process.env.HOJA_FIELD_KIT),'Run-Isolated-Field.ps1'),'-CiSmoke','-CiRealHostInfo',info],{},true);
- await until(()=>exists(info+'.approval-request'),'native pair request',60000);const pending=await local('board/pair/pending',{});assert.equal(pending.classId,'class-1');assert.equal(pending.approved,false);await local('board/pair/approve',{requestId:pending.requestId,boardId:pending.boardId,classId:'class-1'});await writeFile(info+'.approved','yes');
+ await until(()=>exists(info+'.approval-request'),'native pair request',90000);const pending=await local('board/pair/pending',{});assert.equal(pending.classId,'class-1');assert.equal(pending.approved,false);await local('board/pair/approve',{requestId:pending.requestId,boardId:pending.boardId,classId:'class-1'});await writeFile(info+'.approved','yes');
  const previous=new Map(),digests=new Map();
  for(let n=1;n<=4;n++){
   const game=n%2?'puzzle-bubble':'air-hockey',h=hosts[game],suffix='.'+n,student=h.student;

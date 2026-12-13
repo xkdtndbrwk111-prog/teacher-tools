@@ -12,7 +12,7 @@ using Microsoft.Web.WebView2.Core;
 internal sealed class HojaNativePipe : IDisposable {
  readonly CoreWebView2 core; readonly Func<string,bool> boardDocument;
  readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=131072,RecursionLimit=16};
- readonly string exe,profile; readonly Action<string> trace; Process child; bool busy,disposed; long seq,epoch;
+ readonly string exe,profile; readonly Action<string> trace; Process child; bool busy,disposed,pairWaiting; long seq,epoch;
  public HojaNativePipe(CoreWebView2 c,Func<string,bool> allowed,string executable,string nativeProfile,Action<string> diagnostic=null) {
   core=c;boardDocument=allowed;trace=diagnostic??(x=>{});exe=Path.GetFullPath(executable);profile=Path.GetFullPath(nativeProfile).TrimEnd(Path.DirectorySeparatorChar);
   if(profile.Contains("\"")||!File.Exists(exe))throw new InvalidOperationException("native candidate missing");
@@ -78,21 +78,34 @@ internal sealed class HojaNativePipe : IDisposable {
    id=Convert.ToInt64(d["id"]);if(id<1||id>9007199254740991L)return;
    op=d["op"] as string;a=d["args"] as Dictionary<string,object>;if(raw.Length>8192&&op!="open-linked")return;
   }catch(Exception ex){trace("web parse error "+ex.GetType().Name);return;}
-  if(busy||!Allowed(op,a)){trace("operation denied");Reply(id,false,null);return;}
+  if(busy||pairWaiting||!Allowed(op,a)){trace("operation denied");Reply(id,false,null);return;}
   busy=true;long fence=epoch;string source=e.Source;bool ok=false;object data=null;
   try{var d=await Send(op,a);ok=(bool)d["ok"];if(ok)d.TryGetValue("data",out data);}
   catch(Exception ex){trace("operation error "+ex.GetType().Name);}
   finally{busy=false;}
   if(fence==epoch&&Own(source)){try{Reply(id,ok,data);trace(ok?"web reply success":"web reply rejected");}catch(Exception ex){trace("web reply error "+ex.GetType().Name);}}else trace("navigation fence denied reply");
  }
+ // Native pairing has priority over a single in-flight page read. Never retry
+ // a mutation or overlap pipe frames; reject new web operations while waiting.
+ async Task EnterPair(){
+  if(disposed||pairWaiting)throw new InvalidOperationException("native pairing unavailable");
+  pairWaiting=true;
+  try{
+   var clock=Stopwatch.StartNew();
+   while(busy&&!disposed&&clock.ElapsedMilliseconds<45000)await Task.Delay(20);
+   if(disposed||busy)throw new InvalidOperationException("native busy");
+   busy=true;
+  }catch{pairWaiting=false;throw;}
+ }
+ void LeavePair(){busy=false;pairWaiting=false;}
  // These methods are callable only by the native teacher UI, not the page.
  public async Task<object> PairRequest(string endpoint,string pin,string code){
-  if(disposed||busy)throw new InvalidOperationException("native busy");busy=true;
-  try{var d=await Send("pair-request",new Dictionary<string,object>{{"endpoint",endpoint},{"pin",pin},{"code",code}});if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");return d["data"];}finally{busy=false;}
+  await EnterPair();
+  try{var d=await Send("pair-request",new Dictionary<string,object>{{"endpoint",endpoint},{"pin",pin},{"code",code}});if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");return d["data"];}finally{LeavePair();}
  }
  public async Task PairClaim(){
-  if(disposed||busy)throw new InvalidOperationException("native busy");busy=true;
-  try{var d=await Send("pair-claim",new Dictionary<string,object>());if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");}finally{busy=false;}
+  await EnterPair();
+  try{var d=await Send("pair-claim",new Dictionary<string,object>());if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");}finally{LeavePair();}
   if(Own(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event('hoja-native-paired'))");
  }
  public void Dispose(){if(disposed)return;disposed=true;epoch++;core.NavigationStarting-=OnNavigation;core.WebMessageReceived-=OnMessage;Stop();}

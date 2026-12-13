@@ -2,6 +2,8 @@
             Require(File.Exists(Path.Combine(root,"multigame-ci-real-host.flag"))&&mode=="window"&&multigamePipe!=null,"dual real host CI only");
             string infoPath=Environment.GetEnvironmentVariable("HOJA_CI_REAL_HOST_INFO");
             var fixture=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,string>>(File.ReadAllText(infoPath));
+            // Intentionally no arbitrary delay before pairing; the native pipe
+            // must serialize against the initial page identity request.
             await multigamePipe.PairRequest(fixture["endpoint"],fixture["pin"],fixture["code"]);
             bool denied=false;try{await multigamePipe.PairClaim();}catch(InvalidOperationException){denied=true;}
             Require(denied,"pair claim before approval");
