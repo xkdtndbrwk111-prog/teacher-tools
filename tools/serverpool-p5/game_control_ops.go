@@ -45,7 +45,7 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 
 func (m *Main) controlStatus(roomID string)(json.RawMessage,error){
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
-	if !ok||r.Game!=boundGame||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	if !ok||!isBoundGame(r.Game)||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
 	resp,e:=m.callGameControl(r.Server,roomID,"status",json.RawMessage(`{}`),"",sess);if e!=nil{return nil,e}
 	if resp.Status!="ok"{return nil,controlError(resp.Status)}
 	var status struct{HostBoot string `json:"hostBoot"`;SessionID string `json:"sessionId"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Joined int `json:"joined"`;Connected int `json:"connected"`}
@@ -63,7 +63,8 @@ func (m *Main) controlSetup(roomID string,raw json.RawMessage)(json.RawMessage,e
 	total:=0;for _,c:=range v.Classes{if c.Capacity<1||c.Capacity>150{return nil,errors.New("invalid class capacity")};total+=c.Capacity}
 	if v.Expected!=nil&&(*v.Expected<1||*v.Expected>total){return nil,errors.New("invalid expected player count")}
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
-	if !ok||r.Game!=boundGame||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
+	if !ok||!isBoundGame(r.Game)||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
+ if r.Game==stairsGame{if !validPrivateGameConfig(r.Game,v.Mode,total,v.DurationMS)||len(v.Classes)!=1{return nil,errors.New("invalid stairs configuration")};fields["gameId"],_=json.Marshal(r.Game)}
 	statusRaw,e:=m.controlStatus(roomID);if e!=nil{return nil,e}
 	var status struct{SessionID string `json:"sessionId"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Joined int `json:"joined"`;Connected int `json:"connected"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`}
 	if json.Unmarshal(statusRaw,&status)!=nil||!hex48(status.SessionID){return nil,errors.New("invalid host setup status")}
@@ -89,7 +90,7 @@ func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage
 	var v struct{SessionID string `json:"sessionId"`;DelayMS int `json:"delayMs"`}
 	if json.Unmarshal(raw,&v)!=nil||v.DelayMS<0||v.DelayMS>10000{return nil,errors.New("invalid prepare values")}
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
-	if !ok||r.Game!=boundGame||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	if !ok||!isBoundGame(r.Game)||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
 	if v.SessionID!=""&&v.SessionID!=r.Binding.GameSessionID{return nil,errors.New("game session mismatch")}
 	v.SessionID=r.Binding.GameSessionID
 	body,e:=json.Marshal(v);if e!=nil{return nil,e}
@@ -99,7 +100,7 @@ func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage
 }
 func (m *Main) controlInvitations(roomID string)(json.RawMessage,error){
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
-	if !ok||r.Game!=boundGame||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	if !ok||!isBoundGame(r.Game)||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
 	body:=json.RawMessage(`{}`)
 	resp,e:=m.callGameControl(r.Server,roomID,"invitations",body,"",sess);if e!=nil{return nil,e}
 	if resp.Status!="ok"{return nil,controlError(resp.Status)}
@@ -112,7 +113,7 @@ func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest
 	payload,_:=json.Marshal(canonical)
 	return m.change(func(d *persisted)(bool,error){
 		r,ok:=d.Rooms[roomID]
-		if !ok||r.Server!=server||r.Game!=boundGame||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server)||m.sessions[server].Boot!=expected.Boot||m.sessions[server].Epoch!=expected.Epoch||m.sessions[server].Endpoint!=expected.Endpoint{return false,errors.New("recovery room unavailable or host identity changed")}
+		if !ok||r.Server!=server||!isBoundGame(r.Game)||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server)||m.sessions[server].Boot!=expected.Boot||m.sessions[server].Epoch!=expected.Epoch||m.sessions[server].Endpoint!=expected.Endpoint{return false,errors.New("recovery room unavailable or host identity changed")}
 		if !r.Quarantined&&r.ServerEpoch!=m.sessions[server].Epoch{return false,errors.New("recovery requires quarantined host epoch")}
 		if !validGameResult(r,resultID,payload){return false,errors.New("invalid original game result")}
 		got,ok:=storedGameDigest(r,resultID,payload);if !ok||got!=gameDigest{return false,errors.New("original game digest mismatch")}
@@ -158,7 +159,7 @@ func (m *Main) recoverServerResults(server string){
 	m.mu.Lock();if m.recoveryInFlight[server]{m.mu.Unlock();return};m.recoveryInFlight[server]=true;m.mu.Unlock()
 	defer func(){m.mu.Lock();delete(m.recoveryInFlight,server);m.mu.Unlock()}()
 	m.mu.RLock();rooms:=make([]Room,0)
-	for _,r:=range m.data.Rooms{if r.Server==server&&r.Game==boundGame&&r.Binding!=nil&&(r.Active||r.Quarantined||r.Complete){rooms=append(rooms,r)}}
+	for _,r:=range m.data.Rooms{if r.Server==server&&isBoundGame(r.Game)&&r.Binding!=nil&&(r.Active||r.Quarantined||r.Complete){rooms=append(rooms,r)}}
 	m.mu.RUnlock()
 	for _,r:=range rooms{
 		rid:=r.ResultID

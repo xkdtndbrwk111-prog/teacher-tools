@@ -1,6 +1,9 @@
 package main
 import("crypto/sha256";"encoding/hex";"encoding/json";"errors";"regexp")
 const boundGame="puzzle-bubble"
+const stairsGame="infinite-stairs"
+func isBoundGame(game string)bool{return game==boundGame||game==stairsGame}
+func validPrivateGameConfig(game,mode string,seats,duration int)bool{return mode=="individual"&&(game==boundGame&&seats>=2&&seats<=150&&duration>=10000&&duration<=300000||game==stairsGame&&seats>=2&&seats<=30&&duration==40000)}
 var hex48re=regexp.MustCompile("^[a-f0-9]{48}$")
 var hex64re=regexp.MustCompile("^[a-f0-9]{64}$")
 func hex48(s string)bool{return hex48re.MatchString(s)}
@@ -13,7 +16,7 @@ type GameBinding struct {
 }
 type bindingProof struct{Server,Boot,Session string}
 func validStoredBinding(r Room)bool {
- if r.Game!=boundGame{return r.Binding==nil}
+ if !isBoundGame(r.Game){return r.Binding==nil}
  if !hex48(r.ID){return false}
  b:=r.Binding
  if b==nil{return !r.Active&&!r.Complete}
@@ -22,12 +25,12 @@ func validStoredBinding(r Room)bool {
  return hex48(b.GameSessionID)&&b.GameSessionID!=b.PriorSessionID&&b.GameSessionID!=r.ID
 }
 func checkBinding(r Room,proof []bindingProof)bool{
- if r.Game!=boundGame{return true}
+ if !isBoundGame(r.Game){return true}
  return r.Binding!=nil&&hex48(r.Binding.GameSessionID)&&len(proof)==1&&proof[0].Server==r.Server&&proof[0].Boot==r.ServerBoot&&proof[0].Session==r.Binding.GameSessionID
 }
 func(m *Main) boundRoom(d *persisted,id,server,boot string)(Room,error){
  r,ok:=d.Rooms[id]
- if !ok||r.Game!=boundGame||r.Server!=server||r.ServerBoot!=boot||r.Complete||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch{return Room{},errors.New("game reservation unavailable")}
+ if !ok||!isBoundGame(r.Game)||r.Server!=server||r.ServerBoot!=boot||r.Complete||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch{return Room{},errors.New("game reservation unavailable")}
  return r,nil
 }
 func(m *Main) bindIntent(id,server,boot,prior,digest string)error{
@@ -54,10 +57,10 @@ func validGameResult(room Room,rid string,p json.RawMessage)bool{
  var envelope struct{Schema int `json:"schema"`; Reservation string `json:"reservationId"`; RecordJSON string `json:"recordJson"`}
  if json.Unmarshal(p,&envelope)!=nil||envelope.Schema!=1||envelope.Reservation!=room.ID||len(envelope.RecordJSON)>100000{return false}
  var r struct{Schema int `json:"schema"`; ID string `json:"resultId"`; Session string `json:"sessionId"`; Game string `json:"gameId"`; Round int `json:"round"`; Rules string `json:"rulesBuild"`; Digest string `json:"digest"`; Result json.RawMessage `json:"result"`}
- if json.Unmarshal([]byte(envelope.RecordJSON),&r)!=nil||r.Schema!=1||r.ID!=rid||r.Session!=room.Binding.GameSessionID||r.Game!=boundGame||r.Round!=1||r.ID!=r.Session+"-1"||!hex64(r.Rules)||!hex64(r.Digest){return false}
+ if json.Unmarshal([]byte(envelope.RecordJSON),&r)!=nil||r.Schema!=1||r.ID!=rid||r.Session!=room.Binding.GameSessionID||r.Game!=room.Game||!isBoundGame(room.Game)||r.Round!=1||r.ID!=r.Session+"-1"||!hex64(r.Rules)||!hex64(r.Digest){return false}
  var result struct{Round int `json:"round"`;Reason string `json:"reason"`;Rows []json.RawMessage `json:"rows"`}
  if json.Unmarshal(r.Result,&result)!=nil||result.Round!=1||len(result.Rows)<2||len(result.Rows)>room.Seats{return false}
- switch result.Reason{case "last-player","last-class","all-eliminated","time-limit":default:return false}
+ if room.Game==stairsGame{if _,ok:=parseStairsOutcome(r.Result,room.Seats);!ok{return false}}else{switch result.Reason{case "last-player","last-class","all-eliminated","time-limit":default:return false}}
  raw,e:=json.Marshal(r.Result);if e!=nil{return false};sum:=sha256.Sum256(raw);return hex.EncodeToString(sum[:])==r.Digest
 }
 func storedGameDigest(room Room,rid string,p json.RawMessage)(string,bool){

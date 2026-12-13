@@ -149,8 +149,8 @@ func openMain(path string, c Config) (*Main, error) {
 		for _,r:=range m.data.Rooms { if !validStoredBinding(r){return nil,errors.New("invalid stored game binding")} }
 		for id,r:=range m.data.Results {
 			sum:=sha256.Sum256(r.Payload);room,ok:=m.data.Rooms[r.Room]
-			if id!=r.ID||!validID(id)||!ok||!room.Complete||!json.Valid(r.Payload)||hex.EncodeToString(sum[:])!=r.Digest||(room.Game==boundGame&&!validGameResult(room,id,r.Payload)){return nil,errors.New("invalid stored result")}
-			if room.Game==boundGame {
+			if id!=r.ID||!validID(id)||!ok||!room.Complete||!json.Valid(r.Payload)||hex.EncodeToString(sum[:])!=r.Digest||(isBoundGame(room.Game)&&!validGameResult(room,id,r.Payload)){return nil,errors.New("invalid stored result")}
+			if isBoundGame(room.Game) {
 				gd,ok:=storedGameDigest(room,id,r.Payload);if !ok||(r.GameDigest!=""&&r.GameDigest!=gd){return nil,errors.New("invalid stored game digest")}
 				if r.GameDigest==""{r.GameDigest=gd;m.data.Results[id]=r}
 			}
@@ -283,7 +283,7 @@ func (m *Main) eligibleLocked(id string) bool {
 	for _,r:=range m.data.Rooms{
 		if r.Server!=id{continue}
 		if r.Quarantined||(!r.Complete&&r.ServerEpoch!=epoch){return false}
-		if r.Game==boundGame&&r.Complete{
+		if isBoundGame(r.Game)&&r.Complete{
 			acked:=false
 			for _,x:=range m.data.Results{if x.Room==r.ID&&x.Acked{acked=true;break}}
 			if !acked{return false}
@@ -295,7 +295,7 @@ func (m *Main) reserve(r Room) error {
 	return m.change(func(d *persisted)(bool,error){return m.reserveLocked(d,r)})
 }
 func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
-		if !validID(r.ID) || !validID(r.Server) || !validID(r.Game) || r.Seats < 1 || r.Active || r.Complete || len(r.Roster) > 0 || r.Binding != nil || (r.Game == boundGame && !hex48(r.ID)) {
+		if !validID(r.ID) || !validID(r.Server) || !validID(r.Game) || r.Seats < 1 || r.Active || r.Complete || len(r.Roster) > 0 || r.Binding != nil || (isBoundGame(r.Game) && !hex48(r.ID)) {
 			return false, errors.New("invalid room")
 		}
 		c, ok := m.cfg.Servers[r.Server]
@@ -307,7 +307,7 @@ func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 		for _, x := range d.Rooms {
 			if x.Server == r.Server && !x.Complete {
 				used += x.Seats
-				if r.Game == boundGame && x.ID != r.ID { return false, errors.New("single game host already reserved") }
+				if isBoundGame(r.Game) && x.ID != r.ID { return false, errors.New("single game host already reserved") }
 				if x.Game != r.Game {
 					return false, errors.New("mixed game workload unqualified")
 				}
@@ -404,16 +404,16 @@ func (m *Main) result(server,id,rid string,p json.RawMessage,proof ...bindingPro
 	return m.change(func(d *persisted)(bool,error){
 		if !validID(rid)||len(p)==0||len(p)>131072||!json.Valid(p){return false,errors.New("invalid result")}
 		r,ok:=d.Rooms[id]
-		if !ok||r.Server!=server||!checkBinding(r,proof)||(r.Game==boundGame&&!validGameResult(r,rid,p)){return false,errors.New("room or result binding unavailable")}
+		if !ok||r.Server!=server||!checkBinding(r,proof)||(isBoundGame(r.Game)&&!validGameResult(r,rid,p)){return false,errors.New("room or result binding unavailable")}
 		var canonical any;decoder:=json.NewDecoder(bytes.NewReader(p));decoder.UseNumber()
 		if decoder.Decode(&canonical)!=nil{return false,errors.New("invalid result")}
 		b,_:=json.Marshal(canonical);sum:=sha256.Sum256(b);digest:=hex.EncodeToString(sum[:])
-		gameDigest:="";if r.Game==boundGame{var ok bool;gameDigest,ok=storedGameDigest(r,rid,b);if !ok{return false,errors.New("invalid game result digest")}}
+		gameDigest:="";if isBoundGame(r.Game){var ok bool;gameDigest,ok=storedGameDigest(r,rid,b);if !ok{return false,errors.New("invalid game result digest")}}
 		if old,ok:=d.Results[rid];ok{if old.Digest!=digest||old.Room!=id||old.GameDigest!=gameDigest{return false,errors.New("result conflict")};return false,nil}
 		if !r.Active||r.Complete||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch{return false,errors.New("room inactive or server offline")}
-		d.Results[rid]=Result{ID:rid,Room:id,Digest:digest,GameDigest:gameDigest,Payload:b,Acked:r.Game!=boundGame}
+		d.Results[rid]=Result{ID:rid,Room:id,Digest:digest,GameDigest:gameDigest,Payload:b,Acked:!isBoundGame(r.Game)}
 		r.Complete=true;r.ResultID=rid;r.ResultDigest=gameDigest
-		if r.Game==boundGame{r.Quarantined=true;r.QuarantineReason="result-awaiting-ack"}
+		if isBoundGame(r.Game){r.Quarantined=true;r.QuarantineReason="result-awaiting-ack"}
 		d.Rooms[id]=r;return true,nil
 	})
 }
