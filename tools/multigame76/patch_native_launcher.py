@@ -74,7 +74,8 @@ replace("    [STAThread] static int Main(string[] args){","""#if NATIVE_MULTIGAM
 identity_anchor='        // Explicit isolated update fixture: exercise actual dashboard memo persistence.'
 replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-paired.flag"))){
-            var infoPath=Path.Combine(root,"multigame-ci-fixture.json");
+            bool realHost=File.Exists(Path.Combine(root,"multigame-ci-real-host.flag"));
+            var infoPath=realHost?Environment.GetEnvironmentVariable("HOJA_CI_REAL_HOST_INFO"):Path.Combine(root,"multigame-ci-fixture.json");
             var fixture=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,string>>(File.ReadAllText(infoPath));
             Require(multigamePipe!=null,"multigame bridge missing");
             if(mode=="window"){
@@ -82,7 +83,8 @@ replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
                 await multigamePipe.PairRequest(fixture["endpoint"],fixture["pin"],fixture["code"]);
                 bool denied=false;try{await multigamePipe.PairClaim();}catch(InvalidOperationException){denied=true;}
                 Require(denied,"pair claim before teacher approval");
-                File.WriteAllText(infoPath+".approved","yes");
+                if(realHost){File.WriteAllText(infoPath+".approval-request","yes");for(int n=0;n<100&&!File.Exists(infoPath+".approved");n++)await Task.Delay(100);Require(File.Exists(infoPath+".approved"),"P5 admin approval timeout");}
+                else File.WriteAllText(infoPath+".approved","yes");
                 await multigamePipe.PairClaim();
             }
             await MultigameWait(core,"!!window.HojaMultigameTransport?.roomWorkspace","paired transport");
@@ -92,20 +94,30 @@ replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
                 await MultigameClick(core,"방 만들기");
                 await MultigameWait(core,"!!document.querySelector('[data-rw-open]')","setup");
                 Require(await core.ExecuteScriptAsync(@"(()=>{const inputs=[...document.querySelectorAll('.hoja-room-workspace input[type=number]')];if(inputs.length!==2)return false;inputs[0].value='90';inputs[0].dispatchEvent(new Event('input',{bubbles:true}));inputs[1].value='25';inputs[1].dispatchEvent(new Event('input',{bubbles:true}));return true})()")=="true","actual setup inputs");
+                if(realHost)Require(await core.ExecuteScriptAsync(@"(()=>{const inputs=[...document.querySelectorAll('.hoja-room-workspace input[type=number]')];inputs[0].value='30';inputs[0].dispatchEvent(new Event('input',{bubbles:true}));return true})()")=="true","real duration");
                 await MultigameWait(core,"document.querySelector('[data-rw-open]')?.disabled===false","open enabled");
                 Require(await core.ExecuteScriptAsync("document.querySelector('[data-rw-open]').click();true")=="true","open click");
                 await MultigameClick(core,"입장 대기실 준비");
                 await MultigameClick(core,"우리 반 접속 QR");
                 await MultigameWait(core,"!!document.querySelector('.rw-qr canvas')&&document.querySelector('.rw-qr canvas').width>=200","QR canvas");
+                if(realHost){var data=await core.ExecuteScriptAsync("document.querySelector('.rw-qr canvas').toDataURL('image/png')");File.WriteAllText(infoPath+".qr.json",data);}
                 await MultigameClick(core,"닫기",true);
                 await MultigameClick(core,"준비 완료");
                 await MultigameClick(core,"경기 시작");
             }
-            await MultigameWait(core,"document.querySelector('.rw-time')?.textContent==='01:27'&&document.querySelectorAll('.rw-student').length===2&&document.querySelector('.rw-student.out')?.textContent.includes('3점')","live student tiles");
+            if(realHost){
+                await MultigameWait(core,"!!document.querySelector('.rw-time')&&document.querySelector('.rw-time').textContent!=='--:--'&&document.querySelectorAll('.rw-student.alive').length===2","real live student tiles");
+                File.WriteAllText(infoPath+".playing","yes");
+            }else await MultigameWait(core,"document.querySelector('.rw-time')?.textContent==='01:27'&&document.querySelectorAll('.rw-student').length===2&&document.querySelector('.rw-student.out')?.textContent.includes('3점')","live student tiles");
             await MultigameClick(core,"접속 QR");
             await MultigameWait(core,"!!document.querySelector('.rw-qr canvas')&&document.querySelector('.rw-qr')?.textContent.includes('기존 참가 학생 재접속 전용')","rejoin QR");
             await MultigameClick(core,"닫기",true);
-            File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual dashboard DOM controls, paired broker, QR canvas, student tiles and mode restart against TLS wire fixture");
+            if(realHost){
+                bool complete=false;for(int n=0;n<350&&!complete;n++){complete=await core.ExecuteScriptAsync("document.querySelector('.hoja-room-workspace')?.textContent.includes('서버 결과 저장 확인')&&document.querySelector('.hoja-room-workspace')?.textContent.includes('최종 점수 · 점수순')&&document.querySelectorAll('.rw-student').length===2")=="true";if(!complete)await Task.Delay(200);}
+                Require(complete,"actual final result display");
+                File.WriteAllText(infoPath+".results","yes");
+                File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual Windows dashboard + actual P5 + actual game host + QR-decoded synthetic students + durable final display");
+            }else File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual dashboard DOM controls, paired broker, QR canvas, student tiles and mode restart against TLS wire fixture");
         }
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-smoke.flag"))&&!File.Exists(Path.Combine(root,"multigame-ci-paired.flag"))){
             Require(multigamePipe!=null,"multigame bridge missing");
