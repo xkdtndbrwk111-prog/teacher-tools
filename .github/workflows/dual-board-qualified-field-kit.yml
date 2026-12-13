@@ -1,0 +1,62 @@
+name: Package verified Windows board for synthetic field qualification
+on:
+  push:
+    branches: ['candidate/dual-board-qualified-field-kit-20261214']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-field-package:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact source runs and unchanged original artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=gh api repos/${{ github.repository }}/actions/runs/49172102131 | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $r.head_sha -cne 'c1fda9a51feac465242e08ff08a6e95114f73c21' -or $r.conclusion -cne 'success'){throw 'paired four-round gate'}
+          $j=gh api repos/${{ github.repository }}/actions/jobs/151265592261 | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $j.conclusion -cne 'success'){throw 'actual WebView2 gate'}
+          $a=gh api repos/${{ github.repository }}/actions/artifacts/16700536353 | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $a.digest -cne 'sha256:b09aad86ef977d942e3e06b811e77533e767723ef77eb573533b8b4cff047d96' -or $a.expired){throw 'frozen binary artifact'}
+          $s=gh api repos/${{ github.repository }}/actions/runs/49172576964 | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $s.head_sha -cne '2977e6e169f9105efa3f1f0518dd40c697566919' -or $s.conclusion -cne 'success'){throw 'synthetic roster gate'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-board-single-broker-NOT-RELEASE
+          run-id: 49172102131
+          github-token: ${{ github.token }}
+          path: kit
+      - name: Add tested wrapper only, verify original payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:GITHUB_WORKSPACE 'tools/dual-board-candidate'
+          & (Join-Path $d 'Test-SyntheticRoster.ps1')
+          $meta=Get-Content kit/field-inventory.json -Raw|ConvertFrom-Json
+          if($meta.publishReady -ne $false -or $meta.brokerCommit -cne 'c1fda9a51feac465242e08ff08a6e95114f73c21'){throw 'payload provenance'}
+          $seen=@{}
+          foreach($f in $meta.files){
+            if($f.path -cnotmatch '^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$' -or $f.path.Split('/') -contains '..' -or $seen.ContainsKey($f.path)){throw 'bad path'}
+            $seen[$f.path]=$true
+            $file=Get-Item -LiteralPath (Join-Path 'kit/payload' $f.path)
+            if($file.Length -ne $f.bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $f.sha256){throw 'payload changed'}
+          }
+          if(@(Get-ChildItem kit/payload -Recurse -File -Force).Count -ne $seen.Count){throw 'payload count'}
+          Copy-Item "$d/Run-Isolated-Field.ps1","$d/New-SyntheticRoster.ps1","$d/FIELD_QUALIFICATION_README.md" kit/ -Force
+          Copy-Item "$d/FIELD_QUALIFICATION_README.md" kit/FIELD_TEST_README.md -Force
+          $root=(Resolve-Path kit).Path
+          $lines=@(Get-ChildItem $root -Recurse -File | Sort-Object FullName | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$_.FullName.Substring($root.Length+1).Replace('\','/') })
+          [IO.File]::WriteAllLines((Join-Path $root 'SHA256SUMS'),$lines,[Text.UTF8Encoding]::new($false))
+          & (Join-Path $root 'Run-Isolated-Field.ps1') -CiSmoke -SyntheticRoster
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HOJA-dual-board-field-qualification-NOT-RELEASE
+          path: kit/
+          if-no-files-found: error
+          retention-days: 14
