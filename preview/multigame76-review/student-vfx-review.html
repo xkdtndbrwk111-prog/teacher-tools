@@ -4317,7 +4317,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     if (event.type === "defense" && (event.target === roster2.self.id || event.helper === roster2.self.id) && positiveInt(event.attackId)) {
       const p = byId(event.helper);
       if (!p) return null;
-      return { text: playerLabel(p) + " \uBC29\uC5B4 \uC131\uACF5!", color: p.color, type: "defense", attackId: event.attackId };
+      return { text: (p.name || p.number + "번") + " 방어 성공!", color: p.color, type: "defense", attackId: event.attackId };
     }
     if (event.type === "round-end") {
       const p = byId(event.winner?.playerId), g = roster2.classes.find((q2) => q2.id === event.winner?.classId);
