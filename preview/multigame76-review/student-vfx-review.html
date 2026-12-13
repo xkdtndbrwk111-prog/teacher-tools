@@ -222,7 +222,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .bubble-audio-enable{background:#fff9ee;border:1px solid #b5ad96}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
-</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required hidden></select><div id="reviewSeatGrid" role="group" aria-label="학생 선택"></div></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script>(() => {
+</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required hidden></select><div id="reviewSeatGrid" role="group" aria-label="학생 선택"></div></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script src="./audio-music.js?v=9e3e66b"></script><script src="./audio-sfx-1.js?v=648c02f"></script><script src="./audio-sfx-2.js?v=98e215c"></script><script src="./audio-sfx-3.js?v=878687f"></script><script>(() => {
   // tools/multigame76/html-review/crypto.mjs
   function randomBytes(n) {
     const v = new Uint8Array(n);
@@ -2053,20 +2053,17 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   function load(file) {
     if (!buffers.has(file)) {
       const p = (async () => {
-        for (const path of ["./art/audio/backup/" + file + ".mp3", "./art/audio/" + file + ".ogg"]) try {
-          const r = await fetch(path);
-          if (!r.ok) continue;
-          const b = await decode(await r.arrayBuffer());
-          if (b) {
-            audioStats.decoded++;
-            return b;
-          }
-        } catch {
-        }
-        audioStats.decodeFailed++;
-        return null;
+        try{
+          const encoded=window.HojaAudioAssets?.[file];
+          if(typeof encoded!=="string")throw Error("missing original audio: "+file);
+          const raw=atob(encoded),bytes=new Uint8Array(raw.length);
+          for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+          const buffer=await decode(bytes.buffer);
+          if(!buffer)throw Error("empty audio buffer");
+          audioStats.decoded++;return buffer;
+        }catch(e){audioStats.decodeFailed++;console.warn("HOJA audio:",file,e.message);return null;}
       })();
-      buffers.set(file, p);
+      buffers.set(file,p);
     }
     return buffers.get(file);
   }
@@ -2100,6 +2097,12 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       audioStats.resumeErrors++;
     }
   }
+  // Unlock synchronously during a genuine user gesture, before a match mounts.
+  function reviewAudioGesture(e){
+    if(e.isTrusted===false)return;
+    if(!ctx||ctx.state!=="running")unlock();
+  }
+  for(const type of ["pointerdown","pointerup","touchend","click","keydown"])document.addEventListener(type,reviewAudioGesture,{capture:true,passive:true});
   function sound(name, gain = 1, rate = 0) {
     if (!ctx || ctx.state !== "running") return;
     const now2 = performance.now();
@@ -2172,10 +2175,11 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     return { context: ctx, bus };
   }
   function audioDiagnostic() {
-    return { context: ctx?.state ?? "not-created", ...audioStats, musicPlaying: !!music };
+    return { context: ctx?.state ?? "not-created", ...audioStats, musicPlaying: !!music, assetCount:Object.keys(window.HojaAudioAssets||{}).length };
   }
 
   // game-source/multiplayer/advanced/bubble-audio.mjs
+  window.__hojaAudioDiagnostic=audioDiagnostic;
   var B_SKILL_SOUND = {
     cannon: { ready: ["charge", 0.9, 1.05], launch: ["shot", 1.05, 0.86], hit: ["boom", 1.18, 0.85] },
     lightning: { ready: ["charge", 0.8, 1.35], launch: ["zap", 1.05, 0.9], hit: ["zap", 1.15, 0.72] },
@@ -4803,6 +4807,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     const src=a===self?document.querySelector('.bubble-match-canvas'):find(a);
     const dest=b===self?document.querySelector('.review-pending-icons'):find(b);
     if(!src||!dest)return;
+    sound(kind==='support'?'shield':a===self?'shot':'hit',.65);
     const A=src.getBoundingClientRect(),B=dest.getBoundingClientRect();
     let x=A.x+A.width/2,y=A.y+A.height/2,X=B.x+B.width/2,Y=B.y+B.height/2;
     let gather=[];
