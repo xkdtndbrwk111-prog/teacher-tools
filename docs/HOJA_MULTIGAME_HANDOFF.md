@@ -262,6 +262,8 @@
 - CI status at handoff: 49114401740 shared-games=success; real-native-host=failure / 49114720360 shared-games=success; real-native-host=in_progress / 49114832991 p5-result=success. Do not treat running tests as PASS.
 - Next implement authenticated class control/reservation (one class session -> aggregate), signed display, native board private projection, actual LAN end-to-end. Continue Codex student goal/special and Claude actual service stability independently. 75 public release and 20-seat bubble pilot unchanged.
 
+- Follow-up: P5 aggregate validation [49114832991](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49114832991) 1/1 PASS (race tests + vet, not signed integration). Embedded browser CI 49114401740 failed only at Playwright waitForFunction using eval blocked by actual CSP. [a520ba5](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/a520ba5f1b624ce39d2bdbb6525e86c278741ac8) replaces test polling with CDP evaluation, no CSP change; CI 49114984608 queued pending, do not claim browser PASS.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
