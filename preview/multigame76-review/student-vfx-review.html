@@ -129,7 +129,7 @@
 [data-landscape-page] .match-lobby-body.has-presence:has(.hoja-character-picker:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,27%)}
 [data-landscape-page] .match-lobby-presence{min-height:0;height:100%;font-family:system-ui,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR","Noto Sans KR",sans-serif;gap:clamp(4px,calc(var(--landscape-h)*.012),14px);overflow:hidden}
 [data-landscape-page] .match-lobby-body:not(:has(.hoja-character-picker:not([hidden])))>.match-lobby-presence{max-width:none}
-[data-landscape-page] .lobby-markers{flex:1;min-height:0;max-height:none;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);align-content:stretch;gap:clamp(2px,calc(var(--landscape-w)*.004),8px);overflow:auto}
+[data-landscape-page] .lobby-markers{flex:1;min-height:0;max-height:none;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:clamp(24px,calc(var(--landscape-w)*.045),64px);align-content:start;gap:clamp(2px,calc(var(--landscape-w)*.004),8px);overflow:auto}
 [data-landscape-page] .lobby-student{display:grid;place-items:center;min-width:0;min-height:0;font-size:clamp(10px,calc(var(--landscape-w)*.012),20px);padding:3px 1px}
 .lobby-progress{height:8px;flex:none;background:#d5c6a8;border-radius:6px;overflow:hidden}.lobby-progress>span{display:block;height:100%;background:#78a77b}
 .lobby-legend{font-size:clamp(10px,1vw,15px);margin:0;color:#66543e;line-height:1.4}
@@ -177,7 +177,14 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .review-pending-icons::-webkit-scrollbar{display:none}
 .bubble-match .review-row{height:100%;gap:0;flex:none;align-items:center}
 .bubble-match .review-pending-sprite{height:100%;max-height:34px;aspect-ratio:1;width:auto;flex:none;object-fit:contain;display:block}
-.bubble-match .review-break{background:none;animation:reviewBreak .55s ease-out forwards}
+.bubble-match .review-break{background:none;animation:reviewBreak .42s ease-out forwards}
+.bubble-match .review-row{position:relative}
+.bubble-match .review-arrive{animation:reviewArrive .24s cubic-bezier(.18,.85,.3,1.3) both}
+@keyframes reviewArrive{from{opacity:0;transform:translateY(-12px) scale(.45)}to{opacity:1;transform:translateY(0) scale(1)}}
+.bubble-match .review-cancel{pointer-events:none;animation:reviewCancel .42s ease-out forwards}
+@keyframes reviewCancel{0%{filter:brightness(2.3) drop-shadow(0 0 7px #75ffb3);transform:scale(1)}35%{transform:scale(1.24);opacity:1}100%{transform:translateY(-12px) scale(.25);opacity:0}}
+.bubble-match .review-pending-icons{position:relative}
+@media(prefers-reduced-motion:reduce){.bubble-match .review-arrive,.bubble-match .review-cancel{animation-duration:1ms}}
 .bubble-match .survival-markers{justify-items:center}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
@@ -1179,6 +1186,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (!this.#classLive(p.identity.classId).length) throw Error("class eliminated");
       p.lastSeq = seq;
       p.lastSupport = now2;
+      this.#emit("support-pulse", { helper: id, classId: p.identity.classId, targets: this.#classLive(p.identity.classId).map(q=>q.identity.id) }, now2);
       return true;
     }
     // Trusted adapter only. Cancel pending rows FIFO, whether still waiting or ready.
@@ -1383,8 +1391,8 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       const attack=(source,rows,rocks)=>this.#session.attack({round:this.round,id:source,seq:this.#serial(source),rows,rocks},this.#now);
       if(kind==='attack'){attack(id,2,1);return true;}
       if(kind==='one'&&this.#session.mode==='class'){const ids=players.filter(p=>p.classId===me.classId&&p.id!==id&&p.status==='alive').map(p=>p.id);if(ids.length){for(const x of ids){const f=this.#fields.get(x);for(let i=0;i<32&&!f.lost;i++)if(!f.land(0))break;if(!f.lost)throw Error('review field still alive');}this.#session.eliminate({round:this.round,ids},this.#now);for(const p of this.#session.view(id,this.#now).players){this.#status.set(p.id,p.status);const f=this.#fields.get(p.id);if(p.status==='support'&&f.role==='alive')f.enterSupport();}}return true;}
-      if(kind==='defense'){const helpers=players.filter(p=>p.classId===me.classId&&p.status==='support');if(!helpers.length)return false;for(const p of helpers)this.#session.support({round:this.round,id:p.id,seq:this.#serial(p.id),removed:3},this.#now);}
-      if(rivals.length){for(let i=0;i<Math.min(players.length,32);i++){const result=attack(rivals[0].id,kind==='defense'?8:2,kind==='rocks'?2:0);if(result.target===id)break;}return true;}return false;
+      if(kind==='defense'){const helpers=players.filter(p=>p.classId===me.classId&&p.status==='support');if(!helpers.length)return false;const p=helpers[(this.reviewHelperIndex||0)%helpers.length];this.reviewHelperIndex=(this.reviewHelperIndex||0)+1;this.#session.support({round:this.round,id:p.id,seq:this.#serial(p.id),removed:3},this.#now);return true;}
+      if(rivals.length){for(let i=0;i<Math.min(players.length,32);i++){const result=attack(rivals[0].id,2,kind==='rocks'?2:0);if(result.target===id)break;}return true;}return false;
     }
     // Exactly one trusted fixed step. A server driver must supply steps, never client timestamps.
     step() {
@@ -2275,18 +2283,29 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       const sprites = makeBubbleSprites(() => {if(state)renderPending(state,true);}), effects = makeBubbleEffects({ reduced, sound, skillSound: bubbleSkillSound });
       function pendingColor(row,v){if(!pendingColors.has(row.id)){const n=B_STAGES.find(x=>x.id===v.field?.stage)?.colors||4;pendingColors.set(row.id,1+Math.floor(Math.random()*n));}return pendingColors.get(row.id);}
       function pendingSprite(value,broken=false){const c=make('canvas','review-pending-sprite'+(broken?' review-break':''));c.width=c.height=96;c.setAttribute('aria-hidden','true');sprites.draw(c.getContext('2d'),value,48,48,96/B_D);if(broken)c.addEventListener('animationend',()=>c.remove(),{once:true});return c;}
+      const pendingNodes=new Map();
       function renderPending(v,force=false){
-        if(pendingRound!==v.round){pendingRound=v.round;pendingKey='';previousRows=[];pendingColors.clear();}
-        const rows=v.pending??[],key=JSON.stringify(rows.map(r=>[r.id,r.rocks]));
-        if(!force&&key===pendingKey)return;
-        const blocked=new Set((v.events||[]).filter(e=>e.type==='defense'&&e.target===v.selfId).map(e=>e.attackId));
-        const removed=force?[]:previousRows.filter(r=>!rows.some(q=>q.id===r.id)&&blocked.has(r.id));
-        pendingKey=key;pendingIcons.replaceChildren();
-        for(const row of rows){const item=make('span','review-row');item.append(pendingSprite(pendingColor(row,v)));for(let k=0;k<Math.min(3,row.rocks||0);k++)item.append(pendingSprite(B_ROCK));pendingIcons.append(item);}
-        for(const row of removed.slice(0,8)){pendingIcons.append(pendingSprite(pendingColor(row,v),true));for(let k=0;k<Math.min(3,row.rocks||0);k++)pendingIcons.append(pendingSprite(B_ROCK,true));}
-        const total=rows.reduce((n,r)=>n+(r.rocks||0),0);pending.setAttribute('aria-label','대기 공격 '+rows.length+'줄, 돌 '+total+'개');pending.dataset.count=String(rows.length);
-        for(const id of pendingColors.keys())if(!rows.some(r=>r.id===id))pendingColors.delete(id);
-        previousRows=rows.map(r=>({...r}));
+        if(pendingRound!==v.round){pendingRound=v.round;pendingKey='';previousRows=[];pendingColors.clear();pendingNodes.clear();pendingIcons.replaceChildren();}
+        const raw=v.pending??[], events=v.events||[], arrivals=new Map();
+        for(const e of events)if(e.type==='attack'&&e.target===v.selfId)for(const id of e.attackIds||[])arrivals.set(id,e.at);
+        const delay=reduced()?0:460;
+        const rows=raw.filter(r=>!arrivals.has(r.id)||v.asOf-arrivals.get(r.id)>=delay);
+        const blocked=new Set(events.filter(e=>['defense','self-cancel','shield'].includes(e.type)&&e.target===v.selfId).map(e=>e.attackId));
+        const ids=new Set(rows.map(r=>r.id));
+        for(const [id,node] of pendingNodes)if(!ids.has(id)){
+          pendingNodes.delete(id);
+          if(blocked.has(id)){node.classList.remove('review-arrive');node.classList.add('review-cancel');node.addEventListener('animationend',()=>node.remove(),{once:true});setTimeout(()=>node.remove(),500);}
+          else node.remove();
+        }
+        let added=false;
+        for(const row of rows){
+          let item=pendingNodes.get(row.id);
+          if(!item){item=make('span','review-row review-arrive');item.dataset.attackId=String(row.id);pendingNodes.set(row.id,item);pendingIcons.append(item);added=true;}
+          if(force||!item.childElementCount){item.replaceChildren(pendingSprite(pendingColor(row,v)));for(let k=0;k<Math.min(3,row.rocks||0);k++)item.append(pendingSprite(B_ROCK));}
+        }
+        if(added)pendingIcons.scrollLeft=pendingIcons.scrollWidth;
+        pending.setAttribute('aria-label','대기 공격 '+raw.length+'줄, 돌 '+raw.reduce((n,r)=>n+(r.rocks||0),0)+'개');pending.dataset.count=String(raw.length);
+        for(const id of pendingColors.keys())if(!raw.some(r=>r.id===id))pendingColors.delete(id);
       }
       function releaseInputs() {
         if (pid !== null) {
@@ -4677,7 +4696,50 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     } };
   }
 
-  function reviewArc(a,b,color,self){const find=id=>id===self?document.querySelector('.bubble-match-canvas'):[...document.querySelectorAll('.survival-marker[data-player-id]')].find(e=>e.dataset.playerId===id&&!e.classList.contains('survival-fall'));const f=find(a),t=find(b);if(!f||!t)return;const A=f.getBoundingClientRect(),B=t.getBoundingClientRect(),x=A.x+A.width/2,y=A.y+A.height/2,X=B.x+B.width/2,Y=B.y+B.height/2;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 '+innerWidth+' '+innerHeight);svg.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:2100;pointer-events:none;overflow:visible';const path=document.createElementNS(svg.namespaceURI,'path'),mx=(x+X)/2,my=(y+Y)/2-Math.min(140,Math.max(45,Math.abs(X-x)*.2));path.setAttribute('d','M'+x+' '+y+' Q'+mx+' '+my+' '+X+' '+Y);path.setAttribute('fill','none');path.setAttribute('stroke',color);path.setAttribute('stroke-width','3');path.style.filter='drop-shadow(0 0 5px '+color+')';path.style.opacity='.65';svg.append(path);const orb=document.createElementNS(svg.namespaceURI,'circle');orb.setAttribute('r','6');orb.setAttribute('fill',color);orb.style.filter='drop-shadow(0 0 6px '+color+')';svg.append(orb);document.body.append(svg);const len=path.getTotalLength(),start=performance.now();function frame(now){const p=Math.min(1,(now-start)/620),q=path.getPointAtLength(len*p);orb.setAttribute('cx',q.x);orb.setAttribute('cy',q.y);if(p<1)requestAnimationFrame(frame);else{orb.remove();t.animate(t.classList.contains('bubble-match-canvas')?[{filter:'brightness(1.35)'},{filter:'brightness(1)'}]:[{filter:'brightness(2.3)',scale:'1.16'},{filter:'brightness(1)',scale:'1'}],{duration:350});svg.animate([{opacity:1},{opacity:0}],{duration:250}).onfinish=()=>svg.remove();}}requestAnimationFrame(frame);}
+  // Review-only charged energy projectile: gather, dash, impact.
+  function reviewArc(a,b,color,self,kind='attack',delay=0){
+    const find=id=>[...document.querySelectorAll('.survival-marker[data-player-id]')].find(e=>e.dataset.playerId===id&&!e.classList.contains('survival-fall'));
+    const src=a===self?document.querySelector('.bubble-match-canvas'):find(a);
+    const dest=b===self?document.querySelector('.review-pending-icons'):find(b);
+    if(!src||!dest)return;
+    const A=src.getBoundingClientRect(),B=dest.getBoundingClientRect();
+    let x=A.x+A.width/2,y=A.y+A.height/2,X=B.x+B.width/2,Y=B.y+B.height/2;
+    if(b===self){
+      const rows=[...dest.querySelectorAll('.review-row:not(.review-cancel)')];
+      if(kind==='support'&&rows.length){const R=rows[0].getBoundingClientRect();X=Math.max(B.left+8,Math.min(B.right-8,R.left+R.width/2));}
+      else if(rows.length){const R=rows.at(-1).getBoundingClientRect();X=Math.max(B.left+8,Math.min(B.right-8,R.right+12));}
+      else X=B.left+Math.min(18,B.width/2);
+    }
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){dest.animate([{filter:'brightness(1.5)'},{filter:'brightness(1)'}],{duration:150});return;}
+    const c=document.createElement('canvas'),dpr=Math.min(2,devicePixelRatio||1);
+    const w=innerWidth,h=innerHeight;c.width=w*dpr;c.height=h*dpr;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:2100;pointer-events:none';document.body.append(c);
+    const g=c.getContext('2d');g.scale(dpr,dpr);
+    const t0=performance.now()+delay,charge=190,flight=235,impact=190;
+    const dx=X-x,dy=Y-y,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;
+    const bend=Math.min(38,L*.07)*(kind==='support'?-1:1);
+    const point=u=>[x+dx*u+nx*Math.sin(u*Math.PI)*bend,y+dy*u+ny*Math.sin(u*Math.PI)*bend];
+    function glow(px,py,r,alpha){g.globalAlpha=alpha;g.shadowColor=color;g.shadowBlur=12;g.fillStyle=color;g.beginPath();g.arc(px,py,r,0,Math.PI*2);g.fill();g.shadowBlur=0;g.fillStyle='#fff';g.beginPath();g.arc(px,py,r*.38,0,Math.PI*2);g.fill();g.globalAlpha=1;}
+    function frame(now){
+      if(!src.isConnected||!dest.isConnected){c.remove();return;}
+      const t=now-t0;g.clearRect(0,0,w,h);
+      if(t<0){requestAnimationFrame(frame);return;}
+      if(t<charge){
+        const u=t/charge;
+        for(let i=0;i<12;i++){const a=i*Math.PI/6+u*1.8,r=(1-u)*(20+8*(i%3))+3;glow(x+Math.cos(a)*r,y+Math.sin(a)*r,1.5+u,Math.min(1,u+.25));}
+        glow(x,y,3+u*6,.9);g.strokeStyle=color;g.lineWidth=1.5;g.globalAlpha=.65;g.beginPath();g.arc(x,y,25*(1-u)+9,0,Math.PI*2);g.stroke();g.globalAlpha=1;
+      }else if(t<charge+flight){
+        const u=(t-charge)/flight,p=Math.min(1,u*u*(3-2*u));const P=point(p);
+        for(let i=12;i>=1;i--){const v=Math.max(0,p-i*.023),Q=point(v);glow(Q[0],Q[1],Math.max(1,7-i*.43),.75*(1-i/14));}
+        g.strokeStyle=color;g.lineWidth=5;g.lineCap='round';g.shadowColor=color;g.shadowBlur=16;g.beginPath();const T=point(Math.max(0,p-.13));g.moveTo(...T);g.lineTo(...P);g.stroke();g.shadowBlur=0;glow(P[0],P[1],8,1);
+      }else if(t<charge+flight+impact){
+        const u=(t-charge-flight)/impact;g.globalAlpha=1-u;g.strokeStyle=color;g.lineWidth=3*(1-u)+.5;g.beginPath();g.arc(X,Y,5+u*24,0,Math.PI*2);g.stroke();g.globalAlpha=1;
+        for(let i=0;i<9;i++){const a=i*Math.PI*2/9;glow(X+Math.cos(a)*u*32,Y+Math.sin(a)*u*32,2.5*(1-u)+.5,1-u);}
+        glow(X,Y,10*(1-u)+1,1-u);
+      }else{c.remove();return;}
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
   // game-source/multiplayer/platform/match-scene.mjs
   function acceptMatchSnapshot(previous, next) {
     if (!next || !Number.isSafeInteger(next.round) || next.round < 1 || !["waiting", "playing", "finished"].includes(next.phase)) return false;
@@ -4823,7 +4885,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (next.phase === "finished") game2.releaseInputs?.("finished");
       game2.update(next);
       for (const { spec: spec2, view } of huds) view.update(spec2.project ? spec2.project(next) : next);
-      if(adapter===bubbleAdapter){const ev=next.events||[];if(reviewRound!==next.round){reviewRound=next.round;reviewSeq=0;}for(const e of ev){if(e.seq<=reviewSeq)continue;reviewSeq=e.seq;if(e.type==='attack'&&(e.source===next.selfId||e.target===next.selfId))reviewArc(e.source,e.target,e.source===next.selfId?'#ffcf63':'#ff6c76',next.selfId);if(e.type==='defense'&&(e.target===next.selfId||e.helper===next.selfId))reviewArc(e.helper,e.target,'#72ffb3',next.selfId);}}
+      if(adapter===bubbleAdapter){const ev=next.events||[];if(reviewRound!==next.round){reviewRound=next.round;reviewSeq=0;}let supportDelay=0;for(const e of ev){if(e.seq<=reviewSeq)continue;reviewSeq=e.seq;if(e.type==='attack'&&(e.source===next.selfId||e.target===next.selfId))reviewArc(e.source,e.target,e.source===next.selfId?'#ffcf63':'#ff6c76',next.selfId);if(e.type==='support-pulse'){if(e.targets?.includes(next.selfId)){reviewArc(e.helper,next.selfId,'#72ffb3',next.selfId,'support',supportDelay);supportDelay+=110;}else if(e.helper===next.selfId){for(const target of e.targets||[])reviewArc(e.helper,target,'#72ffb3',next.selfId,'support',supportDelay);}}}}
       return true;
     }
     return { update: update2, setConnection(status2) {
