@@ -1,3 +1,5 @@
+> **설계 기준 갱신 (2026-12-13):** 이 문서는 현장 시험 직후의 1차 인계 메모다. 구현 지시의 정본은 [P5 직접 LAN 제어 아키텍처](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/p6-direct-lan-control-20261213/tools/serverpool-p5/P6_DIRECT_LAN_CONTROL_SPEC.md), [Codex 작업 지시](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/p6-direct-lan-control-20261213/tools/serverpool-p5/CODEX_TASK_P6_DIRECT_LAN_CONTROL.md), [게임 호스트 control protocol](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/candidate/p6-control-plane-20261213/multiplayer/platform/POOL_CONTROL_CANDIDATE.md)이다. 특히 direct LAN은 Windows→S25만이 아니라 S25→Flip5의 별도 TLS/HMAC 제어 채널까지 필요하다. 기존 P2 discovery proof와 read-only display SSE는 제어 권한이 아니다. 이전 문서의 개략 요구사항을 실제 route나 구현 완료로 간주하지 않는다.
+
 # P6-C 후속 — 호자보드 직접 LAN 제어 인계
 
 기준일: 2026-12-13 KST  
