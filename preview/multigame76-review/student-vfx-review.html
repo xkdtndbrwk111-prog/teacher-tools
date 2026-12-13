@@ -208,6 +208,13 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .survival-marker.own{outline:2px solid #ffe187;outline-offset:-1px;box-shadow:0 0 7px #ffe18780}
 .bubble-match .survival-marker[data-status=out]{filter:grayscale(1);opacity:.5}
 .bubble-match .survival-marker.active{box-shadow:0 0 8px #adffe0}
+.bubble-match .survival-marker.named{font-family:HojaBody,system-ui,sans-serif;white-space:nowrap;font-weight:700;letter-spacing:-.02em}
+.lobby-student{overflow-wrap:anywhere;line-height:1.1}
+#reviewSeatGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:6px;max-height:60vh;overflow:auto}
+#reviewSeatGrid button{font-size:clamp(12px,1.4vw,18px);padding:6px 3px;min-height:40px}
+#reviewSeatGrid button[aria-pressed=true]{background:#ffe3a0;outline:2px solid #9a691f}
+#main[data-landscape-page] #joinForm{grid-template-columns:minmax(0,1fr)}
+#main[data-landscape-page] #joinForm #join,#main[data-landscape-page] #joinForm #cancelEdit{grid-column:1;grid-row:auto}
 .bubble-match .survival-state{background:#245c60;color:#fff9ee;border:1px solid #fff9ee}
 .bubble-match .review-pending-tray{background:#275c64}
 .bubble-match .review-pending-tray .bubble-pending{background:#fff9ee;border:1px solid #b5ad96}
@@ -215,7 +222,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .bubble-audio-enable{background:#fff9ee;border:1px solid #b5ad96}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
-</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required></select></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script>(() => {
+</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required hidden></select><div id="reviewSeatGrid" role="group" aria-label="학생 선택"></div></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script>(() => {
   // tools/multigame76/html-review/crypto.mjs
   function randomBytes(n) {
     const v = new Uint8Array(n);
@@ -303,7 +310,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (!c.numbers.includes(number)) bad("invalid student number");
       const slot = this.#slot(c, number);
       if (this.#occupied.has(slot)) bad("number occupied");
-      const name = c.names ? c.names.get(number) : nickname(rawName, this.#nicknameCheck), id = token(), key = token(), p = { id, key, classId: c.id, classLabel: c.label, color: c.color, number, name, linked: !!c.names, ready: false };
+      const name = c.names ? c.names.get(number) : String(number)+"번", id = token(), key = token(), p = { id, key, classId: c.id, classLabel: c.label, color: c.color, number, name, linked: !!c.names, ready: false };
       this.#players.set(id, p);
       this.#keys.set(key, p);
       this.#occupied.set(slot, id);
@@ -329,7 +336,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (!c.numbers.includes(number)) bad("invalid student number");
       const slot = this.#slot(c, number), owner = this.#occupied.get(slot);
       if (owner && owner !== p.id) bad("number occupied");
-      const name = c.names ? c.names.get(number) : nickname(rawName, this.#nicknameCheck);
+      const name = c.names ? c.names.get(number) : String(number)+"번";
       this.#occupied.delete(this.#slot(c, p.number));
       p.number = number;
       p.name = name;
@@ -4149,8 +4156,15 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   function validColor(c) {
     return typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c) ? c : null;
   }
+  // Names are optional display metadata, never identifiers.
+  function reviewStudentLabel(p,diameter){
+    const name=typeof p.name==="string"?p.name.trim():"";
+    const length=Array.from(name).length;
+    const font=Math.min(30,Math.floor(diameter*.65/Math.max(1,length)));
+    return name&&diameter>=58&&font>=13?{text:name,font,named:true}:{text:String(p.number),font:null,named:false};
+  }
   function playerLabel(p) {
-    return (p.classLabel ? p.classLabel + " " : "") + String(p.number ?? p.id ?? "?") + "\uBC88";
+    return (p.classLabel ? p.classLabel + " " : "") + String(p.number ?? p.id ?? "?") + "\uBC88" + (p.name?" "+p.name:"");
   }
   function positionModel(data) {
     if (!data || typeof data.scope !== "string" || !data.scope || !Array.isArray(data.rows) || data.rows.length > 150) return null;
@@ -4199,7 +4213,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (typeof p.id !== "string" || !Number.isInteger(p.number) || p.number < 1 || p.number > 150 || ids.has(p.id) || numbers.has(p.number)) return null;
       ids.add(p.id);
       numbers.add(p.number);
-      rows.push({ number: p.number, own: p.id === view.selfId, online: typeof p.online === "boolean" ? p.online : null });
+      rows.push({ number: p.number, name: p.name||"", own: p.id === view.selfId, online: typeof p.online === "boolean" ? p.online : null });
     }
     rows.sort((a, b) => a.number - b.number);
     const total = Number.isInteger(view.lobbyTotal) && view.lobbyTotal >= rows.length && view.lobbyTotal <= 150 ? view.lobbyTotal : null;
@@ -4218,7 +4232,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (!p || typeof p.id !== "string" || !p.id || ids.has(p.id) || typeof p.classId !== "string" || !p.classId || typeof p.classLabel !== "string" || !p.classLabel || !positiveInt(p.number) || p.number > 150 || !states.includes(p.status) || seats.has(p.classId + ":" + p.number)) return null;
       ids.add(p.id);
       seats.add(p.classId + ":" + p.number);
-      const color = validColor(p.color), row = { id: p.id, classId: p.classId, classLabel: p.classLabel, number: p.number, color, status: p.status, active: p.status === "support" && p.active === true };
+      const color = validColor(p.color), row = { id: p.id, classId: p.classId, classLabel: p.classLabel, number: p.number, name:typeof p.name==="string"?p.name:"", color, status: p.status, active: p.status === "support" && p.active === true };
       if (!groups.has(row.classId)) groups.set(row.classId, { id: row.classId, label: row.classLabel, color, players: [], alive: 0, support: 0, out: 0 });
       const g = groups.get(row.classId);
       if (g.label !== row.classLabel || g.color !== color) return null;
@@ -4412,11 +4426,13 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
           const grid = make2("div", "survival-markers");
           grid.style.height = g.markerRows * plan.rowHeight + "px";
           for (const p of g.markers) {
-            const m = make2("span", "survival-marker" + (p.id === plan.self.id ? " own" : "") + (p.active ? " active" : ""), String(p.number));
+            const display=reviewStudentLabel(p,plan.diameter);
+            const m = make2("span", "survival-marker" + (p.id === plan.self.id ? " own" : "") + (p.active ? " active" : ""), display.text);
+            if(display.named){m.classList.add("named");m.style.fontSize=display.font+"px";}
             accent(m, p.color);
             if(bar.closest(".bubble-match")){
               m.style.setProperty("--number-bubble",'url("'+reviewHudShell(p.color)+'")');
-              if(p.number>=10)m.style.fontSize="calc(var(--survival-font) * "+(p.number>=100?.69:.84)+")";
+              if(!display.named&&p.number>=10)m.style.fontSize="calc(var(--survival-font) * "+(p.number>=100?.69:.84)+")";
             }
             m.dataset.status = p.status;
             if (p.status !== "alive") m.append(make2("small", "survival-state", p.status === "support" ? "\uFF0B" : "\xD7"));
@@ -4900,7 +4916,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         const chip = document.createElement("span");
         chip.className = "lobby-student" + (p.own ? " own" : "");
         chip.dataset.online = p.online === null ? "unknown" : p.online ? "yes" : "no";
-        chip.textContent = p.number + "\uBC88" + (p.own ? " \uB098" : "");
+        chip.textContent = (p.name||p.number+"\uBC88") + (p.own ? " \uB098" : "");
         const label2 = p.online === null ? "\uC785\uC7A5" : p.online ? "\uC811\uC18D \uC911" : "\uC7AC\uC811\uC18D \uB300\uAE30";
         chip.title = chip.textContent + " \xB7 " + label2;
         chip.setAttribute("aria-label", chip.title);
@@ -5006,28 +5022,36 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   var label = { bubble: "\uD37C\uC990\uBC84\uBE14", stairs: "\uBB34\uD55C\uC758 \uACC4\uB2E8", bakery: "\uBD95\uC5B4\uBE75 \uAC00\uAC8C", dance: "\uB304\uC2A4 \uAC8C\uC784" }[game];
   var people = game === "bakery" && q.get("people") === "4" ? 4 : 2;
   var classCount=game==="bubble"&&q.get("classes")!=="1"?(q.get("classes")==="4"?4:2):1;
-  var limit = game === "bubble" ? (classCount>1?8:25) : game === "stairs" ? 25 : people;
-  var roster = Array.from({ length: limit }, (_, i) => ({ number: i + 1, name: "\uAC00\uC0C1\uD559\uC0DD " + (i + 1) }));
-  var room = new MatchRoom({ classes: Array.from({length:classCount},(_,i)=>({id:i===0?"preview":"preview"+i,label:"5학년 "+(i+1)+"반",color:CLASS_COLORS[i],numbers:roster.map(p=>p.number),roster})), capacity: limit*classCount, game: game === "bubble" ? bubbleGame({ durationMs: 9e4, mode:classCount>1?"class":"individual",seriesRounds:classCount>1?null:3 }) : classroomGame({ game, people }) });
-  var entry = room.invitations()[0].entryToken;
+  var limit = game === "bubble" ? (q.get("size")==="25"?25:classCount>1?8:25) : game === "stairs" ? 25 : people;
+  var linked=q.get("roster")!=="0",entryScreen=q.get("screen")==="entry",ownClass=Math.max(0,Math.min(classCount-1,(Number(q.get("class"))||1)-1));
+  const demoNames=["홍길동","김개똥","이하늘","박서준","최유나","정다온","한지우","윤서아","장하람","임도윤","강예린","조민재","오수빈","신유진","권서율","황지호","안지민","송하준","배윤서","문서현","백시우","허나은","남예준","노다희","유현우"];
+  var roster = Array.from({ length: limit }, (_, i) => ({ number: i + 1, name: demoNames[i] }));
+  var room = new MatchRoom({ classes: Array.from({length:classCount},(_,i)=>({id:i===0?"preview":"preview"+i,label:"5학년 "+(i+1)+"반",color:CLASS_COLORS[i],numbers:roster.map(p=>p.number),...(linked?{roster:roster.map((p,j)=>({...p,name:demoNames[(j+i*8)%demoNames.length]}))}:{})})), capacity: limit*classCount, game: game === "bubble" ? bubbleGame({ durationMs: 9e4, mode:classCount>1?"class":"individual",seriesRounds:classCount>1?null:3 }) : classroomGame({ game, people }) });
+  var entry = room.invitations()[ownClass].entryToken;
   var online = /* @__PURE__ */ new Set();
   var friends = [];
   var seat = null;
   var scene = null;
   var editing = false;
   var now = () => performance.now();
-  for (const p of roster.filter((p2) => p2.number !== (game === "bubble" || game === "stairs" ? 7 : 1)).slice(0, game === "bubble" || game === "stairs" ? 17 : people - 1)) {
+  for (const p of (entryScreen?[]:roster.filter((p2) => p2.number !== (game === "bubble" || game === "stairs" ? 7 : 1)).slice(0, game === "bubble" || game === "stairs" ? limit-1 : people - 1))) {
     const f = room.claim({ entryToken: entry, number: p.number });
     friends.push(f);
     online.add(f.id);
   }
-  for(let c=1;c<classCount;c++)for(const p of roster){const f=room.claim({entryToken:room.invitations()[c].entryToken,number:p.number});friends.push(f);online.add(f.id);}
+  for(let c=0;c<classCount;c++)if(c!==ownClass)for(const p of roster){const f=room.claim({entryToken:room.invitations()[c].entryToken,number:p.number});friends.push(f);online.add(f.id);}
   var initial = game === "bubble" || game === "stairs" ? 7 : 1;
   window.__hojaReviewAct=kind=>{try{if(seat&&room.reviewEvent(kind,seat.id,now()))update();}catch(e){console.warn('review',e.message);}};
+  // Review-only enrichment: all names here are fictional. Real transport must supply
+  // authorized, match-scoped display metadata; public engine/scoreboard stays name-free.
+  function reviewView(){
+    const v=room.view(seat.id,{online}),names=new Map(room.teacherRoster().filter(p=>p.linked).map(p=>[p.id,p.name]));
+    return {...v,players:v.players?.map(p=>({...p,name:names.get(p.id)||""}))};
+  }
   function update() {
     if (!seat || !scene) return;
     room.advance(now());
-    const v = room.view(seat.id, { online });
+    const v = reviewView();
     scene.update(v);
     $("identityBar").hidden = v.phase !== "waiting";
     $("editSeat").hidden = !v.admissionOpen;
@@ -5038,11 +5062,11 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   function paintNames() {
     const data = room.available(entry), sel = $("number");
     sel.replaceChildren();
-    const blank = new Option("\uB0B4 \uC774\uB984\uC744 \uC120\uD0DD\uD558\uC138\uC694", "");
+    const blank = new Option(data.linked?"내 이름을 선택하세요":"내 번호를 선택하세요", "");
     blank.disabled = true;
     sel.append(blank);
     for (const p of data.numbers) {
-      const o = new Option(p.number + "\uBC88 " + p.name + (p.occupied && p.number !== seat?.number ? " \xB7 \uC785\uC7A5 \uC644\uB8CC" : ""), p.number);
+      const o = new Option(p.number + "\uBC88" + (data.linked?" "+p.name:"") + (p.occupied && p.number !== seat?.number ? " \xB7 \uC785\uC7A5 \uC644\uB8CC" : ""), p.number);
       o.disabled = p.occupied && p.number !== seat?.number;
       sel.append(o);
     }
@@ -5050,19 +5074,23 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     $("join").disabled = !sel.value;
     $("join").textContent = editing ? "\uC774\uB984 \uBCC0\uACBD \uC644\uB8CC" : "\uC785\uC7A5\uD558\uAE30";
     $("cancelEdit").hidden = !editing;
-    $("entryStatus").textContent = "5\uD559\uB144 1\uBC18 \xB7 \uAC00\uC0C1 \uBA85\uB2E8";
+    $("entryStatus").textContent = data.classLabel + (data.linked?" · 가상 명부":" · 명부 없음");
+    const grid=$("reviewSeatGrid");grid.replaceChildren();
+    for(const p of data.numbers){const b=document.createElement("button");b.type="button";b.textContent=p.number+"번"+(data.linked?" "+p.name:"");b.disabled=p.occupied&&p.number!==seat?.number;b.dataset.number=String(p.number);b.setAttribute("aria-pressed",String(String(p.number)===sel.value));b.onclick=()=>{sel.value=String(p.number);$("join").disabled=false;for(const x of grid.children)x.setAttribute("aria-pressed",String(x===b));};grid.append(b);}
+    $("entry").querySelector("h1").textContent=label+" · "+(data.linked?"이름 선택":"번호 선택");
+    $("numberLabel").textContent=data.linked?"내 이름":"내 번호";
   }
   function show() {
     editing = false;
     $("entry").hidden = true;
     $("scene").hidden = false;
     $("identityBar").hidden = false;
-    $("identity").textContent = seat.number + "\uBC88 " + seat.name;
+    $("identity").textContent = seat.number + "\uBC88" + (linked?" "+seat.name:"");
     if (!scene) {
       scene = mountMatchScene($("scene"), { adapter: game === "bubble" ? bubbleAdapter : adapterFor(game), sendChoice: async (c) => {
         room.choose(seat.id, c, now());
-        return room.view(seat.id, { online });
-      }, sendInput: async (c) => ({ accepted: room.command(seat.id, c, now()), view: room.view(seat.id, { online }) }) });
+        return reviewView();
+      }, sendInput: async (c) => ({ accepted: room.command(seat.id, c, now()), view: reviewView() }) });
     }
     update();
   }
