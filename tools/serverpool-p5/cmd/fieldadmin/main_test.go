@@ -7,5 +7,5 @@ func TestProvisioningOnly(t *testing.T){
  token:=strings.Repeat("a",48)
  srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){if r.Method!="POST"||r.Header.Get("Authorization")!="Bearer "+token||r.URL.Path!="/v1/discover"{t.Error("incorrect scope")};json.NewEncoder(w).Encode(map[string]any{"ok":true,"token":"do not expose"})}));defer srv.Close()
  raw,e:=call(context.Background(),srv.URL,token,path,body);if e!=nil{t.Fatal(e)};p,e:=project("discover",raw);if e!=nil{t.Fatal(e)};s,_:=json.Marshal(p);if string(s)!="{\"ok\":true}"{t.Fatal("leaked raw response")}
- raw=json.RawMessage(`[{"acked":true,"payload":{"studentName":"secret"}},{"acked":false}]`);p,e=project("results",raw);if e!=nil{t.Fatal(e)};s,_=json.Marshal(p);if string(s)!="{"acked":1,"results":2}"{t.Fatal("result projection")}
+ raw=json.RawMessage(`[{"acked":true,"payload":{"studentName":"secret"}},{"acked":false}]`);p,e=project("results",raw);if e!=nil{t.Fatal(e)};s,_=json.Marshal(p);if string(s)!=`{"acked":1,"results":2}`{t.Fatal("result projection")}
 }

@@ -48,7 +48,7 @@ function push(serial,from,to,mode){
  const hash=shell(serial,'sha256sum '+remote+'/'+to).split(/\s+/)[0];assert.equal(hash,sha(readFileSync(from)),'device transfer digest mismatch');shell(serial,'chmod '+mode+' '+remote+'/'+to)
 }
 function config(name,v){const p=join(temp,name);writeFileSync(p,JSON.stringify(v),{mode:0o600});return p}
-function owns(serial,pid,exe){if(!Number.isInteger(pid)||pid<2)return false;try{const s=shell(serial,'readlink /proc/'+pid+'/exe');return s===remote+'/'+exe}catch{return false}}
+function owns(serial,pid,exe){if(!Number.isInteger(pid)||pid<2)throw Error('invalid owned PID');const result=shell(serial,'if test -d /proc/'+pid+'; then readlink /proc/'+pid+'/exe || echo UNKNOWN; else echo ABSENT; fi');if(result==='ABSENT')return false;if(result!==remote+'/'+exe)throw Error('cannot verify process ownership; refusing stop or cleanup');return true}
 async function launch(serial,exe,cmd,marker){
  assert.ok(!owned.has(serial));const raw=shell(serial,'umask 077; '+cmd+' >'+remote+'/'+exe+'.log 2>&1 </dev/null & echo $!');
  assert.match(raw,/^\d+$/,'invalid process id');const pid=Number(raw);owned.set(serial,{pid,exe});
