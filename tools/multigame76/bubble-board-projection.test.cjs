@@ -1,0 +1,18 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),{project}=require('./bubble-board-projection.js');
+const sessionId='a'.repeat(48),hostBoot='b'.repeat(48);
+function fixture(mode='class',phase='playing'){
+ const team=mode==='team',classes=(mode==='class'?['A','B']:['A']).map((id,i)=>({id:'real'+id,hostClassId:id,label:(i+1)+'반',ready:true}));
+ const roster=Array.from({length:team?3:4},(_,i)=>({id:'p'+i,classId:mode==='class'&&i>=2?'B':'A',number:mode==='class'?i%2+1:i+1,name:'학생'+i,connected:i!==1,token:'secret'}));
+ const players=roster.map((p,i)=>({id:p.id,status:'alive',score:100+i,...(team?{teamId:i%2?'red':'blue',bot:false}:{})}));
+ if(team)players.push({id:'bot',teamId:'red',bot:true,status:'alive',score:50});
+ const room={id:'room',sessionId,hostBoot,hostBoardId:'board',hostLabel:'1반',scope:mode==='class'?'public':'private',game:'puzzle-bubble',mode,format:'normal',rounds:1,durationSec:10,expected:null,classes};
+ const board={id:'board',classId:'realA'},status={sessionId,hostBoot,round:1,phase,settings:{mode,classes:classes.map(c=>({id:c.hostClassId}))},roster,scoreboard:{round:1,phase,remainingMs:phase==='finished'?0:1250.5,players:phase==='waiting'?[]:players}};
+ const rows=roster.map(p=>{const q=players.find(q=>q.id===p.id);return {id:p.id,classId:p.classId,number:p.number,status:q.status,score:q.score,...(team?{teamId:q.teamId,bot:false}:{})};});
+ const result={round:1,mode,winner:null,reason:'time-limit',rows,...(team?{bots:[{...players.at(-1),classId:'A',number:null}]}:{})};
+ const resultRecord={sessionId,gameId:'puzzle-bubble',round:1,resultId:sessionId+'-1',digest:'c'.repeat(64),result};
+ return {room,board,status,resultRecord};
+}
+test('project all modes; keep actual seats, names scoped to own class, no credentials',()=>{for(const mode of ['individual','class','team']){const f=fixture(mode),v=project(f);assert.equal(v.phase,'playing');assert.equal(v.remainingSec,2);assert.equal(v.classes[0].players[1].connected,false);assert.equal(v.classes[0].players[0].name,'학생0');assert.ok(!JSON.stringify(v).includes('secret'));if(mode==='class')assert.ok(!JSON.stringify(v.classes[1]).includes('학생'));if(mode==='team')assert.equal(v.classes[0].players.filter(p=>p.bot).length,1);assert.throws(()=>project({...f,room:{...f.room,hostBoot:'wrong'}}));assert.throws(()=>project({...f,board:{...f.board,classId:'other'}}));}});
+test('final result is persisted separately, no invented score or rank; reject mismatched record',()=>{for(const mode of ['individual','class','team']){const f=fixture(mode,'finished');f.status.scoreboard.result=f.resultRecord.result;const v=project({...f,resultRecord:null});assert.equal(v.resultPending,true);const final=project(f);assert.equal(final.resultPending,false);assert.equal(final.winner,null);assert.equal(final.resultReason,'time-limit');assert.ok(final.classes.every(c=>c.players.every(p=>Number.isSafeInteger(p.score))));assert.throws(()=>project({...f,resultRecord:{...f.resultRecord,sessionId:'wrong'}}));const old=JSON.parse(JSON.stringify(f.resultRecord));for(const r of [...old.result.rows,...(old.result.bots??[])])delete r.score;assert.ok(project({...f,resultRecord:old}).classes.every(c=>c.players.every(p=>p.score===null)));const bad=JSON.parse(JSON.stringify(f.resultRecord));bad.result.rows[0].score++;assert.throws(()=>project({...f,resultRecord:bad}));}});
+test('waiting and finish without result are truthful',()=>{const f=fixture('individual','waiting');const v=project({...f,resultRecord:null});assert.equal(v.phase,'waiting');assert.ok(v.classes[0].players.every(p=>p.score===null&&p.status==='waiting'));const z=fixture('individual','finished');assert.equal(project({...z,resultRecord:null}).resultPending,true);});
