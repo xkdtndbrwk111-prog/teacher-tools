@@ -1,6 +1,13 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-14 — 21/22석 실제 서버 연속 시험 및 APK 빌드 SUCCESS
+- **서버 21/22석 4경기 PASS** [49175620852](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49175620852), P5 a67775b/game 0685e37. 실제 로그: Bubble21→Hockey22→Bubble22→Hockey22 모두 PASS, DUAL_GAME_SEQUENTIAL_PASS. 11대진 두 번, input ACK/rejoin/old QR/result ACK, 동일 서버 boot. 실제 폰 시험과 별개.
+- **22인 APK/provision kit PASS** [49175843010](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49175843010), [artifact 16702540802](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49175843010/artifacts/16702540802), ZIP SHA256 c51c32df6922b3808f00ff836718ef529a9d381e0a0b85ec848e6b57a2190c85. 별도 pilot22 패키지, 기존 앱 회귀 [49175843124](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49175843124) PASS. 실제 기기 미검증.
+- **Windows 22 보드** [49175918657](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49175918657) units/launcher PASS, E2E는 CI portability script가 이전 P5/game SHA만 허용하여 경기 전 실패. [f96345b](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/f96345b5920f487a8d16189d4ea6d865ebbb4a7c) 정확한 새 pin으로 갱신, 25 가상명부 fixture package/smoke 포함; 재시험 49177406941 진행 확인 필요. 운영 코드/보안 정책 우회 없음.
+- **22인 현장 측정 도구** [fe1ddd4](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fe1ddd4ff26dfa88d1d0821962526ae25a132c06), 별도 branch candidate/class22-field-tools-20261214. 기존 20 도구 유지, pilot22/21-22 Bubble/22 Hockey 대응. 단위 시험 49177480400 결과 확인 후 사용; 실제 현장 미검증.
+- Codex 예정된 20인 시험은 기존 동결판 그대로, 22 새 후보와 중간 교체하지 않음. #178 최신 현장 시험 결과는 아직 없음. 정식 배포 보류, stable manifest 불변. 홀수 Hockey 봇 미구현.
+
 ## 2026-12-14 PO 수정 — 76 상한 22명 후보, 20인 현장 시험 그대로 진행
 - **최신 사용자 결정:** 실제 학급 21명 대응을 위해 76 후보 방당 최대 22명으로 소폭 확장. 자기 학급 전용 개인전/공개방 제한은 그대로. 퍼즐버블 21명·22명 가능, 에어하키 22명(11대진)까지 짝수 규칙 유지. 21명 에어하키를 위한 자동 봇/홀수 대진은 미구현·별도 규칙 검증 필요; 21명 자동 지원으로 표현하지 않는다. 30+ 및 공개방/학급 간 연동은 출시 이후 공동 작업.
 - **Codex 현장:** 예정된 20명 실기기 시험은 [동결 Windows kit 16701250796](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49173096569/artifacts/16701250796), [동결 APK kit 16700427847](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49172242117/artifacts/16700427847), 기존 지시 [#178](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7681798658) 그대로 즉시 수행 가능. 22 후보로 중간 교체하거나 기다리지 말 것. 20인 현장 성공은 22인 검증 대체 아님. 22인 별도 smoke/부하 확인 후 선택.
