@@ -54,7 +54,9 @@
             await hfile("approval-request");await hawait("approved","P5 admin approval",10);
             await hockeyPipe.PairClaim();
             await core.ExecuteScriptAsync("document.getElementById('hojaHockeyOpen')?.click()");
-            await hwait("[...document.querySelectorAll('#hojaHockeyCandidate button')].some(x=>!x.disabled&&x.textContent==='경기 개설')","hockey home after pairing",40);
+            await hwait("document.querySelectorAll('#hojaHockeyCandidate input[type=checkbox]').length===25","hockey roster selection",40);
+            for(int i=0;i<hn;i++)Require(await core.ExecuteScriptAsync("(()=>{const c=document.querySelectorAll('#hojaHockeyCandidate input[type=checkbox]')["+i+"];if(!c||c.checked||c.disabled)return false;c.click();return true})()")=="true","select hockey participant");
+            await hwait("[...document.querySelectorAll('#hojaHockeyCandidate button')].some(x=>!x.disabled&&x.textContent==='경기 개설')","hockey selection ready",40);
             // Open the hockey class game with the requested even seat count.
             Require(await core.ExecuteScriptAsync("(()=>{const i="+H+".querySelector('input[type=number]');if(!i)return false;i.value='"+hseats+"';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()")=="true","hockey seat input");
             await hclick("경기 개설","#hojaHockeyCandidate");

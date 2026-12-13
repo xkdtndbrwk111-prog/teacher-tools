@@ -121,6 +121,10 @@ replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
                     await MultigameClick(core,"무한의 계단");
                     Require(await core.ExecuteScriptAsync(@"(()=>{const inputs=[...document.querySelectorAll('.hoja-room-workspace input[type=number]')];return inputs[0].value==='40'&&inputs[0].disabled&&inputs[1].value==='25'})()")=="true","stairs setup duration");
                 }else if(realHost)Require(await core.ExecuteScriptAsync("(()=>{const inputs=[...document.querySelectorAll('.hoja-room-workspace input[type=number]')];inputs[0].value='"+(seats=="20"?"90":"30")+"';inputs[0].dispatchEvent(new Event('input',{bubbles:true}));inputs[1].value='"+(linkedFixture?seats:seats=="20"?"20":"25")+"';inputs[1].dispatchEvent(new Event('input',{bubbles:true}));return true})()")=="true","real duration and capacity");
+                if(linkedFixture){
+                    await MultigameWait(core,"document.querySelectorAll('.hoja-room-workspace input[type=checkbox]').length===25","linked roster selection");
+                    for(int i=0;i<int.Parse(seats);i++)Require(await core.ExecuteScriptAsync("(()=>{const c=document.querySelectorAll('.hoja-room-workspace input[type=checkbox]')["+i+"];if(!c||c.checked||c.disabled)return false;c.click();return true})()")=="true","select bubble participant");
+                }
                 await MultigameWait(core,"document.querySelector('[data-rw-open]')?.disabled===false","open enabled");
                 Require(await core.ExecuteScriptAsync("document.querySelector('[data-rw-open]').click();true")=="true","open click");
                 await MultigameClick(core,"입장 대기실 준비");
