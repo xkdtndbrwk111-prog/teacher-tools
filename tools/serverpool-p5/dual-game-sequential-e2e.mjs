@@ -106,7 +106,46 @@ try{
   assert.equal(restored.name,students[index].name);
   roundPeers[index]=connect(h,cred);
   await until(()=>roundPeers[index].view?.phase==='playing'&&!roundPeers[index].closed);
-  const done=await until(async()=>{const v=await must(()=>board('current'));return v.room?.phase==='results'&&v.room.roomId===id?v:null},h.duration+35000);
+  // Hockey's canonical clock stops for serves/goals, and a tie goes to
+  // golden goal. Keep the real student inputs active; no score/timer injection.
+  const end=Date.now()+(gameId==='air-hockey'?240000:h.duration+35000);
+  let done=null,lastDiagnostic=0,nextPoll=0;
+  const seqs=new Map(roundPeers.map((p,i)=>[p,i===index?0:1]));
+  const requestIDs=new Map(roundPeers.map(p=>[p,12]));
+  while(Date.now()<end){
+   const now=Date.now();
+   if(gameId==='air-hockey'){
+    for(const [i,p] of roundPeers.entries()){
+     const v=p.view,st=v?.field?.state;
+     if(p.closed||v?.phase!=='playing'||st?.st!=='live'||!Array.isArray(st.p)||!Array.isArray(st.m)||!v.meta||p.ws.readyState!==WebSocket.OPEN)continue;
+     const side=v.side,w=v.meta.w,ht=v.meta.h;
+     if(![0,1].includes(side)||!Number.isFinite(w)||!Number.isFinite(ht))continue;
+     const [x,y,vx]=st.p;
+     if(![x,y,vx].every(Number.isFinite))continue;
+     // One ordinary attacking player tracks the puck, the other moves off the goal line.
+     // All movement is authorized through the same normal student WS command.
+     const attack=side===0;
+     const tx=attack?Math.max(80,Math.min(w/2-70,x-55)):w-160;
+     const ty=attack?Math.max(90,Math.min(ht-90,y)):Math.max(90,Math.min(ht-90,y>ht/2?100:ht-100));
+     const requestId=requestIDs.get(p),inputSeq=seqs.get(p);
+     p.ws.send(JSON.stringify({type:'input',requestId,round:1,input:{seq:inputSeq,s:[[performance.now(),tx,ty]]}}));
+     requestIDs.set(p,requestId+1);seqs.set(p,inputSeq+1);
+    }
+   }
+   if(now>=nextPoll){
+    nextPoll=now+750;
+    const v=await must(()=>board('current'));
+    if(v.room?.phase==='results'&&v.room.roomId===id){done=v;break;}
+    if(now-lastDiagnostic>=15000){
+     lastDiagnostic=now;
+     const states=gameId==='air-hockey'?roundPeers.filter(p=>p.view?.side===0).map(p=>{const st=p.view?.field?.state;return {phase:p.view?.phase??null,state:st?.st??null,clock:st?.cl??null,golden:st?.gg??null,tick:st?.t??null,score:st?.sc??null};}):[];
+     console.log('ROUND_PROGRESS '+JSON.stringify({round:seq,game:gameId,boardPhase:v.room?.phase??null,states}));
+    }
+   }
+   await sleep(250);
+  }
+  assert.ok(done,'actual result deadline exceeded (see ROUND_PROGRESS)');
+  if(gameId==='air-hockey')assert.ok(done.room.final.hockey.matches.every(m=>m.decision==='final'),'no unresolved duel may count as a completed play test');
   assert.deepEqual(done.room.roster,roster);assert.deepEqual(done.room.final.students.map(x=>x.number).sort((a,b)=>a-b),students.map(x=>x.number));
   const results=await must(()=>p5('results'));assert.equal(results.length,seq);
   for(const row of results){assert.equal(row.acked,true);if(saved.has(row.id))assert.equal(row.gameDigest,saved.get(row.id));else saved.set(row.id,row.gameDigest)}
