@@ -90,7 +90,11 @@
 
 ## Native 명령 복구 관리자 후보 (2026-12-13)
 - [4a11389](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/4a11389e3ccc49cea99d2b2a23debe5ccfac4a8b), [727575d](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/727575dec65fa2fd768f6886d88af8c3be8d55fd): native 내부에서 commandId/expectedRevision 발급, 전송 전 DPAPI CurrentUser 영속 intent journal 저장(credential owner hash 귀속), 미확정 명령 중 신규 mutation 차단, current→receipt→새 current로만 확인, 자동 재전송 없음. 명시적 retry는 동일 ID/body 사용. Windows journal 변조/owner 교차 및 재시작 테스트 추가. 한 board/profile에 native owner 하나를 전제로 하며 다중 프로세스 파일 lock은 미구현. 동일 boot missing은 미확정으로 유지; 명시적 재시도/관리 복구 정책 필요.
-- [405ce92](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/405ce92943ff8f1d413dfe9ebfd785ee5dd3f225): journal 전송에 X-Hoja-P5-Boot fencing, P5는 제공된 불일치 boot 거부, 새 boot missing 시 복구, 재시도 전 새 boot를 영속화. 기존 시험 호출 호환을 위해 header 없는 저수준 요청은 아직 허용. [CI 49090529742](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49090529742) 결과 확인 전. 실제 호자보드 프로세스/WebView 연결, QR 이미지/학생별 전광판, 실제 장치 및 운영 배포 미완료.
+- [405ce92](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/405ce92943ff8f1d413dfe9ebfd785ee5dd3f225): journal 전송에 X-Hoja-P5-Boot fencing, P5는 제공된 불일치 boot 거부, 새 boot missing 시 복구, 재시도 전 새 boot를 영속화. 기존 시험 호출 호환을 위해 header 없는 저수준 요청은 아직 허용. [CI 49090529742](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49090529742) 3/3 SUCCESS. 실제 호자보드 프로세스/WebView 연결, QR 이미지/학생별 전광판, 실제 장치 및 운영 배포 미완료.
+
+## Windows Native 전용 프로세스 후보 (2026-12-13)
+- [1cc535f](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1cc535fcf14b23d7d76fd31364d3f95fa259fd42): cmd/boardnative Windows 후보 실행 파일, private stdio JSON line 프로토콜 및 strict command fields, native 내부 페어링/DPAPI/intent journal/receipt 기반 제어, 동일 프로필 Windows exclusive file handle로 중복 native owner 차단. LAN/loopback 서버 추가 없음. native credentials·claim secret·raw response·expectedRevision은 UI 출력에서 제외하고 자기 학급 상태 및 요청된 QR URL만 허용. 플레이어별 상태 없는 경우 임의 합성 금지. Windows runner lock/DPAPI 회귀 및 후보 exe 빌드, Linux schema/범위 회귀 추가. [CI 49090775506](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49090775506) 검증 대기.
+- 기존 75 출판 workflow는 native-source 616116f 및 검증 artifact build head 78079b6을 명시. 616116f의 native-launch.cs 확인, 78079b6 경로 조회는 404로 실제 빌드 소스 동일성 미확정. 따라서 기존 설치판 수정이나 C# WebView host 연결 완료 주장 없음. 다음은 정확한 native source 확보/검증, trusted host private pipe 및 UI adapter, 실제 QR 렌더링/전광판 학생별 데이터, 실기기. 운영판 미변경.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
