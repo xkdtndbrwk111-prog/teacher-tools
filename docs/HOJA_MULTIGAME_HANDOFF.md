@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-14 PO 확정 — V1.66.76 조기 출시 범위와 후속 확장 순서
+- **76 출시 범위 동결:** 퍼즐버블·에어하키 자기 학급 전용 개인전, 방당 최대 20명(에어하키 짝수/최대 10대진). 20명 초과 학급은 참가 학생 직접 선택. 공개방·타 학급 참가·학급 대항전·팀전은 이번 출시 범위 제외. 이 제한 상태로 두 게임을 실제 사용할 수 있는 76 출시가 최우선; 신규 멀티게임을 제외하거나 비활성화한 정식 76 선출시는 하지 않는다.
+- **출시 gate:** 기존 통과한 Windows/20석 서버 CI 및 동결 시험판 유지. 승인된 실제 기기/LAN 시험 통과, 실제 운영 데이터 보호·보존/삭제 규격 검증, 수동 설치판+자동 업데이트판 서명/해시/회귀/rollback 검증 후 배포. 실기기 미확인 상태에서 운영 활성화 금지. 추가 기능으로 일정 지연시키지 말 것.
+- **후속 개발:** 76 출시 이후 인원 제한 확장과 학급 간 공개방/학급 연동을 하나의 작업 축으로 함께 추진. 20명 제한만 해제하거나 공개방만 먼저 정식 활성화하지 않는다. 인원·학급수 상한은 서버 실측 및 인증·학급별 QR/명부·권한 계약 검증에 따라 결정; 구체적 수치/후속 버전 번호 미확정. 기존 시험판/운영 manifest 변경 없음.
+
 ## 2026-12-14 오전 — 20인 교차 연속 시험 최종 SUCCESS / 소프트웨어 후보 동결
 - **20인 실제 서버 4경기 최종 PASS** [49173029406](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49173029406), test source [462b5fb](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/462b5fbe5e762debbc3f2a6d7255b54637f2df04). Job 151268018849 logs: round 1 Bubble, 2 Hockey, 3 Bubble, 4 Hockey 각각 PASS, 최종 DUAL_GAME_SEQUENTIAL_PASS 20 seats x four rounds. P5 race/vet SUCCESS. 20 합성석, 각 Hockey 10대진, 전원 input ACK, 재접속, QR/이전 자격 차단, 같은 3개 서버 프로세스/boot, 결과 ACK/digest 유지, 모든 Hockey 결과 final. 원본 P5 47c3fe8/game 7c7d37f 불변. 실제 정상 학생 입력과 bounded 240s wait로 성공. 로그상 Hockey 2/4라운드 실제 소요 약 101/122초(첫 progress→최종 ACK); 최초 타임아웃의 정확한 원인은 이전 상세 로그 부재로 확정 불가. 20인 실제 폰 성능 보장 아님.
 - **동결 현장 시험판 유지** Windows [16701250796](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49173096569/artifacts/16701250796), APK provisioning [16700427847](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49172242117/artifacts/16700427847), shell [16682845548](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49129180467/artifacts/16682845548), sampler [16700566923](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49172884876/artifacts/16700566923), student load [16701037559](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49173457931/artifacts/16701037559). 원본 해시 아래 이전 기록과 동일. 기존 운영 board 1.66.75 / APK 0.18-beta1 manifest 변동 없음. 추가 변경 없이 로컬 기기 gate로 진행.
