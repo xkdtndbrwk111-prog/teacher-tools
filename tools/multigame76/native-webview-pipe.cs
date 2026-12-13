@@ -36,7 +36,7 @@ internal sealed class HojaNativePipe : IDisposable {
   if(child!=null&&!child.HasExited)return;
   Stop();var pi=new ProcessStartInfo{FileName=exe,Arguments="--profile \""+profile+"\"",UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=new UTF8Encoding(false,true),StandardErrorEncoding=new UTF8Encoding(false,true)};
   child=Process.Start(pi);if(child==null)throw new InvalidOperationException("native unavailable");
-  child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)trace("child stderr received");};child.BeginErrorReadLine();seq=0;trace("child started");
+  child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){switch(e.Data){case "NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT":case "NATIVE_BOARD_UNAVAILABLE PROFILE_LOCK":case "NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN":case "NATIVE_BOARD_UNAVAILABLE PIPE_FRAME":trace(e.Data);break;default:trace("child stderr received");break;}}};child.BeginErrorReadLine();seq=0;trace("child started");
  }
  void Stop(){var p=child;child=null;if(p==null)return;try{p.StandardInput.Close();if(!p.WaitForExit(200))p.Kill();}catch{}finally{p.Dispose();}}
  async Task<Dictionary<string,object>> Send(string op,Dictionary<string,object> args){
