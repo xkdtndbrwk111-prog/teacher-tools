@@ -186,6 +186,16 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .review-pending-icons{position:relative}
 @media(prefers-reduced-motion:reduce){.bubble-match .review-arrive,.bubble-match .review-cancel{animation-duration:1ms}}
 .bubble-match .survival-markers{justify-items:center}
+.bubble-match .bubble-match-status,.bubble-match[data-teams=true] .bubble-match-status{flex:0 0 auto;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:6px;padding:2px;order:2}
+.bubble-match .bubble-role,.bubble-match .bubble-connection,.bubble-match .bubble-audio-enable{font-size:clamp(12px,1.25vw,20px);font-weight:700}
+.bubble-match .bubble-connection:empty{display:none}
+.bubble-match .survival-summary{height:var(--survival-head-row,56px);line-height:1.14;gap:3px;padding:4px 7px;text-align:center}
+.bubble-match .hoja-hud-survival .survival-summary strong{font-size:var(--survival-title-font,24px);letter-spacing:0}
+.bubble-match .hoja-hud-survival .survival-summary span{font-size:var(--survival-detail-font,17px);letter-spacing:0}
+.bubble-match .survival-class,.bubble-match .survival-omitted{font-size:var(--survival-detail-font,17px);font-weight:700}
+.bubble-match .survival-notice{height:var(--survival-notice-row,40px);font-size:var(--survival-detail-font,17px);line-height:1.2}
+.bubble-match .survival-extra{font-size:var(--survival-detail-font,17px);line-height:1.1}
+.bubble-match .survival-marker{font-size:var(--survival-font,24px);font-weight:800}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
 </style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required></select></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script>(() => {
@@ -2287,7 +2297,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         sound("menu");
       };
       identity.append(portrait, skill);
-      left.append(round, clock, score2, identity, role, connection, soundButton);
+      left.append(role, connection, soundButton);
       const tray=make('div','review-pending-tray');tray.style.height=(72/(B_FH+72)*100)+'%';
       const pendingIcons=make('div','review-pending-icons');pending.append(pendingIcons);tray.append(pending);
       const controls=make('div','review-controls');for(const [kind,label] of [['attack','내 공격'],['incoming','피격'],['rocks','돌 피격'],['one','8대1'],['defense','방어']]){const b=make('button','',label);b.type='button';b.onclick=()=>window.__hojaReviewAct?.(kind);controls.append(b);}tray.append(controls);shell.game.append(tray);let pendingKey='',previousRows=[],pendingRound=null,pendingColors=new Map();
@@ -2302,7 +2312,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         if(pendingRound!==v.round){pendingRound=v.round;pendingKey='';previousRows=[];pendingColors.clear();pendingNodes.clear();pendingIcons.replaceChildren();}
         const raw=v.pending??[], events=v.events||[], arrivals=new Map();
         for(const e of events)if(e.type==='attack'&&e.target===v.selfId)for(const id of e.attackIds||[])arrivals.set(id,e.at);
-        const delay=reduced()?0:460;
+        const delay=reduced()?0:600;
         const rows=raw.filter(r=>!arrivals.has(r.id)||v.asOf-arrivals.get(r.id)>=delay);
         const blocked=new Map(events.filter(e=>['defense','self-cancel','shield'].includes(e.type)&&e.target===v.selfId).map(e=>[e.attackId,e]));
         const ids=new Set(rows.map(r=>r.id));
@@ -4187,7 +4197,8 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     return { round: data.round, phase: data.phase, self, classes, counts };
   }
   function densityPlan(roster2, { width, height, diameter }) {
-    const rowHeight = diameter + 4, headHeight = 36, noticeHeight = height >= 148 ? 32 : 0, classHeight = 18;
+    const titleFont=Math.max(13,Math.min(32,Math.floor(width*.115))),detailFont=Math.max(10,Math.min(24,Math.floor(width*.082)));
+    const rowHeight = diameter + 4, headHeight = titleFont+detailFont+12, noticeHeight = height >= 180 ? detailFont*2+8 : 0, classHeight = detailFont+9;
     const space = Math.max(0, height - headHeight - noticeHeight), columns = Math.max(1, Math.floor((width - 4) / (diameter + 4)));
     const groups = roster2.classes, show2 = [];
     let headings = Math.min(groups.length, Math.max(0, Math.floor((space - rowHeight) / classHeight)));
@@ -4222,7 +4233,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       delete g.players;
     }
     const shown = show2.reduce((n, g) => n + g.markers.length, 0);
-    return { diameter, rowHeight, headHeight, classHeight, noticeHeight, columns, groups: show2, shown, hidden: roster2.counts.total - shown, omittedClasses: groups.length - show2.length, overflowRow: !!overflowRow, insufficient: width < 54 || height < headHeight + classHeight + rowHeight, counts: roster2.counts, self: roster2.self };
+    return { diameter, rowHeight, headHeight, classHeight, noticeHeight, titleFont, detailFont, columns, groups: show2, shown, hidden: roster2.counts.total - shown, omittedClasses: groups.length - show2.length, overflowRow: !!overflowRow, insufficient: width < 54 || height < headHeight + classHeight + rowHeight, counts: roster2.counts, self: roster2.self };
   }
   function survivalPlan(roster2, { width, height, compact = false } = {}) {
     if (!roster2 || !Number.isFinite(width) || !Number.isFinite(height) || width < 0 || height < 0) return null;
@@ -4340,7 +4351,11 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       bar.dataset.insufficient = String(plan.insufficient);
       bar.dataset.diameter = String(plan.diameter);
       bar.style.setProperty("--survival-diameter", plan.diameter + "px");
-      bar.style.setProperty("--survival-font", Math.max(8, Math.floor(plan.diameter * 0.43)) + "px");
+      bar.style.setProperty("--survival-font", Math.max(9, Math.floor(plan.diameter * (plan.diameter<32?.48:.58))) + "px");
+      bar.style.setProperty("--survival-head-row",plan.headHeight+"px");
+      bar.style.setProperty("--survival-title-font",plan.titleFont+"px");
+      bar.style.setProperty("--survival-detail-font",plan.detailFont+"px");
+      bar.style.setProperty("--survival-notice-row",plan.noticeHeight+"px");
       bar.style.setProperty("--survival-class-row", plan.classHeight + "px");
       bar.style.setProperty("--survival-row", plan.rowHeight + "px");
       bar.style.setProperty("--survival-cols", String(plan.columns));
@@ -4731,10 +4746,10 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     const c=document.createElement('canvas'),dpr=Math.min(2,devicePixelRatio||1);
     const w=innerWidth,h=innerHeight;c.width=w*dpr;c.height=h*dpr;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:2100;pointer-events:none';document.body.append(c);
     const g=c.getContext('2d');g.scale(dpr,dpr);
-    const t0=performance.now()+delay,charge=190,flight=235,impact=190;
+    const t0=performance.now()+delay,charge=160,flight=420,impact=190;
     const dx=X-x,dy=Y-y,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;
-    const bend=Math.min(38,L*.07)*(kind==='support'?-1:1);
-    const point=u=>[x+dx*u+nx*Math.sin(u*Math.PI)*bend,y+dy*u+ny*Math.sin(u*Math.PI)*bend];
+    const lift=Math.min(115,Math.max(28,L*.22));
+    const point=u=>[x+dx*u,y+dy*u-lift*Math.sin(Math.PI*Math.pow(u,.74))];
     function glow(px,py,r,alpha){g.globalAlpha=alpha;g.shadowColor=color;g.shadowBlur=12;g.fillStyle=color;g.beginPath();g.arc(px,py,r,0,Math.PI*2);g.fill();g.shadowBlur=0;g.fillStyle='#fff';g.beginPath();g.arc(px,py,r*.38,0,Math.PI*2);g.fill();g.globalAlpha=1;}
     function frame(now){
       if(!document.querySelector('.bubble-match-canvas')){c.remove();return;}
@@ -4745,9 +4760,9 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         for(let i=0;i<12;i++){const a=i*Math.PI/6+u*1.8,r=(1-u)*(20+8*(i%3))+3;glow(x+Math.cos(a)*r,y+Math.sin(a)*r,1.5+u,Math.min(1,u+.25));}
         glow(x,y,3+u*6,.9);g.strokeStyle=color;g.lineWidth=1.5;g.globalAlpha=.65;g.beginPath();g.arc(x,y,25*(1-u)+9,0,Math.PI*2);g.stroke();g.globalAlpha=1;
       }else if(t<charge+flight){
-        const u=(t-charge)/flight,p=Math.min(1,u*u*(3-2*u));const P=point(p);
-        for(let i=12;i>=1;i--){const v=Math.max(0,p-i*.023),Q=point(v);glow(Q[0],Q[1],Math.max(1,7-i*.43),.75*(1-i/14));}
-        g.strokeStyle=color;g.lineWidth=5;g.lineCap='round';g.shadowColor=color;g.shadowBlur=16;g.beginPath();const T=point(Math.max(0,p-.13));g.moveTo(...T);g.lineTo(...P);g.stroke();g.shadowBlur=0;glow(P[0],P[1],8,1);
+        const u=(t-charge)/flight,p=u<.42?.18*(u/.42)**1.6:.18+.82*((u-.42)/.58)**2.15;const P=point(p);
+        for(let i=12;i>=1;i--){const v=Math.max(0,p-i*(.007+.025*u*u)),Q=point(v);glow(Q[0],Q[1],Math.max(1,7-i*.43),.75*(1-i/14));}
+        g.strokeStyle=color;g.lineWidth=5;g.lineCap='round';g.shadowColor=color;g.shadowBlur=16;g.beginPath();const T=point(Math.max(0,p-(.025+.19*u*u)));g.moveTo(...T);g.lineTo(...P);g.stroke();g.shadowBlur=0;glow(P[0],P[1],8,1);
       }else if(t<charge+flight+impact){
         const u=(t-charge-flight)/impact;g.globalAlpha=1-u;g.strokeStyle=color;g.lineWidth=3*(1-u)+.5;g.beginPath();g.arc(X,Y,5+u*24,0,Math.PI*2);g.stroke();g.globalAlpha=1;
         for(let i=0;i<9;i++){const a=i*Math.PI*2/9;glow(X+Math.cos(a)*u*32,Y+Math.sin(a)*u*32,2.5*(1-u)+.5,1-u);}
