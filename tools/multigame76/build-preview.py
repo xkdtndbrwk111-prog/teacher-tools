@@ -49,7 +49,7 @@ dash=dash[:start]+replacement+dash[end_picker:]
 replace("h('section',{class:'setup-main'},h('h3',{},'단원 선택'),h('p',{class:'hint'},'학년과 과목을 선택하세요. 최대 5개 단원.'),picker,unitBox)","h('section',{class:'setup-main hcCatalog'},picker,unitBox,selectionTray,infoPanel)")
 replace("if(e.key!=='Escape'||(document.getElementById('hojaDisplayOverlay')","if(e.key==='Escape'&&!infoPanel.hidden&&panel.classList.contains('on')){e.preventDefault();e.stopImmediatePropagation();closeCartridgeInfo();return;}if(e.key!=='Escape'||(document.getElementById('hojaDisplayOverlay')")
 
-scripts=[(root/n).read_text(encoding="utf-8") for n in ("toolbar.js","shared-roster.js","game-modes.js","hoja15-display.js","room-workspace.js","room-workspace-mount.js")]
+scripts=[(root/n).read_text(encoding="utf-8") for n in ("toolbar.js","shared-roster.js","game-modes.js","hoja15-display.js","bubble-board-projection.js","room-workspace.js","room-workspace-mount.js")]
 assert all("</script" not in s.lower() for s in scripts)
 end=list(re.finditer(r"</body\s*>",dash,re.I));assert len(end)==1
 i=end[0].start();out.mkdir(parents=True,exist_ok=True);(out/"dashboard.html").write_text(dash[:i]+'<style id="hoja76-cartridge-style">'+cartridge_css+'</style>\n<script id="hoja76-candidate">'+"\n;\n".join(scripts)+'</script>\n'+dash[i:],encoding="utf-8")
