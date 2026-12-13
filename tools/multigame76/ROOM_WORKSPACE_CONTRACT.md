@@ -25,3 +25,6 @@ snapshot: id,revision(monotonic integer),hostBoardId,hostLabel,scope,game,mode,f
 
 ## 현재 구현 / 미완료
 기존 76 chooser에 room-workspace-mount.js 연결 및 build-preview.py 후보 입력 추가. room-workspace.test.cjs 및 bubble-board-projection.test.cjs는 CI에서 함께 실행하도록 추가했다. room-workspace.test.cjs 기반 기존 로직 332 assertion은 도구 JS 실행으로 확인했으나, 이 후보의 신규 회귀시험은 CI에서 검증한다. 실제 native/P5 연동과 브라우저/실기기는 별도. 공개 검토 HTML은 가상 두 반이며 퍼즐버블 일반전만 진행. 진짜 QR, 팀 물리, 봇 AI, 서버 endpoint, 실제 명부 설치, 원장 정산, 서명 배포 아직 미연결. `ready`/승패/재경기 실제 동작은 Codex API 확인 후 완성. 실제 운영 연결 전에는 학생 또는 교사 기능을 완료로 표시하지 않는다.
+
+## 경기창 재개방 수명주기 (후보)
+- 실제 workspace가 닫히거나 기존 게임 선택 화면으로 이동하면 QR을 즉시 폐기하고 표시 상태와 조작 권한을 숨긴다. 다시 열면 새 full current 응답 전까지 이전 점수·QR·조작 버튼을 표시하지 않는다. 숨겨진 창에서 받은 공개방 알림은 유지하되 재개방 이전에 시작된 read는 새 화면 baseline으로 사용하지 않는다. 닫기 이전에 시작된 QR 응답도 폐기한다. 이미 전송한 mutation은 취소 또는 재전송하지 않고 기존 receipt 확인 규칙을 유지한다. 이 변경은 UI 수명주기만 다루며 native transport/실기기 연결 구현을 뜻하지 않는다.

@@ -86,3 +86,28 @@ test("mounted setup stays responsive, rechecks runtime capability and restores c
  d.button("경기 개설").onclick();await tick();await tick();assert.equal(opens,1);assert.match(d.read(),/입장 대기실/);assert.doesNotMatch(d.read(),/경기 전광판/);
  }finally{ctrl.dispose();}
 });
+
+
+test("closing and reopening the workspace hides old scores, actions and QR until a fresh read",async()=>{
+ const d=fakeDOM();let next=state(BOOT_A,11),resolveRead;
+ const api={async current(){return typeof next==="function"?next():next},supports:()=>true,async invitation(){return {roomId:"room-1",classId:board.classId,p5Boot:BOOT_A,url:"http://192.168.1.20:8000/#entry=test"}}};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();assert.match(d.read(),/42점/);await d.button("접속 QR").onclick();assert.match(d.read(),/30초 후 자동 닫힘/);
+ next=()=>new Promise(resolve=>{resolveRead=resolve});ctrl.setVisible(false);ctrl.setVisible(true);assert.doesNotMatch(d.read(),/42점|30초 후 자동 닫힘/);assert.equal(d.button("접속 QR"),undefined);
+ resolveRead(state(BOOT_B,6));await tick();assert.match(d.read(),/42점/);assert.ok(d.button("접속 QR"));assert.doesNotMatch(d.read(),/30초 후 자동 닫힘/);
+ }finally{ctrl.dispose();}
+});
+test("late invitation from a closed workspace cannot reopen the QR modal",async()=>{
+ const d=fakeDOM();let resolveQR,reads=0;
+ const api={async current(){reads++;return state(BOOT_A,11)},supports:()=>true,invitation(){return new Promise(resolve=>{resolveQR=resolve})}};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();const pending=d.button("접속 QR").onclick();ctrl.setVisible(false);ctrl.setVisible(true);resolveQR({roomId:"room-1",classId:board.classId,p5Boot:BOOT_A,url:"http://192.168.1.20:8000/#entry=test"});await pending;await tick();assert.doesNotMatch(d.read(),/30초 후 자동 닫힘/);assert.match(d.read(),/42점/);assert.ok(reads>=2);
+ }finally{ctrl.dispose();}
+});
+test("read started before reopening cannot establish the new visible baseline",async()=>{
+ const d=fakeDOM();let pendingRead,reads=0;
+ const api={current(){reads++;if(reads===1)return Promise.resolve(state(BOOT_A,11));if(reads===2)return new Promise(resolve=>{pendingRead=resolve});return Promise.resolve(state(BOOT_B,6,sampleRoom("playing",6)))},supports:()=>true};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();const old=ctrl.refresh();ctrl.setVisible(false);ctrl.setVisible(true);assert.doesNotMatch(d.read(),/42점/);pendingRead(state(BOOT_A,99));await old;await tick();assert.equal(reads,3);assert.match(d.read(),/42점/);
+ }finally{ctrl.dispose();}
+});
