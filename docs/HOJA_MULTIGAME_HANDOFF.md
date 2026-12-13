@@ -21,6 +21,12 @@
 ## 실전 시험 병렬 작업 (2026-12-13)
 - Codex: [P6-C 후속 서버폰 연동 지시서](HOJA_P6C_NEXT_FIELD_TEST.md). Windows에 S25/Flip5, Mac에 iPad/Pixel 연결(사용자 설명, inventory 재확인). 기존 격리 보드와 실제 퍼즐버블 시험 핀으로 LAN/전광판/복원/공개방 API 검증. USB/SSH는 디버그용. GPT는 호자보드 76 및 퍼즐버블 정본을 계속 완성. 최종 실기기 시험은 양쪽 후보 준비 후 결합.
 
+## 76 경기방 후보 (2026-12-13)
+- 후보 브랜치 [candidate/multigame-76-roster-20261213](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/multigame-76-roster-20261213/tools/multigame76), room-workspace.js / room-workspace-mount.js / build-preview.py 연결. [UI 어댑터 계약](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/multigame-76-roster-20261213/tools/multigame76/ROOM_WORKSPACE_CONTRACT.md). 실제 서버 transport 미연결 상태에서 개설 차단, 기존 HOJA1.5 유지.
+- [공개 검토판](https://xkdtndbrwk111-prog.github.io/teacher-tools/preview/multigame76-review/board/room-review.html?v=62e70bf): 가상 두 학급, 전용방/공개방, 개인/학급 팀/학급 대항전 일반전, 학생 입장/준비/전광판/결과/재경기. 실제 QR 스캔 및 서버폰 연결 없음. JS preview 9c3b2fa, HTML 62e70bf. Pages 게시 및 브라우저 실측 미확인.
+- [시험 커밋 3330d01](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/3330d0188617e8605f697106f884c4bf03adc931): 저장 소스에서 332 assertion PASS, 2~149명 편성 포함. Node CI/브라우저/실기기 별도. Notion 통합 계획 76절 기록 완료.
+- 이후: Codex LAN API 매핑, 실제 roster/QR/snapshot/result·재접속, 퍼즐버블 정본 HUD/VFX/오디오·팀전/봇 AI 연결 및 실전 시험. 정식 75 유지.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
