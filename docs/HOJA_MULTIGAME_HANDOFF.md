@@ -1,5 +1,10 @@
 # HOJA 멀티게임 — 최신 인수인계
-갱신: 2026-12-13. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
+갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
+
+## 2026-12-14 참가자 선택판 — Windows 최종 PASS 및 대응 서버폰 후보
+- Codex board code [99eabf3](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/99eabf38240caa07166766650d162be98150d73f), branch head a17e110 (handoff). [Bubble Windows](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49126527777) / [Hockey Windows](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49126527867) 각각 4/4 SUCCESS (units, launcher, 실제 WebView2/P5/Go 25명 가상 명부 중 2·20명 선택). Windows CI 실제 서버 + 합성 학생, 학교 LAN/실기기 아님.
+- GPT 별도 [candidate/p6-participant-phone-pair-20261214](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/p6-participant-phone-pair-20261214) [fa803d2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fa803d20322fd4f03fcbe565fc7e7b59cd287bf5): P5 0727e49 및 game b8e0d19 정확 고정, 기존 성공 CI 5건 SHA/상태 확인 후 Android ARM64 빌드, Bubble/Hockey 별도 실행 helper 및 SHA256SUMS artifact. [CI 49127605934](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49127605934) 조회 당시 in_progress. [현장 계획/Windows artifact 핀](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/fa803d20322fd4f03fcbe565fc7e7b59cd287bf5/tools/serverpool-p5/linked-participant-field/PLAN.md). 두 게임 동시에 실행 금지; 원래 고정 Bubble 우선 현장 키트 미변경. 실제 학생 실명은 보존/삭제 정책 승인 전 금지, 가상 명부로만 시험.
+- 다음: Android CI/artifact 해시 확인 → 기존 동결 Bubble 현장 시험 우선 → 새 matching kit 별도 2개 실제 학생 단말 및 20명(실기기/합성 구분) QR·재접속·결과 복원/명부 변경 거부/미선택 번호 거부, 정책 및 삭제 확인. 1.66.75 stable manifest 그대로, 새 정식 설치판/자동 업데이트/학교 배포 미실시. 기존 Codex/Claude 브랜치 보호.
 
 ## 현재 상태 — 2026-12-13 최신 (아래는 과거 이력)
 - **Windows 공통 명부 후보 검증 갱신:** [49124492274](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49124492274) hockey-launcher=success, units=success, hockey-real-host-e2e (20)=in_progress, hockey-real-host-e2e (2)=in_progress. 통합 JS/Go/race/vet와 실제 Windows 런처/기본 OFF/기존 Bubble smoke PASS. 실제 2/20인 Hockey linked 명부 E2E는 별도 결과 확인 필요.
