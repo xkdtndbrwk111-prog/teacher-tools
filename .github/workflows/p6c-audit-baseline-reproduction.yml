@@ -1,0 +1,18 @@
+name: "Audit baseline: PASS reproduces defects"
+on:
+  push:
+    branches: ['audit/p6c-original-reproduction-20261213']
+permissions:
+  contents: read
+jobs:
+  reproduce-not-fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Original audit reproductions (PASS means defect reproduced)
+        working-directory: tools/serverpool-p5
+        run: go test -race -count=1 -v -run '^TestAudit' .
