@@ -4976,9 +4976,9 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         const chip = document.createElement("span");
         chip.className = "lobby-student" + (p.own ? " own" : "");
         chip.dataset.online = p.online === null ? "unknown" : p.online ? "yes" : "no";
-        chip.textContent = (p.name||p.number+"\uBC88") + (p.own ? " \uB098" : "");
+        chip.textContent = p.name||p.number+"\uBC88";
         const label2 = p.online === null ? "\uC785\uC7A5" : p.online ? "\uC811\uC18D \uC911" : "\uC7AC\uC811\uC18D \uB300\uAE30";
-        chip.title = chip.textContent + " \xB7 " + label2;
+        chip.title = chip.textContent + (p.own?" (본인)":"") + " \xB7 " + label2;
         chip.setAttribute("aria-label", chip.title);
         markers.append(chip);
       }
