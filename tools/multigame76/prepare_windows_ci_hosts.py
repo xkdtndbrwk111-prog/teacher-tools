@@ -19,6 +19,9 @@ p=p5/"tools/serverpool-p5"
 change(g/"pack-web.mjs","const root=new URL('../../',import.meta.url).pathname,output=new URL('./web/',import.meta.url).pathname;","import {fileURLToPath} from 'node:url';\nconst root=fileURLToPath(new URL('../../',import.meta.url)),output=fileURLToPath(new URL('./web/',import.meta.url));")
 change(g/"host.go",' "syscall"\n','')
 change(g/"host.go","var u syscall.Rusage;syscall.Getrusage(syscall.RUSAGE_SELF,&u);cpu:=float64(u.Utime.Sec+u.Stime.Sec)*1000+float64(u.Utime.Usec+u.Stime.Usec)/1000;","cpu:=-1.0;")
+change(p/"http.go",'\t"syscall"\n','')
+change(p/"http.go",'var u syscall.Rusage\n\t\t\t_ = syscall.Getrusage(syscall.RUSAGE_SELF, &u)','')
+change(p/"http.go",'float64(u.Utime.Sec+u.Stime.Sec)*1000 + float64(u.Utime.Usec+u.Stime.Usec)/1000','-1.0')
 # The full game protocol runs unchanged. The only unsupported metric is CPU.
 # NTFS rename is same-volume, replacing existing destination, write-through.
 adapter="""//go:build windows && hoja_ci_windows
