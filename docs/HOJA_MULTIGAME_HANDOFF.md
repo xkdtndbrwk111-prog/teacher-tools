@@ -220,6 +220,11 @@
 - Hockey [84273e4](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/84273e4fc49c9c2a9de406e0156af0eed792ad6b): explicit 2-seat loopback-only opt-in, actual Go WS admission/choice/input, small ACK, presence/reconnect, local durable pending outcome/ACK. Test driver; LAN/pool/signed P5 and student page blocked until qualified. [49110613149](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49110613149) 진행 중. 30Hz candidate, 25ms test buffer (not operational choice). No actual multi-duel routing/render/audio yet. Existing pilot pinned unaffected. 
 - 다음: hockey CI fix, qualified real P5 signed private duel, student canonical rendering, then multi-duel routing/worker and 20-player test; HOJA1.5 follows. No official deployment or APK.
 
+## 2026-12-13 — 76 정식 배포 준비(교사 선택 활성화, bubble 우선)
+- PO 12/14 정식 호자보드 활용 희망, 무리한 배포 금지. 에어하키는 전체 검증 통과 시만 포함, 아니면 bubble만.
+- [c5be0b3](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c5be0b3ad21bec70b83f8c0701f2d4034de61858) 별도 candidate/p6-release76-pilot-20261214: 75 native-v2 fixed 33-path inventory 제약 때문에 Go broker를 launcher resource에 포함, 교사 opt-in 시에만 별도 materialize/hash verify, 기존 75 dashboard 유지+guarded script/version metadata, bubble private 2–20 only. Windows application policy 허용 필요, 우회 금지. Default-off + enabled + actual 20 E2E CI. 아직 서명/설치/실사용 검증 및 공개 배포 없음.
+- 75 recovery bootstrap/manifest/migration origin은 불변 신뢰 기준. 기존 75 ZIP 재라벨링 금지. 동일 인벤토리 target snapshot을 준비해도 실제 signed update/rollback + 기존 학급 data 및 수동 설치판 동일 버전 검증 별도 필요. 운영판 75 유지. 실패 시 확정된 20인 격리 kit 사용. Claude 실기기 시험과 GPT hockey branch는 분리.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
