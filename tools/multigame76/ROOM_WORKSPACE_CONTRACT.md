@@ -28,3 +28,8 @@ snapshot: id,revision(monotonic integer),hostBoardId,hostLabel,scope,game,mode,f
 
 ## 경기창 재개방 수명주기 (후보)
 - 실제 workspace가 닫히거나 기존 게임 선택 화면으로 이동하면 QR을 즉시 폐기하고 표시 상태와 조작 권한을 숨긴다. 다시 열면 새 full current 응답 전까지 이전 점수·QR·조작 버튼을 표시하지 않는다. 숨겨진 창에서 받은 공개방 알림은 유지하되 재개방 이전에 시작된 read는 새 화면 baseline으로 사용하지 않는다. 닫기 이전에 시작된 QR 응답도 폐기한다. 이미 전송한 mutation은 취소 또는 재전송하지 않고 기존 receipt 확인 규칙을 유지한다. 이 변경은 UI 수명주기만 다루며 native transport/실기기 연결 구현을 뜻하지 않는다.
+
+## Native broker 첫 연결 후보 (2026-12-13)
+- native-room-adapter.js는 인증된 native identity와 private pipe를 가진 trusted host가 제공하는 request(op,args)를 받아 roomWorkspace 정규화만 수행한다. 실제 host가 설치하지 않으면 미연결 상태이며 자동 demo 전환 금지.
+- 첫 실제 조합은 전용 개인전 퍼즐버블 일반전 1회, 좌석 2~150명 명시, 10~300초. 예약 후 명시적 setup, ready는 일방향, countdown은 조작 차단. 다른 조합 및 종료/재경기는 서버 미지원. 완료 후 새 경기 설정은 서버의 새 예약으로만 실행.
+- P5 current는 입장/연결 인원만 제공하므로 UI는 실제 인원 수만 표시하고 이름·생존·점수·시간·승자 임의 합성 금지. unavailable/result-pending은 연결 확인 중 처리. QR은 요청 시 자기 학급·room·boot 일치 확인. 실제 host 및 WebView2/QR 스캔 시험 별도.
