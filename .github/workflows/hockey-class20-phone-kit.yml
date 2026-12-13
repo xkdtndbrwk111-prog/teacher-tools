@@ -1,0 +1,70 @@
+name: Exact passed Hockey class20 phone kit NOT RELEASE
+on:
+  push:
+    branches: ['candidate/p6-hockey-class20-phone-20261214']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package-exact-pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact tested P5 and game source and completed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # P5 enrolled E2E also compiled and ran exact pinned game source.
+          gh api repos/xkdtndbrwk111-prog/teacher-tools/actions/runs/49117251591 | jq -e '.head_sha=="7bbbde4b1cbeb71d0c3fe176f985b9f01cc1c640" and .conclusion=="success"'
+          gh api repos/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49116844029 | jq -e '.head_sha=="1d45f90b6970678e473f6e8e04d8d3a22abe5890" and .conclusion=="success"'
+      - uses: actions/checkout@v4
+        with:
+          ref: 7bbbde4b1cbeb71d0c3fe176f985b9f01cc1c640
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 1d45f90b6970678e473f6e8e04d8d3a22abe5890
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Rebuild exact tested game bundle
+        working-directory: game-source
+        run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+      - name: Android arm64 isolated phone kit (hockey only)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/hockey-class20"
+          mkdir -p "$d"
+          (cd p5-source/tools/serverpool-p5 && go mod verify && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags hockeyclass -trimpath -buildmode=pie -o "$d/p5-android-arm64" .)
+          (cd game-source/multiplayer/go-engine-probe && go mod tidy && go mod verify && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/game-android-arm64" .)
+          (cd p5-source/tools/serverpool-p5 && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/field-admin-android-arm64" ./cmd/fieldadmin)
+          git -C p5-source rev-parse HEAD > "$d/P5_SOURCE_COMMIT"
+          git -C game-source rev-parse HEAD > "$d/GAME_SOURCE_COMMIT"
+          printf '%s\n' 'HOCKEY ONLY TEST CANDIDATE; no APK, no credentials, no production deployment. Do not mix with puzzle kit.' > "$d/NOT-RELEASE.txt"
+          cp tools/serverpool-p5/HOCKEY_CLASS20_FIELD_PLAN.md "$d/FIELD_LAN_TEST_PLAN.md"
+          cp tools/serverpool-p5/hockey-class20-setup.mjs "$d/field-lan-setup.mjs"
+          node --check "$d/field-lan-setup.mjs"
+          (cd "$d" && sha256sum p5-android-arm64 game-android-arm64 field-admin-android-arm64 P5_SOURCE_COMMIT GAME_SOURCE_COMMIT NOT-RELEASE.txt FIELD_LAN_TEST_PLAN.md field-lan-setup.mjs > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hoja-hockey-class20-phone-pair-NOT-RELEASE
+          path: ${{ runner.temp }}/hockey-class20/
+          retention-days: 14
+          if-no-files-found: error
