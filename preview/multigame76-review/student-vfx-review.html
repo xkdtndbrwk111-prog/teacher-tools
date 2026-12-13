@@ -1170,7 +1170,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       this.#assertRound(round);
       return p;
     }
-    attack({ round, id, seq, rows, rocks = 0 }, now2) {
+    attack({ round, id, seq, rows, rocks = 0, origin = null }, now2) {
       if (!int(rows, 1, 32) || !int(rocks, 0, 3)) throw Error("invalid attack");
       const p = this.#command({ round, id, seq }, now2, "alive");
       const targets = this.#live().filter((q3) => q3 !== p && (this.mode === "individual" || q3.identity.classId !== p.identity.classId));
@@ -1187,17 +1187,17 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         q2.queue.push(row);
         ids.push(row.id);
       }
-      this.#emit("attack", { source: id, target: q2.identity.id, rows, rocks, attackIds: ids, due: now2 + this.graceMs }, now2);
+      this.#emit("attack", { source: id, target: q2.identity.id, rows, rocks, attackIds: ids, due: now2 + this.graceMs, origin }, now2);
       return { target: q2.identity.id, attackIds: ids };
     }
-    support({ round, id, seq, removed }, now2) {
+    support({ round, id, seq, removed, origin = null }, now2) {
       if (this.mode !== "class" || !int(removed, 3, 256)) throw Error("invalid support");
       const p = this.#command({ round, id, seq }, now2, "support");
       if (!this.#classLive(p.identity.classId).length) throw Error("class eliminated");
       p.lastSeq = seq;
       p.lastSupport = now2;
       const live=this.#classLive(p.identity.classId);
-      this.#emit("support-pulse", { helper: id, classId: p.identity.classId, targets: live.map(q=>q.identity.id) }, now2);
+      this.#emit("support-pulse", { helper: id, classId: p.identity.classId, targets: live.map(q=>q.identity.id), origin }, now2);
       // A new support action can also clear rows already waiting to land.
       // Keep the existing alive/effective-support fraction; never credit a ready row on idle ticks.
       const effective=this.#weights(p.identity.classId,now2).reduce((sum,x)=>sum+x.w,0);
@@ -1412,8 +1412,13 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     reviewEvent(kind,id){
       if(this.phase!=='playing')return false;const players=this.#session.view(id,this.#now).players,me=players.find(p=>p.id===id);if(!me||me.status!=='alive')return false;
       const rivals=players.filter(p=>p.status==='alive'&&p.id!==id&&(this.#session.mode==='individual'||p.classId!==me.classId));
-      const attack=(source,rows,rocks)=>this.#session.attack({round:this.round,id:source,seq:this.#serial(source),rows,rocks},this.#now);
-      if(kind==='attack'){attack(id,2,1);return true;}
+      const attack=(source,rows,rocks,origin=null)=>this.#session.attack({round:this.round,id:source,seq:this.#serial(source),rows,rocks,origin},this.#now);
+      if(kind==='attack'){
+        const f=this.#fields.get(id).view(),last=[...f.events].reverse().find(e=>e.type==='settle'&&e.removed>0);
+        let origin=reviewShotOrigin(last?.visual);
+        if(!origin){const points=[];for(let r=0;r<f.rows.length;r++)for(let c=0;c<f.rows[r].length;c++)if(f.rows[r][c])points.push([bX(f,r,c),bY(r)-(f.slide||0)]);const xy=points[Math.floor(points.length*.65)]||[B_W*.5,B_R];origin={xy,points:[xy]};}
+        attack(id,2,1,origin);return true;
+      }
       if(kind==='one'&&this.#session.mode==='class'){const ids=players.filter(p=>p.classId===me.classId&&p.id!==id&&p.status==='alive').map(p=>p.id);if(ids.length){for(const x of ids){const f=this.#fields.get(x);for(let i=0;i<32&&!f.lost;i++)if(!f.land(0))break;if(!f.lost)throw Error('review field still alive');}this.#session.eliminate({round:this.round,ids},this.#now);for(const p of this.#session.view(id,this.#now).players){this.#status.set(p.id,p.status);const f=this.#fields.get(p.id);if(p.status==='support'&&f.role==='alive')f.enterSupport();}}return true;}
       if(kind==='defense'){const helpers=players.filter(p=>p.classId===me.classId&&p.status==='support');if(!helpers.length)return false;const p=helpers[(this.reviewHelperIndex||0)%helpers.length];this.reviewHelperIndex=(this.reviewHelperIndex||0)+1;this.#session.support({round:this.round,id:p.id,seq:this.#serial(p.id),removed:3},this.#now);return true;}
       if(rivals.length){for(let i=0;i<Math.min(players.length,32);i++){const result=attack(rivals[0].id,2,kind==='rocks'?2:0);if(result.target===id)break;}return true;}return false;
@@ -1436,13 +1441,13 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       for (const [id, r] of outcomes) {
         const key = { round: this.round, id };
         if (this.#status.get(id) === "support") {
-          if (r.removed >= 3) this.#session.support({ ...key, seq: this.#serial(id), removed: r.removed }, this.#now);
+          if (r.removed >= 3) this.#session.support({ ...key, seq: this.#serial(id), removed: r.removed, origin:reviewShotOrigin(r.visual) }, this.#now);
           continue;
         }
         let rows = r.attack;
         if (rows && this.#session.mode === "individual") rows -= this.#session.cancelRows({ ...key, rows, kind: "self-cancel" }, this.#now);
         const total = rows + (r.clear ? 2 : 0);
-        if (total) this.#session.attack({ ...key, seq: this.#serial(id), rows: total, rocks: rows ? r.rocks : 0 }, this.#now);
+        if (total) this.#session.attack({ ...key, seq: this.#serial(id), rows: total, rocks: rows ? r.rocks : 0, origin:reviewShotOrigin(r.visual) }, this.#now);
       }
       for (const id of this.#ids) this.#shield(id);
       for (const [id] of outcomes) {
@@ -4728,14 +4733,28 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     } };
   }
 
+  // Resolve local shot origin before the grid is mutated; never infer from screen center.
+  function reviewShotOrigin(visual){
+    if(!visual)return null;
+    const points=[...(visual.pops||[]),...(visual.falls||[])].map(p=>p.xy).filter(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite));
+    const pos=points.length?points.reduce((acc,p)=>[acc[0]+p[0]/points.length,acc[1]+p[1]/points.length],[0,0]):visual.impact;
+    return Array.isArray(pos)&&pos.every(Number.isFinite)?{xy:pos,points:points.slice(0,24)}:null;
+  }
+  function reviewCanvasPoint(canvas,xy){
+    const R=canvas.getBoundingClientRect(),u=xy[0]/B_W,v=xy[1]/B_FH;
+    const rotated=canvas.closest('[data-rotated]')?.dataset.rotated==='true';
+    return rotated?[R.right-v*R.width,R.top+u*R.height]:[R.left+u*R.width,R.top+v*R.height];
+  }
   // Review-only charged energy projectile: gather, dash, impact.
-  function reviewArc(a,b,color,self,kind='attack',delay=0){
+  function reviewArc(a,b,color,self,kind='attack',delay=0,origin=null){
     const find=id=>[...document.querySelectorAll('.survival-marker[data-player-id]')].find(e=>e.dataset.playerId===id&&!e.classList.contains('survival-fall'));
     const src=a===self?document.querySelector('.bubble-match-canvas'):find(a);
     const dest=b===self?document.querySelector('.review-pending-icons'):find(b);
     if(!src||!dest)return;
     const A=src.getBoundingClientRect(),B=dest.getBoundingClientRect();
     let x=A.x+A.width/2,y=A.y+A.height/2,X=B.x+B.width/2,Y=B.y+B.height/2;
+    let gather=[];
+    if(a===self&&origin?.xy){[x,y]=reviewCanvasPoint(src,origin.xy);gather=(origin.points||[]).map(p=>reviewCanvasPoint(src,p));}
     if(b===self){
       const rows=[...dest.querySelectorAll('.review-row:not(.review-cancel)')];
       if(kind==='support'&&rows.length){const R=rows[0].getBoundingClientRect();X=Math.max(B.left+8,Math.min(B.right-8,R.left+R.width/2));}
@@ -4757,6 +4776,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if(t<0){requestAnimationFrame(frame);return;}
       if(t<charge){
         const u=t/charge;
+        for(const P of gather){const k=u*u;glow(P[0]+(x-P[0])*k,P[1]+(y-P[1])*k,2+u*2,.85);}
         for(let i=0;i<12;i++){const a=i*Math.PI/6+u*1.8,r=(1-u)*(20+8*(i%3))+3;glow(x+Math.cos(a)*r,y+Math.sin(a)*r,1.5+u,Math.min(1,u+.25));}
         glow(x,y,3+u*6,.9);g.strokeStyle=color;g.lineWidth=1.5;g.globalAlpha=.65;g.beginPath();g.arc(x,y,25*(1-u)+9,0,Math.PI*2);g.stroke();g.globalAlpha=1;
       }else if(t<charge+flight){
@@ -4917,7 +4937,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (next.phase === "finished") game2.releaseInputs?.("finished");
       game2.update(next);
       for (const { spec: spec2, view } of huds) view.update(spec2.project ? spec2.project(next) : next);
-      if(adapter===bubbleAdapter){const ev=next.events||[];if(reviewRound!==next.round){reviewRound=next.round;reviewSeq=0;}let supportDelay=0;for(const e of ev){if(e.seq<=reviewSeq)continue;reviewSeq=e.seq;if(e.type==='attack'&&(e.source===next.selfId||e.target===next.selfId))reviewArc(e.source,e.target,e.source===next.selfId?'#ffcf63':'#ff6c76',next.selfId);if(e.type==='support-pulse'){if(e.targets?.includes(next.selfId)){reviewArc(e.helper,next.selfId,'#72ffb3',next.selfId,'support',supportDelay);supportDelay+=110;}else if(e.helper===next.selfId){for(const target of e.targets||[])reviewArc(e.helper,target,'#72ffb3',next.selfId,'support',supportDelay);}}}}
+      if(adapter===bubbleAdapter){const ev=next.events||[];if(reviewRound!==next.round){reviewRound=next.round;reviewSeq=0;}let supportDelay=0;for(const e of ev){if(e.seq<=reviewSeq)continue;reviewSeq=e.seq;if(e.type==='attack'&&(e.source===next.selfId||e.target===next.selfId))reviewArc(e.source,e.target,e.source===next.selfId?'#ffcf63':'#ff6c76',next.selfId,'attack',0,e.origin);if(e.type==='support-pulse'){if(e.targets?.includes(next.selfId)){reviewArc(e.helper,next.selfId,'#72ffb3',next.selfId,'support',supportDelay);supportDelay+=110;}else if(e.helper===next.selfId){for(const target of e.targets||[])reviewArc(e.helper,target,'#72ffb3',next.selfId,'support',supportDelay,e.origin);}}}}
       return true;
     }
     return { update: update2, setConnection(status2) {
