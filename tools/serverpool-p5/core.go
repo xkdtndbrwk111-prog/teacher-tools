@@ -98,6 +98,7 @@ type persisted struct {
 type Main struct {
 	mu sync.RWMutex
 	controlMu sync.Mutex
+	boardMu sync.Mutex
 	pairing *pairingWindow
 	cfg Config
 	path string

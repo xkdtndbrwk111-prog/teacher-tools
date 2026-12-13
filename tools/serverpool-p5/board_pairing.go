@@ -75,6 +75,7 @@ func (m *Main) approveBoardPairing(requestID,boardID,classID string)error{
  p.Approved=true;return nil
 }
 func (m *Main) claimBoardPairing(requestID,claim string)(string,BoardBinding,error){
+ m.boardMu.Lock();defer m.boardMu.Unlock()
  m.mu.Lock();defer m.mu.Unlock();p:=m.pairing;var zero BoardBinding
  if m.storageFault||p==nil||!m.now().Before(p.Expires)||!p.Approved||p.RequestID!=requestID||!hex64(claim)||!equalBoardSecret(boardHash(claim),p.ClaimHash){return "",zero,errors.New("pairing unavailable")}
  d:=cloneState(m.data)
@@ -93,6 +94,7 @@ func (m *Main) authenticateBoard(boardID,token string)(BoardBinding,error){
  b.TokenHash="";return b,nil
 }
 func (m *Main) revokeBoard(boardID string)error{
+ m.boardMu.Lock();defer m.boardMu.Unlock()
  m.mu.Lock();defer m.mu.Unlock();if m.storageFault{return errors.New("storage fault")}
  d:=cloneState(m.data);delete(d.Boards,boardID)
  if e:=m.persistAuxLocked(d);e!=nil{return e}

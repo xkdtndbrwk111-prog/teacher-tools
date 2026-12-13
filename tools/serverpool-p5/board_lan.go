@@ -43,6 +43,15 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardOpen
   if !boardDecode(w,r,[]string{"commandId","expectedRevision","game","mode","scope","seats","durationMs"},&q){http.Error(w,"invalid request",400);return}
   out,e:=s.m.openPrivateBoardRoom(id,token,q);if e!=nil{http.Error(w,"room unavailable or conflict",409);return};boardJSON(w,out)
+ case r.Method=="POST"&&(r.URL.Path=="/board/v1/rooms/setup"||r.URL.Path=="/board/v1/rooms/ready"||r.URL.Path=="/board/v1/rooms/start"):
+  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardRoomCommand
+  if !boardDecode(w,r,[]string{"commandId","expectedRevision","roomId"},&q){http.Error(w,"invalid request",400);return}
+  action:=strings.TrimPrefix(r.URL.Path,"/board/v1/rooms/")
+  out,e:=s.m.boardRoomCommand(id,token,action,q);if e!=nil{http.Error(w,"room unavailable or conflict",409);return};boardJSON(w,out)
+ case r.Method=="POST"&&r.URL.Path=="/board/v1/rooms/invitation":
+  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q struct{RoomID string `json:"roomId"`}
+  if !boardDecode(w,r,[]string{"roomId"},&q){http.Error(w,"invalid request",400);return}
+  out,e:=s.m.boardInvitation(id,token,q.RoomID);if e!=nil{http.Error(w,"invitation unavailable",409);return};boardJSON(w,out)
  case r.Method=="GET"&&r.URL.Path=="/board/v1/me":
   auth:=r.Header.Values("Authorization");ids:=r.Header.Values("X-Hoja-Board-ID")
   if len(auth)!=1||len(ids)!=1||!strings.HasPrefix(auth[0],"Bearer "){http.Error(w,"forbidden",403);return}
