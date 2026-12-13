@@ -1,0 +1,24 @@
+name: Field resource sampler unit tests
+on:
+  push:
+    branches: ['candidate/dual-field-telemetry-20261214']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/serverpool-p5/dual-field/sample-field-resources.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dual-field-resource-sampler-NOT-RELEASE
+          path: |
+            tools/serverpool-p5/dual-field/sample-field-resources.mjs
+            tools/serverpool-p5/dual-field/RESOURCE_SAMPLER.md
+          retention-days: 14
