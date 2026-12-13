@@ -70,3 +70,57 @@ jobs:
             $proc=Start-Process -FilePath "$out/smoke.exe" -ArgumentList @("`"$d/page`"","`"$env:RUNNER_TEMP/hoja-board-native-candidate.exe`"","`"$d/profile`"","`"$info`"") -PassThru -NoNewWindow
             try{if(!$proc.WaitForExit(120000)){$proc.Kill();throw 'WebView2 smoke timeout'};if($proc.ExitCode -ne 0){throw 'WebView2 smoke failed'}}finally{$proc.Dispose()}
           }finally{if(!$fixture.HasExited){$fixture.Kill()};$fixture.Dispose();Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue}
+  native-launcher-overlay:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1d428858c20275632ccba283f5c6d02c28198545'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build isolated full-launcher overlay, never an installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'hoja-native-overlay'
+          $zip=Join-Path $env:GITHUB_WORKSPACE 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){throw 'baseline drift'}
+          Expand-Archive -LiteralPath $zip -DestinationPath "$d/base"
+          $base=Join-Path $d 'base/payload'
+          $bin=Join-Path $base 'bin'
+          $out=Join-Path $d 'overlay'
+          $src=Join-Path $env:GITHUB_WORKSPACE 'launcher-source/tools/webview-lab'
+          $candidate=Join-Path $env:GITHUB_WORKSPACE 'tools/multigame76'
+          New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html" -Force|Out-Null
+          python "$candidate/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
+          if($LASTEXITCODE -ne 0){throw 'launcher source drift'}
+          python "$candidate/build-preview.py" $zip "$d/html"
+          if($LASTEXITCODE -ne 0){throw 'dashboard build'}
+          Copy-Item "$d/html/dashboard.html" "$out/local/TeacherToolsLocal/dashboard.html"
+          Push-Location p5-source/tools/serverpool-p5
+          try{go build -trimpath -o "$out/bin/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'broker build'}}finally{Pop-Location}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE'
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$out/bin/HOJA-Native-Launch-Lab.exe" "/win32icon:$base/local/TeacherToolsLocal/hoja.ico" "/reference:$bin/Microsoft.Web.WebView2.Core.dll" "/reference:$bin/Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "$src/host.cs" "$d/native-launch.candidate.cs" "$src/native-share-input.cs" "$src/field-provider-policy.cs" "$candidate/native-webview-pipe.cs" "$candidate/native-pair-dialog.cs"
+          if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
+          python "$candidate/native_overlay_inventory.py" $base $out
+          if($LASTEXITCODE -ne 0){throw 'inventory'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hoja76-native-launcher-overlay-NOT-RELEASE
+          path: ${{ runner.temp }}/hoja-native-overlay/overlay/
+          if-no-files-found: error
+          retention-days: 14
