@@ -50,6 +50,13 @@ replace(anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
     }
 #endif
 """+anchor)
+replace('Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==3,"Hoja tray available");',"""#if NATIVE_MULTIGAME_CANDIDATE
+        bool candidateTray=File.Exists(Path.Combine(root,"multigame-candidate.flag"));
+        Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==(candidateTray?4:3),"Hoja tray available");
+        if(candidateTray)Require(boardTrayMenu.Items[1].Text=="멀티게임 메인 서버 연결"&&boardTrayMenu.Items[0]==boardTrayOpen&&boardTrayMenu.Items[3]==boardTrayExit,"multigame tray layout");
+#else
+        Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==3,"Hoja tray available");
+#endif""")
 identity_anchor='        // Explicit isolated update fixture: exercise actual dashboard memo persistence.'
 replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-smoke.flag"))){
