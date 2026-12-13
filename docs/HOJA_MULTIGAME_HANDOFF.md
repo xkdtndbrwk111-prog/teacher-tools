@@ -68,6 +68,10 @@
 ## 보드 인증 Gate C 기반 (2026-12-13)
 - [ce07ff2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/ce07ff284ee82b28454935feed5cc687b5974bcb): P5 내부 페어링 기반. 8자리 120초 1회용 코드, 5회 실패 제한, 로컬 관리자 board/class 승인 후 별도 claim secret 검증으로 256-bit board token 1회 발급, SHA-256 hash만 영속화, 재시작/폐기/교차 보드 검증, 동시 claim 1회 시험. 첫 후보는 학급당 보드 1대, 변경은 기존 binding 폐기 후 허용. 실제 LAN HTTP 및 Native DPAPI 연결 없음. CI 미확인. Codex·Claude 추가 배정 없음. 운영판 미변경.
 
+## 보드 인증 Gate C LAN 연결 (2026-12-13)
+- ce07ff2의 [CI 49086793947](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49086793947) 2/2 SUCCESS. 병행 결과 회수 fencing 8e04af2 보존.
+- [e1e32b2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/e1e32b2985000a1e4f1ae237ec422e3d3058e0c6): 별도 board-config HTTPS listener, TLS1.2+, private IPv4 exact bind/IP SAN/validity, exact Host, no Origin/proxy headers, bounded strict JSON. loopback 관리자 pair open/pending/approve/revoke, LAN request/claim/me만 허용. 전체 관리자 snapshot 비노출, board/class token 교차 검증·폐기 및 HTTP TLS 회귀 추가. 신규 CI 결과 미확인. 아직 실제 private LAN listener 기동/인증서 pin native client, 학급 방/QR 및 commandId/revision mutation 권한, DPAPI 미구현. 운영판 및 원본 Codex 브랜치 미변경.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
