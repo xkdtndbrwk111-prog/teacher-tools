@@ -57,9 +57,57 @@ replace('Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&board
 #else
         Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==3,"Hoja tray available");
 #endif""")
+replace("    [STAThread] static int Main(string[] args){","""#if NATIVE_MULTIGAME_CANDIDATE
+    async Task MultigameWait(CoreWebView2 core,string exp,string stage){
+        for(int n=0;n<100;n++){if(await core.ExecuteScriptAsync(exp)=="true")return;await Task.Delay(200);}
+        throw new IOException("multigame DOM stage "+stage);
+    }
+    async Task MultigameClick(CoreWebView2 core,string label,bool qr=false){
+        string target=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(label);
+        string selector=qr?".rw-qr button":".hoja-room-workspace button";
+        string search="[...document.querySelectorAll('"+selector+"')].find(x=>!x.disabled&&x.textContent.trim()==="+target+")";
+        await MultigameWait(core,"!!("+search+")","button "+label);
+        Require(await core.ExecuteScriptAsync("(()=>{const b="+search+";if(!b)return false;b.click();return true})()")=="true","multigame click "+label);
+    }
+#endif
+    [STAThread] static int Main(string[] args){""")
 identity_anchor='        // Explicit isolated update fixture: exercise actual dashboard memo persistence.'
 replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
-        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-smoke.flag"))){
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-paired.flag"))){
+            var infoPath=Path.Combine(root,"multigame-ci-fixture.json");
+            var fixture=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,string>>(File.ReadAllText(infoPath));
+            Require(multigamePipe!=null,"multigame bridge missing");
+            if(mode=="window"){
+                await Task.Delay(1000);
+                await multigamePipe.PairRequest(fixture["endpoint"],fixture["pin"],fixture["code"]);
+                bool denied=false;try{await multigamePipe.PairClaim();}catch(InvalidOperationException){denied=true;}
+                Require(denied,"pair claim before teacher approval");
+                File.WriteAllText(infoPath+".approved","yes");
+                await multigamePipe.PairClaim();
+            }
+            await MultigameWait(core,"!!window.HojaMultigameTransport?.roomWorkspace","paired transport");
+            Require(await core.ExecuteScriptAsync(@"(()=>{const d=document.getElementById('hojaGameChooser');if(!d)return false;if(!d.open)d.showModal();return true})()")=="true","actual chooser unavailable");
+            if(mode=="window"){
+                await MultigameWait(core,"[...document.querySelectorAll('.hoja-room-workspace button')].some(x=>!x.disabled&&x.textContent==='방 만들기')","home");
+                await MultigameClick(core,"방 만들기");
+                await MultigameWait(core,"!!document.querySelector('[data-rw-open]')","setup");
+                Require(await core.ExecuteScriptAsync(@"(()=>{const inputs=[...document.querySelectorAll('.hoja-room-workspace input[type=number]')];if(inputs.length!==2)return false;inputs[0].value='90';inputs[0].dispatchEvent(new Event('input',{bubbles:true}));inputs[1].value='25';inputs[1].dispatchEvent(new Event('input',{bubbles:true}));return true})()")=="true","actual setup inputs");
+                await MultigameWait(core,"document.querySelector('[data-rw-open]')?.disabled===false","open enabled");
+                Require(await core.ExecuteScriptAsync("document.querySelector('[data-rw-open]').click();true")=="true","open click");
+                await MultigameClick(core,"입장 대기실 준비");
+                await MultigameClick(core,"우리 반 접속 QR");
+                await MultigameWait(core,"!!document.querySelector('.rw-qr canvas')&&document.querySelector('.rw-qr canvas').width>=200","QR canvas");
+                await MultigameClick(core,"닫기",true);
+                await MultigameClick(core,"준비 완료");
+                await MultigameClick(core,"경기 시작");
+            }
+            await MultigameWait(core,"document.querySelector('.rw-time')?.textContent==='01:27'&&document.querySelectorAll('.rw-student').length===2&&document.querySelector('.rw-student.out')?.textContent.includes('3점')","live student tiles");
+            await MultigameClick(core,"접속 QR");
+            await MultigameWait(core,"!!document.querySelector('.rw-qr canvas')&&document.querySelector('.rw-qr')?.textContent.includes('기존 참가 학생 재접속 전용')","rejoin QR");
+            await MultigameClick(core,"닫기",true);
+            File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual dashboard DOM controls, paired broker, QR canvas, student tiles and mode restart against TLS wire fixture");
+        }
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-smoke.flag"))&&!File.Exists(Path.Combine(root,"multigame-ci-paired.flag"))){
             Require(multigamePipe!=null,"multigame bridge missing");
             Require(await core.ExecuteScriptAsync(@"(()=>{window.__nativeOverlayProbe=null;chrome.webview.addEventListener('message',e=>{if(e.data?.kind==='hoja-native-reply'&&e.data.id>=9100000)window.__nativeOverlayProbe=e.data;});return !!window.HojaNativeRoomAdapter&&!!window.HojaRoomQR&&!!window.HojaRoomWorkspace;})()")=="true","multigame scripts missing");
             bool identity=false;

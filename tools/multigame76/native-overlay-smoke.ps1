@@ -1,9 +1,9 @@
-param([Parameter(Mandatory=$true)][string]$Base,[Parameter(Mandatory=$true)][string]$Overlay)
+param([Parameter(Mandatory=$true)][string]$Base,[Parameter(Mandatory=$true)][string]$Overlay,[string]$FixtureExe)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -cne 'true'){throw 'CI isolation only'}
 $root=Join-Path $env:RUNNER_TEMP ('hoja-webview-lab-'+[Guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $root
-$server=$null;$board=$null
+$server=$null;$board=$null;$fixture=$null
 $priorLocal=$env:LOCALAPPDATA;$priorRoot=$env:HOJA_LAB_ROOT
 function Wait-Ready($p,[string]$file,[int]$seconds){
  $deadline=[Diagnostics.Stopwatch]::StartNew()
@@ -26,12 +26,19 @@ try{
  if((Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw).Trim() -ne "$($server.Id)"){throw 'server identity'}
  $owner=@(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 17439 -State Listen)
  if($owner.Count -ne 1 -or $owner[0].OwningProcess -ne $server.Id){throw 'server ownership'}
+ if($FixtureExe){
+  $info=Join-Path $root 'multigame-ci-fixture.json'
+  $fixture=Start-Process -FilePath $FixtureExe -ArgumentList @("`"$info`"") -PassThru -NoNewWindow
+  Wait-Ready $fixture $info 10
+  Set-Content -LiteralPath (Join-Path $root 'multigame-ci-paired.flag') 'candidate-ci'
+ }
  foreach($mode in @('window','wallpaper')){
   Remove-Item -LiteralPath (Join-Path $root 'native-launch.ready'),(Join-Path $root 'native-launch.stop'),(Join-Path $root 'multigame-ci-smoke.result'),(Join-Path $root 'native-launch.result') -Force -ErrorAction SilentlyContinue
   $board=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Launch-Lab.exe') -ArgumentList "--lab-launch $mode" -WorkingDirectory $root -PassThru
   Wait-Ready $board (Join-Path $root 'native-launch.ready') 60
   $proof=(Get-Content -LiteralPath (Join-Path $root 'multigame-ci-smoke.result') -Raw).Trim()
-  if($proof -cne 'PASS actual 75 native server + dashboard + rebuilt launcher + unpaired broker'){throw 'native bridge proof missing'}
+  $expected=if($FixtureExe){'PASS actual dashboard DOM controls, paired broker, QR canvas, student tiles and mode restart against TLS wire fixture'}else{'PASS actual 75 native server + dashboard + rebuilt launcher + unpaired broker'}
+  if($proof -cne $expected){throw 'native bridge proof missing'}
   Write-Host "$mode : $proof"
   Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop'
   if(!$board.WaitForExit(20000) -or $board.ExitCode -ne 0){throw 'board shutdown'}
@@ -42,7 +49,7 @@ try{
  Write-Host 'PASS isolated full native launcher smoke; both display modes'
 }finally{
  foreach($file in @('native-launch.result','native-multigame.log','multigame-ci-smoke.result')){Get-Content -LiteralPath (Join-Path $root $file) -ErrorAction SilentlyContinue}
- foreach($p in @($board,$server)){if($p){try{if(!$p.HasExited){$p.Kill();$p.WaitForExit(5000)|Out-Null}}finally{$p.Dispose()}}}
+ foreach($p in @($board,$server,$fixture)){if($p){try{if(!$p.HasExited){$p.Kill();$p.WaitForExit(5000)|Out-Null}}finally{$p.Dispose()}}}
  $env:LOCALAPPDATA=$priorLocal;$env:HOJA_LAB_ROOT=$priorRoot
  Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

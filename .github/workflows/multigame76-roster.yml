@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: '1d428858c20275632ccba283f5c6d02c28198545'
+          ref: 'a9666d3b1e5648e1d6a518a890d793395fab8895'
           path: p5-source
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: '1d428858c20275632ccba283f5c6d02c28198545'
+          ref: 'a9666d3b1e5648e1d6a518a890d793395fab8895'
           path: p5-source
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -133,6 +133,10 @@ jobs:
           python "$candidate/native_overlay_inventory.py" $base $out
           if($LASTEXITCODE -ne 0){throw 'inventory'}
           & (Join-Path $candidate 'native-overlay-smoke.ps1') -Base $base -Overlay $out
+          $fixtureExe=Join-Path $d 'wire-fixture.exe'
+          go build -trimpath -o $fixtureExe (Join-Path $candidate 'native-p5-wire-fixture.go')
+          if($LASTEXITCODE -ne 0){throw 'fixture build'}
+          & (Join-Path $candidate 'native-overlay-smoke.ps1') -Base $base -Overlay $out -FixtureExe $fixtureExe
       - uses: actions/upload-artifact@v4
         with:
           name: hoja76-native-launcher-overlay-NOT-RELEASE
