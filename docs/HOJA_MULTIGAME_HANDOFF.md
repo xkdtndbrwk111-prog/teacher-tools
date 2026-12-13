@@ -82,7 +82,11 @@
 
 ## Gate C — 보드 current 및 재접속 QR (2026-12-13)
 - [fbe2bd2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fbe2bd2f597271099e5aabed6c626ebc7ab45949): board-current-v1의 P5 boot, 읽기 revision 및 별도 mutation expectedRevision, 권위 host 상태 조회·불가 시 상태 숨김·pending 명령 표시. 자기 학급 QR URL은 실제 학생 클라이언트의 #entry 형식. 경기 중 같은 링크는 기존 학생 자격 재접속 전용이며 신규 join 차단을 호스트가 유지. 실제 QR 이미지 미구현.
-- [9e09f11](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9e09f11b32047152de326402d7cc54dcc7daabaa): 완료 결과 ACK·격리 해제 확인 후 resultId 표시, 재시작 시 최근 방 복원(legacy 여러 방 순서 미확정이면 자동 선택하지 않음). [CI 49089025444](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49089025444) 검증 대기. 전광판 학생별 지표/결과 세부, native DPAPI/roomWorkspace 매핑, 실제 QR 이미지·실기기 및 공개방/팀전 미완료. 운영판 변경 없음.
+- [9e09f11](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9e09f11b32047152de326402d7cc54dcc7daabaa): 완료 결과 ACK·격리 해제 확인 후 resultId 표시, 재시작 시 최근 방 복원(legacy 여러 방 순서 미확정이면 자동 선택하지 않음). [CI 49089025444](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49089025444) 2/2 SUCCESS. 전광판 학생별 지표/결과 세부, native DPAPI/roomWorkspace 매핑, 실제 QR 이미지·실기기 및 공개방/팀전 미완료. 운영판 변경 없음.
+
+## Windows Native Board 기반 및 receipt 조회 (2026-12-13)
+- [2e17120](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/2e171202d6ffc952a96d5d2e821b322d22f5c53b): 별도 internal/nativeboard Go 후보. 사설 IPv4 TLS1.2+, 인증서 IP SAN/validity/SHA-256 pin 검증, proxy/redirect 차단, 보드별 pairing/me/current/open/setup/ready/start/own-class invitation wire 검증. Windows DPAPI CurrentUser 암호화 저장 및 write-through 교체, 다른 OS 저장 차단. Windows runner 실제 DPAPI roundtrip/변조 회귀 및 Linux transport 회귀 추가. [CI 49089189249](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49089189249) 결과 확인 전.
+- [3a14b0c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/3a14b0c6aef3ee0a78725088bd9c6f00617e4008): board/class 범위 read-only receipt 조회(missing/pending/committed), native client 검증 및 실호스트 재시작 회귀 추가. 신규 CI 결과 미확인. native library만 구현, 기존 호자보드 실행 파일/웹뷰/QR 표시/실제 장치 미연결. 클라이언트는 아직 자동 reconciliation manager를 포함하지 않으며 timeout 후 임의 재전송 금지. Codex·Claude 추가 배정 없음, 운영판 변경 없음.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
