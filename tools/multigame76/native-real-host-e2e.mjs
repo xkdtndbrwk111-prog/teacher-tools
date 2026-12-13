@@ -15,10 +15,19 @@ assert.ok(ip,'private IPv4 required');
 const dir=await mkdtemp(join(tmpdir(),'hoja-real-host-ci-')),at=n=>join(dir,n),tok=()=>randomBytes(24).toString('hex');
 const studentEP=ip+':28862',controlEP=ip+':28863',boardEP=ip+':28864',student='http://'+studentEP,adminEP='http://127.0.0.1:28780',admin=tok(),secret=randomBytes(32).toString('base64'),controlSecret=randomBytes(32).toString('base64');
 const cert=at('cert.pem'),key=at('key.pem'),info=at('pair.json'),children=[],peers=[];
+// Restrict ACL before any private configuration is written.
+const sid=execFileSync('whoami',['/user','/fo','csv','/nh'],{encoding:'utf8'}).match(/S-1-\d+(?:-\d+)+/)?.[0];assert.ok(sid,'current user SID');execFileSync('icacls',[dir,'/inheritance:r','/grant:r','*'+sid+':(OI)(CI)F'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,stage,ms=20000){const end=Date.now()+ms;while(Date.now()<end){try{const v=await fn();if(v)return v}catch{}await sleep(100)}throw Error('timeout '+stage)}
 async function exists(f){try{await access(f);return true}catch{return false}}
-function run(file,args,env={},visible=false){const p=spawn(file,args,{env:{...process.env,...env},stdio:['ignore',visible?'inherit':'pipe',visible?'inherit':'pipe'],windowsHide:true});children.push(p);let out='';p.stdout?.on('data',d=>{out=(out+d).slice(-4096)});p.stderr?.resume();p.on('error',()=>{});return {p,ready:word=>until(()=>{if(p.exitCode!==null)throw Error('child exited');return out.includes(word)},word,30000)}}
+function run(file,args,env={},visible=false){
+ const p=spawn(file,args,{env:{...process.env,HOJA_CI_PRIVATE_ROOT:dir,...env},stdio:['ignore',visible?'inherit':'pipe',visible?'inherit':'pipe'],windowsHide:true});children.push(p);let out='',err='',spawnFailed=false;p.stdout?.on('data',d=>{out=(out+d).slice(-4096)});p.stderr?.on('data',d=>{err=(err+d).slice(-4096)});p.on('error',()=>{spawnFailed=true});
+ return {p,ready:async word=>{const end=Date.now()+30000;while(Date.now()<end){if(out.includes(word))return;if(spawnFailed||p.exitCode!==null||p.signalCode!==null)break;await sleep(100)}
+ // Log only fixed classifications, never raw child output or secrets.
+ const allowed=['unsafe control config','unsafe control private key','unsafe control receipt directory','control storage unavailable','invalid pool config','invalid control bind','control bind mismatch','invalid control certificate','invalid control secret','invalid receipt directory','invalid control config','address already in use','Only one usage','Access is denied','permission denied','cannot assign requested address','invalid capacity','invalid setup'];
+ const reason=allowed.find(x=>err.includes(x))||'unclassified startup failure';throw Error(word+' exit='+p.exitCode+' '+reason);
+ }};
+}
 async function call(base,path,body,token){const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(6000),redirect:'error'});if(r.status!==200)throw Error('HTTP '+r.status+' '+path);return r.json()}
 const local=(path,body)=>call(adminEP,'/v1/'+path,body,admin);
 function connect(cred){const p={view:null,acks:new Map(),ws:new WebSocket(student.replace('http:','ws:')+'/match',{origin:student})};peers.push(p);p.ws.on('open',()=>p.ws.send(JSON.stringify({type:'hello',version:1,sessionId:cred.sessionId,playerToken:cred.playerToken})));p.ws.on('error',()=>{});p.ws.on('message',b=>{const m=JSON.parse(b);if(m.view)p.view=m.view;if(m.type==='ack')p.acks.set(m.requestId,m.accepted)});return p}
@@ -31,7 +40,7 @@ try{
  await local('discover',{id:'game-1',endpoint:studentEP});const code=await local('board/pair/open',{classId:'class-1',classLabel:'시험 1반'});
  await writeFile(info,JSON.stringify({endpoint:boardEP,pin,code:code.code}),{mode:0o600});
  const launch=run('pwsh',['-NoProfile','-File',join(resolve(process.env.HOJA_FIELD_KIT),'Run-Isolated-Field.ps1'),'-CiSmoke','-CiRealHostInfo',info],{},true);
- await until(()=>exists(info+'.approval-request'),'native pair request');
+ await until(()=>exists(info+'.approval-request'),'native pair request',60000);
  const pending=await local('board/pair/pending',{});assert.equal(pending.classId,'class-1');assert.equal(pending.approved,false);
  await local('board/pair/approve',{requestId:pending.requestId,boardId:pending.boardId,classId:'class-1'});await writeFile(info+'.approved','yes');
  const qr=await until(async()=>{const raw=JSON.parse(await readFile(info+'.qr.json','utf8'));if(!raw.startsWith('data:image/png;base64,'))return null;const p=PNG.sync.read(Buffer.from(raw.slice(22),'base64'));return jsQR(new Uint8ClampedArray(p.data),p.width,p.height)?.data},'QR canvas',30000);

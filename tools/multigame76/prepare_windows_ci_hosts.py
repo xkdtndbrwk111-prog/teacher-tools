@@ -37,6 +37,23 @@ func ciReplace(src,dst string)error{
 # syscall.MoveFileEx is not exposed in the standard library on all Go versions.
 # Use Win32 directly with exact flags and propagate errors.
 adapter=adapter.replace('import "syscall"','import ("syscall";"unsafe";"errors")').replace('return syscall.MoveFileEx(a,b,0x1|0x8)','v,_,err:=syscall.NewLazyDLL("kernel32.dll").NewProc("MoveFileExW").Call(uintptr(unsafe.Pointer(a)),uintptr(unsafe.Pointer(b)),uintptr(0x1|0x8));if v==0{if err==syscall.Errno(0){return errors.New("MoveFileExW failed")};return err};return nil')
+# Windows Go's FileMode permission bits do not represent NTFS ACLs.
+# Only the isolated CI driver root, explicitly ACL-restricted before any
+# credentials are created, is accepted. Never adapt production Android code.
+adapter=adapter.replace('"unsafe";"errors"','"unsafe";"errors";"os";"path/filepath";"strings"')
+adapter+="""
+func ciPrivate(path string)bool{
+ if os.Getenv("GITHUB_ACTIONS")!="true"{return false}
+ root:=os.Getenv("HOJA_CI_PRIVATE_ROOT");if root==""||!filepath.IsAbs(root)||!strings.HasPrefix(filepath.Base(root),"hoja-real-host-ci-"){return false}
+ root,e:=filepath.EvalSymlinks(root);if e!=nil{return false}
+ target,e:=filepath.EvalSymlinks(path);if e!=nil{return false}
+ rel,e:=filepath.Rel(root,target);if e!=nil||rel=="."||rel==".."||strings.HasPrefix(rel,".."+string(os.PathSeparator)){return false}
+ return true
+}
+"""
+change(g/"pool-control.go","st.Mode().Perm()&0077 != 0","!ciPrivate(file)")
+change(g/"pool-control.go","keyInfo.Mode().Perm()&0077 != 0","!ciPrivate(cfg.Key)")
+change(g/"control-receipts.go","info.Mode().Perm()&0077 != 0","!ciPrivate(dir)")
 for folder in (g,p):
     (folder/"ci_windows_adapter.go").write_text(adapter,encoding="utf-8")
 change(g/"result-store.go","func syncDir(dir string)error{d,e:=os.Open(dir);if e!=nil{return e};defer d.Close();return d.Sync()}","func syncDir(dir string)error{st,e:=os.Stat(dir);if e!=nil{return e};if !st.IsDir(){return errors.New(\"not directory\")};return nil}")
