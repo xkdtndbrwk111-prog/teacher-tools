@@ -20,7 +20,16 @@ function create(identity,request){
    if(phase==="results"&&typeof r.resultId!=="string")throw Error("result missing");
    const count=x=>x===null||x===undefined?null:Number.isInteger(x)&&x>=0&&x<=r.seats?x:(()=>{throw Error("invalid count")})();
    const joined=count(r.joined),connectedCount=count(r.connected);if(connectedCount!==null&&(joined===null||connectedCount>joined))throw Error("invalid connected count");
-   room={id:r.roomId,revision:v.revision,hostBoardId:board.id,hostLabel:board.label,game:r.game,scope:r.scope,mode:r.mode,format:"normal",rounds:1,round:1,expected:r.seats,durationSec:r.durationMs/1000,phase,nativePhase:r.phase,canStart:r.canStart===true&&phase==="waiting",canClose:false,canEnd:false,canRematch:false,canOpenNext:phase==="results",rosterKnown:false,joined,connectedCount,remainingSec:null,classes:[{id:board.classId,label:board.label,ready:c.ready===true,players:[]}],...(phase==="results"?{resultId:r.resultId}:{} )};
+   let players=[],rosterKnown=false,remainingSec=null;
+   if(r.liveStudents!==null&&r.liveStudents!==undefined){
+    if(!Array.isArray(r.liveStudents)||joined===null||connectedCount===null||r.liveStudents.length!==joined||!["waiting","countdown","playing"].includes(r.phase))throw Error("invalid student state");
+    let last=0,connected=0,total=0;
+    players=r.liveStudents.map(p=>{if(!p||!Number.isInteger(p.number)||p.number<=last||p.number>150||!Number.isInteger(p.score)||p.score<0||p.score>1000000000-total||typeof p.connected!=="boolean"||!["waiting","alive","support","out"].includes(p.status)||r.phase==="playing"&&p.status==="waiting")throw Error("invalid student row");last=p.number;total+=p.score;if(p.connected)connected++;return {id:"number-"+p.number,number:p.number,status:p.status,score:p.score,connected:p.connected};});
+    if(connected!==connectedCount)throw Error("student connection mismatch");
+    if(r.remainingMs!==null&&r.remainingMs!==undefined){if(!Number.isInteger(r.remainingMs)||r.remainingMs<0||r.remainingMs>300000)throw Error("invalid remaining time");remainingSec=Math.ceil(r.remainingMs/1000);}
+    if(r.phase==="playing"&&remainingSec===null)throw Error("missing remaining time");rosterKnown=true;
+   }
+   room={id:r.roomId,revision:v.revision,hostBoardId:board.id,hostLabel:board.label,game:r.game,scope:r.scope,mode:r.mode,format:"normal",rounds:1,round:1,expected:r.seats,durationSec:r.durationMs/1000,phase,nativePhase:r.phase,canStart:r.canStart===true&&phase==="waiting",canClose:false,canEnd:false,canRematch:false,canOpenNext:phase==="results",rosterKnown,joined,connectedCount,remainingSec,classes:[{id:board.classId,label:board.label,ready:c.ready===true,players}],...(phase==="results"?{resultId:r.resultId}:{} )};
   }
   return {kind:"room-workspace-state",p5Boot:v.p5Boot,revision:v.revision,controlReady:v.controlReady&&!v.unresolved,room,rooms:[]};
  }

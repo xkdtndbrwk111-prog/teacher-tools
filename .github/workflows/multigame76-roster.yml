@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: '5719cc326dce0d2b812e5136fd0e0fd0c63e582e'
+          ref: 'bd198e8e6cacfd70b72cea936fc0f1236f6bc14c'
           path: p5-source
           persist-credentials: false
       - uses: actions/setup-go@v5

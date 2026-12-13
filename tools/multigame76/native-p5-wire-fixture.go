@@ -24,8 +24,8 @@ func main(){
   case "/board/v1/me":reply(map[string]any{"boardId":board,"classId":classID,"classLabel":label})
   case "/board/v1/current":
    rev++;var room any
-   if phase!=""{var joined,connected any;if phase!="reserved"{joined=2;connected=2}
-    room=map[string]any{"roomId":rid,"hostBoardId":board,"scope":"private","game":"puzzle-bubble","mode":"individual","durationMs":90000,"seats":25,"classes":[]any{map[string]any{"classId":classID,"boardId":board,"classLabel":label,"seats":25,"ready":ready}},"phase":phase,"available":true,"canStart":phase=="waiting"&&ready,"joined":joined,"connected":connected}}
+   if phase!=""{var joined,connected,liveStudents,remaining any;if phase!="reserved"{joined=2;connected=2};if phase=="playing"{remaining=87000;liveStudents=[]any{map[string]any{"number":1,"status":"alive","score":12,"connected":true},map[string]any{"number":2,"status":"out","score":3,"connected":true}}}
+    room=map[string]any{"roomId":rid,"hostBoardId":board,"scope":"private","game":"puzzle-bubble","mode":"individual","durationMs":90000,"seats":25,"classes":[]any{map[string]any{"classId":classID,"boardId":board,"classLabel":label,"seats":25,"ready":ready}},"phase":phase,"available":true,"canStart":phase=="waiting"&&ready,"joined":joined,"connected":connected,"liveStudents":liveStudents,"remainingMs":remaining}}
    reply(map[string]any{"kind":"board-current-v1","p5Boot":boot,"revision":rev,"expectedRevision":mutation,"controlReady":true,"room":room,"rooms":[]any{},"pending":[]any{}})
   case "/board/v1/receipt":
    id,_:=q["commandId"].(string);if x,ok:=receipts[id];ok{reply(x)}else{reply(map[string]any{"p5Boot":boot,"commandId":id,"state":"missing"})}
