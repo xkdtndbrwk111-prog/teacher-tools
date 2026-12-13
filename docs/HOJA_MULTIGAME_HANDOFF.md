@@ -78,7 +78,11 @@
 
 ## Gate C — 전용방 setup/초대/준비/시작 연결 (2026-12-13)
 - [5131c81](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/5131c811036fa7660391611e8e699576adf06cff): 인증된 전용 개인전 board에 setup/ready/start와 자기 학급 invitation API 추가. setup은 저장된 class/seat/duration에서 파생, start는 teacher ready 및 실제 학생 2명 이상 접속 검증, 3초 준비. expectedRevision 및 commandId/digest로 영속 intent/receipt, 명령 재조회·host phase 확인 후 재조정, 다른 미확정 명령 차단. 보드 토큰 폐기/재페어링과 board 작업 직렬화. 입장 토큰은 자기 class만 반환하고 저장하지 않음. QR 이미지/Native 연결 및 공개방/팀전 아직 미구현.
-- [46a768c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/46a768c3363956590d3041d2195192159407df6c): 기존 실호스트 복구 E2E에서 setup/invitation/ready/start를 board HTTPS로 교체, premature start/duplicate 명령 및 시작 후 invitation 거부 추가. 신규 CI 검증 전. Windows 실제 브리지, 실제 기기, 성능 및 운영 배포 없음.
+- [46a768c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/46a768c3363956590d3041d2195192159407df6c): 기존 실호스트 복구 E2E에서 setup/invitation/ready/start를 board HTTPS로 교체, premature start/duplicate 명령 및 시작 후 invitation 거부 추가. [CI 49087787537](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49087787537) 2/2 SUCCESS. Windows 실제 브리지, 실제 기기, 성능 및 운영 배포 없음.
+
+## Gate C — 보드 current 및 재접속 QR (2026-12-13)
+- [fbe2bd2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fbe2bd2f597271099e5aabed6c626ebc7ab45949): board-current-v1의 P5 boot, 읽기 revision 및 별도 mutation expectedRevision, 권위 host 상태 조회·불가 시 상태 숨김·pending 명령 표시. 자기 학급 QR URL은 실제 학생 클라이언트의 #entry 형식. 경기 중 같은 링크는 기존 학생 자격 재접속 전용이며 신규 join 차단을 호스트가 유지. 실제 QR 이미지 미구현.
+- [9e09f11](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9e09f11b32047152de326402d7cc54dcc7daabaa): 완료 결과 ACK·격리 해제 확인 후 resultId 표시, 재시작 시 최근 방 복원(legacy 여러 방 순서 미확정이면 자동 선택하지 않음). [CI 49089025444](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49089025444) 검증 대기. 전광판 학생별 지표/결과 세부, native DPAPI/roomWorkspace 매핑, 실제 QR 이미지·실기기 및 공개방/팀전 미완료. 운영판 변경 없음.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
