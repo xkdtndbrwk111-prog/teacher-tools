@@ -1,6 +1,10 @@
 # Multiplayer results and intra-class team contract (review)
 Status: HTML design review and allocation/projection prototype. Not wired to the production host or Android server.
 
+## Transport priority — latest PO decision (2026-12-13)
+- Primary path: HojaBoard communicates directly with the main server phone. Room discovery/notifications, class registration, QR, controls, display and results must work without Supabase in the normal path. Student traffic goes directly to game server phones.
+- Retain Supabase only as an emergency fallback capability; do not remove existing compatible transport. Trigger, automatic/manual failover and exact payloads require separate approval; no per-student live cloud relay. Verify school LAN reachability and authorization rather than assuming direct access or impossibility. Test normal flow with zero Supabase messages; verify fallback separately.
+
 ## Room visibility and game mode — approved direction (2026-12-13)
 Room visibility and competition mode are independent dimensions, not aliases.
 - scope=private: owner class only; never register in the public discovery feed and never notify other boards. Allowed initial modes: individual, team.
