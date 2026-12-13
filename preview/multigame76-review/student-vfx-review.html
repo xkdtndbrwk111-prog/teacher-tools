@@ -227,6 +227,11 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .lobby-name-actions button{min-height:clamp(44px,calc(var(--landscape-h,400px)*.10),68px);font-size:clamp(15px,calc(var(--landscape-h,400px)*.042),24px);font-weight:700;padding:5px;border-radius:12px}
 #saveLobbyName{background:#327b74;color:#fff9ee;border-color:#245c60}
 #skipLobbyName{background:#e8dfce;color:#493321}
+#skipLobbyName[hidden]{display:none!important}
+.lobby-name-actions:has(#skipLobbyName[hidden]){grid-template-columns:1fr}
+#lobbyNamePanel,#lobbyNamePanel h2,#lobbyNamePanel input,#lobbyNamePanel button,.bubble-match .survival-marker.named,#reviewSeatGrid button,.lobby-student,#identity{font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif!important}
+#lobbyName{font-weight:600;letter-spacing:0}
+#lobbyNameTitle{font-weight:700}
 @media(max-height:280px){#lobbyNamePanel{max-height:100%}}
 #main[data-landscape-page] #joinForm{grid-template-columns:minmax(0,1fr)}
 #main[data-landscape-page] #joinForm #join,#main[data-landscape-page] #joinForm #cancelEdit{grid-column:1;grid-row:auto}
@@ -237,7 +242,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .bubble-audio-enable{background:#fff9ee;border:1px solid #b5ad96}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
-</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required hidden></select><div id="reviewSeatGrid" role="group" aria-label="학생 선택"></div></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><button id="openLobbyName" type="button" hidden>이름 입력</button><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div><div id="lobbyNameModal" hidden><section id="lobbyNamePanel" role="dialog" aria-modal="true" aria-labelledby="lobbyNameTitle"><h2 id="lobbyNameTitle">내 이름을 입력하세요</h2><p id="lobbyNameSeat"></p><form id="lobbyNameForm"><label for="lobbyName">한글 최대 4글자</label><input id="lobbyName" maxlength="4" placeholder="이름 입력" aria-label="내 이름" autocomplete="off" spellcheck="false" enterkeyhint="done"><span id="lobbyNameStatus" role="status"></span><div class="lobby-name-actions"><button id="skipLobbyName" type="button">번호로 계속하기</button><button id="saveLobbyName" type="submit">이름 저장</button></div></form></section></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script src="./audio-music.js?v=9e3e66b"></script><script src="./audio-sfx-1.js?v=648c02f"></script><script src="./audio-sfx-2.js?v=98e215c"></script><script src="./audio-sfx-3.js?v=878687f"></script><script>(() => {
+</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required hidden></select><div id="reviewSeatGrid" role="group" aria-label="학생 선택"></div></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><button id="openLobbyName" type="button" hidden>이름 입력</button><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div><div id="lobbyNameModal" hidden><section id="lobbyNamePanel" role="dialog" aria-modal="true" aria-labelledby="lobbyNameTitle"><h2 id="lobbyNameTitle">내 이름을 입력하세요</h2><p id="lobbyNameSeat"></p><form id="lobbyNameForm"><label for="lobbyName">한글 최대 4자 · 영문 최대 8자</label><input id="lobbyName" maxlength="8" required placeholder="이름 입력" aria-label="내 이름" autocomplete="off" spellcheck="false" enterkeyhint="done"><span id="lobbyNameStatus" role="status"></span><div class="lobby-name-actions"><button id="skipLobbyName" type="button" hidden>취소</button><button id="saveLobbyName" type="submit">이름 저장</button></div></form></section></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script src="./audio-music.js?v=9e3e66b"></script><script src="./audio-sfx-1.js?v=648c02f"></script><script src="./audio-sfx-2.js?v=98e215c"></script><script src="./audio-sfx-3.js?v=878687f"></script><script>(() => {
   // tools/multigame76/html-review/crypto.mjs
   function randomBytes(n) {
     const v = new Uint8Array(n);
@@ -271,7 +276,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   function validateLobbyName(raw){
     if(typeof raw!=="string")bad("이름을 확인하세요.");
     const name=raw.normalize("NFC").trim();
-    if(!/^[가-힣]{1,4}$/.test(name))bad("이름은 한글 1~4글자로 입력하세요.");
+    if(!/^[가-힣A-Za-z]+$/.test(name)||Array.from(name).reduce((n,c)=>n+(/[가-힣]/.test(c)?2:1),0)>8)bad("한글 4자, 영문 8자 이내로 입력하세요.");
     return name;
   }
   var AdmissionRoster = class {
@@ -332,7 +337,8 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if (!c.numbers.includes(number)) bad("invalid student number");
       const slot = this.#slot(c, number);
       if (this.#occupied.has(slot)) bad("number occupied");
-      const name = c.names ? c.names.get(number) : String(number)+"번", id = token(), key = token(), p = { id, key, classId: c.id, classLabel: c.label, color: c.color, number, name, customName:"", linked: !!c.names, ready: false };
+      const customName=!c.names&&rawName!==undefined?validateLobbyName(rawName):"";
+      const name = c.names ? c.names.get(number) : customName||String(number)+"번", id = token(), key = token(), p = { id, key, classId: c.id, classLabel: c.label, color: c.color, number, name, customName, linked: !!c.names, ready: false };
       this.#players.set(id, p);
       this.#keys.set(key, p);
       this.#occupied.set(slot, id);
@@ -371,12 +377,13 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       if(p.linked)bad("학급 명부에 등록된 이름은 변경할 수 없습니다.");
       p.customName=validateLobbyName(rawName);
       p.name=p.customName;
+      p.ready=true;
       return this.self(key);
     }
     ready(key) {
       if (this.#locked) bad("admission closed");
       const p = this.#get(key);
-      p.ready = true;
+      p.ready = p.linked||!!p.customName;
       return this.self(key);
     }
     // Teacher/controller only; releasing a pre-start seat invalidates its old credential.
@@ -389,7 +396,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       this.#occupied.delete(p.classId + ":" + p.number);
     }
     lock() {
-      if (this.#locked || this.#players.size < 2 || [...this.#players.values()].some((p) => !p.ready)) bad("not ready");
+      if (this.#locked || this.#players.size < 2 || [...this.#players.values()].some((p) => !p.ready||(!p.linked&&!p.customName))) bad("이름을 입력하지 않은 학생이 있습니다.");
       this.#locked = true;
       return this.publicRoster();
     }
@@ -474,9 +481,9 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     }
     claim({ entryToken, number, name }) {
       const p = this.#admission.claim(entryToken, number, name);
-      this.#admission.ready(p.playerToken);
+      const ready=this.#admission.ready(p.playerToken);
       this.#ids.add(p.id);
-      return { ...p, sessionId: this.sessionId };
+      return { ...p, ...ready, sessionId: this.sessionId };
     }
     authenticate(token2) {
       return this.#admission.self(token2);
@@ -4202,7 +4209,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   // Names are optional display metadata, never identifiers.
   function reviewStudentLabel(p,diameter){
     const name=typeof p.name==="string"?p.name.trim():"";
-    const length=Array.from(name).length;
+    const length=Array.from(name).reduce((n,c)=>n+(/[A-Za-z]/.test(c)?.58:1),0);
     const font=Math.min(30,Math.floor(diameter*.65/Math.max(1,length)));
     return name&&diameter>=58&&font>=13?{text:name,font,named:true}:{text:String(p.number),font:null,named:false};
   }
@@ -5088,11 +5095,11 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   var editing = false;
   var now = () => performance.now();
   for (const p of (entryScreen?[]:roster.filter((p2) => p2.number !== (game === "bubble" || game === "stairs" ? 7 : 1)).slice(0, game === "bubble" || game === "stairs" ? limit-1 : people - 1))) {
-    const f = room.claim({ entryToken: entry, number: p.number });
+    const f = room.claim({ entryToken: entry, number: p.number, ...(!linked?{name:demoNames[p.number-1]}:{}) });
     friends.push(f);
     online.add(f.id);
   }
-  for(let c=0;c<classCount;c++)if(c!==ownClass)for(const p of roster){const f=room.claim({entryToken:room.invitations()[c].entryToken,number:p.number});friends.push(f);online.add(f.id);}
+  for(let c=0;c<classCount;c++)if(c!==ownClass)for(const p of roster){const f=room.claim({entryToken:room.invitations()[c].entryToken,number:p.number,...(!linked?{name:demoNames[(p.number-1+c*8)%demoNames.length]}:{})});friends.push(f);online.add(f.id);}
   var initial = game === "bubble" || game === "stairs" ? 7 : 1;
   window.__hojaReviewAct=kind=>{try{if(seat&&room.reviewEvent(kind,seat.id,now()))update();}catch(e){console.warn('review',e.message);}};
   // Review-only enrichment: all names here are fictional. Real transport must supply
@@ -5111,7 +5118,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     const canName=!linked&&v.admissionOpen&&v.phase==="waiting";
     $("openLobbyName").hidden=!canName;
     if(!canName&&!$("lobbyNameModal").hidden)closeLobbyName(false);
-    $("demo-start").disabled = v.phase !== "waiting" || room.startAt !== null;
+    $("demo-start").disabled = v.phase !== "waiting" || room.startAt !== null || room.roster().some(p=>!p.ready);
     $("demo-rejoin").disabled = room.phase !== "waiting";
     $("demo-more").disabled = room.phase !== "waiting" || !room.admissionOpen || room.roster().length >= limit*classCount;
   }
@@ -5148,13 +5155,15 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     priorNameFocus=document.activeElement;
     $("lobbyNameSeat").textContent=seat.classLabel+" · "+seat.number+"번";
     $("lobbyName").value=seat.name!==seat.number+"번"?seat.name:"";
-    $("skipLobbyName").textContent=seat.name!==seat.number+"번"?"취소":"번호로 계속하기";
+    $("skipLobbyName").hidden=seat.name===seat.number+"번";
     $("lobbyNameStatus").textContent="";
     $("lobbyNameModal").hidden=false;
+    refreshNameInput();
     for(const id of ["entry","identityBar","scene","netStatus"])$(id).inert=true;
     $("lobbyName").focus({preventScroll:true});
   }
   function closeLobbyName(restoreFocus=true){
+    if(canEditLobbyName()&&seat.name===seat.number+"번")return;
     $("lobbyName").blur();
     $("lobbyNameModal").hidden=true;
     for(const id of ["entry","identityBar","scene","netStatus"])$(id).inert=false;
@@ -5164,9 +5173,9 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   $("openLobbyName").onclick=openLobbyName;
   $("skipLobbyName").onclick=()=>closeLobbyName();
   $("lobbyNameModal").addEventListener("keydown",e=>{
-    if(e.key==="Escape"&&!e.isComposing){e.preventDefault();closeLobbyName();}
+    if(e.key==="Escape"&&!e.isComposing){e.preventDefault();if(seat?.name!==seat?.number+"번")closeLobbyName();}
     if(e.key==="Tab"){
-      const items=[$("lobbyName"),$("skipLobbyName"),$("saveLobbyName")],i=items.indexOf(document.activeElement);
+      const items=[$("lobbyName"),$("skipLobbyName"),$("saveLobbyName")].filter(e=>!e.hidden&&!e.disabled),i=items.indexOf(document.activeElement);
       e.preventDefault();items[(i+(e.shiftKey?-1:1)+items.length)%items.length].focus();
     }
   });
@@ -5179,7 +5188,13 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       paintIdentity();closeLobbyName();update();
     }catch(err){$("lobbyNameStatus").textContent=err.message;}
   };
-  $("lobbyName").addEventListener("input",()=>$("lobbyNameStatus").textContent="");
+  function refreshNameInput(){
+    const field=$("lobbyName");
+    try{validateLobbyName(field.value);$("saveLobbyName").disabled=false;$("lobbyNameStatus").textContent="";}
+    catch(err){$("saveLobbyName").disabled=true;$("lobbyNameStatus").textContent=field.value?err.message:"";}
+  }
+  $("lobbyName").addEventListener("input",e=>{if(!e.isComposing)refreshNameInput();});
+  $("lobbyName").addEventListener("compositionend",refreshNameInput);
   function show() {
     editing = false;
     $("entry").hidden = true;
@@ -5243,7 +5258,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   $("demo-more").onclick = () => {
     const p = room.available(entry).numbers.find((p2) => !p2.occupied);
     if (p) {
-      const f = room.claim({ entryToken: entry, number: p.number });
+      const f = room.claim({ entryToken: entry, number: p.number, ...(!linked?{name:demoNames[p.number-1]}:{}) });
       friends.push(f);
       online.add(f.id);
       update();
