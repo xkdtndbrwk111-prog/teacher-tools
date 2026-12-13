@@ -1,0 +1,170 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+)
+
+func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(json.RawMessage,error){
+	m.controlMu.Lock();defer m.controlMu.Unlock()
+	if !hex48(room)||len(payload)==0||payload[0]!='{'||len(payload)>65536||!json.Valid(payload){return nil,errors.New("invalid game mutation")}
+	digest:=controlDigest(payload)
+	m.mu.Lock()
+	if m.storageFault{m.mu.Unlock();return nil,errors.New("storage fault; restart required")}
+	sess,ok:=m.sessions[server];if !ok||!m.liveLocked(server){m.mu.Unlock();return nil,errors.New("game host offline")}
+	var receipt ControlReceipt;found:=false
+	for _,old:=range m.data.ControlReceipts{
+		if old.Server==server&&old.Room==room&&old.Action==action&&old.HostBoot==sess.Boot&&old.PayloadSHA256==digest{receipt=old;found=true;break}
+	}
+	if found {
+		if receipt.Status=="ok"{out:=append(json.RawMessage(nil),receipt.Payload...);m.mu.Unlock();return out,nil}
+		if receipt.Status=="rejected"{m.mu.Unlock();return nil,errors.New("previous game mutation was rejected")}
+	} else {
+		if len(m.data.ControlReceipts)>=10000{m.mu.Unlock();return nil,errors.New("control receipt capacity reached")}
+		id,e:=randomControlID();if e!=nil{m.mu.Unlock();return nil,e}
+		receipt=ControlReceipt{CommandID:id,Server:server,Room:room,Action:action,HostBoot:sess.Boot,PayloadSHA256:digest,Status:"pending"}
+		d:=cloneState(m.data);d.ControlReceipts[id]=receipt
+		if e=m.persistAuxLocked(d);e!=nil{m.mu.Unlock();return nil,e}
+	}
+	m.mu.Unlock()
+	response,e:=m.callGameControl(server,room,action,payload,receipt.CommandID)
+	if e!=nil{return nil,e} // leave the durable intent pending; retry same command ID
+	if response.Status!="ok"&&response.Status!="rejected"{return nil,controlError(response.Status)}
+	m.mu.Lock()
+	d:=cloneState(m.data);current,ok:=d.ControlReceipts[receipt.CommandID]
+	if !ok||current.Server!=server||current.Room!=room||current.Action!=action||current.PayloadSHA256!=digest||current.HostBoot!=receipt.HostBoot{m.mu.Unlock();return nil,errors.New("control receipt changed during request")}
+	current.Status=response.Status;current.Payload=append(json.RawMessage(nil),response.Payload...);d.ControlReceipts[receipt.CommandID]=current
+	e=m.persistAuxLocked(d);m.mu.Unlock()
+	if e!=nil{return nil,e}
+	if response.Status!="ok"{return nil,controlError(response.Status)}
+	return append(json.RawMessage(nil),response.Payload...),nil
+}
+
+func (m *Main) controlSetup(roomID string,raw json.RawMessage)(json.RawMessage,error){
+	var fields map[string]json.RawMessage
+	if uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&fields)!=nil||fields==nil{return nil,errors.New("invalid setup body")}
+	for k:=range fields{switch k{case "sessionId","mode","classes","durationMs","expected":default:return nil,errors.New("unsupported setup field")}}
+	var v struct{
+		SessionID string `json:"sessionId"`
+		Mode string `json:"mode"`
+		Classes []struct{Capacity int `json:"capacity"`} `json:"classes"`
+		DurationMS int `json:"durationMs"`
+		Expected *int `json:"expected"`
+	}
+	if json.Unmarshal(raw,&v)!=nil||!hex48(v.SessionID)||v.DurationMS<5000||v.DurationMS>300000{return nil,errors.New("invalid setup values")}
+	if (v.Mode=="individual"&&len(v.Classes)!=1)||(v.Mode=="class"&&len(v.Classes)!=2)||(v.Mode!="individual"&&v.Mode!="class"){return nil,errors.New("unsupported setup mode")}
+	total:=0;for _,c:=range v.Classes{if c.Capacity<1||c.Capacity>150{return nil,errors.New("invalid class capacity")};total+=c.Capacity}
+	if v.Expected!=nil&&(*v.Expected<1||*v.Expected>total){return nil,errors.New("invalid expected player count")}
+	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
+	if !ok||r.Game!=boundGame||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
+	fields["reservationId"],_=json.Marshal(roomID)
+	body,e:=json.Marshal(fields);if e!=nil{return nil,e}
+	digest:=controlDigest(body)
+	if e=m.bindIntent(roomID,r.Server,sess.Boot,v.SessionID,digest);e!=nil{return nil,e}
+	receipt,e:=m.gameMutation(r.Server,roomID,"setup",body);if e!=nil{return nil,e}
+	var got struct{
+		ReservationID string `json:"reservationId"`
+		PriorSessionID string `json:"priorSessionId"`
+		SetupDigest string `json:"setupDigest"`
+		SessionID string `json:"sessionId"`
+		HostBoot string `json:"hostBoot"`
+	}
+	if json.Unmarshal(receipt,&got)!=nil||got.ReservationID!=roomID||got.PriorSessionID!=v.SessionID||got.SetupDigest!=digest||got.HostBoot!=sess.Boot||!hex48(got.SessionID)||got.SessionID==v.SessionID||got.SessionID==roomID{return nil,errors.New("game setup receipt binding mismatch")}
+	if e=m.bindGame(roomID,r.Server,sess.Boot,got.SessionID,digest);e!=nil{return nil,e}
+	return receipt,nil
+}
+
+func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage,error){
+	var v struct{SessionID string `json:"sessionId"`;DelayMS int `json:"delayMs"`}
+	if uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&v)!=nil||!hex48(v.SessionID)||v.DelayMS<0||v.DelayMS>10000{return nil,errors.New("invalid prepare body")}
+	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
+	if !ok||r.Game!=boundGame||r.Binding==nil||r.Binding.GameSessionID!=v.SessionID||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	body,e:=json.Marshal(v);if e!=nil{return nil,e}
+	out,e:=m.gameMutation(r.Server,roomID,"prepare",body);if e!=nil{return nil,e}
+	if e=m.start(roomID,bindingProof{Server:r.Server,Boot:sess.Boot,Session:v.SessionID});e!=nil{return nil,e}
+	return out,nil
+}
+func (m *Main) controlInvitations(roomID string)(json.RawMessage,error){
+	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
+	if !ok||r.Game!=boundGame||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	body:=json.RawMessage(`{}`)
+	resp,e:=m.callGameControl(r.Server,roomID,"invitations",body,"");if e!=nil{return nil,e}
+	if resp.Status!="ok"{return nil,controlError(resp.Status)}
+	return resp.Payload,nil
+}
+
+func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest string)error{
+	envelope,e:=json.Marshal(map[string]any{"schema":1,"reservationId":roomID,"recordJson":recordJSON});if e!=nil{return e}
+	var canonical any;dec:=json.NewDecoder(bytesReader(envelope));dec.UseNumber();if dec.Decode(&canonical)!=nil{return errors.New("invalid recovered result")}
+	payload,_:=json.Marshal(canonical)
+	return m.change(func(d *persisted)(bool,error){
+		r,ok:=d.Rooms[roomID]
+		if !ok||r.Server!=server||r.Game!=boundGame||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server){return false,errors.New("recovery room unavailable")}
+		if !r.Quarantined&&r.ServerEpoch!=m.sessions[server].Epoch{return false,errors.New("recovery requires quarantined host epoch")}
+		if !validGameResult(r,resultID,payload){return false,errors.New("invalid original game result")}
+		got,ok:=storedGameDigest(r,resultID,payload);if !ok||got!=gameDigest{return false,errors.New("original game digest mismatch")}
+		sum:=sha256.Sum256(payload);envelopeDigest:=hex.EncodeToString(sum[:])
+		if old,exists:=d.Results[resultID];exists{
+			if old.Room!=roomID||old.Digest!=envelopeDigest||old.GameDigest!=gameDigest{return false,errors.New("recovered result conflict")}
+			return false,nil
+		}
+		if r.ResultID!=""&&r.ResultID!=resultID{return false,errors.New("room already references another result")}
+		d.Results[resultID]=Result{ID:resultID,Room:roomID,Digest:envelopeDigest,GameDigest:gameDigest,Payload:payload}
+		r.Complete=true;r.ResultID=resultID;r.ResultDigest=gameDigest;r.Quarantined=true;r.QuarantineReason="result-awaiting-ack"
+		d.Rooms[roomID]=r;return true,nil
+	})
+}
+func bytesReader(b []byte)*bytes.Reader{return bytes.NewReader(b)}
+
+func (m *Main) releaseQuarantine(roomID string)error{
+	return m.change(func(d *persisted)(bool,error){
+		r,ok:=d.Rooms[roomID];if !ok{return false,errors.New("room not found")}
+		if !r.Quarantined{return false,nil}
+		res,ok:=d.Results[r.ResultID]
+		if !r.Complete||!ok||res.Room!=roomID||!res.Acked||res.GameDigest==""||res.GameDigest!=r.ResultDigest{return false,errors.New("quarantine requires durable acknowledged result")}
+		r.Quarantined=false;r.QuarantineReason="";r.Active=false;d.Rooms[roomID]=r;return true,nil
+	})
+}
+func (m *Main) ackRecoveredResult(server,roomID,resultID string)error{
+	m.mu.RLock();res,ok:=m.data.Results[resultID];room,roomOK:=m.data.Rooms[roomID];m.mu.RUnlock()
+	if !ok||!roomOK||res.Room!=roomID||room.Server!=server||res.GameDigest==""{return errors.New("stored result unavailable")}
+	if res.Acked{return m.releaseQuarantine(roomID)}
+	body,e:=json.Marshal(map[string]string{"resultId":resultID,"digest":res.GameDigest});if e!=nil{return e}
+	out,e:=m.gameMutation(server,roomID,"resultAck",body);if e!=nil{return e}
+	if !parseControlAccepted(out){return errors.New("game host did not confirm result ACK")}
+	if e=m.change(func(d *persisted)(bool,error){
+		r,ok:=d.Rooms[roomID];if !ok||r.Server!=server||r.ResultID!=resultID{return false,errors.New("result room changed")}
+		x,ok:=d.Results[resultID];if !ok||x.Room!=roomID||x.GameDigest!=res.GameDigest{return false,errors.New("stored result changed")}
+		if x.Acked&&!r.Quarantined{return false,nil}
+		x.Acked=true;d.Results[resultID]=x;r.Complete=true;r.Active=false;r.Quarantined=true;r.QuarantineReason="result-acknowledged-awaiting-release";d.Rooms[roomID]=r;return true,nil
+	});e!=nil{return e}
+	return m.releaseQuarantine(roomID)
+}
+
+func (m *Main) recoverServerResults(server string){
+	m.mu.Lock();if m.recoveryInFlight[server]{m.mu.Unlock();return};m.recoveryInFlight[server]=true;m.mu.Unlock()
+	defer func(){m.mu.Lock();delete(m.recoveryInFlight,server);m.mu.Unlock()}()
+	m.mu.RLock();rooms:=make([]Room,0)
+	for _,r:=range m.data.Rooms{if r.Server==server&&r.Game==boundGame&&r.Binding!=nil&&(r.Active||r.Quarantined||r.Complete){rooms=append(rooms,r)}}
+	m.mu.RUnlock()
+	for _,r:=range rooms{
+		rid:=r.ResultID
+		if rid==""{rid=controlResultID(r.Binding.GameSessionID)}
+		m.mu.RLock();stored,has:=m.data.Results[rid];m.mu.RUnlock()
+		if has{
+			if !stored.Acked{_ = m.ackRecoveredResult(server,r.ID,rid)}else if r.Quarantined{_ = m.releaseQuarantine(r.ID)}
+			continue
+		}
+		payload,_:=json.Marshal(map[string]string{"resultId":rid})
+		resp,e:=m.callGameControl(server,r.ID,"results",payload,"")
+		if e!=nil||resp.Status!="ok"{continue}
+		var got struct{RecordJSON string `json:"recordJson"`;ResultID string `json:"resultId"`;SessionID string `json:"sessionId"`;Digest string `json:"digest"`}
+		if json.Unmarshal(resp.Payload,&got)!=nil||got.ResultID!=rid||got.SessionID!=r.Binding.GameSessionID||!hex64(got.Digest)||len(got.RecordJSON)==0||len(got.RecordJSON)>100000{continue}
+		if e=m.storeRecoveredResult(server,r.ID,rid,got.RecordJSON,got.Digest);e!=nil{continue}
+		_ = m.ackRecoveredResult(server,r.ID,rid)
+	}
+}
+var _ = fmt.Sprintf
