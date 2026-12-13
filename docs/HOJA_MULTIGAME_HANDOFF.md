@@ -187,3 +187,6 @@
 - 2인 경기, LAN, 재시작 복구, 20/30/60 부하는 모두 NOT RUN. ADB forwarding/reverse, APK 설치, 운영판/사용자 데이터 변경 및 배포 없음. 후속: 폴더 생성 후 ADB 인증과 장치 역할을 확인하고 내부 해시·현장 계획에 따라 진행.
 
 - 후속: 사용자 폴더 준비 후 ADB 서버 시작 성공, USB 장치 3대 발견. 세 장치 모두 `unauthorized`로 모델 및 LAN 확인 불가. 각 기기의 USB 디버깅 승인 대기. 실제 경기·복구·부하는 NOT RUN.
+
+- 후속: Android 3대 ADB 인증·모델 확인 PASS(S25 Android 17, Flip5 Android 16, Pixel Android 10). Windows 및 세 폰은 동일 사설 /24 Wi-Fi 대역. S25→Flip5, Pixel→Flip5 ICMP 각 2/2 응답(연결 표본이며 경기 전송 증거 아님). 시험 패키지/프로세스를 기기에 배치하지 않음. ADB forward 목록 빈 결과, 각 기기 reverse 목록 빈 결과.
+- 현장 helper에 필요한 OpenSSL 준비 중 공식 winget 패키지의 MSI 해시는 일치했으나 관리자 추출 실행 요청이 자동 정책에 의해 거부됨. 별도로 conda-forge 패키지를 SHA256 검증·작업 폴더에 추출했으나 Windows 응용 프로그램 제어 정책이 `openssl.exe` 실행을 차단. 인증서 생성·시험 서버 시작 전 중단. 사용자가 허용된 OpenSSL 도구/실행 정책을 마련해야 재개 가능. 실제 경기, 연결, 복구 및 부하는 NOT RUN. 기존 APK·운영판·데이터·업데이트 변경 및 배포 없음.
