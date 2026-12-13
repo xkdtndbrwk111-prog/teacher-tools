@@ -72,6 +72,10 @@
 - ce07ff2의 [CI 49086793947](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49086793947) 2/2 SUCCESS. 병행 결과 회수 fencing 8e04af2 보존.
 - [e1e32b2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/e1e32b2985000a1e4f1ae237ec422e3d3058e0c6): 별도 board-config HTTPS listener, TLS1.2+, private IPv4 exact bind/IP SAN/validity, exact Host, no Origin/proxy headers, bounded strict JSON. loopback 관리자 pair open/pending/approve/revoke, LAN request/claim/me만 허용. 전체 관리자 snapshot 비노출, board/class token 교차 검증·폐기 및 HTTP TLS 회귀 추가. [CI 49087087022](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49087087022) 2/2 SUCCESS: Go race/vet/cross-build 및 실제 호스트/P5/합성 보드·학생 3-process 회귀 통과. 실제 private LAN listener의 물리 네트워크 연결, 인증서 pin native client, 학급 방/QR 및 commandId/revision mutation 권한, Windows DPAPI 미구현. 운영판 및 원본 Codex 브랜치 미변경.
 
+## Gate C — 전용방 예약 및 영속 명령 영수증 (2026-12-13)
+- [9509f86](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9509f860ff34b28d80d7967cf16d1d2bc1ca618d): private individual 퍼즐버블만 board 인증 및 class binding에서 방 소유권 도출. P5가 live signed capability를 확인하고 호스트 선택, expectedRevision 및 commandId/digest로 room과 receipt를 원자적으로 영속화. 같은 명령 재수신 동일 room, 변경 digest 거부, 타 학급 목록 비노출. 기존 loopback release에서 board room 삭제 차단. 공개/팀/다라운드 아직 미지원. 실제 setup/QR/start는 기존 내부 경로만 지원하며 새 board API에는 연결 전.
+- [a1e80e5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/a1e80e5034b215d6c137284cf18dfae36ccb3629): 실제 private-IP HTTPS pairing, pin+SAN, 승인 전 claim 차단, board 예약/재수신, P5 restart 인증/room 복원 통합 시험 추가. 기존 P5/게임 호스트 장애 회귀 유지. 최신 CI 검증 대기. Windows DPAPI/실기기/운영판 변경 없음.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
