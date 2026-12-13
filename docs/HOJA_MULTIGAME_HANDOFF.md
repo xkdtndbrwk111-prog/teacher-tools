@@ -116,7 +116,11 @@
 
 ## WebView2 통신 회복 및 paired 시험 후보 (2026-12-13)
 - [P5 CI 49092063791](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49092063791) 3/3 SUCCESS, [UI CI 49092011203](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49092011203) 2/2 SUCCESS. Windows 실제 WebView2→broker identity, web pairing 금지, 미페어링 조작 거부 및 비보드 문서 차단 PASS. 단일 BOM 호환 후 기존 EOF 재현 안 됨. 실제 실패 바이트 캡처는 없어 BOM 원인 단정 금지.
-- [e716008](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/e71600838ab8de9861fefbaac82f0a052e5a11e9): 별도 Windows TLS wire fixture(실제 P5/게임 호스트 아님)로 실제 WebView2 bootstrap→native pairing/승인 전 거부→DPAPI→open/setup/invite/ready/start/rejoin 계약 시험 추가. 사설 테스트 IP, 임시 인증서와 무작위 시험 자격 사용, 운영 데이터·자격 없음. fixture의 인원 2명은 시뮬레이션이며 실제 학생 접속/경기 아님. 신규 CI 결과 확인 전. 실제 P5/게임 호스트 별도 Linux 통합 PASS와 혼동 금지. 실제 호자보드 launcher 장착, 명부/학생별 전광판, QR scan, 실기기 미완료. 운영판 유지.
+- [e716008](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/e71600838ab8de9861fefbaac82f0a052e5a11e9): 별도 Windows TLS wire fixture(실제 P5/게임 호스트 아님)로 실제 WebView2 bootstrap→native pairing/승인 전 거부→DPAPI→open/setup/invite/ready/start/rejoin 계약 시험 추가. 사설 테스트 IP, 임시 인증서와 무작위 시험 자격 사용, 운영 데이터·자격 없음. fixture의 인원 2명은 시뮬레이션이며 실제 학생 접속/경기 아님. [CI 49092941336](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49092941336) 2/2 SUCCESS. 실제 P5/게임 호스트 별도 Linux 통합 PASS와 혼동 금지. 실제 호자보드 launcher 장착, 명부/학생별 전광판, QR scan, 실기기 미완료. 운영판 유지.
+
+## 학급별 실제 QR 오프라인 생성 후보 (2026-12-13)
+- [CI 49092941336](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49092941336) 2/2 PASS: 실제 WebView2/Windows broker + TLS wire fixture에서 native pairing/승인 전 거부/DPAPI/방 개설/setup/invitation/ready/start/rejoin. fixture는 실 P5 아님.
+- [799d54b](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/799d54b370188edef364da983e281c75bb397ea4): 기존 classroom/host/qr-vendor를 빌드 시 로컬 bundle로 포함(원 라이선스 보존). Native 자기 학급 실제 #entry 주소만 QR 생성, 사설 IPv4 및 포트/토큰 형식 검사, quiet zone 4모듈/30초 중앙 모달 유지, 경기 중 재접속 전용 표시. 독립 jsQR decode로 주소 전체/fragment 일치 시험 추가. CI 결과 확인 전, 실제 카메라 스캔 및 호자보드 launcher 장착·실기기 미검증. 운영판 유지.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
