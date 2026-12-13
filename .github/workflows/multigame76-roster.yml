@@ -114,7 +114,21 @@ jobs:
           try{go build -trimpath -o "$out/bin/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'broker build'}}finally{Pop-Location}
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE'
-          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$out/bin/HOJA-Native-Launch-Lab.exe" "/win32icon:$base/local/TeacherToolsLocal/hoja.ico" "/reference:$bin/Microsoft.Web.WebView2.Core.dll" "/reference:$bin/Microsoft.Web.WebView2.WinForms.dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "$src/host.cs" "$d/native-launch.candidate.cs" "$src/native-share-input.cs" "$src/field-provider-policy.cs" "$candidate/native-webview-pipe.cs" "$candidate/native-pair-dialog.cs"
+          # Legacy Framework csc treats forward slash in source file paths as a switch.
+          # Resolve every compiler path to a canonical Windows path before invoking it.
+          $sources=@(
+            (Join-Path $src 'host.cs'),
+            (Join-Path $d 'native-launch.candidate.cs'),
+            (Join-Path $src 'native-share-input.cs'),
+            (Join-Path $src 'field-provider-policy.cs'),
+            (Join-Path $candidate 'native-webview-pipe.cs'),
+            (Join-Path $candidate 'native-pair-dialog.cs')
+          ) | ForEach-Object { (Get-Item -LiteralPath $_).FullName }
+          $output=Join-Path (Join-Path $out 'bin') 'HOJA-Native-Launch-Lab.exe'
+          $ico=(Get-Item -LiteralPath (Join-Path $base 'local/TeacherToolsLocal/hoja.ico')).FullName
+          $core=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
+          $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
           if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
           python "$candidate/native_overlay_inventory.py" $base $out
           if($LASTEXITCODE -ne 0){throw 'inventory'}
