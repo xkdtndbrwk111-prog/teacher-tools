@@ -1,5 +1,7 @@
 # Teacher Tools Hub
 
+> **개발 작업 시작 전:** [프로젝트 필수 지침 (AGENTS.md)](AGENTS.md) 및 [호자 멀티게임 최신 인수인계](docs/HOJA_MULTIGAME_HANDOFF.md)를 확인하세요. 대화방 변경 시에도 이 문서를 기준으로 이어서 작업합니다.
+
 수업과 학급 운영 도구를 연결하는 작은 정적 런처입니다. HTML, CSS, vanilla JavaScript만 사용하며 설치·빌드·npm 의존성이 없습니다.
 
 ## 구성
