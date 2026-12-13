@@ -1,0 +1,71 @@
+name: Dual game phone kit NOT RELEASE
+on:
+  push:
+    branches: ['candidate/p6-dual-phone-kit-20261214']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package-exact-pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact tested P5 and game source and completed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/xkdtndbrwk111-prog/teacher-tools/actions/runs/49128475501 | jq -e '.head_sha=="47c3fe8674bc2263422c292be487f196897c7131" and .conclusion=="success"'
+      - uses: actions/checkout@v4
+        with:
+          ref: 47c3fe8674bc2263422c292be487f196897c7131
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 7c7d37fd22d57c72a63361c18b136a9e91155fdd
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Rebuild exact tested game bundle
+        working-directory: game-source
+        run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+      - name: Build exact Android arm64 candidates
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/linked-phone-bin"
+          mkdir -p "$d"
+          (cd p5-source/tools/serverpool-p5 && go mod verify && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags hockeyclass -trimpath -buildmode=pie -o "$d/p5-android-arm64" .)
+          (cd game-source/multiplayer/go-engine-probe && go mod tidy && go mod verify && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/game-android-arm64" .)
+          (cd tools/serverpool-p5 && go test ./cmd/fieldadmin && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/field-admin-android-arm64" ./cmd/fieldadmin)
+          out="$RUNNER_TEMP/dual-field"
+          mkdir -p "$out"
+          cp "$d/"* "$out/"
+          git -C p5-source rev-parse HEAD > "$out/P5_SOURCE_COMMIT"
+          git -C game-source rev-parse HEAD > "$out/GAME_SOURCE_COMMIT"
+          printf '%s\n' 'DUAL HOST SYNTHETIC ONLY; NOT APK; NOT RELEASE; no production or unapproved network use.' > "$out/NOT-RELEASE.txt"
+          cp tools/serverpool-p5/dual-field/PLAN.md "$out/FIELD_LAN_TEST_PLAN.md"
+          cp tools/serverpool-p5/dual-field/field-lan-setup.mjs "$out/field-lan-setup.mjs"
+          node --check "$out/field-lan-setup.mjs"
+          (cd "$out" && sha256sum p5-android-arm64 game-android-arm64 field-admin-android-arm64 P5_SOURCE_COMMIT GAME_SOURCE_COMMIT NOT-RELEASE.txt FIELD_LAN_TEST_PLAN.md field-lan-setup.mjs > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dual-game-phone-kit-NOT-RELEASE
+          path: ${{ runner.temp }}/dual-field/
+          retention-days: 14
+          if-no-files-found: error

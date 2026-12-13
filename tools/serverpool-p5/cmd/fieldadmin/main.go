@@ -5,9 +5,10 @@ var hex48=regexp.MustCompile("^[a-f0-9]{48}$")
 var safeClass=regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 func request(op,endpoint,class,board,requestID string)(string,map[string]any,error){
  switch op{
- case "discover":
-  h,p,e:=net.SplitHostPort(endpoint);ip,ie:=netip.ParseAddr(h);if e!=nil||ie!=nil||!ip.Is4()||!ip.IsPrivate()||p!="28862"{return "",nil,errors.New("invalid game endpoint")}
-  return "/v1/discover",map[string]any{"id":"field-game","endpoint":endpoint},nil
+ case "discover","discover-hockey":
+  port,id:="28862","field-game";if op=="discover-hockey"{port,id="28865","field-hockey"}
+  h,p,e:=net.SplitHostPort(endpoint);ip,ie:=netip.ParseAddr(h);if e!=nil||ie!=nil||!ip.Is4()||!ip.IsPrivate()||p!=port{return "",nil,errors.New("invalid game endpoint")}
+  return "/v1/discover",map[string]any{"id":id,"endpoint":endpoint},nil
  case "pair-open":
   if !safeClass.MatchString(class){return "",nil,errors.New("invalid class")}
   return "/v1/board/pair/open",map[string]any{"classId":class,"classLabel":"시험 학급"},nil
@@ -33,7 +34,7 @@ func call(ctx context.Context,base,token,path string,body map[string]any)(json.R
 // Project only safe test evidence; never return raw admin config or result records.
 func project(op string,b json.RawMessage)(any,error){
  switch op{
- case "discover","pair-approve":return map[string]bool{"ok":true},nil
+ case "discover","discover-hockey","pair-approve":return map[string]bool{"ok":true},nil
  case "pair-open":
   var v struct{Code string};if json.Unmarshal(b,&v)!=nil||len(v.Code)!=8||strings.Trim(v.Code,"0123456789")!=""{return nil,errors.New("invalid code")};return map[string]string{"code":v.Code},nil
  case "pair-pending":
@@ -41,8 +42,8 @@ func project(op string,b json.RawMessage)(any,error){
  case "status":
   var v struct{Revision uint64;Servers []struct{ID string;Online,Eligible bool};Rooms []struct{Active,Complete,Quarantined bool;Seats int}}
   if json.Unmarshal(b,&v)!=nil{return nil,errors.New("invalid snapshot")}
-  online,eligible,active,complete,quarantined:=0,0,0,0,0;for _,s:=range v.Servers{if s.ID=="field-game"{if s.Online{online++};if s.Eligible{eligible++}}};for _,r:=range v.Rooms{if r.Active{active++};if r.Complete{complete++};if r.Quarantined{quarantined++}}
-  return map[string]any{"revision":v.Revision,"gameOnline":online==1,"gameEligible":eligible==1,"active":active,"complete":complete,"quarantined":quarantined},nil
+  online,eligible,active,complete,quarantined:=0,0,0,0,0;hockeyOnline,hockeyEligible:=false,false;for _,s:=range v.Servers{if s.ID=="field-game"{if s.Online{online++};if s.Eligible{eligible++}};if s.ID=="field-hockey"{hockeyOnline=s.Online;hockeyEligible=s.Eligible}};for _,r:=range v.Rooms{if r.Active{active++};if r.Complete{complete++};if r.Quarantined{quarantined++}}
+  return map[string]any{"revision":v.Revision,"gameOnline":online==1,"gameEligible":eligible==1,"hockeyOnline":hockeyOnline,"hockeyEligible":hockeyEligible,"active":active,"complete":complete,"quarantined":quarantined},nil
  case "results":
   var v []struct{Acked bool};if json.Unmarshal(b,&v)!=nil{return nil,errors.New("invalid result list")};acked:=0;for _,x:=range v{if x.Acked{acked++}};return map[string]int{"results":len(v),"acked":acked},nil
  }
