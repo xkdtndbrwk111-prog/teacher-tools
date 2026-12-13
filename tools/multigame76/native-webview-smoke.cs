@@ -19,7 +19,11 @@ internal sealed class NativePipeSmoke:Form{
   await Wait(c,"testResults.length===2&&testResults[1].ok===false");
   await c.ExecuteScriptAsync("send('current',{});");
   await Wait(c,"testResults.length===3&&testResults[2].ok===false");
-  Console.WriteLine("PASS actual WebView2 trusted top document to real Windows broker private pipe; no web pairing");
+  var wrong=new TaskCompletionSource<bool>();c.NavigationCompleted+=(sender,e)=>wrong.TrySetResult(e.IsSuccess);
+  c.Navigate("https://board.test/other.html");if(await Task.WhenAny(wrong.Task,Task.Delay(15000))!=wrong.Task||!wrong.Task.Result)throw new Exception("wrong-document navigation failed");
+  await c.ExecuteScriptAsync("window.wrongReplies=[];chrome.webview.addEventListener('message',e=>wrongReplies.push(e.data));chrome.webview.postMessage(JSON.stringify({kind:'hoja-native-request',id:1,op:'identity',args:{}}));");
+  await Task.Delay(1000);if(await c.ExecuteScriptAsync("wrongReplies.length===0")!="true")throw new Exception("wrong document got native reply");
+  Console.WriteLine("PASS actual WebView2 trusted top document to real Windows broker private pipe; no web pairing or wrong-document access");
  }
  async Task Wait(CoreWebView2 c,string exp){for(int n=0;n<100;n++){if(await c.ExecuteScriptAsync(exp)=="true")return;await Task.Delay(100);}throw new Exception("assertion: "+exp);}
  [STAThread]static int Main(string[] args){if(args.Length!=3)return 2;Application.EnableVisualStyles();var f=new NativePipeSmoke(args);Application.Run(f);return f.result;}

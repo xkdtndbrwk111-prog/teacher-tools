@@ -71,7 +71,8 @@ internal sealed class HojaNativePipe : IDisposable {
  }
  public async Task PairClaim(){
   if(disposed||busy)throw new InvalidOperationException("native busy");busy=true;
-  try{var d=await Send("pair-claim",new Dictionary<string,object>());if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");if(Own(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event('hoja-native-paired'))");}finally{busy=false;}
+  try{var d=await Send("pair-claim",new Dictionary<string,object>());if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");}finally{busy=false;}
+  if(Own(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event('hoja-native-paired'))");
  }
  public void Dispose(){if(disposed)return;disposed=true;epoch++;core.NavigationStarting-=OnNavigation;core.WebMessageReceived-=OnMessage;Stop();}
 }
