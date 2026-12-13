@@ -139,7 +139,11 @@
 
 ## 실제 호자보드 launcher 격리 구동 시험 후보 (2026-12-13)
 - [CI 49094748610](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49094748610): UI/Windows pipe PASS, full launcher overlay FAIL(Windows checkout byte hash mismatch; C# 컴파일 전). [8971940](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/8971940e2849859e9e5543e13d52d6c3b917c81f) 원본 launcher 및 1.5 UI 원본 검증을 Git cat-file raw blob으로 변경, 기존 해시 유지; [CI 49095135418](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095135418) 진행 중.
-- [8aa7fc6](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/8aa7fc61a53c3e3575f56dcff3f59b437fd9c827) 실제 75 native server + overlay launcher + 실제 dashboard + unpaired broker를 무작위 격리 root에서 window/wallpaper 모드로 구동, 원본/overlay hash 및 서버 PID/port 소유권·UI script·native identity 응답·정상 종료 검증. CI 전용 probe와 flag, 기존 profile/설치/업데이트 불변. [CI 49095201477](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095201477) 진행 중, 실제 launcher 구동 PASS 아직 아님. 실기기 LAN 및 paired full launcher 시험, 명부 이름/운영 배포 남음.
+- [8aa7fc6](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/8aa7fc61a53c3e3575f56dcff3f59b437fd9c827) 실제 75 native server + overlay launcher + 실제 dashboard + unpaired broker를 무작위 격리 root에서 window/wallpaper 모드로 구동, 원본/overlay hash 및 서버 PID/port 소유권·UI script·native identity 응답·정상 종료 검증. CI 전용 probe와 flag, 기존 profile/설치/업데이트 불변. [CI 49095201477](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095201477) UI/pipe PASS, launcher compile CS1504 FAIL, 실제 launcher 구동 전. 실기기 LAN 및 paired full launcher 시험, 명부 이름/운영 배포 남음.
+
+## Windows 전체 launcher 컴파일 경로 교정 (2026-12-13)
+- [49095135418](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095135418), [49095201477](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095201477): 원본 Git blob 검증 및 대시보드 빌드 단계 통과. 전체 launcher csc가 혼합 슬래시 경로를 잘못 해석하여 CS1504(소스 6개 파일 누락), 실제 launcher 구동 미도달. UI/독립 WebView2 pipe 양쪽 PASS 유지.
+- [d6c0c49](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/d6c0c499264801f6c8c780e15993e2b81554578c): 모든 csc 입력 소스 Get-Item.FullName으로 실제 존재 확인 및 정규 Windows 절대 경로 전달, icon/SDK 참조 경로도 정규화. [CI 49095375039](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49095375039) 진행 중. 검증 전 배포 금지, 운영판 그대로.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
