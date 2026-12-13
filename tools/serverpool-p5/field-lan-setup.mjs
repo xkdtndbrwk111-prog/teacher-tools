@@ -5,12 +5,12 @@ import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
-import {randomBytes,createHash,X509Certificate} from 'node:crypto';
+import {randomBytes,createHash,X509Certificate,createPrivateKey,createPublicKey} from 'node:crypto';
 import {createInterface} from 'node:readline/promises';
 import assert from 'node:assert/strict';
 const root=dirname(fileURLToPath(import.meta.url));
 const argv=Object.fromEntries(process.argv.slice(2).map(v=>{const i=v.indexOf('=');if(i<1)throw Error('use key=value arguments');return [v.slice(0,i),v.slice(i+1)]}));
-const allowed=['adb','openssl','main','game','expectedP5'];for(const k of Object.keys(argv))assert.ok(allowed.includes(k),'unknown option');
+const allowed=['adb','pwsh','main','game','expectedP5'];for(const k of Object.keys(argv))assert.ok(allowed.includes(k),'unknown option');
 for(const k of ['main','game'])assert.match(argv[k]??'',/^[A-Za-z0-9._:-]{1,128}$/,'explicit authorized device serial required');
 assert.notEqual(argv.main,argv.game,'separate phones required');
 assert.match(argv.expectedP5??'',/^[a-f0-9]{40}$/,'exact artifact source commit required');
@@ -40,8 +40,28 @@ const temp=mkdtempSync(join(tmpdir(),'hoja-field-provision-')),remote='/data/loc
 const made=[],owned=new Map(),rl=createInterface({input:process.stdin,output:process.stdout});
 function cert(role,ip){
  const crt=join(temp,role+'.pem'),key=join(temp,role+'-key.pem');
- execFileSync(argv.openssl||'openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=isolated-hoja-field','-addext','subjectAltName=IP:'+ip,'-keyout',key,'-out',crt],{stdio:'ignore'});
- return {crt,key,pin:sha(new X509Certificate(readFileSync(crt)).raw)}
+ assert.equal(process.platform,'win32','Windows PowerShell 7 and Windows CNG required');
+ const ps=join(temp,'make-cert.ps1');
+ writeFileSync(ps,`param([string]$ip,[string]$crt,[string]$key)
+$ErrorActionPreference='Stop'
+$ec=[System.Security.Cryptography.ECDsaCng]::new(256)
+try {
+ $req=[System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=isolated-hoja-field',$ec,[System.Security.Cryptography.HashAlgorithmName]::SHA256)
+ $san=[System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+ $san.AddIpAddress([System.Net.IPAddress]::Parse($ip))
+ $req.CertificateExtensions.Add($san.Build())
+ $cert=$req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-1),[DateTimeOffset]::UtcNow.AddDays(1))
+ try { [IO.File]::WriteAllText($crt,$cert.ExportCertificatePem()); [IO.File]::WriteAllText($key,$ec.ExportPkcs8PrivateKeyPem()) } finally { $cert.Dispose() }
+} finally { $ec.Dispose() }
+`,{mode:0o600});
+ execFileSync(argv.pwsh||'pwsh',['-NoProfile','-NonInteractive','-File',ps,ip,crt,key],{stdio:'ignore',timeout:30000});
+ const x=new X509Certificate(readFileSync(crt)),priv=createPrivateKey(readFileSync(key));
+ assert.equal(x.checkIP(ip),ip,'certificate IP SAN mismatch');
+ assert.equal(x.publicKey.asymmetricKeyType,'ec');
+ assert.equal(x.publicKey.asymmetricKeyDetails.namedCurve,'prime256v1');
+ assert.ok(x.publicKey.export({type:'spki',format:'der'}).equals(createPublicKey(priv).export({type:'spki',format:'der'})),'certificate key mismatch');
+ assert.ok(x.verify(x.publicKey),'certificate signature invalid');
+ return {crt,key,pin:sha(x.raw)}
 }
 function push(serial,from,to,mode){
  assert.match(to,/^[A-Za-z0-9_.-]+$/);adb(serial,'push',from,remote+'/'+to);
@@ -116,3 +136,4 @@ try{
  console.log(clean?'Owned test processes and temporary phone dirs cleaned.':'Cleanup incomplete: inspect only the owned temporary test directory on the affected phone.');
  if(!clean)process.exitCode=1;
 }
+
