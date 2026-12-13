@@ -1,0 +1,153 @@
+package nativeboard
+
+import (
+ "bufio"
+ "bytes"
+ "context"
+ "encoding/json"
+ "errors"
+ "io"
+ "os"
+ "path/filepath"
+ "time"
+)
+
+// Broker is a private-pipe child of the trusted Windows host, not a web server.
+// Pairing inputs must come from native teacher controls, never arbitrary JS.
+type Broker struct {
+ path string
+ journalPath string
+ client *Client
+ manager *Manager
+ pending *PairRequest
+ credential Credential
+}
+func OpenBroker(profile string)(*Broker,error){
+ b:=&Broker{path:filepath.Join(profile,"board.dat"),journalPath:filepath.Join(profile,"intent.dat")}
+ c,e:=LoadCredential(b.path);if errors.Is(e,os.ErrNotExist){return b,nil};if e!=nil{return nil,e}
+ if e=b.install(c);e!=nil{return nil,e};return b,nil
+}
+func(b *Broker)install(c Credential)error{
+ client,e:=New(c);if e!=nil{return e}
+ var manager *Manager
+ if c.Token!=""{
+  j,e:=NewJournal(b.journalPath,c);if e!=nil{client.Close();return e}
+  manager,e=NewManager(client,j);if e!=nil{client.Close();return e}
+ }
+ if b.client!=nil{b.client.Close()}
+ b.client=client;b.manager=manager;b.credential=c;return nil
+}
+func(b *Broker)Close(){if b.client!=nil{b.client.Close()};b.pending=nil}
+type pipeRequest struct {
+ ID uint64 `json:"id"`
+ Op string `json:"op"`
+ Args json.RawMessage `json:"args"`
+}
+type pipeResponse struct{
+ ID uint64 `json:"id"`
+ OK bool `json:"ok"`
+ Data any `json:"data,omitempty"`
+ Error string `json:"error,omitempty"`
+}
+func strictObject(raw []byte,keys []string,out any)bool{
+ d:=json.NewDecoder(bytes.NewReader(raw));t,e:=d.Token();if e!=nil||t!=json.Delim('{'){return false}
+ seen:=map[string]bool{};allowed:=map[string]bool{};for _,k:=range keys{allowed[k]=true}
+ for d.More(){key,e:=d.Token();k,ok:=key.(string);if e!=nil||!ok||seen[k]||!allowed[k]{return false};seen[k]=true;var v json.RawMessage;if d.Decode(&v)!=nil||bytes.Equal(bytes.TrimSpace(v),[]byte("null")){return false}}
+ if t,e=d.Token();e!=nil||t!=json.Delim('}')||d.Decode(new(any))!=io.EOF||len(seen)!=len(keys){return false}
+ return json.Unmarshal(raw,out)==nil
+}
+type pairArgs struct{Endpoint string `json:"endpoint"`;Pin string `json:"pin"`;Code string `json:"code"`}
+func(b *Broker)requestPair(ctx context.Context,q pairArgs)(any,error){
+ if b.manager!=nil{return nil,errors.New("already paired; native administrator required")}
+ c:=b.credential
+ if c.BoardID==""{id,e:=ID();if e!=nil{return nil,e};c=Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:id}}
+ if c.Endpoint!=q.Endpoint||c.Pin!=q.Pin{return nil,errors.New("endpoint or pin changed; native administrator required")}
+ if !validCredential(c,false){return nil,errors.New("invalid pairing endpoint")}
+ if e:=SaveCredential(b.path,c);e!=nil{return nil,e}
+ if e:=b.install(c);e!=nil{return nil,e}
+ p,e:=b.client.RequestPair(ctx,q.Code);if e!=nil{return nil,e};b.pending=&p
+ return map[string]string{"boardId":c.BoardID,"requestId":p.RequestID},nil
+}
+func(b *Broker)claimPair(ctx context.Context)(any,error){
+ if b.pending==nil||b.client==nil||b.manager!=nil{return nil,errors.New("no pending pairing")}
+ c,e:=b.client.ClaimPair(ctx,*b.pending);if e!=nil{return nil,e}
+ // Do not emit the token or claim. If storage fails, no board is activated.
+ if e=SaveCredential(b.path,c);e!=nil{return nil,e};b.pending=nil
+ if e=b.install(c);e!=nil{return nil,e}
+ return Identity{c.BoardID,c.ClassID,c.ClassLabel},nil
+}
+type SafeRoom struct{
+ RoomID string `json:"roomId"`
+ HostBoardID string `json:"hostBoardId"`
+ Scope string `json:"scope"`
+ Game string `json:"game"`
+ Mode string `json:"mode"`
+ DurationMS int `json:"durationMs"`
+ Seats int `json:"seats"`
+ Classes []struct{ClassID string `json:"classId"`;BoardID string `json:"boardId"`;ClassLabel string `json:"classLabel"`;Seats int `json:"seats"`;Ready bool `json:"ready"`} `json:"classes"`
+ Phase string `json:"phase"`
+ Available bool `json:"available"`
+ CanStart bool `json:"canStart"`
+ Joined *int `json:"joined"`
+ Connected *int `json:"connected"`
+ ResultID string `json:"resultId,omitempty"`
+}
+type SafeState struct{
+ Kind string `json:"kind"`
+ P5Boot string `json:"p5Boot"`
+ Revision uint64 `json:"revision"`
+ ControlReady bool `json:"controlReady"`
+ Unresolved bool `json:"unresolved"`
+ Room *SafeRoom `json:"room"`
+}
+func safeState(s State,c Credential)(SafeState,error){
+ v:=s.Current;out:=SafeState{Kind:"native-board-state-v1",P5Boot:v.P5Boot,Revision:v.Revision,ControlReady:v.ControlReady&&!s.Unresolved,Unresolved:s.Unresolved}
+ if !hexN(v.P5Boot,48)||v.Revision==0||len(v.Room)==0{return SafeState{},errors.New("invalid state")}
+ if bytes.Equal(bytes.TrimSpace(v.Room),[]byte("null")){return out,nil}
+ var room SafeRoom;if json.Unmarshal(v.Room,&room)!=nil||!hexN(room.RoomID,48)||room.HostBoardID!=c.BoardID||room.Scope!="private"||room.Game!="puzzle-bubble"||room.Mode!="individual"||room.Seats<2||room.Seats>150||room.DurationMS<10000||room.DurationMS>300000||len(room.Classes)!=1{return SafeState{},errors.New("room scope invalid")}
+ cl:=room.Classes[0];if cl.BoardID!=c.BoardID||cl.ClassID!=c.ClassID||cl.ClassLabel!=c.ClassLabel||cl.Seats!=room.Seats{return SafeState{},errors.New("class scope invalid")}
+ switch room.Phase{case "reserved","waiting","countdown","playing","result-pending","results","unavailable":default:return SafeState{},errors.New("unknown room phase")}
+ if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
+ if room.Phase=="results"{if room.ResultID==""{return SafeState{},errors.New("result unavailable")}}else if room.ResultID!=""{return SafeState{},errors.New("unexpected result ID")}
+ if room.Phase!="waiting"||!room.Available||!out.ControlReady{room.CanStart=false}
+ if !room.Available{out.ControlReady=false;room.Joined=nil;room.Connected=nil}
+ out.Room=&room;return out,nil
+}
+func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
+ if q.Op=="pair-request"{var a pairArgs;if !strictObject(q.Args,[]string{"endpoint","pin","code"},&a){return nil,errors.New("invalid arguments")};return b.requestPair(ctx,a)}
+ if q.Op=="pair-claim"{var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")};return b.claimPair(ctx)}
+ if q.Op=="identity"{var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")};if b.manager==nil{return map[string]bool{"paired":false},nil};id,e:=b.client.Me(ctx);if e!=nil{return nil,e};return id,nil}
+ if b.manager==nil{return nil,errors.New("board unpaired")}
+ var s State;var e error
+ switch q.Op{
+ case "current","retry":
+  var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")}
+  if q.Op=="current"{s,e=b.manager.Refresh(ctx)}else{s,e=b.manager.Retry(ctx)}
+ case "open":
+  var a struct{Seats int `json:"seats"`;DurationMS int `json:"durationMs"`};if !strictObject(q.Args,[]string{"seats","durationMs"},&a){return nil,errors.New("invalid arguments")};s,e=b.manager.OpenRoom(ctx,a.Seats,a.DurationMS)
+ case "setup","ready","start":
+  var a struct{RoomID string `json:"roomId"`};if !strictObject(q.Args,[]string{"roomId"},&a){return nil,errors.New("invalid arguments")};s,e=b.manager.RoomAction(ctx,q.Op,a.RoomID)
+ case "invitation":
+  var a struct{RoomID string `json:"roomId"`;P5Boot string `json:"p5Boot"`};if !strictObject(q.Args,[]string{"roomId","p5Boot"},&a){return nil,errors.New("invalid arguments")}
+  current,e:=b.manager.Refresh(ctx);if e!=nil||current.Unresolved{return nil,errors.New("state unavailable")}
+  v,e:=safeState(current,b.credential);if e!=nil||!v.ControlReady||v.Room==nil||v.Room.RoomID!=a.RoomID||v.P5Boot!=a.P5Boot{return nil,errors.New("invitation scope invalid")}
+  inv,e:=b.client.Invitation(ctx,a.RoomID,a.P5Boot);if e!=nil{return nil,e}
+  return map[string]any{"roomId":inv.RoomID,"classId":inv.ClassID,"p5Boot":inv.P5Boot,"url":inv.URL,"rejoinOnly":inv.RejoinOnly},nil
+ default:return nil,errors.New("unknown operation")
+ }
+ if e!=nil{return nil,e}
+ return safeState(s,b.credential)
+}
+// No requests are logged. Only the sanitized response is written to the pipe.
+func(b *Broker)Serve(in io.Reader,out io.Writer)error{
+ sc:=bufio.NewScanner(in);sc.Buffer(make([]byte,4096),8192);enc:=json.NewEncoder(out);last:=uint64(0)
+ for sc.Scan(){
+  var q pipeRequest
+  if !strictObject(sc.Bytes(),[]string{"id","op","args"},&q)||q.ID<=last||q.ID>9007199254740991{return errors.New("invalid pipe frame")}
+  last=q.ID;ctx,cancel:=context.WithTimeout(context.Background(),40*time.Second);v,e:=b.run(ctx,q);cancel()
+  res:=pipeResponse{ID:q.ID,OK:e==nil,Data:v}
+  if e!=nil{res.Data=nil;res.Error="operation-unavailable"}
+  if e=enc.Encode(res);e!=nil{return e}
+ }
+ return sc.Err()
+}
