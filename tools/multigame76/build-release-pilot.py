@@ -9,7 +9,7 @@ with zipfile.ZipFile(archive) as z:
     release=json.loads(z.read(prefix+"release.json"))
     update=z.read(prefix+"update-ui.js").decode("utf-8")
 assert release["version"]=="1.66.75" and dash.count('id="hoja-multigame-board-foundation"')==1
-scripts=[bundle(root.parents[1])]+[(root/n).read_text(encoding="utf-8") for n in ("toolbar.js","native-room-adapter.js","room-workspace.js","room-workspace-mount.js","native-webview-bootstrap.js")]
+scripts=[bundle(root.parents[1])]+[(root/n).read_text(encoding="utf-8") for n in ("toolbar.js","shared-roster.js","native-room-adapter.js","room-workspace.js","room-workspace-mount.js","native-webview-bootstrap.js")]
 assert all("</script" not in s.lower() for s in scripts)
 dash=dash.replace("1.66.75","1.66.76")
 end=list(re.finditer(r"</body\s*>",dash,re.I));assert len(end)==1

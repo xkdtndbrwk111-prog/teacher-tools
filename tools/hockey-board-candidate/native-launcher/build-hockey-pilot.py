@@ -51,7 +51,7 @@ open.onclick=()=>{if(!dlg.open)dlg.showModal();};d.body.append(open,dlg);
 boot_fn = ("function hojaHockeyBoot(){\n" + boot + "\n}\nhojaHockeyBoot();\n"
            "window.addEventListener('hoja-hockey-native-paired',()=>{const h=document.getElementById('hojaHockeyCandidate');"
            "if(h&&!h.childElementCount)hojaHockeyBoot();});")
-scripts = [bundle(cand.parents[1]), read("hockey-board.js"), read("hockey-native-adapter.js"), read("hockey-workspace.js"), shell, boot_fn]
+scripts = [bundle(cand.parents[1]), (m76 / "shared-roster.js").read_text(encoding="utf-8"), read("hockey-board.js"), read("hockey-native-adapter.js"), read("hockey-workspace.js"), shell, boot_fn]
 assert all("</script" not in s.lower() for s in scripts)
 end = list(re.finditer(r"</body\s*>", dash, re.I))
 assert len(end) == 1 and dash.count('id="hoja76-release-pilot"') == 1

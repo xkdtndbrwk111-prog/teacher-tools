@@ -69,13 +69,14 @@
             await hclick("준비 완료","#hojaHockeyCandidate");
             // 4. Start.
             await hclick("경기 시작","#hojaHockeyCandidate");
-            await hwait(live,"live duels",40);await hfile("playing");
+            await hwait(live,"live duels",40);await hwait(H+".textContent.includes('가상학생가')&&"+H+".textContent.includes('가상학생나')","authoritative names on board",15);await hfile("playing");
             // 5. Live board updates: the clock moves and per-duel state follows the server.
             string clock=await core.ExecuteScriptAsync(H+".querySelector('.hockey-time').textContent");
             await hwait(H+".querySelector('.hockey-time').textContent!=="+clock+"&&"+H+".querySelector('.hockey-time').textContent!=='--:--'","live clock",15);
             await hclick("접속 QR","#hojaHockeyCandidate");
             await hwait("!!document.querySelector('.hockey-qr canvas')&&document.querySelector('.hockey-qr').textContent.includes('기존 참가 학생 재접속 전용')","rejoin QR",20);
             await hclick("닫기",".hockey-qr");
+            await hfile("live-clock-qr");
             // 7a. Student reconnect: the duel pauses on the board, then resumes.
             await hawait("disconnected","student disconnect",30);
             await hwait("!!document.querySelector('#hojaHockeyCandidate .hockey-match[data-state=\"paused\"]')","paused duel",25);await hfile("paused-seen");
@@ -87,7 +88,7 @@
             await hwait(live,"live after P5 restart",60);await hfile("live-after-restart");
             bool scored=await core.ExecuteScriptAsync("[..."+H+".querySelectorAll('.hockey-score')].some(x=>Number(x.textContent)>0)")=="true";
             // 6. End and confirmed final display.
-            await hwait(final,"confirmed final",200);
+            await hwait(final,"confirmed final",200);await hwait(H+".textContent.includes('가상학생가')&&"+H+".textContent.includes('가상학생나')","authoritative names in final",15);
             string summary=await core.ExecuteScriptAsync("[..."+H+".querySelectorAll('.hockey-match')].map(m=>m.textContent).join(' | ')");
             File.WriteAllText(hinfo+".final-text",summary);await hfile("results");
             // 7c. P5 restart after the final: hidden while down, same final after restart.

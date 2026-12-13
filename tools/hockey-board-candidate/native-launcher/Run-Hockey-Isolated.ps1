@@ -26,6 +26,13 @@ Copy-Item -LiteralPath (Join-Path $base 'bin'),(Join-Path $base 'local') -Destin
 foreach($name in @('field-pilot.flag','field-online.flag','coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag','hockey-candidate.flag')){[IO.File]::WriteAllText((Join-Path $root $name),'isolated-field-test')}
 $oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT;$oldReal=$env:HOJA_CI_REAL_HOST_INFO
 if($CiRealHostInfo){$env:HOJA_CI_REAL_HOST_INFO=(Get-Item -LiteralPath $CiRealHostInfo).FullName;foreach($name in @('hockey-ci-real-host.flag')){[IO.File]::WriteAllText((Join-Path $root $name),'ci-only')}}
+if($CiRealHostInfo){
+ # CI synthetic seating file in the isolated native server's actual data directory.
+ $n=[int]((Get-Content -LiteralPath $CiRealHostInfo -Raw|ConvertFrom-Json).seats);if($n -ne 2 -and $n -ne 20){throw 'Invalid synthetic roster size'}
+ $rows=@(for($i=0;$i -lt $n;$i++){ @{id="fixture-$i";number=(3*($i+1));name=$(if($i%2){'가상학생나'}else{'가상학생가'});gender='none';excluded=$false} })
+ $file=Join-Path $root 'local/TeacherToolsLocal/seating.json'
+ [IO.File]::WriteAllText($file,(@{classId='class-1';className='시험 1반';roster=$rows}|ConvertTo-Json -Depth 6 -Compress),[Text.UTF8Encoding]::new($false))
+}
 $server=$null;$board=$null
 function Ready($p,$file,[int]$seconds){
  $t=[Diagnostics.Stopwatch]::StartNew()

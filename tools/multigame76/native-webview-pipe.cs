@@ -23,9 +23,19 @@ internal sealed class HojaNativePipe : IDisposable {
  static bool Keys(Dictionary<string,object> d,params string[] keys){if(d==null||d.Count!=keys.Length)return false;foreach(string key in keys)if(!d.ContainsKey(key))return false;return true;}
  static bool Hex(object o,int n){string s=o as string;if(s==null||s.Length!=n)return false;foreach(char c in s)if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;return true;}
  static bool Int(object o,int min,int max){return o is int&&(int)o>=min&&(int)o<=max;}
+ static bool LinkedRoster(Dictionary<string,object> a,string game,int maxSeats){
+  if(!Keys(a,"game","seats","durationMs","roster")||!Object.Equals(a["game"],game)||!Int(a["seats"],2,maxSeats)||!Int(a["durationMs"],10000,300000))return false;
+  if(game=="air-hockey"&&((int)a["seats"]%2!=0||(int)a["durationMs"]!=90000))return false;
+  var r=a["roster"] as Dictionary<string,object>;if(!Keys(r,"classId","students"))return false;
+  var cls=r["classId"] as string;if(String.IsNullOrEmpty(cls)||cls.Length>64)return false;foreach(char c in cls)if(!((c>='0'&&c<='9')||(c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='-'||c=='_'))return false;
+  var rows=r["students"] as System.Collections.IList;if(rows==null||rows.Count!=(int)a["seats"])return false;
+  var seen=new HashSet<int>();foreach(object row in rows){var v=row as Dictionary<string,object>;if(!Keys(v,"number","name")||!Int(v["number"],1,150)||!seen.Add((int)v["number"]))return false;var n=v["name"] as string;if(String.IsNullOrWhiteSpace(n)||n.Length>64||n!=n.Trim())return false;foreach(char c in n)if(Char.IsControl(c))return false;}
+  return true;
+ }
  static bool Allowed(string op,Dictionary<string,object> a){
   switch(op){
    case "identity":case "current":case "retry":case "recover":return Keys(a);
+   case "open-linked":return LinkedRoster(a,"puzzle-bubble",20);
 #if NATIVE_EMBEDDED_BROKER
    case "open":return Keys(a,"seats","durationMs")&&Int(a["seats"],2,20)&&Int(a["durationMs"],10000,300000);
 #else
@@ -62,11 +72,11 @@ internal sealed class HojaNativePipe : IDisposable {
  async void OnMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e){
   trace("web message received");if(!Own(e.Source)){trace("document denied");return;}long id=0;Dictionary<string,object> a;string op;
   try{
-   string raw=e.TryGetWebMessageAsString();if(raw.Length>8192)return;
+   string raw=e.TryGetWebMessageAsString();if(raw.Length>49152)return;
    var d=json.DeserializeObject(raw) as Dictionary<string,object>;
    if(!Keys(d,"kind","id","op","args")||!Object.Equals(d["kind"],"hoja-native-request")||!(d["id"] is int||d["id"] is long)){trace("invalid envelope");return;}
    id=Convert.ToInt64(d["id"]);if(id<1||id>9007199254740991L)return;
-   op=d["op"] as string;a=d["args"] as Dictionary<string,object>;
+   op=d["op"] as string;a=d["args"] as Dictionary<string,object>;if(raw.Length>8192&&op!="open-linked")return;
   }catch(Exception ex){trace("web parse error "+ex.GetType().Name);return;}
   if(busy||!Allowed(op,a)){trace("operation denied");Reply(id,false,null);return;}
   busy=true;long fence=epoch;string source=e.Source;bool ok=false;object data=null;

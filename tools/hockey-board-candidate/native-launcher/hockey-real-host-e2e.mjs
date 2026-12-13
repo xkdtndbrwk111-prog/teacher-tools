@@ -10,7 +10,7 @@ import {join,resolve} from 'node:path';
 import {randomBytes,createHash,X509Certificate} from 'node:crypto';
 import {createRequire} from 'node:module';
 assert.equal(process.env.GITHUB_ACTIONS,'true');
-const gameId='air-hockey',seats=Number(process.env.HOJA_TEST_SEATS||2);assert.ok(seats===2||seats===20);
+const gameId='air-hockey',seats=Number(process.env.HOJA_TEST_SEATS||2);assert.ok(seats===2||seats===20);const roster=Array.from({length:seats},(_,i)=>({id:'fixture-'+i,number:3*(i+1),name:i%2?'가상학생나':'가상학생가',gender:'none',excluded:false}));
 const reqmod=createRequire(join(resolve(process.env.HOJA_TEST_NODE_MODULES),'package.json'));
 const {WebSocket}=reqmod('ws'),{PNG}=reqmod('pngjs'),jsQR=reqmod('jsqr');
 const ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
@@ -55,7 +55,7 @@ try{
  const qr=await until(async()=>{const raw=JSON.parse(await readFile(info+'.qr.json','utf8'));if(!raw.startsWith('data:image/png;base64,'))return null;const p=PNG.sync.read(Buffer.from(raw.slice(22),'base64'));return jsQR(new Uint8ClampedArray(p.data),p.width,p.height)?.data},'QR canvas',90000);
  const url=new URL(qr);assert.equal(url.origin,student);assert.match(url.hash,/^#entry=[a-f0-9]{48}$/);const entryToken=url.hash.slice(7);log('QR decoded '+url.origin);
  // 3. students (synthetic seat names only)
- for(let n=1;n<=seats;n++)connect(await call(student,'/api/join',{entryToken,number:n,name:'T'+String(n).padStart(2,'0')}));
+ const list=await call(student,'/api/invitation',{entryToken});assert.equal(list.linked,true);assert.deepEqual(list.numbers.map(({number,name})=>({number,name})),roster.map(({number,name})=>({number,name})));for(const row of roster){const c=await call(student,'/api/join',{entryToken,number:row.number,name:'위조'});assert.equal(c.name,row.name);connect(c);}
  await until(()=>peers.every(x=>x.view&&!x.closed),'student sockets');
  for(const p of peers)p.ws.send(JSON.stringify({type:'choice',requestId:10,round:1,character:'HOJA'}));
  await until(()=>peers.every(x=>x.acks.get(10)===true),'character choice ACK');log(seats+' students connected');
@@ -64,6 +64,7 @@ try{
  await until(()=>peers.every(x=>x.view?.phase==='playing'),'students playing');
  for(let i=0;i<seats;i++)peers[i].ws.send(JSON.stringify({type:'input',requestId:11,round:1,input:{seq:0,s:[[performance.now(),i%2?1200:200,200+i*10]]}}));
  await until(()=>peers.every(x=>x.acks.get(11)===true),'input ACK');
+ await step('live-clock-qr','board observed moving clock and rejoin QR',50000);
  // 7a. one student drops and rejoins with the same credentials
  const drop=peers[seats-1];drop.expectedClose=true;drop.ws.terminate();await mark('disconnected');
  await step('paused-seen','paused duel on board',30000);
