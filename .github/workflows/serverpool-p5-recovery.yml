@@ -1,7 +1,7 @@
 name: P5 recovery Gate B candidate
 on:
   push:
-    branches: ['candidate/p5-recovery-gate-b-20261213']
+    branches: ['candidate/p5-recovery-gate-b-20261213','candidate/p6-extra-games-p5-20261213']
 permissions:
   contents: read
 jobs:
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: e82f0d4fc27a2fcb0747a16094dd6fcbec8d45fc
+          ref: f63f3e8665ae6a05eaf2fc48ac255a438f4462a5
           path: game-source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -62,7 +62,9 @@ jobs:
         working-directory: tools/serverpool-p5
       - run: npm install --prefix /tmp/p6-ws --no-save --ignore-scripts ws@8.18.3
       - run: HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=infinite-stairs HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
       - name: Build both exact Android field candidates only after actual host E2E passes
+        if: github.ref_name == 'candidate/p5-recovery-gate-b-20261213'
         shell: bash
         run: |
           set -euo pipefail
@@ -80,6 +82,7 @@ jobs:
           cp tools/serverpool-p5/field-lan-setup.mjs "$d/"
           (cd "$d" && sha256sum field-admin-android-arm64 FIELD_LAN_TEST_PLAN.md field-lan-setup.mjs >> SHA256SUMS)
       - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'candidate/p5-recovery-gate-b-20261213'
         with:
           name: hoja-p5-game-android-pair-NOT-RELEASE
           path: ${{ runner.temp }}/hoja-field-phone-pair/
