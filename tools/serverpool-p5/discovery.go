@@ -117,6 +117,7 @@ func (m *Main) discover(id, addr string) error {
 	m.sessions[id]=Session{ID:id,Boot:ident.Boot,Endpoint:addr,Epoch:epoch,Seen:m.now().UnixMilli()}
 	if !exists||!wasLive||old.Epoch!=epoch {
 		for rid:=range m.scores {if r,ok:=m.data.Rooms[rid];ok&&r.Server==id{delete(m.scores,rid)}}
+		for rid,r:=range m.data.Rooms {if r.Server==id&&r.ScoreSeq>0{m.requiresFreshSeq[rid]=true}}
 	}
 	return nil
 }

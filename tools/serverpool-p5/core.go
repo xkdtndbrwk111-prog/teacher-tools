@@ -95,6 +95,7 @@ type Main struct {
 	commands map[string]Command
 	scores map[string]int
 	sequences map[string]uint64
+	requiresFreshSeq map[string]bool
 	revision uint64
 	revisionLimit uint64
 	displayHz float64
@@ -106,7 +107,7 @@ const revisionBlockSize uint64 = 1024
 
 func openMain(path string, c Config) (*Main, error) {
 	if len(c.AdminToken)<32 || len(c.Servers)==0 { return nil,errors.New("invalid config") }
-	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{}}}
+	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{}}}
 	b,e:=os.ReadFile(path)
 	if e==nil {
 		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }
@@ -128,7 +129,7 @@ func openMain(path string, c Config) (*Main, error) {
 			if id!=s.ID||!validID(id)||!validID(s.Boot)||!hex64(s.Epoch)||!validServerEndpoint(s.Endpoint){return nil,errors.New("invalid stored server state")}
 			m.sessions[id]=Session{ID:s.ID,Boot:s.Boot,Endpoint:s.Endpoint,Epoch:s.Epoch,Seen:0}
 		}
-		for id,r:=range m.data.Rooms{if r.ScoreSeq>0{m.sequences[id]=r.ScoreSeq}}
+		for id,r:=range m.data.Rooms{if r.ScoreSeq>0{m.sequences[id]=r.ScoreSeq;m.requiresFreshSeq[id]=true}}
 		m.data.Version=2
 	} else if !errors.Is(e,os.ErrNotExist){return nil,e}
 	// Reserve a durable revision range before serving. Crashes may skip unused
@@ -201,7 +202,7 @@ func (m *Main) commitLocked(d persisted) error {
 	d.Version=2;d.Revision=limit
 	if e:=m.persist(d);e!=nil{m.storageFault=true;return e}
 	m.data=d;m.revision=next;m.revisionLimit=limit
-	for id:=range m.scores{if _,ok:=d.Rooms[id];!ok{delete(m.scores,id);delete(m.sequences,id)}}
+	for id:=range m.scores{if _,ok:=d.Rooms[id];!ok{delete(m.scores,id);delete(m.sequences,id);delete(m.requiresFreshSeq,id)}}
 	return nil
 }
 func (m *Main) persistAuxLocked(d persisted) error {
@@ -349,7 +350,7 @@ func (m *Main) roster(server,id string,students []string,score int,seq uint64,pr
 	if !ok||r.Server!=server||r.Complete||r.Quarantined||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch||len(students)>r.Seats||seq==0||!checkBinding(r,proof){return errors.New("room unavailable")}
 	seen:=map[string]bool{};for _,s:=range students{if !validID(s)||seen[s]{return errors.New("invalid roster")};seen[s]=true}
 	sort.Strings(students);digest:=rosterDigest(students,score);prior:=r.ScoreSeq
-	if seq<prior{return errors.New("stale sequence")}
+	if seq<prior||(m.requiresFreshSeq[id]&&seq<=prior){return errors.New("stale sequence; fresh sync required")}
 	if seq==prior&&prior!=0{
 		if digest!=r.ScoreDigest{return errors.New("sequence conflict")}
 		old,has:=m.scores[id]
@@ -361,7 +362,7 @@ func (m *Main) roster(server,id string,students []string,score int,seq uint64,pr
 	r.ScoreSeq=seq;r.ScoreDigest=digest;d.Rooms[id]=r
 	var e error
 	if membershipChanged {e=m.commitLocked(d)} else {e=m.persistAuxLocked(d);if e==nil&&visibleChanged{e=m.advanceRevisionLocked()}}
-	if e!=nil{return e};m.scores[id]=score;m.sequences[id]=seq;return nil
+	if e!=nil{return e};m.scores[id]=score;m.sequences[id]=seq;delete(m.requiresFreshSeq,id);return nil
 }
 func (m *Main) result(server,id,rid string,p json.RawMessage,proof ...bindingProof) error {
 	return m.change(func(d *persisted)(bool,error){

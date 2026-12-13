@@ -379,10 +379,10 @@ func TestRosterSequenceFenceSurvivesP5Restart(t *testing.T) {
 	if restarted.liveLocked("s1"){t.Fatal("restart restored live session")}
 	if e:=restarted.discover("s1",addr);e!=nil{t.Fatal(e)}
 	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},7,9);e==nil{t.Fatal("stale sequence accepted after restart")}
-	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},7,10);e!=nil{t.Fatal("idempotent resync rejected",e)}
-	if got:=restarted.snapshot()["rooms"].([]Room)[0].Score;got==nil||*got!=7{t.Fatal("same-sequence resync did not restore score")}
-	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},8,10);e==nil{t.Fatal("same sequence with changed score accepted")}
-	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},8,11);e!=nil{t.Fatal(e)}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},7,10);e==nil{t.Fatal("same sequence accepted before fresh sync")}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},8,11);e!=nil{t.Fatal("fresh higher sequence rejected",e)}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},9,11);e==nil{t.Fatal("same sequence with changed score accepted")}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},9,12);e!=nil{t.Fatal(e)}
 }
 func TestHeartbeatRestoresPersistedEndpointOnlyAfterP2Proof(t *testing.T) {
 	m,srv,path:=fixtureMain(t);addr:=strings.TrimPrefix(srv.URL,"http://")
