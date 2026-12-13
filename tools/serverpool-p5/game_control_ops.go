@@ -106,13 +106,13 @@ func (m *Main) controlInvitations(roomID string)(json.RawMessage,error){
 	return resp.Payload,nil
 }
 
-func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest string)error{
+func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest string,expected Session)error{
 	envelope,e:=json.Marshal(map[string]any{"schema":1,"reservationId":roomID,"recordJson":recordJSON});if e!=nil{return e}
 	var canonical any;dec:=json.NewDecoder(bytesReader(envelope));dec.UseNumber();if dec.Decode(&canonical)!=nil{return errors.New("invalid recovered result")}
 	payload,_:=json.Marshal(canonical)
 	return m.change(func(d *persisted)(bool,error){
 		r,ok:=d.Rooms[roomID]
-		if !ok||r.Server!=server||r.Game!=boundGame||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server){return false,errors.New("recovery room unavailable")}
+		if !ok||r.Server!=server||r.Game!=boundGame||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server)||m.sessions[server].Boot!=expected.Boot||m.sessions[server].Epoch!=expected.Epoch||m.sessions[server].Endpoint!=expected.Endpoint{return false,errors.New("recovery room unavailable or host identity changed")}
 		if !r.Quarantined&&r.ServerEpoch!=m.sessions[server].Epoch{return false,errors.New("recovery requires quarantined host epoch")}
 		if !validGameResult(r,resultID,payload){return false,errors.New("invalid original game result")}
 		got,ok:=storedGameDigest(r,resultID,payload);if !ok||got!=gameDigest{return false,errors.New("original game digest mismatch")}
@@ -169,11 +169,13 @@ func (m *Main) recoverServerResults(server string){
 			continue
 		}
 		payload,_:=json.Marshal(map[string]string{"resultId":rid})
-		resp,e:=m.callGameControl(server,r.ID,"results",payload,"")
+		m.mu.RLock();expected,live:=m.sessions[server],m.liveLocked(server);m.mu.RUnlock()
+		if !live{continue}
+		resp,e:=m.callGameControl(server,r.ID,"results",payload,"",expected)
 		if e!=nil||resp.Status!="ok"{continue}
 		var got struct{RecordJSON string `json:"recordJson"`;ResultID string `json:"resultId"`;SessionID string `json:"sessionId"`;Digest string `json:"digest"`}
 		if json.Unmarshal(resp.Payload,&got)!=nil||got.ResultID!=rid||got.SessionID!=r.Binding.GameSessionID||!hex64(got.Digest)||len(got.RecordJSON)==0||len(got.RecordJSON)>100000{continue}
-		if e=m.storeRecoveredResult(server,r.ID,rid,got.RecordJSON,got.Digest);e!=nil{continue}
+		if e=m.storeRecoveredResult(server,r.ID,rid,got.RecordJSON,got.Digest,expected);e!=nil{continue}
 		_ = m.ackRecoveredResult(server,r.ID,rid)
 	}
 }
