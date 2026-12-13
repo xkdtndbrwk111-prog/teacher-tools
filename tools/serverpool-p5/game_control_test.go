@@ -174,7 +174,7 @@ func TestP5RecoversOriginalResultAfterGameHostAndP5Restart(t *testing.T){
 	restarted.heartbeatOnce()
 	got:=restarted.data.Rooms[roomID];stored:=restarted.data.Results[resultID]
 	if !got.Complete||got.Active||got.Quarantined||!stored.Acked||got.ResultDigest!=gameDigest{t.Fatal("recovered result did not safely release quarantine")}
-	if string(stored.Payload)==""||!bytes.Contains(stored.Payload,[]byte(recordJSON)){t.Fatal("original result record text not preserved")}
+	var envelope struct{RecordJSON string `json:"recordJson"`};if json.Unmarshal(stored.Payload,&envelope)!=nil||envelope.RecordJSON!=recordJSON{t.Fatal("original result record text not preserved")}
 	if !restarted.eligibleLocked("s1"){t.Fatal("server remained quarantined after verified ACK")}
 	if len(restarted.data.Results)!=1||resultsCalls!=1||ackCalls!=1{t.Fatalf("recovery duplicated: results=%d ACKs=%d stored=%d",resultsCalls,ackCalls,len(restarted.data.Results))}
 	restarted.recoverServerResults("s1")
