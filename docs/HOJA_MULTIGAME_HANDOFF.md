@@ -190,3 +190,8 @@
 
 - 후속: Android 3대 ADB 인증·모델 확인 PASS(S25 Android 17, Flip5 Android 16, Pixel Android 10). Windows 및 세 폰은 동일 사설 /24 Wi-Fi 대역. S25→Flip5, Pixel→Flip5 ICMP 각 2/2 응답(연결 표본이며 경기 전송 증거 아님). 시험 패키지/프로세스를 기기에 배치하지 않음. ADB forward 목록 빈 결과, 각 기기 reverse 목록 빈 결과.
 - 현장 helper에 필요한 OpenSSL 준비 중 공식 winget 패키지의 MSI 해시는 일치했으나 관리자 추출 실행 요청이 자동 정책에 의해 거부됨. 별도로 conda-forge 패키지를 SHA256 검증·작업 폴더에 추출했으나 Windows 응용 프로그램 제어 정책이 `openssl.exe` 실행을 차단. 인증서 생성·시험 서버 시작 전 중단. 사용자가 허용된 OpenSSL 도구/실행 정책을 마련해야 재개 가능. 실제 경기, 연결, 복구 및 부하는 NOT RUN. 기존 APK·운영판·데이터·업데이트 변경 및 배포 없음.
+
+## 2026-12-13 — Windows CNG 인증서 및 보드 실행 차단
+- 사용자 지시: Windows 응용 프로그램 제어 정책 변경/우회 및 OpenSSL 설치/실행 시도 금지. Windows PowerShell 7/.NET CertificateRequest와 CNG를 사용하도록 [별도 도구 브랜치](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/codex/p6c-windows-cert-20261213) `1433499`에서 개선. 원래 Android 서버 바이너리와 source pin 유지, 시험 준비 스크립트 및 manifest는 수정한 별도 사본. .NET 생성 P-256 인증서 2개에 IP SAN, 개인키 일치, 자체서명 검증 및 DER SHA256 pin 확인. 로컬 자동 검사 PASS. 정식 패키지 재빌드·CI 미검증.
+- 변경된 helper와 원래 검증된 Android 바이너리로 S25 P5 및 Flip5 game 격리 서버를 기동. S25→Flip5의 인증된 discovery 결과 online/eligible 확인. 이는 학생 경기나 Windows 보드 통합 성공이 아님. 교사 페어링/경기 전 중단. 소유 서버 및 양 폰의 전용 임시 디렉터리는 helper가 정리했고 해당 포트 listener 잔존 없음, forward/reverse 목록 비어 있음.
+- Windows 검증 키트의 격리 실행기에서 내부 inventory 검사 후 `HOJA-Native-Server.exe`가 Windows 응용 프로그램 제어에 차단됨. 정책을 변경/우회하지 않음. 보드 페어링·2인 경기·복구·20/30/60명 부하 NOT RUN. Windows 격리 실행기가 남긴 TEMP 시험 root는 삭제 요청이 자동 정책에 거부되어 남음(실제 사용자 데이터·비밀 없는 시험 payload); 수동 확인 후 정리 필요. 운영 앱/APK/업데이트 변경 및 정식 배포 없음. 허용된 Windows 시험 환경에서 재개.
