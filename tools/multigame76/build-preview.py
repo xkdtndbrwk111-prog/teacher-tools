@@ -1,5 +1,6 @@
 from pathlib import Path
 import zipfile,hashlib,re,sys
+from bundle_room_qr import bundle
 root=Path(__file__).parent
 archive=Path(sys.argv[1]);out=Path(sys.argv[2]);assert hashlib.sha256(archive.read_bytes()).hexdigest()=="25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3"
 with zipfile.ZipFile(archive) as z:
@@ -50,6 +51,7 @@ replace("h('section',{class:'setup-main'},h('h3',{},'단원 선택'),h('p',{clas
 replace("if(e.key!=='Escape'||(document.getElementById('hojaDisplayOverlay')","if(e.key==='Escape'&&!infoPanel.hidden&&panel.classList.contains('on')){e.preventDefault();e.stopImmediatePropagation();closeCartridgeInfo();return;}if(e.key!=='Escape'||(document.getElementById('hojaDisplayOverlay')")
 
 scripts=[(root/n).read_text(encoding="utf-8") for n in ("toolbar.js","shared-roster.js","game-modes.js","hoja15-display.js","bubble-board-projection.js","native-room-adapter.js","room-workspace.js","room-workspace-mount.js","native-webview-bootstrap.js")]
+scripts.insert(0,bundle(root.parents[1]))
 assert all("</script" not in s.lower() for s in scripts)
 end=list(re.finditer(r"</body\s*>",dash,re.I));assert len(end)==1
 i=end[0].start();out.mkdir(parents=True,exist_ok=True);(out/"dashboard.html").write_text(dash[:i]+'<style id="hoja76-cartridge-style">'+cartridge_css+'</style>\n<script id="hoja76-candidate">'+"\n;\n".join(scripts)+'</script>\n'+dash[i:],encoding="utf-8")
