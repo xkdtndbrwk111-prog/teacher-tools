@@ -189,6 +189,13 @@
 - [4324a13](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/4324a1319889245d19070ecd1ea580660e547ae6) extra P5 후보: 붕어빵 2/4인, 댄스 2인 schema2 협동 결과 독립 검증 함수 및 음성 시험(개인 점수/순위·중복·누락·다른 학급·잘못된 지표 거부). 실제 reservation/capability/ACK 경로는 아직 연결하지 않고 차단 유지. [49107549223](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107549223) 진행 중.
 - 다음: CI 확인 후 coop signed setup (정확한 정원 입장 필수), 원본 경기 길이, shared metrics live/final/ACK 검증을 연결. 에어하키 Claude H2 별도 진행; 공통 Go snapshotHz/VM 스케줄링은 GPT 담당. 운영판/현장 키트 미변경.
 
+## 2026-12-13 — stairs actual Windows PASS, 협동 signed P5 후보
+- [49107436899](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107436899) 최종 5/5 SUCCESS: 기존 UI/launcher/pipe, actual Windows dashboard + actual game/P5 (퍼즐버블, 무한의 계단 각각). 합성 학생, 실제 Android 학교망 시험 아님. 핀 P5 1476706/game f63f3e8.
+- [49107549223](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107549223) 독립 coop 결과 검증 P5 3/3 SUCCESS.
+- [game ceb1a64](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/ceb1a64dc1d3950827fb52455c0ab0945f3608c8): explicit qualified extra host opt-in signed setup, 붕어빵 2/4인 120초, 댄스 2인 기본 march/d-easy 약 63초 상한(실제 곡 엔진 시간 유지), exact connected seats, schema2 shared metrics display. [CI 49107894371](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49107894371) 진행 중.
+- [P5 d1158ba](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/d1158babd323248abbb84d3ed80f06a26886bfb9): signed capability/setup/result digest/ACK/recovery, exact roster start, own class shared metrics/final. 내부 제어 mode=individual은 private single class routing 호환값이며 게임 결과 mode=coop, 개인 점수/순위 없음. 기존 공개 aggregate display는 bubble만. 회귀 CI에 fish2/fish4/dance dual restart E2E 추가; [49107994167](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107994167) 진행 중. Native broker/UI는 아직 coop 개설을 차단, 실제 학생 그래픽/음향 이식도 후속. 한 host 한 협동 경기, 학급 전체 다중 팀 orchestration 미지원.
+- 다음: CI 오류 교정 후 native broker/JS adapter/보드의 협동 전용 UI, 이후 호자1.5 및 에어하키 공통 런타임. Claude 별도 브랜치, Codex 대기. 운영판/기존 현장 키트/APK 미변경.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
