@@ -196,6 +196,14 @@
 - [P5 d1158ba](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/d1158babd323248abbb84d3ed80f06a26886bfb9): signed capability/setup/result digest/ACK/recovery, exact roster start, own class shared metrics/final. 내부 제어 mode=individual은 private single class routing 호환값이며 게임 결과 mode=coop, 개인 점수/순위 없음. 기존 공개 aggregate display는 bubble만. 회귀 CI에 fish2/fish4/dance dual restart E2E 추가; [49107994167](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107994167) 진행 중. Native broker/UI는 아직 coop 개설을 차단, 실제 학생 그래픽/음향 이식도 후속. 한 host 한 협동 경기, 학급 전체 다중 팀 orchestration 미지원.
 - 다음: CI 오류 교정 후 native broker/JS adapter/보드의 협동 전용 UI, 이후 호자1.5 및 에어하키 공통 런타임. Claude 별도 브랜치, Codex 대기. 운영판/기존 현장 키트/APK 미변경.
 
+## 2026-12-13 — 협동 Native/보드 연결 및 Windows matrix 확대
+- game ceb1a64 [49107894371](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49107894371) 2/2 SUCCESS (공유 엔진/실제 Go loopback).
+- [P5/native 94de67d](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/94de67d93da9a783f8cd250651eab05e8af3b775): native broker의 cooperative config allowlist, exact connected roster, 공동 지표 검증, 개인 점수/순위 거부, durable intent journal 재사용. [49108133868](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49108133868) P5 unit/race/build 및 Windows native PASS, actual host dual-restart E2E 진행 중.
+- [board d230e1c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/d230e1c910c9ac94bd447b6ec1f4ca5fc77a38ff): private single-group 협동 개설 UI (fish 2/4, dance 2), 원본 경기 길이, 공동 지표 전광판/최종 성과, 개인 순위·생존/탈락 비표시, QR 재사용. JS 회귀 [49108197105](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49108197105) candidate PASS. 
+- [board 16f9ee3](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/16f9ee3ff50c1bf6dc4d35f6d807ea5ab0a59b99): exact P5 94de67d/game ceb1a64 pins, Windows E2E matrix 5 cases bubble/stairs/fish2/fish4/dance2. 실제 버튼/QR/합성 학생 입력/공동 지표/ACK 확인. [49108270507](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49108270507) 진행 중.
+- 기존 P5 d1158ba [49107994167](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49107994167) P5 unit/race/build 및 Windows native PASS, actual host dual-restart E2E 진행 중. 신규 후보는 물리 Android 검증, 원본 학생 그래픽/음향, 동시 다중 팀 미완료. 기본 dance march/d-easy 고정, 곡 선택은 후속. 운영판/APK/기존 field kit 변경 없음.
+- 다음: 신규 CI 확인/교정, 호자1.5 LIVE 연결 검토 및 공통 game-specific snapshotHz/Runtime 설계. Claude H2 독립 작업과 충돌 금지.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
