@@ -62,6 +62,7 @@ type Room struct {
 	ResultID string `json:"resultId,omitempty"`
 	ResultDigest string `json:"resultDigest,omitempty"`
 	Binding *GameBinding `json:"binding,omitempty"`
+	BoardRoom *BoardRoom `json:"boardRoom,omitempty"`
 }
 type ServerState struct {
 	ID string `json:"id"`
@@ -92,6 +93,7 @@ type persisted struct {
 	ServerStates map[string]ServerState `json:"serverStates,omitempty"`
 	ControlReceipts map[string]ControlReceipt `json:"controlReceipts,omitempty"`
 	Boards map[string]BoardBinding `json:"boards,omitempty"`
+	BoardReceipts map[string]BoardReceipt `json:"boardReceipts,omitempty"`
 }
 type Main struct {
 	mu sync.RWMutex
@@ -123,7 +125,7 @@ func openMain(path string, c Config) (*Main, error) {
 		p2,e1:=base64.StdEncoding.DecodeString(en.Secret);control,e2:=base64.StdEncoding.DecodeString(en.ControlSecret);pin,e3:=hex.DecodeString(en.ControlPin)
 		if !validControlEndpoint(en.ControlEndpoint,c.AllowLoopback)||e1!=nil||len(p2)!=32||e2!=nil||len(control)!=32||hmac.Equal(p2,control)||e3!=nil||len(pin)!=32{return nil,errors.New("invalid game control enrollment")}
 	}
-	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{},Boards:map[string]BoardBinding{}}}
+	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{},Boards:map[string]BoardBinding{},BoardReceipts:map[string]BoardReceipt{}}}
 	b,e:=os.ReadFile(path)
 	if e==nil {
 		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }
@@ -131,6 +133,8 @@ func openMain(path string, c Config) (*Main, error) {
 		if m.data.ControlReceipts==nil {m.data.ControlReceipts=map[string]ControlReceipt{}}
 		if m.data.Boards==nil{m.data.Boards=map[string]BoardBinding{}}
 		if !validBoardBindings(m.data.Boards){return nil,errors.New("invalid stored board bindings")}
+		if m.data.BoardReceipts==nil{m.data.BoardReceipts=map[string]BoardReceipt{}}
+		if !validBoardRooms(m.data){return nil,errors.New("invalid stored board rooms")}
 		if len(m.data.ControlReceipts)>10000{return nil,errors.New("too many stored control receipts")}
 		for id,r:=range m.data.ControlReceipts{if id!=r.CommandID||!validControlReceipt(r){return nil,errors.New("invalid stored control receipt")}}
 		for id,r:=range m.data.Rooms {
@@ -210,6 +214,7 @@ func cloneState(d persisted) persisted {
 	if copy.ServerStates==nil{copy.ServerStates=map[string]ServerState{}}
 	if copy.ControlReceipts==nil{copy.ControlReceipts=map[string]ControlReceipt{}}
 	if copy.Boards==nil{copy.Boards=map[string]BoardBinding{}}
+	if copy.BoardReceipts==nil{copy.BoardReceipts=map[string]BoardReceipt{}}
 	return copy
 }
 func (m *Main) change(f func(*persisted) (bool,error)) error {
@@ -280,7 +285,9 @@ func (m *Main) eligibleLocked(id string) bool {
 	return true
 }
 func (m *Main) reserve(r Room) error {
-	return m.change(func(d *persisted) (bool, error) {
+	return m.change(func(d *persisted)(bool,error){return m.reserveLocked(d,r)})
+}
+func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 		if !validID(r.ID) || !validID(r.Server) || !validID(r.Game) || r.Seats < 1 || r.Active || r.Complete || len(r.Roster) > 0 || r.Binding != nil || (r.Game == boundGame && !hex48(r.ID)) {
 			return false, errors.New("invalid room")
 		}
@@ -316,7 +323,6 @@ func (m *Main) reserve(r Room) error {
 		r.ServerEpoch = m.sessions[r.Server].Epoch
 		d.Rooms[r.ID] = r
 		return true, nil
-	})
 }
 func (m *Main) start(id string, proof ...bindingProof) error {
 	return m.change(func(d *persisted) (bool, error) {
