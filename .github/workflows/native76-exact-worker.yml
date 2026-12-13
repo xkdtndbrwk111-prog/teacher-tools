@@ -1,0 +1,59 @@
+name: Exact 76 real external worker auto/manual update (TEST ONLY)
+on:
+  push:
+    branches: ['candidate/p6-release76-external-worker-20261214']
+    paths:
+      - '.github/workflows/native76-exact-worker.yml'
+      - 'tools/multigame76/exact-worker-*'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  external-worker:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '78079b6b96790985421ef95c6e32feb50f4281ca'
+          path: migration-source
+          persist-credentials: false
+      - name: Authenticate previous passing 76 artifact and exact public 75
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/49111276252"|ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $r.conclusion -cne 'success' -or $r.head_sha -cne 'c5be0b3ad21bec70b83f8c0701f2d4034de61858'){throw 'run identity'}
+          $a=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/16675261427"|ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $a.expired -or $a.digest -cne 'sha256:e89a99491caee0678e62c2b7459c71c631d1f81e87d980899566a5267274ddb3' -or $a.workflow_run.head_sha -cne $r.head_sha){throw 'artifact identity'}
+          $zip=Join-Path $env:RUNNER_TEMP 'exact76-overlay.zip'
+          # Python subprocess preserves the original binary ZIP, unlike older PowerShell text redirection.
+          python -c "import subprocess,sys; f=open(sys.argv[1],'wb'); subprocess.run(['gh','api','repos/'+sys.argv[2]+'/actions/artifacts/16675261427/zip'],stdout=f,check=True); f.close()" $zip $env:GITHUB_REPOSITORY
+          if($LASTEXITCODE -ne 0){throw 'download'}
+          python tools/multigame76/exact-update-prepare.py "$env:RUNNER_TEMP/native76-exact-fixture" $zip
+          if($LASTEXITCODE -ne 0){throw 'fixture'}
+      - name: Compile original v2 kernel with isolated CI harness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=Join-Path $env:RUNNER_TEMP 'exact76-source'
+          python migration-source/tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs $out candidate
+          if($LASTEXITCODE -ne 0){throw 'kernel patch'}
+          python tools/multigame76/exact-worker-patch.py "$out/online-native-start.cs"
+          if($LASTEXITCODE -ne 0){throw 'test harness'}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $exe=Join-Path $env:RUNNER_TEMP 'exact76-worker-ci.exe'
+          & $csc /nologo /codepage:65001 /target:exe /main:OnlineNativeStart /platform:x64 "/out:$exe" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll (Join-Path $out 'online-native-start.cs') (Join-Path $out 'native-update-kernel.cs')
+          if($LASTEXITCODE -ne 0){throw 'compile'}
+          & $exe --ci-exact76-process "$env:RUNNER_TEMP/native76-exact-fixture"
+          if($LASTEXITCODE -ne 0){throw 'transaction proof'}
