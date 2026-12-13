@@ -35,3 +35,13 @@
 | Cleanup | Stop only owned test PIDs, remove isolated temporary dirs/secrets, retain anonymized logs and hashes, confirm existing app and updater unaffected. |
 
 The field candidate supports only own-class individual Puzzle Bubble through the new bridge. HOJA 1.5 and other games need their separate host integrations; public room and team modes are not claimed. Actual student names, formal rankings and cross-class authority are not finalized. Stop on a failed gate and preserve evidence; do not downgrade auth, replace real calls with simulation, or release on the basis of these tests alone.
+
+## Guided local provisioning
+
+The field artifact now includes `field-admin-android-arm64` (loopback-only provisioning, no match mutations) and `field-lan-setup.mjs`. On the technician computer, extract the exact verified artifact, with Node 22, ADB and OpenSSL available. Run:
+
+```sh
+node field-lan-setup.mjs main=<authorized-S25-serial> game=<authorized-Flip5-serial> expectedP5=<artifact-P5_SOURCE_COMMIT>
+```
+
+Use the actual authorized USB serials; do not put them into reports. Script checks model, WLAN address, ARM64, every packaged hash, then transfers verified binaries and creates dedicated configs/certificates. It provisions discovery over local S25 admin only and requests an explicit match of the Windows native pairing ID. All actual room/QR/start actions stay in the Windows board. `status` and `results` print sanitized aggregates; `restart-p5` explicitly restarts only the owned P5 candidate. `stop` terminates owned processes and removes temporary phone files. No ADB forwarding. If USB disconnects, ownership cannot be verified and cleanup may need manual inspection; do not kill arbitrary processes. This helper is syntax/unit tested, not a claim of actual device operation.
