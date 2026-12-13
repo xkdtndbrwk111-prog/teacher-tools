@@ -33,6 +33,14 @@
 - 저장 소스 8개 모듈을 동일 JS 실행 스코프에서 실행(ESM import/export 연결만 테스트용 변환, structuredClone JSON 대체), 787 assertion PASS. 2~150명 편성, 상대 팀 공격, 지원 전환·승리, 봇 실물리 10초 시험 최고 330점, 개인/학급 정책 중 기존 8:1 회귀 확인. [시험 파일](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/candidate/bubble-team-76-20261213/multiplayer/suite/bubble-team.test.mjs). [전체 CI 49068170836](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49068170836) 요청 당시 queued, 미통과 상태.
 - Go host setup은 아직 team 비활성(기존 개인/학급 유지). 서버폰 protocol, 팀별 전광판 payload, 학생 HUD/결과 전체 UI 실측, 실제 명부/QR·정산, 봇 난이도 확정과 검토판 VFX/오디오/렌더링 정본 이식은 다음 단계. 실제 서버폰 실기기/운영판 배포 없음. P6-C branch 미변경.
 
+## 퍼즐버블 검토판 연출의 실제 후보 이식 (2026-12-13)
+- 팀전 기반 head 3575669의 [CI 49068170836](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49068170836) 최종 7/7 SUCCESS 확인. 후속 변경은 별도 [후보 head c20c82e](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/c20c82e56f922b11ee93554592b86e5fcb691a64).
+- 공통 render-surface.mjs: 실제 CSS 논리 크기, DPR 최대 2, 3M pixels/2560px 상한, geometry/resize 대응 및 해제. 기존 680×1015.68 게임 물리/입력 유지. 버블 원본 sprite 192px, 대기 공격은 기존 얼굴 버블 및 돌 canvas 아이콘(최대 12줄 표시, 전체 수량 aria-label), 공격 설명 텍스트 제거.
+- bubble-beams.mjs: 160ms 응축→420ms 연속 가속→190ms 충돌, 실제 파괴 버블 좌표의 centroid에서 발사, 상대 marker/자기 하단 대기 슬롯으로 도착. 서버 origin은 자기 source에만 전달, support-pulse는 실제 지원 행동+대기열 있는 아군에게만. 기존 활동 기반 defenseFraction/공격 큐 판정 유지, 실제 defense 이벤트 때만 제거. 동시 빔 최대 8, 한 overlay/2M pixels cap, idle clear, 재접속 baseline 및 회전 시 clear. 일반 발사 soft/파괴 glass/공격 laserL(기존 shot mapping), 충전·방어·충돌은 기존 원음 사용.
+- HUD: 작은 라운드/시간/점수/캐릭터·필살기명 제거(기존 portrait DOM 숨김 유지), 상태/연결/소리만 하단. 여유에 따라 생존 요약/학급 제목 및 marker 확대, 크림/청록 스타일, 로비 타일 세로 늘어남 및 '나' 접미 제거. 실제 이름 공급·개인정보 정책은 별도 서버 계약 필요, 현재 실제 후보의 이름 없는 HUD는 번호 유지.
+- [시험 c20c82e](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/candidate/bubble-team-76-20261213/multiplayer/suite/bubble-render-beam.test.mjs) 저장 소스 기반 53 assertion / 4그룹 PASS(ESM 테스트용 연결 및 JSON structuredClone 대체), DPR/cleanup, 가속·회전 좌표, origin 프라이버시와 지원 pulse, HUD 배치. [최신 CI 49071434631](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49071434631) 확인 당시 queued. 실제 브라우저 시각/음향 및 Go/Android 시험, 큐/지원 연출 동기·부하 확인 미완료. 기존 방어 비율 유지, 지원 행동마다 실제 대기 공격 제거가 발생하는 것은 아님.
+- 다음: Go host/메인 서버 계약 team capability, 팀별 scoreboard/result 및 board 연결, 학생 이름/명부와 결과 화면, 실제 브라우저 확인. 운영판·P6-C branch 미변경.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
