@@ -91,10 +91,12 @@ type persisted struct {
 	Results map[string]Result `json:"results"`
 	ServerStates map[string]ServerState `json:"serverStates,omitempty"`
 	ControlReceipts map[string]ControlReceipt `json:"controlReceipts,omitempty"`
+	Boards map[string]BoardBinding `json:"boards,omitempty"`
 }
 type Main struct {
 	mu sync.RWMutex
 	controlMu sync.Mutex
+	pairing *pairingWindow
 	cfg Config
 	path string
 	data persisted
@@ -121,12 +123,14 @@ func openMain(path string, c Config) (*Main, error) {
 		p2,e1:=base64.StdEncoding.DecodeString(en.Secret);control,e2:=base64.StdEncoding.DecodeString(en.ControlSecret);pin,e3:=hex.DecodeString(en.ControlPin)
 		if !validControlEndpoint(en.ControlEndpoint,c.AllowLoopback)||e1!=nil||len(p2)!=32||e2!=nil||len(control)!=32||hmac.Equal(p2,control)||e3!=nil||len(pin)!=32{return nil,errors.New("invalid game control enrollment")}
 	}
-	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{}}}
+	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{},Boards:map[string]BoardBinding{}}}
 	b,e:=os.ReadFile(path)
 	if e==nil {
 		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }
 		if m.data.ServerStates==nil { m.data.ServerStates=map[string]ServerState{} }
 		if m.data.ControlReceipts==nil {m.data.ControlReceipts=map[string]ControlReceipt{}}
+		if m.data.Boards==nil{m.data.Boards=map[string]BoardBinding{}}
+		if !validBoardBindings(m.data.Boards){return nil,errors.New("invalid stored board bindings")}
 		if len(m.data.ControlReceipts)>10000{return nil,errors.New("too many stored control receipts")}
 		for id,r:=range m.data.ControlReceipts{if id!=r.CommandID||!validControlReceipt(r){return nil,errors.New("invalid stored control receipt")}}
 		for id,r:=range m.data.Rooms {
@@ -205,6 +209,7 @@ func cloneState(d persisted) persisted {
 	if copy.Results==nil{copy.Results=map[string]Result{}}
 	if copy.ServerStates==nil{copy.ServerStates=map[string]ServerState{}}
 	if copy.ControlReceipts==nil{copy.ControlReceipts=map[string]ControlReceipt{}}
+	if copy.Boards==nil{copy.Boards=map[string]BoardBinding{}}
 	return copy
 }
 func (m *Main) change(f func(*persisted) (bool,error)) error {
