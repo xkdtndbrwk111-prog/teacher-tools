@@ -1,0 +1,23 @@
+name: Native common roster adapter candidate (NOT ENABLED)
+on:
+  push:
+    branches: ['candidate/p6-native-common-roster-20261214']
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/common-roster-board-candidate/roster.test.cjs
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./... && go vet ./...
+        working-directory: tools/serverpool-p5
+      - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o /tmp/hoja-board-roster.exe ./cmd/boardnative
+        working-directory: tools/serverpool-p5
