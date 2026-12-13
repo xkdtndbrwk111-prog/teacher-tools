@@ -1,0 +1,15 @@
+name: Common dual game board adapter candidate
+on:
+  push:
+    branches: ['candidate/dual-board-common-adapter-20261214']
+permissions:
+  contents: read
+jobs:
+  adapters:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/dual-board-candidate/dual-native-adapter.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/shared-roster.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs tools/hockey-board-candidate/hockey-board.test.cjs
