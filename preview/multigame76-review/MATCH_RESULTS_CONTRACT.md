@@ -1,6 +1,18 @@
 # Multiplayer results and intra-class team contract (review)
 Status: HTML design review and allocation/projection prototype. Not wired to the production host or Android server.
 
+## Room visibility and game mode — approved direction (2026-12-13)
+Room visibility and competition mode are independent dimensions, not aliases.
+- scope=private: owner class only; never register in the public discovery feed and never notify other boards. Allowed initial modes: individual, team.
+- scope=public: authorized school/community boards may discover and join; initial mode: class. Public does NOT imply internet-wide discovery. Exact school membership/LAN discovery boundary must be verified against deployment infrastructure. Public individual/tournament is a future extension, not enabled now.
+- Host teacher creates a public room; room coordinator publishes a single room listing and idempotent notification to eligible other boards. Notice is room title/game/host class/state only, no student roster, seat tokens or personal information.
+- Teacher 2 opens multiplayer, sees the public room, selects join using their own authenticated board/class identity. Coordinator atomically registers class membership and issues a unique class-scoped invitation/QR for that class. Retrying returns the existing membership/grant (or rotates it explicitly), never creates a second copy of the class. Only that teacher's own board displays their QR.
+- Teacher 1's QR registers class 1; teacher 2's QR registers class 2; other participating teachers use their own QR. No student class selector; grant is bound to roomId, classId and validity window; server enforces the association. Same student number across classes is valid, duplicate seats within a class are not.
+- Each joined teacher supplies their own local roster to the authorized admission channel; if unavailable, choose number then mandatory name. Linked names are immutable; unlinked name rule: Hangul 1–4 or ASCII Latin up to 8, mixed weighted length <=8 (Hangul=2, Latin=1). No roster or names in discovery/notification payloads. Freeze admitted human identities and game group membership when host starts.
+- Proposed authority: creator teacher controls start/rematch/room close; participating teachers control their own QR, roster, and local readiness. Host sees participating-class readiness and counts. Late new-class joins are closed at start; existing admitted players can reconnect via their existing credentials. No automatic cross-class join on notification.
+- Lifecycle: open -> waiting (class joins, player admission) -> playing -> results -> waiting for rematch or closed. Announce once on open; remove/disable stale listing on start, cancellation, expiry or closure. Clear local notification when room closes. Host loss/recovery and exact discovery service remain implementation gates.
+- The board coordinator handles room discovery, class grants, membership and results; game server handles actual simulation. Students connect to the game server, not a teacher-operated room discovery UI. Use the existing server-pool architecture where possible; no production connection is claimed by this review.
+
 ## Mode vs admission
 - individual: all participating humans compete individually.
 - class: classId is the competing group, each HojaBoard issues its own class-bound QR.
