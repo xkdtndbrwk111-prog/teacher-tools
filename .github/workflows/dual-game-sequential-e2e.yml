@@ -1,7 +1,7 @@
-name: Dual game 20-seat alternating load candidate (NOT RELEASE)
+name: Dual game 21/22-seat alternating load candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/p6-dual-game-20-seat-20261214']
+    branches: ['candidate/class22-p5-20261214']
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: 7c7d37fd22d57c72a63361c18b136a9e91155fdd
+          ref: 0685e37fd4f3da47cbe0afc4c0955f82987f8c77
           path: game-source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -44,9 +44,9 @@ jobs:
           npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
           node multiplayer/go-engine-probe/pack-web.mjs
         working-directory: game-source
-      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/hockey-game .
+      - run: go mod tidy && go mod verify && go test -race ./... && go build -trimpath -o /tmp/hockey-game .
         working-directory: game-source/multiplayer/go-engine-probe
       - run: go test -race -tags hockeyclass ./... && go build -tags hockeyclass -trimpath -o /tmp/hockey-main .
         working-directory: tools/serverpool-p5
       - run: npm install --prefix /tmp/hockey-ws --no-save --ignore-scripts ws@8.18.3
-      - run: HOJA_TEST_SEATS=20 HOJA_P5=/tmp/hockey-main HOJA_GAME=/tmp/hockey-game HOJA_TEST_WS=/tmp/hockey-ws/node_modules/ws node tools/serverpool-p5/dual-game-sequential-e2e.mjs
+      - run: HOJA_TEST_SEATS=22 HOJA_P5=/tmp/hockey-main HOJA_GAME=/tmp/hockey-game HOJA_TEST_WS=/tmp/hockey-ws/node_modules/ws node tools/serverpool-p5/dual-game-sequential-e2e.mjs

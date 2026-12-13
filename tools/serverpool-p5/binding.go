@@ -3,7 +3,7 @@ import("crypto/sha256";"encoding/hex";"encoding/json";"errors";"regexp")
 const boundGame="puzzle-bubble"
 const stairsGame="infinite-stairs"
 const hockeyGameID="air-hockey"
-func hockeySeats(n int)bool{return n>=2&&n<=20&&n%2==0}
+func hockeySeats(n int)bool{return n>=2&&n<=22&&n%2==0}
 func isBoundGame(game string)bool{return game==boundGame||game==stairsGame||isCoopGame(game)||hockeyClassEnabled&&game==hockeyGameID}
 func validPrivateGameConfig(game,mode string,seats,duration int)bool{return mode=="individual"&&(game==boundGame&&seats>=2&&seats<=150&&duration>=10000&&duration<=300000||game==stairsGame&&seats>=2&&seats<=30&&duration==40000||coopGameSeats(game,seats)&&duration==coopDuration(game)||hockeyClassEnabled&&game==hockeyGameID&&hockeySeats(seats)&&duration==90000)}
 var hex48re=regexp.MustCompile("^[a-f0-9]{48}$")

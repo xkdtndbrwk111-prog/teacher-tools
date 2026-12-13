@@ -7,7 +7,7 @@ import (
 )
 
 // Candidate only: validate an aggregate before enabling air-hockey in isBoundGame.
-// One P5 room/session, 1–10 independent duels. No global ranking or winner.
+// One P5 room/session, 1–11 independent duels. No global ranking or winner.
 type hockeyResultRecord struct {
  Schema int `json:"schema"`
  ResultID string `json:"resultId"`
@@ -92,7 +92,7 @@ func parseHockeyDuel(raw json.RawMessage,slot int,numbers ...int)(hockeyDuelOutc
 }
 func parseHockeyClassRecord(raw []byte,session string,seats int,numbers ...int)(hockeyClassProjection,bool){
  var out hockeyClassProjection
- if seats<2||seats>20||seats%2!=0||!hex48(session){return out,false}
+ if seats<2||seats>22||seats%2!=0||!hex48(session){return out,false}
  if len(numbers)==0{numbers=make([]int,seats);for i:=range numbers{numbers[i]=i+1}};if len(numbers)!=seats{return out,false};last:=0;for _,n:=range numbers{if n<=last||n>150{return out,false};last=n}
  var rec hockeyResultRecord;if !hockeyDecode(raw,&rec,8)||!validHockeyRecord(rec,session,rec.RulesBuild){return out,false}
  var v struct {

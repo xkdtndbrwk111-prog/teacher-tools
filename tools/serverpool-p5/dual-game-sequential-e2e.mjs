@@ -10,7 +10,7 @@ import {createRequire} from 'node:module';
 import https from 'node:https';
 import {checkServerIdentity} from 'node:tls';
 const {WebSocket}=createRequire(import.meta.url)(process.env.HOJA_TEST_WS);
-const seats=Number(process.env.HOJA_TEST_SEATS??'20'),network='isolated';assert.ok([2,20].includes(seats));
+const seats=Number(process.env.HOJA_TEST_SEATS??'22'),network='isolated';assert.ok([2,20,22].includes(seats));
 const ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
 assert.ok(ip,'private IPv4 required');
 const dir=await mkdtemp(join(tmpdir(),'p5-dual-game-')),token=()=>randomBytes(24).toString('hex'),admin=token();
@@ -20,7 +20,7 @@ const cert=join(dir,'cert.pem'),key=join(dir,'key.pem'),config=join(dir,'p5.json
 execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=isolated-test','-addext','subjectAltName=IP:'+ip,'-keyout',key,'-out',cert],{stdio:'ignore'});
 const ca=await readFile(cert),pin=createHash('sha256').update(new X509Certificate(ca).raw).digest('hex');
 const hosts={},enroll={};
-for(const [gameId,server,port,ctl,duration] of [['puzzle-bubble','bubble-host',28862,28863,seats===20?45000:20000],['air-hockey','hockey-host',28865,28866,90000]]){
+for(const [gameId,server,port,ctl,duration] of [['puzzle-bubble','bubble-host',28862,28863,seats>=20?45000:20000],['air-hockey','hockey-host',28865,28866,90000]]){
  const secret=randomBytes(32).toString('base64'),controlSecret=randomBytes(32).toString('base64'),studentEP=ip+':'+port,controlEP=ip+':'+ctl;
  const pool=join(dir,server+'-pool.json'),control=join(dir,server+'-control.json'),resultDir=join(dir,server+'-results');
  await writeFile(pool,JSON.stringify({id:server,network,secret}),{mode:0o600});
@@ -60,9 +60,10 @@ try{
  for(const gameId of ['puzzle-bubble','air-hockey','puzzle-bubble','air-hockey']){
   seq++;
   const h=hosts[gameId],other=Object.values(hosts).find(x=>x!==h);
-  const students=Array.from({length:seats},(_,i)=>({number:3*(i+1),name:'가상학생'+seq+(i%2?'나':'가')})),roster={classId:'class-1',students};
+  const count=gameId==='puzzle-bubble'&&seq===1&&seats===22?21:seats;
+  const students=Array.from({length:count},(_,i)=>({number:3*(i+1),name:'가상학생'+seq+(i%2?'나':'가')})),roster={classId:'class-1',students};
   const current=await must(()=>board('current'));
-  id=(await must(()=>board('rooms/open',{commandId:token(),expectedRevision:current.expectedRevision,game:gameId,mode:'individual',scope:'private',seats,durationMs:h.duration,roster}))).roomId;
+  id=(await must(()=>board('rooms/open',{commandId:token(),expectedRevision:current.expectedRevision,game:gameId,mode:'individual',scope:'private',seats:count,durationMs:h.duration,roster}))).roomId;
   assert.notEqual((await p5('reserve',{id:token(),server:other.server,game:other.gameId,seats})).status,200,'shared device accepted concurrent reserve');
   const cmd=async()=>({commandId:token(),expectedRevision:(await must(()=>board('rooms'))).revision,roomId:id});
   await must(async()=>board('rooms/setup',await cmd()));
@@ -87,7 +88,7 @@ try{
   }
   await must(async()=>board('rooms/ready',await cmd()));await must(async()=>board('rooms/start',await cmd()));
   await until(()=>roundPeers.every(p=>p.view?.phase==='playing'));
-  const live=await until(async()=>{const v=await must(()=>board('current'));return v.room?.phase==='playing'&&v.room.liveStudents?.length===seats?v:null});
+  const live=await until(async()=>{const v=await must(()=>board('current'));return v.room?.phase==='playing'&&v.room.liveStudents?.length===count?v:null});
   assert.equal(live.room.game,gameId);assert.deepEqual(live.room.roster,roster);
   if(gameId==='air-hockey'){
    assert.equal(live.room.hockeyMatches.length,seats/2);
@@ -99,7 +100,7 @@ try{
    await until(()=>roundPeers.every(p=>p.acks.get(11)===true),20000);
   }
   // Both games: exercise one disconnect and authenticated return to the same seat.
-  const index=seats-1,oldPeer=roundPeers[index],cred=claims[index];
+  const index=count-1,oldPeer=roundPeers[index],cred=claims[index];
   oldPeer.ws.terminate();await until(()=>oldPeer.closed);
   const restored=await must(()=>req(h.student,'/api/self',null,{sessionId:cred.sessionId,playerToken:cred.playerToken}));
   assert.equal(restored.number,students[index].number);
@@ -154,7 +155,7 @@ try{
   assert.equal(main.exitCode,null);assert.equal(main.signalCode,null);
   assert.equal((await must(()=>board('current'))).p5Boot,activeBoardBoot);
   for(const x of Object.values(hosts)){assert.equal(x.process.exitCode,null);assert.equal(x.process.signalCode,null);assert.equal((await must(()=>req(x.student,'/pool/v1/hello'))).boot,x.boot)}
-  console.log('PASS sequential round '+seq+' '+gameId+' '+seats+' seats; input ACK, reconnect, result ACK, unchanged process boots');
+  console.log('PASS sequential round '+seq+' '+gameId+' '+count+' seats; input ACK, reconnect, result ACK, unchanged process boots');
  }
- console.log('DUAL_GAME_SEQUENTIAL_PASS '+seats+' seats x four rounds; same P5 and hosts; input/reconnect/QR and durable ACK');
+ console.log('DUAL_GAME_SEQUENTIAL_PASS max '+seats+' seats x four rounds; same P5 and hosts; input/reconnect/QR and durable ACK');
 }finally{for(const p of peers)p.ws.terminate();for(const p of [...children])await stop(p);await rm(dir,{recursive:true,force:true})}
