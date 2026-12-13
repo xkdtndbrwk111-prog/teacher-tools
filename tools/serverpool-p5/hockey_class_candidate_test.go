@@ -14,7 +14,7 @@ func TestHockeyClassProjectionCandidate(t *testing.T){
  result:=map[string]any{"schema":3,"gameId":"air-hockey","round":1,"mode":"class-duels","reason":"class-complete","rows":rows,"matches":matches}
  raw:=func()[]byte{b,_:=json.Marshal(makeRec(id(1),result));return b}
  // Candidate parser is intentionally not wired into isBoundGame until signed host control.
- if isBoundGame("air-hockey"){t.Fatal("unqualified hockey activated")}
+ if isBoundGame("air-hockey")!=hockeyClassEnabled{t.Fatal("candidate build gate mismatch")}
  out,ok:=parseHockeyClassRecord(raw(),id(1),4);if !ok||len(out.Matches)!=2||out.Pending!=1||out.Matches[0].Students[0].Score!=5||out.Matches[1].Students[0].Outcome!="undecided"{t.Fatal(out,ok)}
  if _,ok=parseHockeyClassRecord(raw(),id(99),4);ok{t.Fatal("wrong class accepted")}
  if _,ok=parseHockeyClassRecord(raw(),id(1),6);ok{t.Fatal("missing duel accepted")}

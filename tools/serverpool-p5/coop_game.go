@@ -68,6 +68,7 @@ func parseCoopOutcome(raw json.RawMessage,game string,seats int)(coopOutcome,boo
 func isCoopGame(game string)bool{return game==fishGame||game==danceGame}
 func coopDuration(game string)int{switch game{case fishGame:return 120000;case danceGame:return 63000};return 0}
 func requiredStudents(r Room,joined,connected int)bool{
+ if r.Game==hockeyGameID{return hockeyClassEnabled&&hockeySeats(r.Seats)&&joined==r.Seats&&connected==r.Seats}
  if isCoopGame(r.Game){return coopGameSeats(r.Game,r.Seats)&&joined==r.Seats&&connected==r.Seats}
  return joined>=2&&connected>=2
 }

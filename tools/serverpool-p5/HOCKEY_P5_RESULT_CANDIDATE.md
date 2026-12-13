@@ -1,2 +1,3 @@
-# Hockey class result validation / board projection candidate
-Pinned game aggregate contract 6f894cf. One P5 reservation corresponds to class session, aggregate record uses `<classSession>-1`, schema3 class-duels and exact nested schema2 records. Check outer and nested digests, complete numbered pairs, no reused session/player, exact row consistency, same rules build, preserve pending decisions. Teacher-only projection per duel slot and student number/character/score/outcome; no names, tokens, ranking or overall winner. Unit and full P5 regression only. Do NOT add to isBoundGame/allocator or advertise capability before signed class host binding, LAN/display and end-to-end recovery are implemented. Existing 20-seat Puzzle Bubble release candidate unaffected.
+undefined
+## Enrolled class process gate
+Build tag `hockeyclass` is mandatory for P5 allocation; normal builds remain off. Pinned host 1d45f90, actual private-IP board TLS + P5 + signed game host, 20 WS, per-duel live display, result/ACK after dual restart. No artifact publishing, actual phones, school LAN, or native board UI yet. Candidate only.

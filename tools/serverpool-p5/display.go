@@ -54,6 +54,7 @@ type gameDisplay struct {
  Schema int `json:"schema"`
  GameID string `json:"gameId,omitempty"`
  Metrics map[string]*int `json:"metrics,omitempty"`
+ HockeyMatches []hockeyLiveMatch `json:"hockeyMatches,omitempty"`
  ReservationID string `json:"reservationId"`
  SessionID string `json:"sessionId"`
  HostBoot string `json:"hostBoot"`
@@ -116,6 +117,8 @@ func validGameDisplay(g gameDisplay,r Room)bool{
  if (r.Game!=boundGame&&(g.Schema!=2||g.GameID!=r.Game)||r.Game==boundGame&&(g.Schema!=1||g.GameID!=""))||r.Binding==nil||g.ReservationID!=r.ID||g.SessionID!=r.Binding.GameSessionID||g.HostBoot!=r.ServerBoot||g.Round!=1||(g.Phase!="waiting"&&g.Phase!="playing"&&g.Phase!="finished")||len(g.Classes)<1||len(g.Classes)>2{return false}
  if g.RemainingMS!=nil&&(*g.RemainingMS<0||*g.RemainingMS>300000){return false}
  if g.Phase=="playing"&&g.RemainingMS==nil{return false}
+ if r.Game==hockeyGameID{return hockeyClassEnabled&&validHockeyDisplay(g,r)}
+ if g.HockeyMatches!=nil{return false}
  if isCoopGame(r.Game){return validCoopDisplay(g,r)}
  if g.Metrics!=nil{return false}
  if r.Game==stairsGame{return validRaceDisplay(g,r)}

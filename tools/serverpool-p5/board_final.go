@@ -1,13 +1,14 @@
 package main
 import("encoding/json";"sort";"crypto/sha256";"encoding/hex")
 type boardFinalStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score *int `json:"score"`;Rank *int `json:"rank,omitempty"`}
-type boardFinal struct{Reason string `json:"reason"`;WinnerNumber *int `json:"winnerNumber"`;Students []boardFinalStudent `json:"students"`;SharedMetrics map[string]int `json:"sharedMetrics,omitempty"`}
+type boardFinal struct{Reason string `json:"reason"`;WinnerNumber *int `json:"winnerNumber"`;Students []boardFinalStudent `json:"students"`;SharedMetrics map[string]int `json:"sharedMetrics,omitempty"`;Hockey *hockeyClassProjection `json:"hockey,omitempty"`}
 // Only the immutable acknowledged result is authoritative, never the last live score.
 func ownFinal(r Room,res Result)*boardFinal{
  if r.BoardRoom==nil||r.BoardRoom.Scope!="private"||r.BoardRoom.Mode!="individual"||len(r.BoardRoom.Classes)!=1||!r.Complete||r.Quarantined||!res.Acked||res.Room!=r.ID||res.ID!=r.ResultID||!validGameResult(r,res.ID,res.Payload){return nil}
  sum:=sha256.Sum256(res.Payload);if hex.EncodeToString(sum[:])!=res.Digest{return nil}
  gd,ok:=storedGameDigest(r,res.ID,res.Payload);if !ok||gd!=res.GameDigest{return nil}
  var env struct{RecordJSON string `json:"recordJson"`};if json.Unmarshal(res.Payload,&env)!=nil{return nil}
+ if r.Game==hockeyGameID{v,ok:=parseHockeyClassRecord([]byte(env.RecordJSON),r.Binding.GameSessionID,r.Seats);if !ok||!hockeyClassEnabled{return nil};f:=&boardFinal{Reason:"class-complete",Students:[]boardFinalStudent{},Hockey:&v};for _,match:=range v.Matches{for _,p:=range match.Students{score:=p.Score;f.Students=append(f.Students,boardFinalStudent{Number:p.Number,Status:p.Outcome,Score:&score})}};return f}
  if r.Game==stairsGame{return stairsFinal([]byte(env.RecordJSON),r.Seats)}
  if isCoopGame(r.Game){return coopFinal([]byte(env.RecordJSON),r.Game,r.Seats)}
  var rec struct{Result struct{

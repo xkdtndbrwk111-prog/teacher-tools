@@ -299,6 +299,7 @@ func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 			return false, errors.New("invalid room")
 		}
 		c, ok := m.cfg.Servers[r.Server]
+		if r.Game==hockeyGameID&&(!hockeyClassEnabled||!hockeySeats(r.Seats)){return false,errors.New("hockey class candidate not enabled or invalid seats")}
 		gameLimit, gameOK := c.Games[r.Game]
 		if !ok || !c.Qualified || c.ExternalUsed == nil || *c.ExternalUsed < 0 || !gameOK || gameLimit < 1 || c.Capacity < 1 || !m.eligibleLocked(r.Server) {
 			return false, errors.New("server unavailable or unqualified")
