@@ -1,5 +1,5 @@
 package main
-import("errors";"encoding/json";"sort")
+import("errors";"encoding/json";"sort";"context";"encoding/base64";"net/http";"time")
 // Separate read revision (per boot) from durable mutation revision. Never use
 // read projections to synthesize a final score or claim a host is ready.
 type boardCurrentRoom struct{
@@ -17,6 +17,8 @@ type boardCurrentRoom struct{
  Joined *int `json:"joined"`
  Connected *int `json:"connected"`
  ResultID string `json:"resultId,omitempty"`
+ LiveStudents []displayStudent `json:"liveStudents"`
+ RemainingMS *int `json:"remainingMs"`
 }
 func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  m.boardMu.Lock();defer m.boardMu.Unlock()
@@ -30,10 +32,18 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
   sort.Slice(finished,func(i,j int)bool{return finished[i].BoardRoom.OpenedRevision>finished[j].BoardRoom.OpenedRevision})
   if len(finished)==1||finished[0].BoardRoom.OpenedRevision>finished[1].BoardRoom.OpenedRevision{r=finished[0]}
  }
- epoch:=m.sessions[r.Server].Epoch
+ session:=m.sessions[r.Server];epoch:=session.Epoch
+ enrolled:=m.eligibleLocked(r.Server);secret:=m.cfg.Servers[r.Server].Secret
  m.mu.RUnlock()
  var status boardHostStatus;fresh:=false
  if r.ID!=""&&r.Binding!=nil&&hex48(r.Binding.GameSessionID){v,e:=m.boundBoardStatus(r);if e==nil{status=v;fresh=true}}
+ var display gameDisplay;displayOK:=false
+ if fresh&&enrolled&&!r.Complete&&!r.Quarantined&&(status.Phase=="waiting"||status.Phase=="playing")&&session.Boot==r.ServerBoot&&session.Epoch==r.ServerEpoch{
+  ctx,cancel:=context.WithTimeout(context.Background(),1200*time.Millisecond)
+  key,_:=base64.StdEncoding.DecodeString(secret)
+  g,e:=fetchGameDisplay(ctx,r.Server,session.Endpoint,session,key,boardDisplayHTTP);cancel()
+  if e==nil{display=g;displayOK=true}
+ }
  m.mu.Lock();defer m.mu.Unlock()
  if _,ok=m.boardAuthLocked(id,token);!ok{return nil,errors.New("unauthorized")}
  var room *boardCurrentRoom
@@ -50,6 +60,8 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
     switch status.Phase{case "waiting":v.Phase="waiting";if status.StartAt!=nil{v.Phase="countdown"};case "playing":v.Phase="playing";case "finished":v.Phase="result-pending"}
     v.Available=v.Phase!="unavailable";v.Joined=&status.Joined;v.Connected=&status.Connected
     v.CanStart=v.Phase=="waiting"&&status.AdmissionOpen&&status.Connected>=2&&r.BoardRoom.Classes[0].Ready&&len(pending)==0&&!r.Active
+    // Missing, stale or mismatched roster is unknown, never zero students.
+    if displayOK&&m.eligibleLocked(r.Server){if rows,remaining,ok:=ownLiveStudents(display,r,status);ok{v.LiveStudents=rows;v.RemainingMS=remaining}}
    }
   }
   room=v
@@ -57,4 +69,11 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  // Increment only the in-memory per-boot read ordering; mutations use m.revision.
  m.boardReadRevision++
  return map[string]any{"kind":"board-current-v1","p5Boot":m.boardBoot,"revision":m.boardReadRevision,"expectedRevision":m.revision,"controlReady":len(pending)==0&&(room==nil||room.Available&&room.Phase!="result-pending"),"room":room,"rooms":[]json.RawMessage{},"pending":pending},nil
+}
+
+var boardDisplayHTTP=&http.Client{Timeout:1200*time.Millisecond,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("redirect denied")},Transport:&http.Transport{Proxy:nil,DisableKeepAlives:true}}
+func ownLiveStudents(g gameDisplay,r Room,status boardHostStatus)([]displayStudent,*int,bool){
+ if r.BoardRoom==nil||r.BoardRoom.Scope!="private"||r.BoardRoom.Mode!="individual"||len(r.BoardRoom.Classes)!=1||len(g.Classes)!=1||!validGameDisplay(g,r)||g.Phase!=status.Phase||(g.Phase!="waiting"&&g.Phase!="playing"){return nil,nil,false}
+ cl:=g.Classes[0];if cl.Capacity!=r.Seats||cl.Joined!=status.Joined||cl.Connected!=status.Connected{return nil,nil,false}
+ return append([]displayStudent{},cl.Students...),g.RemainingMS,true
 }

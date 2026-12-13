@@ -76,6 +76,7 @@ func(b *Broker)claimPair(ctx context.Context)(any,error){
  if e=b.install(c);e!=nil{return nil,e}
  return Identity{c.BoardID,c.ClassID,c.ClassLabel},nil
 }
+type SafeStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score int `json:"score"`;Connected bool `json:"connected"`}
 type SafeRoom struct{
  RoomID string `json:"roomId"`
  HostBoardID string `json:"hostBoardId"`
@@ -91,6 +92,8 @@ type SafeRoom struct{
  Joined *int `json:"joined"`
  Connected *int `json:"connected"`
  ResultID string `json:"resultId,omitempty"`
+ LiveStudents []SafeStudent `json:"liveStudents"`
+ RemainingMS *int `json:"remainingMs"`
 }
 type SafeState struct{
  Kind string `json:"kind"`
@@ -110,7 +113,15 @@ func safeState(s State,c Credential)(SafeState,error){
  if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
  if room.Phase=="results"{if room.ResultID==""{return SafeState{},errors.New("result unavailable")}}else if room.ResultID!=""{return SafeState{},errors.New("unexpected result ID")}
  if room.Phase!="waiting"||!room.Available||!out.ControlReady{room.CanStart=false}
- if !room.Available{out.ControlReady=false;room.Joined=nil;room.Connected=nil}
+ if !room.Available{out.ControlReady=false;room.Joined=nil;room.Connected=nil;room.LiveStudents=nil;room.RemainingMS=nil}
+ if room.LiveStudents!=nil{
+  if room.Joined==nil||room.Connected==nil||len(room.LiveStudents)!=*room.Joined||(room.Phase!="waiting"&&room.Phase!="countdown"&&room.Phase!="playing"){return SafeState{},errors.New("invalid live students")}
+  last,connected,total:=0,0,0
+  for _,p:=range room.LiveStudents{if p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-total{return SafeState{},errors.New("invalid live student")};last=p.Number;total+=p.Score;if p.Connected{connected++};switch p.Status{case "alive","support","out":case "waiting":if room.Phase=="playing"{return SafeState{},errors.New("invalid player status")};default:return SafeState{},errors.New("invalid player status")}}
+  if connected!=*room.Connected{return SafeState{},errors.New("invalid live connection count")}
+  if room.RemainingMS!=nil&&(*room.RemainingMS<0||*room.RemainingMS>300000){return SafeState{},errors.New("invalid remaining time")}
+  if room.Phase=="playing"&&room.RemainingMS==nil{return SafeState{},errors.New("missing remaining time")}
+ }else{room.RemainingMS=nil}
  out.Room=&room;return out,nil
 }
 func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){

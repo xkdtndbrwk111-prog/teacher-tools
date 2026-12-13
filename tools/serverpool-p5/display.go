@@ -137,16 +137,7 @@ func(d *displayService)collect(ctx context.Context,id string)error{
  d.m.mu.RLock();s=d.m.sessions[id];eligible:=d.m.eligibleLocked(id);d.m.mu.RUnlock()
  if !eligible||s.Endpoint!=ep||!hex48(s.Boot){return errors.New("unverified game")}
  key,_:=base64.StdEncoding.DecodeString(d.m.cfg.Servers[id].Secret)
- var nonce [24]byte;if _,e:=rand.Read(nonce[:]);e!=nil{return e}
- q:=displayQuery{ID:id,Boot:s.Boot,Nonce:hex.EncodeToString(nonce[:]),ExpiresAt:time.Now().Add(5*time.Second).UnixMilli()}
- q.MAC=hex.EncodeToString(displayMAC(key,"hoja-display-request-v1",q.ID,q.Boot,q.Nonce,q.ExpiresAt))
- body,_:=json.Marshal(q);req,e:=http.NewRequestWithContext(ctx,"POST","http://"+ep+"/pool/v1/display",bytes.NewReader(body));if e!=nil{return e};req.Header.Set("Content-Type","application/json")
- res,e:=d.client.Do(req);if e!=nil{return e};defer res.Body.Close()
- raw,e:=io.ReadAll(io.LimitReader(res.Body,65537));if e!=nil||len(raw)>65536||res.StatusCode!=200||time.Now().UnixMilli()>=q.ExpiresAt{return errors.New("display response unavailable")}
- var env struct{Payload string `json:"payload"`;MAC string `json:"mac"`}
- if json.Unmarshal(raw,&env)!=nil||len(env.Payload)>32768{return errors.New("invalid display envelope")}
- sum:=sha256.Sum256([]byte(env.Payload));sig,e:=hex.DecodeString(env.MAC);if e!=nil||!hmac.Equal(sig,displayMAC(key,"hoja-display-response-v1",q.ID,q.Boot,q.Nonce,q.ExpiresAt,hex.EncodeToString(sum[:]))){return errors.New("display MAC mismatch")}
- var g gameDisplay;dec:=json.NewDecoder(bytes.NewReader([]byte(env.Payload)));dec.DisallowUnknownFields();if dec.Decode(&g)!=nil||dec.Decode(new(any))!=io.EOF{return errors.New("invalid display payload")}
+ g,e:=fetchGameDisplay(ctx,id,ep,s,key,d.client);if e!=nil{return e}
  d.m.mu.RLock();r,ok:=d.m.data.Rooms[g.ReservationID];same:=ok&&r.Server==id&&r.ServerEpoch==s.Epoch&&d.m.sessions[id].Epoch==s.Epoch&&d.m.eligibleLocked(id)&&validGameDisplay(g,r);d.m.mu.RUnlock()
  if !same{return errors.New("display does not match durable reservation")}
  d.mu.Lock();d.cache[id]=displayCache{g,s.Epoch,time.Now()};d.mu.Unlock();return nil
@@ -177,4 +168,20 @@ func(d *displayService)handler()http.Handler{
   if !send(true){return}
   for{select{case <-r.Context().Done():return;case <-ticker.C:if !send(false){return};case <-heartbeat.C:_ = controller.SetWriteDeadline(time.Now().Add(2*time.Second));if _,e:=fmt.Fprint(w,": heartbeat\n\n");e!=nil||controller.Flush()!=nil{return}}}
  })
+}
+
+// Shared request/response authentication for a single enrolled host. No public listener required.
+func fetchGameDisplay(ctx context.Context,id,ep string,s Session,key []byte,client *http.Client)(gameDisplay,error){
+ if len(key)!=32||!exactPrivate(ep)||!hex48(s.Boot){return gameDisplay{},errors.New("invalid display source")}
+ var nonce [24]byte;if _,e:=rand.Read(nonce[:]);e!=nil{return gameDisplay{},e}
+ q:=displayQuery{ID:id,Boot:s.Boot,Nonce:hex.EncodeToString(nonce[:]),ExpiresAt:time.Now().Add(5*time.Second).UnixMilli()}
+ q.MAC=hex.EncodeToString(displayMAC(key,"hoja-display-request-v1",q.ID,q.Boot,q.Nonce,q.ExpiresAt))
+ body,_:=json.Marshal(q);req,e:=http.NewRequestWithContext(ctx,"POST","http://"+ep+"/pool/v1/display",bytes.NewReader(body));if e!=nil{return gameDisplay{},e};req.Header.Set("Content-Type","application/json")
+ res,e:=client.Do(req);if e!=nil{return gameDisplay{},e};defer res.Body.Close()
+ raw,e:=io.ReadAll(io.LimitReader(res.Body,65537));if e!=nil||len(raw)>65536||res.StatusCode!=200||time.Now().UnixMilli()>=q.ExpiresAt{return gameDisplay{},errors.New("display response unavailable")}
+ var env struct{Payload string `json:"payload"`;MAC string `json:"mac"`}
+ if json.Unmarshal(raw,&env)!=nil||len(env.Payload)>32768{return gameDisplay{},errors.New("invalid display envelope")}
+ sum:=sha256.Sum256([]byte(env.Payload));sig,e:=hex.DecodeString(env.MAC);if e!=nil||!hmac.Equal(sig,displayMAC(key,"hoja-display-response-v1",q.ID,q.Boot,q.Nonce,q.ExpiresAt,hex.EncodeToString(sum[:]))){return gameDisplay{},errors.New("display MAC mismatch")}
+ var g gameDisplay;dec:=json.NewDecoder(bytes.NewReader([]byte(env.Payload)));dec.DisallowUnknownFields();if dec.Decode(&g)!=nil||dec.Decode(new(any))!=io.EOF{return gameDisplay{},errors.New("invalid display payload")}
+ return g,nil
 }
