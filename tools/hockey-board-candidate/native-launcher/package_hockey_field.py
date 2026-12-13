@@ -25,4 +25,5 @@ manifest=dict(kind="isolated-field-test-NOT-RELEASE",hockeyCandidate=True,hockey
 root=Path(__file__).parent
 for name in ("Run-Hockey-Isolated.ps1","HOCKEY_FIELD_README.md"):
     shutil.copyfile(root/name,out/name)
+shutil.copyfile(root.parents[1]/"multigame76"/"Run-Isolated-Field.ps1",out/"Run-Isolated-Field.ps1")
 print("Full isolated hockey field payload: "+str(len(files))+" verified files; NOT RELEASE")
