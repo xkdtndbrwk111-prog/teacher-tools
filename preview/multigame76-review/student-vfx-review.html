@@ -213,10 +213,21 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 #reviewSeatGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:6px;max-height:60vh;overflow:auto}
 #reviewSeatGrid button{font-size:clamp(12px,1.4vw,18px);padding:6px 3px;min-height:40px}
 #reviewSeatGrid button[aria-pressed=true]{background:#ffe3a0;outline:2px solid #9a691f}
-#lobbyNameForm{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-#lobbyNameForm[hidden]{display:none!important}
-#lobbyName{width:clamp(110px,16vw,180px);min-height:30px;padding:4px 7px;border:1px solid #a28b64;border-radius:7px;background:#fff9ee;color:#493321;font-size:clamp(12px,1.3vw,17px)}
-#lobbyNameStatus{font-size:12px;color:#ffe3a0}
+#lobbyNameModal{position:absolute;inset:0;z-index:9999;display:grid;place-items:center;background:#132c34b8;padding:clamp(8px,calc(var(--landscape-h,400px)*.025),24px);box-sizing:border-box}
+#lobbyNameModal[hidden],#openLobbyName[hidden]{display:none!important}
+#lobbyNamePanel{width:min(92%,620px);max-height:100%;overflow:auto;box-sizing:border-box;padding:clamp(14px,calc(var(--landscape-h,400px)*.045),36px);border:3px solid #b5ad96;border-radius:22px;background:#fff9ee;color:#493321;box-shadow:0 12px 40px #092c3566;text-align:center}
+#lobbyNameTitle{margin:0;font-family:HojaTitle,system-ui,sans-serif;font-size:clamp(23px,calc(var(--landscape-h,400px)*.065),42px);line-height:1.15}
+#lobbyNameSeat{margin:6px 0 12px;font-size:clamp(14px,calc(var(--landscape-h,400px)*.037),23px)}
+#lobbyNameForm{display:grid;gap:clamp(5px,calc(var(--landscape-h,400px)*.02),16px);text-align:center}
+#lobbyNameForm label{font-size:clamp(14px,calc(var(--landscape-h,400px)*.035),22px);font-weight:700}
+#lobbyName{box-sizing:border-box;width:100%;min-width:0;height:clamp(50px,calc(var(--landscape-h,400px)*.15),92px);padding:5px 10px;border:2px solid #b5ad96;border-radius:12px;background:white;color:#493321;text-align:center;font-size:clamp(26px,calc(var(--landscape-h,400px)*.085),52px);font-weight:700}
+#lobbyName:focus{outline:3px solid #3f8ee0;outline-offset:2px}
+#lobbyNameStatus{font-size:clamp(12px,calc(var(--landscape-h,400px)*.03),18px);color:#a33432;min-height:1.2em}
+.lobby-name-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lobby-name-actions button{min-height:clamp(44px,calc(var(--landscape-h,400px)*.10),68px);font-size:clamp(15px,calc(var(--landscape-h,400px)*.042),24px);font-weight:700;padding:5px;border-radius:12px}
+#saveLobbyName{background:#327b74;color:#fff9ee;border-color:#245c60}
+#skipLobbyName{background:#e8dfce;color:#493321}
+@media(max-height:280px){#lobbyNamePanel{max-height:100%}}
 #main[data-landscape-page] #joinForm{grid-template-columns:minmax(0,1fr)}
 #main[data-landscape-page] #joinForm #join,#main[data-landscape-page] #joinForm #cancelEdit{grid-column:1;grid-row:auto}
 .bubble-match .survival-state{background:#245c60;color:#fff9ee;border:1px solid #fff9ee}
@@ -226,7 +237,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .bubble-audio-enable{background:#fff9ee;border:1px solid #b5ad96}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
-</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required hidden></select><div id="reviewSeatGrid" role="group" aria-label="학생 선택"></div></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><form id="lobbyNameForm" hidden><input id="lobbyName" maxlength="4" placeholder="한글 이름 (4자 이내)" aria-label="내 이름" autocomplete="off" spellcheck="false"><button type="submit">저장</button><span id="lobbyNameStatus" role="status"></span></form><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script src="./audio-music.js?v=9e3e66b"></script><script src="./audio-sfx-1.js?v=648c02f"></script><script src="./audio-sfx-2.js?v=98e215c"></script><script src="./audio-sfx-3.js?v=878687f"></script><script>(() => {
+</style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required hidden></select><div id="reviewSeatGrid" role="group" aria-label="학생 선택"></div></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><button id="openLobbyName" type="button" hidden>이름 입력</button><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div><div id="lobbyNameModal" hidden><section id="lobbyNamePanel" role="dialog" aria-modal="true" aria-labelledby="lobbyNameTitle"><h2 id="lobbyNameTitle">내 이름을 입력하세요</h2><p id="lobbyNameSeat"></p><form id="lobbyNameForm"><label for="lobbyName">한글 최대 4글자</label><input id="lobbyName" maxlength="4" placeholder="이름 입력" aria-label="내 이름" autocomplete="off" spellcheck="false" enterkeyhint="done"><span id="lobbyNameStatus" role="status"></span><div class="lobby-name-actions"><button id="skipLobbyName" type="button">번호로 계속하기</button><button id="saveLobbyName" type="submit">이름 저장</button></div></form></section></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script src="./render-surface.js?v=38c3d97"></script><script src="./audio-music.js?v=9e3e66b"></script><script src="./audio-sfx-1.js?v=648c02f"></script><script src="./audio-sfx-2.js?v=98e215c"></script><script src="./audio-sfx-3.js?v=878687f"></script><script>(() => {
   // tools/multigame76/html-review/crypto.mjs
   function randomBytes(n) {
     const v = new Uint8Array(n);
@@ -5097,7 +5108,9 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     scene.update(v);
     $("identityBar").hidden = v.phase !== "waiting";
     $("editSeat").hidden = !v.admissionOpen;
-    $("lobbyNameForm").hidden=linked||!v.admissionOpen||v.phase!=="waiting";
+    const canName=!linked&&v.admissionOpen&&v.phase==="waiting";
+    $("openLobbyName").hidden=!canName;
+    if(!canName&&!$("lobbyNameModal").hidden)closeLobbyName(false);
     $("demo-start").disabled = v.phase !== "waiting" || room.startAt !== null;
     $("demo-rejoin").disabled = room.phase !== "waiting";
     $("demo-more").disabled = room.phase !== "waiting" || !room.admissionOpen || room.roster().length >= limit*classCount;
@@ -5125,14 +5138,45 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   }
   function paintIdentity(){
     $("identity").textContent=seat.number+"번"+(seat.name&&seat.name!==seat.number+"번"?" "+seat.name:"");
+    $("openLobbyName").textContent=seat.name===seat.number+"번"?"이름 입력":"이름 변경";
   }
+  let namePromptedId=null,priorNameFocus=null;
+  function canEditLobbyName(){return !!seat&&!linked&&room.admissionOpen&&room.phase==="waiting";}
+  function openLobbyName(){
+    if(!canEditLobbyName())return;
+    namePromptedId=seat.id;
+    priorNameFocus=document.activeElement;
+    $("lobbyNameSeat").textContent=seat.classLabel+" · "+seat.number+"번";
+    $("lobbyName").value=seat.name!==seat.number+"번"?seat.name:"";
+    $("skipLobbyName").textContent=seat.name!==seat.number+"번"?"취소":"번호로 계속하기";
+    $("lobbyNameStatus").textContent="";
+    $("lobbyNameModal").hidden=false;
+    for(const id of ["entry","identityBar","scene","netStatus"])$(id).inert=true;
+    $("lobbyName").focus({preventScroll:true});
+  }
+  function closeLobbyName(restoreFocus=true){
+    $("lobbyName").blur();
+    $("lobbyNameModal").hidden=true;
+    for(const id of ["entry","identityBar","scene","netStatus"])$(id).inert=false;
+    if(restoreFocus){const target=priorNameFocus?.isConnected&&!priorNameFocus.closest("[hidden]")?priorNameFocus:$("openLobbyName");target?.focus({preventScroll:true});}
+    priorNameFocus=null;
+  }
+  $("openLobbyName").onclick=openLobbyName;
+  $("skipLobbyName").onclick=()=>closeLobbyName();
+  $("lobbyNameModal").addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&!e.isComposing){e.preventDefault();closeLobbyName();}
+    if(e.key==="Tab"){
+      const items=[$("lobbyName"),$("skipLobbyName"),$("saveLobbyName")],i=items.indexOf(document.activeElement);
+      e.preventDefault();items[(i+(e.shiftKey?-1:1)+items.length)%items.length].focus();
+    }
+  });
   $("lobbyNameForm").onsubmit=e=>{
     e.preventDefault();
-    if(!seat||linked||!room.admissionOpen)return;
+    if(!canEditLobbyName())return;
     try{
       seat=room.rename({sessionId:room.sessionId,playerToken:seat.playerToken,name:$("lobbyName").value});
       $("lobbyName").value=seat.name;
-      paintIdentity();$("lobbyNameStatus").textContent="저장 완료";update();
+      paintIdentity();closeLobbyName();update();
     }catch(err){$("lobbyNameStatus").textContent=err.message;}
   };
   $("lobbyName").addEventListener("input",()=>$("lobbyNameStatus").textContent="");
@@ -5142,8 +5186,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     $("scene").hidden = false;
     $("identityBar").hidden = false;
     paintIdentity();
-    $("lobbyName").value=!linked&&seat.name!==seat.number+"번"?seat.name:"";
-    $("lobbyNameStatus").textContent="";
+    $("openLobbyName").textContent=seat.name===seat.number+"번"?"이름 입력":"이름 변경";
     if (!scene) {
       scene = mountMatchScene($("scene"), { adapter: game === "bubble" ? bubbleAdapter : adapterFor(game), sendChoice: async (c) => {
         room.choose(seat.id, c, now());
@@ -5151,6 +5194,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       }, sendInput: async (c) => ({ accepted: room.command(seat.id, c, now()), view: reviewView() }) });
     }
     update();
+    if(canEditLobbyName()&&namePromptedId!==seat.id)openLobbyName();
   }
   $("entry").querySelector("h1").textContent = label + " \xB7 \uC774\uB984 \uC120\uD0DD";
   $("numberLabel").textContent = "\uB0B4 \uC774\uB984";
@@ -5180,6 +5224,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   };
   $("cancelEdit").onclick = show;
   $("demo-start").onclick = () => {
+    if(!$("lobbyNameModal").hidden)return;
     try {
       room.prepare(now(), 0);
       update();
