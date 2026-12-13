@@ -13,7 +13,7 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: false
-      - run: gofmt -w *.go cmd/p6bridge/*.go cmd/simserver/*.go
+      - run: gofmt -w *.go cmd/p6bridge/*.go cmd/simserver/*.go internal/nativeboard/*.go
         working-directory: tools/serverpool-p5
       - run: go test -race -v ./...
         working-directory: tools/serverpool-p5
@@ -61,3 +61,13 @@ jobs:
         working-directory: tools/serverpool-p5
       - run: npm install --prefix /tmp/p6-ws --no-save --ignore-scripts ws@8.18.3
       - run: HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+  native-board-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -v ./internal/nativeboard
+        working-directory: tools/serverpool-p5
