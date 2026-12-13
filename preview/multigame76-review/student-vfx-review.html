@@ -4835,7 +4835,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   var classCount=game==="bubble"&&q.get("classes")!=="1"?(q.get("classes")==="4"?4:2):1;
   var limit = game === "bubble" ? (classCount>1?8:25) : game === "stairs" ? 25 : people;
   var roster = Array.from({ length: limit }, (_, i) => ({ number: i + 1, name: "\uAC00\uC0C1\uD559\uC0DD " + (i + 1) }));
-  var room = new MatchRoom({ classes: Array.from({length:classCount},(_,i)=>({id:i===0?"preview":"preview"+i,label:"5학년 "+(i+1)+"반",color:["#3779ca","#df6558","#4b9c65","#a477cc"][i],numbers:roster.map(p=>p.number),roster})), capacity: limit*classCount, game: game === "bubble" ? bubbleGame({ durationMs: 9e4, mode:classCount>1?"class":"individual",seriesRounds:classCount>1?null:3 }) : classroomGame({ game, people }) });
+  var room = new MatchRoom({ classes: Array.from({length:classCount},(_,i)=>({id:i===0?"preview":"preview"+i,label:"5학년 "+(i+1)+"반",color:CLASS_COLORS[i],numbers:roster.map(p=>p.number),roster})), capacity: limit*classCount, game: game === "bubble" ? bubbleGame({ durationMs: 9e4, mode:classCount>1?"class":"individual",seriesRounds:classCount>1?null:3 }) : classroomGame({ game, people }) });
   var entry = room.invitations()[0].entryToken;
   var online = /* @__PURE__ */ new Set();
   var friends = [];
@@ -4860,7 +4860,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
     $("editSeat").hidden = !v.admissionOpen;
     $("demo-start").disabled = v.phase !== "waiting" || room.startAt !== null;
     $("demo-rejoin").disabled = room.phase !== "waiting";
-    $("demo-more").disabled = room.phase !== "waiting" || !room.admissionOpen || room.roster().length >= limit;
+    $("demo-more").disabled = room.phase !== "waiting" || !room.admissionOpen || room.roster().length >= limit*classCount;
   }
   function paintNames() {
     const data = room.available(entry), sel = $("number");
