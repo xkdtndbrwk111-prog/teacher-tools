@@ -3,5 +3,15 @@ function snapshot(raw,revision,coins){if(!/^[a-f0-9]{64}$/.test(revision||''))th
 async function read({request=root.fetch,coins=root.TTCoins}={}){if(!coins?.rosterOf)throw Error('학급 명단 모듈 없음');const r=await request('/api/seating',{cache:'no-store'});if(r.status===404)return null;if(!r.ok)throw Error('학급 명단 확인 실패');return snapshot(await r.json(),r.headers.get('X-TT-Seating-Revision'),coins);}
 function payload(r,limit=30){if(!r||!r.students.length||r.students.length>limit||r.students.some(s=>s.number>limit))throw Error('서버 지원 학생 번호 범위 확인');return r.students.map(({number,name})=>({number,name}));}
 async function prepare({transport,roundId,classId,displayed,limit=30,readRoster=read}){if(!/^[A-Za-z0-9_-]{1,64}$/.test(roundId||'')||!/^[A-Za-z0-9_-]{1,64}$/.test(classId||''))throw Error('경기 정보 확인 필요');const now=await readRoster();if(!displayed||!now||JSON.stringify(now)!==JSON.stringify(displayed))throw Error('명단 변경 · 다시 불러오세요');if(typeof transport?.installRoster!=='function')throw Error('서버폰 명단 연결 준비 필요');const students=payload(now,limit);const ack=await transport.installRoster({classId,roundId,students});if(ack?.classId!==classId||ack?.roundId!==roundId||ack?.count!==students.length||ack?.ok!==true)throw Error('서버폰 명단 수신 확인 실패');return {classId,roundId,revision:now.revision,students:now.students};}
-const api={snapshot,read,payload,prepare};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HojaSharedRoster=Object.freeze(api);
+// Selection stays local: only canonical number/name pairs may cross the native bridge.
+async function selectParticipants({displayed,selection,classId,max=20,even=false,readRoster=read}){
+ if(!displayed||displayed.classId!==classId||!Array.isArray(displayed.students)||!Array.isArray(selection)||!Number.isInteger(max)||max<2)throw Error('참가 명단 확인 필요');
+ if(selection.length<2||selection.length>max||(even&&selection.length%2))throw Error('참가 인원 확인 필요');
+ const selected=new Set(selection);if(selected.size!==selection.length||selection.some(n=>!Number.isInteger(n)||n<1||n>150))throw Error('참가 학생 번호 확인 필요');
+ const now=await readRoster();if(!now||JSON.stringify(now)!==JSON.stringify(displayed))throw Error('명단 변경 · 다시 불러오세요');
+ const students=now.students.filter(s=>selected.has(s.number)).map(({number,name})=>({number,name}));
+ if(students.length!==selection.length)throw Error('명단에 없는 학생입니다');
+ return {classId,students};
+}
+const api={snapshot,read,payload,prepare,selectParticipants};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HojaSharedRoster=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);
