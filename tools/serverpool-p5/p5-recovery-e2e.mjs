@@ -81,7 +81,8 @@ try{
  assert.equal(saved.payload.recordJson,original);assert.equal(saved.gameDigest,JSON.parse(original).digest);assert.notEqual(saved.digest,saved.gameDigest);
  const settled=await until(async()=>{const s=await snapshot();return s.rooms[0].complete&&!s.rooms[0].quarantined&&!s.rooms[0].active&&s.servers.some(x=>x.id===server&&x.online&&x.eligible)?s:null});
  const ack=await readFile(join(resultDir,rid+'.ack'),'utf8');assert.equal(ack,saved.gameDigest);
+ const done=await must(()=>board('current'));assert.equal(done.room.phase,'results');assert.equal(done.room.resultId,rid);assert.equal(done.room.joined,null);assert.equal((await board('rooms/invitation',{roomId:id})).status,409);
  await stop(main);main=null;await startP5();assert.ok((await snapshot()).revision>settled.revision);
- await sleep(6000);const results=await must(()=>p5('results'));assert.equal(results.length,1);assert.equal(results[0].payload.recordJson,original);assert.equal(results[0].acked,true);
+ await sleep(6000);const restored=await must(()=>board('current'));assert.equal(restored.room.resultId,rid);assert.notEqual(restored.p5Boot,done.p5Boot);const results=await must(()=>p5('results'));assert.equal(results.length,1);assert.equal(results[0].payload.recordJson,original);assert.equal(results[0].acked,true);
  console.log('P5_GATE_B_PASS actual game host + P5 + synthetic driver; clock skew; dual SIGKILL; original record exact; durable ACK; quarantine release; no duplicate');
 }finally{for(const p of peers)p.ws.terminate();for(const p of [...children])await stop(p);await rm(dir,{recursive:true,force:true})}

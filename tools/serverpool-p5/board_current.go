@@ -22,9 +22,14 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  m.boardMu.Lock();defer m.boardMu.Unlock()
  m.mu.RLock();b,ok:=m.boardAuthLocked(id,token)
  if !ok{m.mu.RUnlock();return nil,errors.New("unauthorized")}
- var r Room;finished:=[]string{};for _,x:=range m.data.Rooms{if ownBoardRoom(x,b){if !x.Complete{if r.ID!=""{m.mu.RUnlock();return nil,errors.New("multiple active rooms")};r=x}else{finished=append(finished,x.ID)}}}
- // Completed rooms remain available in /rooms; do not select a random historical match.
- _=finished
+ var r Room;finished:=[]Room{}
+ for _,x:=range m.data.Rooms{if ownBoardRoom(x,b){if !x.Complete{if r.ID!=""{m.mu.RUnlock();return nil,errors.New("multiple active rooms")};r=x}else{finished=append(finished,x)}}}
+ // Restore the last completed match until a newer room is opened. Old states
+ // without chronology are unambiguous only if there is a single match.
+ if r.ID==""&&len(finished)>0{
+  sort.Slice(finished,func(i,j int)bool{return finished[i].BoardRoom.OpenedRevision>finished[j].BoardRoom.OpenedRevision})
+  if len(finished)==1||finished[0].BoardRoom.OpenedRevision>finished[1].BoardRoom.OpenedRevision{r=finished[0]}
+ }
  epoch:=m.sessions[r.Server].Epoch
  m.mu.RUnlock()
  var status boardHostStatus;fresh:=false
@@ -39,7 +44,7 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
   v:=&boardCurrentRoom{RoomID:r.ID,HostBoardID:r.BoardRoom.HostBoardID,Scope:r.BoardRoom.Scope,Game:r.Game,Mode:r.BoardRoom.Mode,DurationMS:r.BoardRoom.DurationMS,Seats:r.Seats,Classes:append([]BoardRoomClass{},r.BoardRoom.Classes...),Phase:"unavailable"}
   for _,x:=range m.data.BoardReceipts{if x.RoomID==r.ID&&x.Pending&&x.BoardID==id{pending=append(pending,map[string]string{"commandId":x.CommandID,"action":x.Action})}}
   sort.Slice(pending,func(i,j int)bool{return pending[i]["commandId"]<pending[j]["commandId"]})
-  if r.Complete{v.Phase="results";if res,ok:=m.data.Results[r.ResultID];ok&&res.Acked{v.ResultID=r.ResultID;v.Available=true}}
+  if r.Complete{v.Phase="result-pending";if res,ok:=m.data.Results[r.ResultID];ok&&res.Acked&&!r.Quarantined{v.Phase="results";v.ResultID=r.ResultID;v.Available=true}}
   if !r.Complete&&!r.Quarantined&&m.liveLocked(r.Server)&&m.sessions[r.Server].Epoch==epoch&&r.ServerEpoch==epoch{
    if r.Binding==nil||r.Binding.GameSessionID==""{v.Phase="reserved";v.Available=true}else if fresh&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest{
     switch status.Phase{case "waiting":v.Phase="waiting";if status.StartAt!=nil{v.Phase="countdown"};case "playing":v.Phase="playing";case "finished":v.Phase="result-pending"}
@@ -51,5 +56,5 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  }
  // Increment only the in-memory per-boot read ordering; mutations use m.revision.
  m.boardReadRevision++
- return map[string]any{"kind":"board-current-v1","p5Boot":m.boardBoot,"revision":m.boardReadRevision,"expectedRevision":m.revision,"controlReady":len(pending)==0&&(room==nil||room.Available),"room":room,"rooms":[]json.RawMessage{},"pending":pending},nil
+ return map[string]any{"kind":"board-current-v1","p5Boot":m.boardBoot,"revision":m.boardReadRevision,"expectedRevision":m.revision,"controlReady":len(pending)==0&&(room==nil||room.Available&&room.Phase!="result-pending"),"room":room,"rooms":[]json.RawMessage{},"pending":pending},nil
 }

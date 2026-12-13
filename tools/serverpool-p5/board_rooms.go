@@ -5,6 +5,7 @@ type BoardRoom struct{
  Scope string `json:"scope"`
  Mode string `json:"mode"`
  DurationMS int `json:"durationMs"`
+ OpenedRevision uint64 `json:"openedRevision,omitempty"`
  Classes []BoardRoomClass `json:"classes"`
 }
 type BoardRoomClass struct{ClassID string `json:"classId"`;BoardID string `json:"boardId"`;ClassLabel string `json:"classLabel"`;Seats int `json:"seats"`;Ready bool `json:"ready,omitempty"`}
@@ -41,7 +42,7 @@ func(m *Main) openPrivateBoardRoom(id,token string,q boardOpen)(map[string]any,e
  if chosen==""{return nil,errors.New("no verified compatible host")}
  m.mu.Lock();defer m.mu.Unlock();b,receipt,e:=check();if e!=nil||receipt!=nil{return receipt,e}
  if m.sessions[chosen].Epoch!=sessions[chosen].Epoch||m.sessions[chosen].Boot!=sessions[chosen].Boot||len(m.data.BoardReceipts)>=10000{return nil,errors.New("host changed or receipt capacity")}
- d:=cloneState(m.data);r:=Room{ID:rid,Server:chosen,Game:q.Game,Seats:q.Seats,BoardRoom:&BoardRoom{HostBoardID:id,Scope:q.Scope,Mode:q.Mode,DurationMS:q.DurationMS,Classes:[]BoardRoomClass{{ClassID:b.ClassID,BoardID:b.BoardID,ClassLabel:b.ClassLabel,Seats:q.Seats}}}}
+ d:=cloneState(m.data);r:=Room{ID:rid,Server:chosen,Game:q.Game,Seats:q.Seats,BoardRoom:&BoardRoom{HostBoardID:id,Scope:q.Scope,Mode:q.Mode,DurationMS:q.DurationMS,OpenedRevision:m.revision+1,Classes:[]BoardRoomClass{{ClassID:b.ClassID,BoardID:b.BoardID,ClassLabel:b.ClassLabel,Seats:q.Seats}}}}
  changed,e:=m.reserveLocked(&d,r);if e!=nil||!changed{return nil,errors.New("reservation unavailable")}
  d.BoardReceipts[key]=BoardReceipt{BoardID:id,CommandID:q.CommandID,Digest:digest,RoomID:rid}
  if e=m.commitLocked(d);e!=nil{return nil,e}
