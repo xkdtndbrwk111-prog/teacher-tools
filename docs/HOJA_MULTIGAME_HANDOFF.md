@@ -74,7 +74,11 @@
 
 ## Gate C — 전용방 예약 및 영속 명령 영수증 (2026-12-13)
 - [9509f86](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9509f860ff34b28d80d7967cf16d1d2bc1ca618d): private individual 퍼즐버블만 board 인증 및 class binding에서 방 소유권 도출. P5가 live signed capability를 확인하고 호스트 선택, expectedRevision 및 commandId/digest로 room과 receipt를 원자적으로 영속화. 같은 명령 재수신 동일 room, 변경 digest 거부, 타 학급 목록 비노출. 기존 loopback release에서 board room 삭제 차단. 공개/팀/다라운드 아직 미지원. 실제 setup/QR/start는 기존 내부 경로만 지원하며 새 board API에는 연결 전.
-- [a1e80e5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/a1e80e5034b215d6c137284cf18dfae36ccb3629): 실제 private-IP HTTPS pairing, pin+SAN, 승인 전 claim 차단, board 예약/재수신, P5 restart 인증/room 복원 통합 시험 추가. 기존 P5/게임 호스트 장애 회귀 유지. 최신 CI 검증 대기. Windows DPAPI/실기기/운영판 변경 없음.
+- [a1e80e5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/a1e80e5034b215d6c137284cf18dfae36ccb3629): 실제 private-IP HTTPS pairing, pin+SAN, 승인 전 claim 차단, board 예약/재수신, P5 restart 인증/room 복원 통합 시험 추가. 기존 P5/게임 호스트 장애 회귀 유지. [CI 49087405157](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49087405157) 2/2 SUCCESS. Windows DPAPI/실기기/운영판 변경 없음.
+
+## Gate C — 전용방 setup/초대/준비/시작 연결 (2026-12-13)
+- [5131c81](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/5131c811036fa7660391611e8e699576adf06cff): 인증된 전용 개인전 board에 setup/ready/start와 자기 학급 invitation API 추가. setup은 저장된 class/seat/duration에서 파생, start는 teacher ready 및 실제 학생 2명 이상 접속 검증, 3초 준비. expectedRevision 및 commandId/digest로 영속 intent/receipt, 명령 재조회·host phase 확인 후 재조정, 다른 미확정 명령 차단. 보드 토큰 폐기/재페어링과 board 작업 직렬화. 입장 토큰은 자기 class만 반환하고 저장하지 않음. QR 이미지/Native 연결 및 공개방/팀전 아직 미구현.
+- [46a768c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/46a768c3363956590d3041d2195192159407df6c): 기존 실호스트 복구 E2E에서 setup/invitation/ready/start를 board HTTPS로 교체, premature start/duplicate 명령 및 시작 후 invitation 거부 추가. 신규 CI 검증 전. Windows 실제 브리지, 실제 기기, 성능 및 운영 배포 없음.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
