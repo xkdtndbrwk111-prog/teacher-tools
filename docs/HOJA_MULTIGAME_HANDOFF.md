@@ -124,8 +124,13 @@
 
 ## 자기 학급 학생별 실시간 전광판 후보 (2026-12-13)
 - [QR CI 49093420425](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093420425) 2/2 PASS. 독립 decoder로 사설 주소와 #entry 전체 일치 확인. 카메라 실기기 시험은 별도.
-- P5 [bd198e8](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/bd198e8e6cacfd70b72cea936fc0f1236f6bc14c): 기존 host HMAC display 요청/응답 검증 공통화, 인증된 자기 방의 단일 학급과 reservation/session/boot/epoch/phase/인원 일치 시에만 번호·생존 상태·점수·연결·남은 시간 전달. 별도 public display 설정 필요 없음, 실패/불일치 시 학생별 정보 null(0명으로 합성하지 않음). 1.2초 추가 조회 제한. 기존 실제 Go host E2E 학생별 정보/완료 후 live 데이터 제거 시험 추가. [CI 49093791817](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093791817) 진행 중.
-- UI [2df7f94](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/2df7f94c020c66e5b90db619e9915d06d1306075): Native safe projection 및 JS 학생별 번호 타일/점수/생존·연결 상태/남은 시간 표시, 이름·순위 합성 없음. 잘못된 학생 번호/중복/연결 수 거부. Windows WebView2 TLS fixture 회귀 확장(시험 데이터) [CI 49093826690](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093826690) 진행 중. 최종 결과 학생별 데이터, 실제 명부 이름, 조회 성능 및 실기기·launcher 장착 미완료. 운영판 유지.
+- P5 [bd198e8](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/bd198e8e6cacfd70b72cea936fc0f1236f6bc14c): 기존 host HMAC display 요청/응답 검증 공통화, 인증된 자기 방의 단일 학급과 reservation/session/boot/epoch/phase/인원 일치 시에만 번호·생존 상태·점수·연결·남은 시간 전달. 별도 public display 설정 필요 없음, 실패/불일치 시 학생별 정보 null(0명으로 합성하지 않음). 1.2초 추가 조회 제한. 기존 실제 Go host E2E 학생별 정보/완료 후 live 데이터 제거 시험 추가. [CI 49093791817](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093791817) 3/3 SUCCESS.
+- UI [2df7f94](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/2df7f94c020c66e5b90db619e9915d06d1306075): Native safe projection 및 JS 학생별 번호 타일/점수/생존·연결 상태/남은 시간 표시, 이름·순위 합성 없음. 잘못된 학생 번호/중복/연결 수 거부. Windows WebView2 TLS fixture 회귀 확장(시험 데이터) [CI 49093826690](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093826690) 2/2 SUCCESS. 최종 결과 학생별 데이터, 실제 명부 이름, 조회 성능 및 실기기·launcher 장착 미완료. 운영판 유지.
+
+## 저장된 최종 결과 전광판 후보 (2026-12-13)
+- 학생별 live [P5 CI 49093791817](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093791817) 3/3 PASS(실제 Go host E2E), [UI CI 49093826690](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49093826690) 2/2 PASS(Windows TLS fixture). 동일 실제 장치 전체 시험 아님.
+- P5 [1d42885](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1d428858c20275632ccba283f5c6d02c28198545): 자기 학급 결과의 저장/ACK/해시/세션 검증 후 번호·최종 생존 상태·최종 점수·실제 승자만 투영. 미확인/구버전 점수는 null. 시간 제한/전원 탈락의 기존 무승부 규칙 유지. 실제 호스트 E2E 및 재시작 후 동일 final 시험 추가.
+- UI [9f8dee6](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9f8dee616118d9216b1970ac30d0a37d935da059): native 및 JS 최종 결과 검증, 실제 승자와 점수순 목록 별개로 표시. 생존 우승자를 점수 최고자로 바꾸지 않음. 공식 최종 순위 산정 규칙 미확정이므로 임의 순위 생성 금지. 신규 CI 확인 전. 실제 명부 이름·launcher 장착·실기기 시험 및 운영 배포 미완료.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
