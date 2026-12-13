@@ -195,7 +195,24 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
 .bubble-match .survival-class,.bubble-match .survival-omitted{font-size:var(--survival-detail-font,17px);font-weight:700}
 .bubble-match .survival-notice{height:var(--survival-notice-row,40px);font-size:var(--survival-detail-font,17px);line-height:1.2}
 .bubble-match .survival-extra{font-size:var(--survival-detail-font,17px);line-height:1.1}
-.bubble-match .survival-marker{font-size:var(--survival-font,24px);font-weight:800}
+.bubble-match{background:#2d6f78}
+.bubble-match .hoja-game-slot-left,.bubble-match .hoja-game-slot-right{background:linear-gradient(180deg,#275c64 0%,#3e7778 63%,#568c85 100%)}
+.bubble-match .hoja-game-slot-left{box-shadow:inset -2px 0 #245d63}
+.bubble-match .hoja-game-slot-right{box-shadow:inset 2px 0 #245d63}
+.bubble-match .hoja-hud-survival{--hud-paper:#fff9ee;--hud-ink:#493321;--hud-radius:10px;--hud-font:HojaTitle,system-ui,sans-serif}
+.bubble-match .survival-summary{background:#fff9ee;border:2px solid #b5ad96;box-shadow:inset 0 2px 0 #fff}
+.bubble-match .survival-class{border-left:0;margin:0;padding:0 5px;color:#fff9ee;text-shadow:0 1px 2px #20474a}
+.bubble-match .survival-class strong{display:flex;align-items:center;gap:5px}
+.bubble-match .survival-class strong::before{content:"";width:.65em;height:.65em;border-radius:50%;background:var(--class-color);border:1px solid #fff9ee;flex:none}
+.bubble-match .survival-marker{font-size:var(--survival-font,24px);font-weight:800;font-family:HojaTitle,system-ui,sans-serif;background-color:transparent;background-image:var(--number-bubble);background-size:100% 100%;background-repeat:no-repeat;color:#493321;text-shadow:0 1px 0 #fff9ee;border:0;line-height:1;box-shadow:none}
+.bubble-match .survival-marker.own{outline:2px solid #ffe187;outline-offset:-1px;box-shadow:0 0 7px #ffe18780}
+.bubble-match .survival-marker[data-status=out]{filter:grayscale(1);opacity:.5}
+.bubble-match .survival-marker.active{box-shadow:0 0 8px #adffe0}
+.bubble-match .survival-state{background:#245c60;color:#fff9ee;border:1px solid #fff9ee}
+.bubble-match .review-pending-tray{background:#275c64}
+.bubble-match .review-pending-tray .bubble-pending{background:#fff9ee;border:1px solid #b5ad96}
+.bubble-match .review-controls button{background:#326c70;border-color:#8cb5aa}
+.bubble-match .bubble-audio-enable{background:#fff9ee;border:1px solid #b5ad96}
 .bubble-match .survival-marker[data-status=support]{border:2px dashed #fff}
 .bubble-match .survival-state{font-size:clamp(8px,calc(var(--survival-diameter)*.25),22px);line-height:1.1;min-width:1.15em}
 </style><main id="main"><section id="entry"><h1>퍼즐버블 생존전</h1><p id="entryStatus">학급 입장 링크를 확인하세요.</p><form id="joinForm" hidden><label><span id="numberLabel">번호</span> <select id="number" required></select></label><label id="nameLabel">이름 <input id="name" maxlength="10" required autocomplete="off"></label><button id="join">입장</button><button id="cancelEdit" type="button" hidden>취소</button></form></section><p id="netStatus" role="status"></p><div id="identityBar" hidden><span id="identity"></span><small>HTML 검토판 · 가상 접속</small><button id="demo-more" type="button">친구 추가</button><button id="demo-rejoin" type="button">접속 전환</button><button id="demo-start" type="button">시험 경기 시작</button><button id="editSeat" type="button" hidden>입장 정보 수정</button></div><div id="scene"></div></main><a id="review-reset" href="./index.html">검토 메뉴</a><script>(() => {
@@ -1495,6 +1512,30 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
   var names = { HOJA: "\uD638\uC790", NAHANSANG: "\uB098\uD55C\uC0C1", SUMAKSAE: "\uC218\uB9C9\uC0C8", CHILJIDO_ELDER: "\uCE60\uC9C0\uB3C4 \uC7A5\uB85C", MURYEONG_KING: "\uBB34\uB839\uC655", BANGASAYUSANG: "\uBC18\uAC00\uC0AC\uC720\uC0C1", GWANGGAETO_KING: "\uAD11\uAC1C\uD1A0\uB300\uC655" };
   var BUBBLE_CHARACTER_CARDS = Object.freeze(Object.keys(B_SKILLS).map((id) => Object.freeze({ id, name: names[id], skill: B_SKILLS[id].name, description: B_SKILLS[id].short, color: B_SKILLS[id].color, portrait: "./art/images/core/portraits/" + id.toLowerCase() + "_01_neutral.webp" })));
 
+  // Shared bubble shell: use the actual in-game outline and reflection for numbered HUD.
+  function paintBubbleRim(g,S,tint){
+    const r=S/2;
+    g.beginPath();g.arc(r,r,r-S*.0225-.5,0,Math.PI*2);g.fillStyle=tint;g.fill();
+    g.lineWidth=S*.045;g.strokeStyle="rgba(30,30,40,.55)";g.stroke();
+  }
+  function paintBubbleShine(g,S){
+    const r=S/2,shine=g.createRadialGradient(r*.65,r*.5,1,r*.65,r*.5,r*.65);
+    shine.addColorStop(0,"rgba(255,255,255,.55)");shine.addColorStop(1,"rgba(255,255,255,0)");
+    g.fillStyle=shine;g.beginPath();g.arc(r,r,r-2,0,Math.PI*2);g.fill();
+  }
+  const reviewHudShells=new Map();
+  function reviewClassTint(color){
+    return ({[CLASS_COLORS[0]]:B_TINT[1],[CLASS_COLORS[1]]:B_TINT[0],[CLASS_COLORS[2]]:B_TINT[2],[CLASS_COLORS[3]]:B_TINT[3],[CLASS_COLORS[4]]:B_TINT[4]})[color]||color||"#657d8a";
+  }
+  function reviewHudShell(color){
+    if(reviewHudShells.has(color))return reviewHudShells.get(color);
+    const c=document.createElement("canvas"),S=192,r=S/2;
+    c.width=c.height=S;const g=c.getContext("2d");
+    paintBubbleRim(g,S,reviewClassTint(color));
+    g.beginPath();g.arc(r,r,r*.7,0,Math.PI*2);g.fillStyle="#fff9ee";g.fill();
+    paintBubbleShine(g,S);
+    const url=c.toDataURL();reviewHudShells.set(color,url);return url;
+  }
   // game-source/multiplayer/advanced/bubble-sprites.mjs
   function makeBubbleSprites(onChange = () => {
   }) {
@@ -1508,13 +1549,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
         const c = document.createElement("canvas");
         c.width = c.height = S;
         const g = c.getContext("2d"), r = S / 2, tint = B_TINT[v - 1];
-        g.beginPath();
-        g.arc(r, r, r - S * 0.0225 - 0.5, 0, Math.PI * 2);
-        g.fillStyle = tint;
-        g.fill();
-        g.lineWidth = S * 0.045;
-        g.strokeStyle = "rgba(30,30,40,.55)";
-        g.stroke();
+        paintBubbleRim(g,S,tint);
         const candidate = faces[v - 1];
         const im = candidate && candidate.complete && candidate.naturalWidth ? candidate : BB.faces[v - 1];
         if (im && im.complete && im.naturalWidth) {
@@ -1528,13 +1563,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
           g.drawImage(im, r - fr * 1.15, r - fr * 1.15, fr * 2.3, fr * 2.3);
           g.restore();
         }
-        const shine = g.createRadialGradient(r * 0.65, r * 0.5, 1, r * 0.65, r * 0.5, r * 0.65);
-        shine.addColorStop(0, "rgba(255,255,255,.55)");
-        shine.addColorStop(1, "rgba(255,255,255,0)");
-        g.fillStyle = shine;
-        g.beginPath();
-        g.arc(r, r, r - 2, 0, Math.PI * 2);
-        g.fill();
+        paintBubbleShine(g,S);
         sprites[v] = c;
       }
       const rock = document.createElement("canvas");
@@ -4356,7 +4385,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       bar.dataset.insufficient = String(plan.insufficient);
       bar.dataset.diameter = String(plan.diameter);
       bar.style.setProperty("--survival-diameter", plan.diameter + "px");
-      bar.style.setProperty("--survival-font", Math.max(9, Math.floor(plan.diameter * (plan.diameter<32?.48:.58))) + "px");
+      bar.style.setProperty("--survival-font", Math.max(9, Math.floor(plan.diameter * (plan.diameter<32?.44:.50))) + "px");
       bar.style.setProperty("--survival-head-row",plan.headHeight+"px");
       bar.style.setProperty("--survival-title-font",plan.titleFont+"px");
       bar.style.setProperty("--survival-detail-font",plan.detailFont+"px");
@@ -4371,7 +4400,7 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
       const parts = [head];
       for (const g of plan.groups) {
         const title = make2("div", "survival-class");
-        accent(title, g.color);
+        accent(title, bar.closest(".bubble-match")?reviewClassTint(g.color):g.color);
         title.append(make2("strong", "", g.label), make2("span", "", g.alive + "/" + (g.alive + g.support + g.out)));
         title.title = g.label + " \uC0DD\uC874 " + g.alive + " \xB7 \uC9C0\uC6D0 " + g.support + " \xB7 \uD0C8\uB77D " + g.out + (g.hidden ? " \xB7 " + g.hidden + "\uBA85 \uBC88\uD638 \uC0DD\uB7B5" : "");
         title.setAttribute("aria-label", title.title);
@@ -4382,6 +4411,10 @@ body,button,input,select{font-family:system-ui,"Malgun Gothic","Apple SD Gothic 
           for (const p of g.markers) {
             const m = make2("span", "survival-marker" + (p.id === plan.self.id ? " own" : "") + (p.active ? " active" : ""), String(p.number));
             accent(m, p.color);
+            if(bar.closest(".bubble-match")){
+              m.style.setProperty("--number-bubble",'url("'+reviewHudShell(p.color)+'")');
+              if(p.number>=10)m.style.fontSize="calc(var(--survival-font) * "+(p.number>=100?.69:.84)+")";
+            }
             m.dataset.status = p.status;
             if (p.status !== "alive") m.append(make2("small", "survival-state", p.status === "support" ? "\uFF0B" : "\xD7"));
             m.title = playerLabel(p) + (p.id === plan.self.id ? " (\uB098)" : "") + " " + labelState[p.status] + (p.active ? " \uD65C\uB3D9 \uC911" : "");
