@@ -20,14 +20,14 @@ const studentEP=ip+':28862',controlEP=ip+':28863',boardEP=ip+':28864',student='h
 const cert=at('cert.pem'),key=at('key.pem'),info=at('pair.json'),children=[],peers=[];
 const sid=execFileSync('whoami',['/user','/fo','csv','/nh'],{encoding:'utf8'}).match(/S-1-\d+(?:-\d+)+/)?.[0];assert.ok(sid,'current user SID');execFileSync('icacls',[dir,'/inheritance:r','/grant:r','*'+sid+':(OI)(CI)F'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const log=s=>console.log(new Date().toISOString().slice(11,19)+' '+s);
+const progress=[];const log=s=>{progress.push(s);console.log(new Date().toISOString().slice(11,19)+' '+s)};
 async function exists(f){try{await access(f);return true}catch{return false}}
 async function until(fn,stage,ms=20000){const end=Date.now()+ms;while(Date.now()<end){try{const v=await fn();if(v)return v}catch{}if(await exists(info+'.failed-stage'))throw Error('board failed: '+(await readFile(info+'.failed-stage','utf8')).slice(0,400));await sleep(100)}throw Error('timeout '+stage)}
 const step=async(name,stage,ms)=>{await until(()=>exists(info+'.'+name),stage,ms);log('board: '+stage)};
 const mark=n=>writeFile(info+'.'+n,'yes');
 function run(file,args,env={},visible=false){
  const p=spawn(file,args,{env:{...process.env,HOJA_CI_PRIVATE_ROOT:dir,...env},stdio:['ignore',visible?'inherit':'pipe',visible?'inherit':'pipe'],windowsHide:true});children.push(p);let out='',err='',spawnFailed=false;p.stdout?.on('data',d=>{out=(out+d).slice(-4096)});p.stderr?.on('data',d=>{err=(err+d).slice(-4096)});p.on('error',()=>{spawnFailed=true});
- return {p,ready:async word=>{const end=Date.now()+30000;while(Date.now()<end){if(out.includes(word))return;if(spawnFailed||p.exitCode!==null||p.signalCode!==null)break;await sleep(100)}
+ return {p,tail:()=>out.slice(-1500)+' ERR '+err.slice(-600),ready:async word=>{const end=Date.now()+30000;while(Date.now()<end){if(out.includes(word))return;if(spawnFailed||p.exitCode!==null||p.signalCode!==null)break;await sleep(100)}
  const allowed=['unsafe control config','unsafe control private key','unsafe control receipt directory','control storage unavailable','invalid pool config','invalid control bind','control bind mismatch','invalid control certificate','invalid control secret','invalid receipt directory','invalid control config','address already in use','Only one usage','Access is denied','permission denied','cannot assign requested address','invalid capacity','invalid setup','hockey'];
  const reason=allowed.find(x=>err.includes(x))||'unclassified startup failure';throw Error(word+' exit='+p.exitCode+' '+reason);
  }};
@@ -36,7 +36,7 @@ async function kill(h){const p=h.p;if(p.exitCode===null&&p.signalCode===null){co
 async function call(base,path,body,token){const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(6000),redirect:'error'});if(r.status!==200)throw Error('HTTP '+r.status+' '+path);return r.json()}
 const local=(path,body)=>call(adminEP,'/v1/'+path,body,admin);
 function connect(cred){const p={cred,view:null,acks:new Map(),states:0,closed:false,ws:new WebSocket(student.replace('http:','ws:')+'/match',{origin:student})};peers.push(p);p.ws.on('open',()=>p.ws.send(JSON.stringify({type:'hello',version:1,sessionId:cred.sessionId,playerToken:cred.playerToken})));p.ws.on('error',()=>{p.closed=true});p.ws.on('close',()=>{p.closed=true});p.ws.on('message',b=>{const m=JSON.parse(b);if(m.view)p.view=m.view;if(m.type==='state')p.states++;if(m.type==='ack')p.acks.set(m.requestId,m.accepted)});return p}
-let p5;
+let p5,launch;
 const startP5=async()=>{p5=run(process.env.HOJA_P5,['-mode','main','-listen','127.0.0.1:28780','-config',at('main.json'),'-state',at('main-state.json'),'-board-config',at('board.json')]);await p5.ready('P5_READY ')};
 try{
  execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=isolated-ci','-addext','subjectAltName=IP:'+ip,'-keyout',key,'-out',cert],{stdio:'ignore'});
@@ -46,7 +46,7 @@ try{
  await startP5();
  await local('discover',{id:'game-1',endpoint:studentEP});const code=await local('board/pair/open',{classId:'class-1',classLabel:'시험 1반'});
  await writeFile(info,JSON.stringify({endpoint:boardEP,pin,code:code.code,seats:String(seats)}),{mode:0o600});
- const launch=run('pwsh',['-NoProfile','-File',join(resolve(process.env.HOJA_FIELD_KIT),'Run-Hockey-Isolated.ps1'),'-CiSmoke','-CiRealHostInfo',info],{},true);
+ launch=run('pwsh',['-NoProfile','-File',join(resolve(process.env.HOJA_FIELD_KIT),'Run-Hockey-Isolated.ps1'),'-CiSmoke','-CiRealHostInfo',info]);
  // 1. board authentication (P5 admin approves the native hockey broker's pairing request)
  await step('approval-request','native pair request',90000);
  const pending=await local('board/pair/pending',{});assert.equal(pending.classId,'class-1');assert.equal(pending.approved,false);
@@ -85,4 +85,10 @@ try{
  assert.deepEqual((await local('results')).map(x=>[x.acked,x.payload.recordJson]),[[true,results[0].payload.recordJson]]);
  await until(()=>launch.p.exitCode!==null,'packaged launcher exit',60000);assert.equal(launch.p.exitCode,0);
  console.log('HOCKEY_REAL_HOST_WINDOWS_E2E_PASS seats='+seats+' native pairing, dashboard QR, QR-decoded students, start, live board, rejoin pause/resume, P5 restart fences, confirmed final, durable ACK, clean exit');
+}catch(e){
+ // Job logs need admin access; annotations carry the evidence (test-only data, no secrets).
+ const clean=x=>String(x).replace(/[\r\n%]+/g,' ').replace(/[a-f0-9]{48,}/g,'<hex>');
+ let stage='';try{stage=await readFile(info+'.failed-stage','utf8')}catch{}
+ console.log('::error title=hockey e2e seats '+seats+'::'+clean(e.message+' | steps: '+progress.join(' > ')+' | board: '+stage+' | launcher: '+(launch?launch.tail():'')).slice(0,3800));
+ throw e;
 }finally{for(const p of peers)p.ws.terminate();for(const p of children.reverse())if(p.exitCode===null&&p.signalCode===null){try{p.kill();await Promise.race([new Promise(r=>p.once('exit',r)),sleep(4000)])}catch{}}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})}
