@@ -1,7 +1,7 @@
 name: Multigame 76 shared roster and toolbar candidate
 on:
   push:
-    branches: ['candidate/multigame-76-roster-20261213', 'candidate/p6-field-ready-ui-20261213']
+    branches: ['candidate/multigame-76-roster-20261213', 'candidate/p6-field-ready-ui-20261213', 'candidate/p6-stairs-board-20261213']
 permissions:
   contents: read
 jobs:
