@@ -33,6 +33,10 @@ type apiRequest struct {
 	GameSessionID string `json:"gameSessionId"`
 	ServerBoot string `json:"serverBoot"`
 	SetupDigest string `json:"setupDigest"`
+	BoardID string `json:"boardId"`
+	ClassID string `json:"classId"`
+	ClassLabel string `json:"classLabel"`
+	RequestID string `json:"requestId"`
 }
 
 func (m *Main) handler() http.Handler {
@@ -122,6 +126,14 @@ func (m *Main) handler() http.Handler {
 		var output json.RawMessage
 		proof:=bindingProof{Server:q.Server,Boot:q.ServerBoot,Session:q.GameSessionID}
 		switch r.URL.Path {
+		case "/v1/board/pair/open":
+			code,err:=m.startBoardPairing(q.ClassID,q.ClassLabel);e=err;if e==nil{output,_=json.Marshal(map[string]any{"code":code,"expiresIn":120})}
+		case "/v1/board/pair/pending":
+			output,e=m.pendingBoardPairing()
+		case "/v1/board/pair/approve":
+			e=m.approveBoardPairing(q.RequestID,q.BoardID,q.ClassID)
+		case "/v1/board/revoke":
+			e=m.revokeBoard(q.BoardID)
 		case "/v1/discover":
 			e = m.discover(q.ID, q.Endpoint)
 		case "/v1/reserve":

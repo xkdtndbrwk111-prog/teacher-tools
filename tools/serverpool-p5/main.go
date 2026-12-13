@@ -23,6 +23,7 @@ func run() error {
 	config := flag.String("config", "", "private JSON config")
 	state := flag.String("state", "", "private state file")
 	displayConfig := flag.String("display-config", "", "optional isolated read-only LAN TLS config")
+	boardConfig := flag.String("board-config", "", "optional isolated board LAN TLS config")
 	game := flag.String("game-bin", "", "independent candidate game executable")
 	resultDir := flag.String("game-results", "", "private game results directory")
 	flag.Parse()
@@ -117,6 +118,7 @@ func run() error {
 		defer d.close()
 		d.start(ctx)
 	}
+	if *boardConfig != "" { board,err:=openBoard(m,*boardConfig);if err!=nil{return err};defer board.close();board.start() }
 	srv := &http.Server{Handler: m.handler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)

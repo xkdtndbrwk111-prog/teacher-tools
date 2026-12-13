@@ -5,6 +5,7 @@ import (
  "crypto/sha256"
  "crypto/subtle"
  "encoding/hex"
+ "encoding/json"
  "errors"
  "fmt"
  "math/big"
@@ -14,8 +15,7 @@ import (
  "unicode/utf8"
 )
 
-// Pairing foundation only. The LAN HTTP routes and Windows DPAPI client are
-// separate milestones. All methods serialize on Main.mu, including claims.
+// Pairing state is shared by the local administrator and isolated LAN listener. All methods serialize on Main.mu, including claims.
 type BoardBinding struct {
  BoardID string `json:"boardId"`
  ClassID string `json:"classId"`
@@ -98,4 +98,10 @@ func (m *Main) revokeBoard(boardID string)error{
  if e:=m.persistAuxLocked(d);e!=nil{return e}
  if m.pairing!=nil&&m.pairing.BoardID==boardID{m.pairing=nil}
  return nil
+}
+
+func(m *Main) pendingBoardPairing()(json.RawMessage,error){
+ m.mu.RLock();defer m.mu.RUnlock();p:=m.pairing
+ if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID==""{return nil,errors.New("no pending pairing")}
+ return json.Marshal(map[string]any{"requestId":p.RequestID,"boardId":p.BoardID,"classId":p.ClassID,"classLabel":p.ClassLabel,"approved":p.Approved})
 }
