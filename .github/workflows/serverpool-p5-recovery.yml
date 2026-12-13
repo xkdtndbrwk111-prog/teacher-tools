@@ -74,3 +74,5 @@ jobs:
         working-directory: tools/serverpool-p5
       - run: go build -trimpath -o "$env:RUNNER_TEMP/hoja-board-native-candidate.exe" ./cmd/boardnative
         working-directory: tools/serverpool-p5
+      - run: ./tools/serverpool-p5/native-board-pipe-smoke.ps1
+        shell: pwsh
