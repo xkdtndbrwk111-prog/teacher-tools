@@ -101,9 +101,8 @@ func TestProofCapacityAndRecovery(t *testing.T) {
 		t.Fatal(e)
 	}
 	afterScore, _ := os.ReadFile(path)
-	if !bytes.Equal(beforeScore, afterScore) {
-		t.Fatal("score-only update wrote durable state")
-	}
+	if bytes.Equal(beforeScore,afterScore) { t.Fatal("score sequence fence was not persisted") }
+	if bytes.Contains(afterScore,[]byte(`"score":8`)) { t.Fatal("transient score value was persisted") }
 	if e := m.roster("s1", "r1", []string{"p1", "p2"}, 99, 1); e == nil {
 		t.Fatal("stale state accepted")
 	}

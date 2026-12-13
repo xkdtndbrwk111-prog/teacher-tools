@@ -182,9 +182,10 @@ func (m *Main) persist(d persisted) error {
 	return closeErr
 }
 func cloneState(d persisted) persisted {
-	b, _ := json.Marshal(d)
-	var copy persisted
-	_ = json.Unmarshal(b, &copy)
+	b,_:=json.Marshal(d);var copy persisted;_ = json.Unmarshal(b,&copy)
+	if copy.Rooms==nil{copy.Rooms=map[string]Room{}}
+	if copy.Results==nil{copy.Results=map[string]Result{}}
+	if copy.ServerStates==nil{copy.ServerStates=map[string]ServerState{}}
 	return copy
 }
 func (m *Main) change(f func(*persisted) (bool,error)) error {
