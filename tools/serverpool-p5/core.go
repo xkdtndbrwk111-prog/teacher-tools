@@ -28,6 +28,7 @@ type Enrollment struct {
 	Qualified    bool           `json:"qualified"`
 	Games        map[string]int `json:"games"`
 	ExternalUsed *int `json:"externalUsed"`
+	DeviceGroup string `json:"deviceGroup,omitempty"`
 	ControlEndpoint string `json:"controlEndpoint,omitempty"`
 	ControlSecret string `json:"controlSecret,omitempty"`
 	ControlPin string `json:"controlPin,omitempty"`
@@ -123,6 +124,7 @@ const revisionBlockSize uint64 = 1024
 
 func openMain(path string, c Config) (*Main, error) {
 	if len(c.AdminToken)<32 || len(c.Servers)==0 { return nil,errors.New("invalid config") }
+	if err:=validateDeviceGroups(c);err!=nil{return nil,err}
 	for _,en:=range c.Servers {
 		has:=en.ControlEndpoint!=""||en.ControlSecret!=""||en.ControlPin!=""
 		if !has {continue}
@@ -304,6 +306,7 @@ func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 		if !ok || !c.Qualified || c.ExternalUsed == nil || *c.ExternalUsed < 0 || !gameOK || gameLimit < 1 || c.Capacity < 1 || !m.eligibleLocked(r.Server) {
 			return false, errors.New("server unavailable or unqualified")
 		}
+		if !m.deviceGroupAvailableLocked(*d,r.Server){return false,errors.New("shared device unavailable")}
 		used := *c.ExternalUsed
 		for _, x := range d.Rooms {
 			if x.Server == r.Server && !x.Complete {
@@ -343,6 +346,7 @@ func (m *Main) start(id string, proof ...bindingProof) error {
 		if !found || !c.Qualified || c.ExternalUsed == nil || *c.ExternalUsed < 0 || !allowed || limit < 1 {
 			return false, errors.New("unqualified game")
 		}
+		if !m.deviceGroupAvailableLocked(*d,r.Server){return false,errors.New("shared device unavailable")}
 		used := *c.ExternalUsed
 		for _, x := range d.Rooms {
 			if x.Server == r.Server && !x.Complete {
