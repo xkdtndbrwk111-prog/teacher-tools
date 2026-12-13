@@ -23,3 +23,10 @@ func TestHockeyClassProjectionCandidate(t *testing.T){
  matches[1].Digest=fmt.Sprintf("%064x",1);if _,ok=parseHockeyClassRecord(raw(),id(1),4);ok{t.Fatal("bad nested digest accepted")};matches[1]=oldMatch
  matches[1].RulesBuild=fmt.Sprintf("%064x",2);if _,ok=parseHockeyClassRecord(raw(),id(1),4);ok{t.Fatal("mixed rules build accepted")}
 }
+
+func TestHockeyTimeDrawCandidate(t *testing.T){
+ rows:=[]hockeyResultSeat{{fmt.Sprintf("%048x",10),"A",1,0,"HOJA",2,"draw",0,0},{fmt.Sprintf("%048x",11),"A",2,1,"SUMAKSAE",2,"draw",0,0}}
+ v:=map[string]any{"schema":2,"gameId":"air-hockey","round":1,"mode":"duel","reason":"time","decision":"final","stage":"basic","profile":map[string]int{"w":1440,"h":760},"winnerId":nil,"durationTicks":10800,"bestRally":1,"pauses":0,"rewards":map[string]bool{"hallOfFame":false,"coins":false},"rows":rows}
+ raw,_:=json.Marshal(v);if _,_,ok:=parseHockeyDuel(raw,1);!ok{t.Fatal("canonical draw rejected")}
+ v["winnerId"]=rows[0].ID;raw,_=json.Marshal(v);if _,_,ok:=parseHockeyDuel(raw,1);ok{t.Fatal("invented winner accepted")}
+}

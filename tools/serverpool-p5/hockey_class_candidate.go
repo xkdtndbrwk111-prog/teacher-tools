@@ -82,7 +82,9 @@ func parseHockeyDuel(raw json.RawMessage,slot int)(hockeyDuelOutcome,[]hockeyRes
  case "disconnect-timeout","teacher-stop":
   if v.Decision!="pending"||v.WinnerID!=nil||a.Outcome!="undecided"||b.Outcome!="undecided"{return v,nil,false}
  case "score-5","time","golden-goal":
-  if v.Decision!="final"||v.WinnerID==nil||a.Score==b.Score||v.Reason=="score-5"&&a.Score!=5&&b.Score!=5{return v,nil,false}
+  if v.Decision!="final"{return v,nil,false}
+  if a.Score==b.Score{if v.Reason!="time"||v.WinnerID!=nil||a.Outcome!="draw"||b.Outcome!="draw"{return v,nil,false};return v,seats,true}
+  if v.WinnerID==nil||v.Reason=="score-5"&&a.Score!=5&&b.Score!=5{return v,nil,false}
   if a.Score>b.Score{if *v.WinnerID!=a.ID||a.Outcome!="win"||b.Outcome!="loss"{return v,nil,false}}else if *v.WinnerID!=b.ID||a.Outcome!="loss"||b.Outcome!="win"{return v,nil,false}
  default:return v,nil,false
  };return v,seats,true
