@@ -358,3 +358,55 @@ func TestLiveRateCanBeChangedWithoutReconnect(t *testing.T) {
 		t.Fatal("rate increase did not apply")
 	}
 }
+func TestRevisionNeverRegressesAcrossP5Restarts(t *testing.T) {
+	m,srv,path:=fixtureMain(t);addr:=strings.TrimPrefix(srv.URL,"http://")
+	if e:=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+	if e:=m.reserve(Room{ID:"rev-room",Server:"s1",Game:"g",Seats:4});e!=nil{t.Fatal(e)}
+	if e:=m.start("rev-room");e!=nil{t.Fatal(e)}
+	for seq:=uint64(1);seq<=12;seq++{if e:=m.roster("s1","rev-room",[]string{"p1","p2"},int(seq),seq);e!=nil{t.Fatal(e)}}
+	before:=m.revision
+	restarted,e:=openMain(path,m.cfg);if e!=nil{t.Fatal(e)}
+	if restarted.revision<=before{t.Fatalf("revision regressed: before=%d after=%d high=%d",before,restarted.revision,restarted.data.Revision)}
+	second,e:=openMain(path,m.cfg);if e!=nil{t.Fatal(e)}
+	if second.revision<=restarted.revision{t.Fatalf("second restart did not advance revision: %d <= %d",second.revision,restarted.revision)}
+}
+func TestRosterSequenceFenceSurvivesP5Restart(t *testing.T) {
+	m,srv,path:=fixtureMain(t);addr:=strings.TrimPrefix(srv.URL,"http://")
+	if e:=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+	if e:=m.reserve(Room{ID:"seq-room",Server:"s1",Game:"g",Seats:4});e!=nil{t.Fatal(e)}
+	if e:=m.start("seq-room");e!=nil{t.Fatal(e)}
+	if e:=m.roster("s1","seq-room",[]string{"p1","p2"},7,10);e!=nil{t.Fatal(e)}
+	restarted,e:=openMain(path,m.cfg);if e!=nil{t.Fatal(e)}
+	if restarted.liveLocked("s1"){t.Fatal("restart restored live session")}
+	if e:=restarted.discover("s1",addr);e!=nil{t.Fatal(e)}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},7,9);e==nil{t.Fatal("stale sequence accepted after restart")}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},7,10);e!=nil{t.Fatal("idempotent resync rejected",e)}
+	if got:=restarted.snapshot()["rooms"].([]Room)[0].Score;got==nil||*got!=7{t.Fatal("same-sequence resync did not restore score")}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},8,10);e==nil{t.Fatal("same sequence with changed score accepted")}
+	if e:=restarted.roster("s1","seq-room",[]string{"p1","p2"},8,11);e!=nil{t.Fatal(e)}
+}
+func TestHeartbeatRestoresPersistedEndpointOnlyAfterP2Proof(t *testing.T) {
+	m,srv,path:=fixtureMain(t);addr:=strings.TrimPrefix(srv.URL,"http://")
+	if e:=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+	restarted,e:=openMain(path,m.cfg);if e!=nil{t.Fatal(e)}
+	if restarted.liveLocked("s1"){t.Fatal("persisted endpoint incorrectly restored as live")}
+	restarted.heartbeatOnce()
+	if !restarted.liveLocked("s1"){t.Fatal("heartbeat did not reauthenticate persisted endpoint")}
+	if restarted.sessions["s1"].Endpoint!=addr{t.Fatal("heartbeat changed endpoint")}
+}
+func TestBootChangeQuarantinePersistsAcrossP5Restart(t *testing.T) {
+	key:=bytes.Repeat([]byte{42},32);srv,ident:=fixtureServer(t,key);defer srv.Close()
+	zero:=0;cfg:=Config{AdminToken:strings.Repeat("a",32),AllowLoopback:true,Servers:map[string]Enrollment{"s1":{Secret:base64.StdEncoding.EncodeToString(key),Network:"n1",Capacity:30,Qualified:true,Games:map[string]int{"g":30},ExternalUsed:&zero}}}
+	path:=filepath.Join(t.TempDir(),"state.json");m,e:=openMain(path,cfg);if e!=nil{t.Fatal(e)}
+	addr:=strings.TrimPrefix(srv.URL,"http://")
+	if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+	if e=m.reserve(Room{ID:"q-room",Server:"s1",Game:"g",Seats:4});e!=nil{t.Fatal(e)}
+	if e=m.start("q-room");e!=nil{t.Fatal(e)}
+	ident.Boot="boot2"
+	if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+	if !m.data.Rooms["q-room"].Quarantined||m.eligibleLocked("s1"){t.Fatal("boot change did not quarantine room")}
+	restarted,e:=openMain(path,cfg);if e!=nil{t.Fatal(e)}
+	if !restarted.data.Rooms["q-room"].Quarantined{t.Fatal("quarantine was not durable")}
+	restarted.heartbeatOnce()
+	if restarted.eligibleLocked("s1"){t.Fatal("heartbeat alone released active quarantine")}
+}

@@ -358,7 +358,8 @@ func (m *Main) roster(server,id string,students []string,score int,seq uint64,pr
 	membershipChanged:=!slices.Equal(r.Roster,students);old,has:=m.scores[id];visibleChanged:=membershipChanged||!has||old!=score
 	d:=cloneState(m.data);r=d.Rooms[id];if membershipChanged{r.Roster=append([]string{},students...)}
 	r.ScoreSeq=seq;r.ScoreDigest=digest;d.Rooms[id]=r
-	var e error;if visibleChanged{e=m.commitLocked(d)}else{e=m.persistAuxLocked(d)}
+	var e error
+	if membershipChanged {e=m.commitLocked(d)} else {e=m.persistAuxLocked(d);if e==nil&&visibleChanged{e=m.advanceRevisionLocked()}}
 	if e!=nil{return e};m.scores[id]=score;m.sequences[id]=seq;return nil
 }
 func (m *Main) result(server,id,rid string,p json.RawMessage,proof ...bindingProof) error {

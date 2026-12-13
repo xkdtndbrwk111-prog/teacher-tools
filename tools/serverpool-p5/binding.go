@@ -60,3 +60,11 @@ func validGameResult(room Room,rid string,p json.RawMessage)bool{
  switch result.Reason{case "last-player","last-class","all-eliminated","time-limit":default:return false}
  raw,e:=json.Marshal(r.Result);if e!=nil{return false};sum:=sha256.Sum256(raw);return hex.EncodeToString(sum[:])==r.Digest
 }
+func storedGameDigest(room Room,rid string,p json.RawMessage)(string,bool){
+	if !validGameResult(room,rid,p){return "",false}
+	var envelope struct{RecordJSON string `json:"recordJson"`}
+	if json.Unmarshal(p,&envelope)!=nil{return "",false}
+	var record struct{Digest string `json:"digest"`}
+	if json.Unmarshal([]byte(envelope.RecordJSON),&record)!=nil||!hex64(record.Digest){return "",false}
+	return record.Digest,true
+}
