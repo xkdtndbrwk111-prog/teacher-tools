@@ -98,7 +98,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'field kit package'}
           Copy-Item tools/dual-board-candidate/FIELD_TEST_README.md "$d/field-kit/FIELD_TEST_README.md" -Force
           Copy-Item tools/dual-board-candidate/Run-Isolated-Field.ps1 "$d/field-kit/Run-Isolated-Field.ps1" -Force
-          & (Join-Path $d 'field-kit/Run-Isolated-Field.ps1') -CiSmoke
+          Copy-Item tools/dual-board-candidate/New-SyntheticRoster.ps1 "$d/field-kit/New-SyntheticRoster.ps1" -Force
+          & (Join-Path $d 'field-kit/Run-Isolated-Field.ps1') -CiSmoke -SyntheticRoster
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
       - uses: actions/upload-artifact@v4
         with:
