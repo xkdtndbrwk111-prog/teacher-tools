@@ -185,3 +185,5 @@
 - 지정 Windows 16669351730 및 Android 16669468467 ZIP을 다운로드했고 SHA256이 각각 d8e05e9a3910681a893631117a964856a863d749cc500e928bf2a95a72f64cdd / 38df48f5076c2a776dcd6b43f3b371a9d0a943d9743f5d49b4f23e4ae4ac6fdc와 일치. Android 내부 8개 SHA256 및 Windows inventory 34개 해시 일치. 실제 기기 검증은 미실시.
 - 공식 Android platform-tools ADB 37.0.3 준비. 서버 시작 시 `C:\Users\kkokk\.android` 생성 권한 거부; 해당 폴더는 존재하지 않으며 샌드박스에서 생성 실패. 사용자에게 폴더 생성 요청. USB 장치 식별 및 연결 여부 미확인.
 - 2인 경기, LAN, 재시작 복구, 20/30/60 부하는 모두 NOT RUN. ADB forwarding/reverse, APK 설치, 운영판/사용자 데이터 변경 및 배포 없음. 후속: 폴더 생성 후 ADB 인증과 장치 역할을 확인하고 내부 해시·현장 계획에 따라 진행.
+
+- 후속: 사용자 폴더 준비 후 ADB 서버 시작 성공, USB 장치 3대 발견. 세 장치 모두 `unauthorized`로 모델 및 LAN 확인 불가. 각 기기의 USB 디버깅 승인 대기. 실제 경기·복구·부하는 NOT RUN.
