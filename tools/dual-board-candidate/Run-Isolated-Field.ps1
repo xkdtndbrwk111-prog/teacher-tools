@@ -1,8 +1,9 @@
 # Test-only supervisor, NOT the PowerShell edition of HOJA Board.
 # It never installs, updates, kills an unrelated process, or edits the production profile.
-param([ValidateSet('window','wallpaper')][string]$Mode='window',[switch]$CiSmoke,[string]$CiRealHostInfo)
+param([ValidateSet('window','wallpaper')][string]$Mode='window',[switch]$CiSmoke,[string]$CiRealHostInfo,[switch]$SyntheticRoster)
 if(($CiSmoke -or $CiRealHostInfo) -and $env:GITHUB_ACTIONS -cne 'true'){throw 'CI smoke only'}
 if($CiRealHostInfo -and !$CiSmoke){throw 'real-host test is CI only'}
+if($CiRealHostInfo -and $SyntheticRoster){throw 'Choose either CI roster or field roster'}
 $ErrorActionPreference='Stop'
 $kit=Split-Path -Parent $PSCommandPath
 $base=Join-Path $kit 'payload'
@@ -32,6 +33,13 @@ if($CiRealHostInfo){
   $rows=@(for($i=0;$i -lt 25;$i++){ @{id="fixture-$i";number=(3*($i+1));name=$(if($i%2){'가상학생나'}else{'가상학생가'});gender='none';excluded=$false} })
   [IO.File]::WriteAllText((Join-Path $root 'local/TeacherToolsLocal/seating.json'),(@{classId='class-1';className='시험 1반';roster=$rows}|ConvertTo-Json -Depth 6 -Compress),[Text.UTF8Encoding]::new($false))
  }
+}
+if($SyntheticRoster){
+ # The root was freshly created by this script; never touch an installed profile.
+ . (Join-Path $kit 'New-SyntheticRoster.ps1')
+ $roster=New-HojaFieldRoster
+ [IO.File]::WriteAllText((Join-Path $root 'local/TeacherToolsLocal/seating.json'),($roster|ConvertTo-Json -Depth 6 -Compress),[Text.UTF8Encoding]::new($false))
+ Write-Host 'Synthetic field-class roster: 25 entries; select at most 20. No classroom data.'
 }
 $server=$null;$board=$null
 function Ready($p,$file,[int]$seconds){

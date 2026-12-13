@@ -1,0 +1,15 @@
+name: Field synthetic roster support (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/dual-board-field-roster-20261214']
+permissions:
+  contents: read
+jobs:
+  field-roster:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: ./tools/dual-board-candidate/Test-SyntheticRoster.ps1
