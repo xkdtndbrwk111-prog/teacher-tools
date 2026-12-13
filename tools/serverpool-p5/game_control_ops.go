@@ -14,6 +14,7 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 	digest:=controlDigest(payload)
 	m.mu.Lock()
 	if m.storageFault{m.mu.Unlock();return nil,errors.New("storage fault; restart required")}
+	if (action=="setup"||action=="prepare")&&!m.deviceGroupAvailableLocked(m.data,server){m.mu.Unlock();return nil,errors.New("shared device unavailable before game mutation")}
 	sess,ok:=m.sessions[server];if !ok||!m.liveLocked(server){m.mu.Unlock();return nil,errors.New("game host offline")}
 	var receipt ControlReceipt;found:=false
 	for _,old:=range m.data.ControlReceipts{
