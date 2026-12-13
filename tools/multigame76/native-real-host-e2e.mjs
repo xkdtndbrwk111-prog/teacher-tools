@@ -8,7 +8,7 @@ import {join,resolve} from 'node:path';
 import {randomBytes,createHash,X509Certificate} from 'node:crypto';
 import {createRequire} from 'node:module';
 assert.equal(process.env.GITHUB_ACTIONS,'true');
-const gameId=process.env.HOJA_TEST_GAME||'puzzle-bubble',stairs=gameId==='infinite-stairs',fish=gameId==='fish-bread',dance=gameId==='dance',coop=fish||dance,capacity=Number(process.env.HOJA_TEST_SEATS||25),seats=coop?capacity:2;assert.ok(stairs||coop||gameId==='puzzle-bubble');assert.ok(!coop||seats===2||fish&&seats===4);
+const gameId=process.env.HOJA_TEST_GAME||'puzzle-bubble',stairs=gameId==='infinite-stairs',fish=gameId==='fish-bread',dance=gameId==='dance',coop=fish||dance,capacity=Number(process.env.HOJA_TEST_SEATS||25),seats=coop?capacity:gameId==='puzzle-bubble'&&capacity===20?20:2;assert.ok(stairs||coop||gameId==='puzzle-bubble');assert.ok(!coop||seats===2||fish&&seats===4);
 const reqmod=createRequire(join(resolve(process.env.HOJA_TEST_NODE_MODULES),'package.json'));
 const {WebSocket}=reqmod('ws'),{PNG}=reqmod('pngjs'),jsQR=reqmod('jsqr');
 const ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
@@ -46,11 +46,11 @@ try{
  await local('board/pair/approve',{requestId:pending.requestId,boardId:pending.boardId,classId:'class-1'});await writeFile(info+'.approved','yes');
  const qr=await until(async()=>{const raw=JSON.parse(await readFile(info+'.qr.json','utf8'));if(!raw.startsWith('data:image/png;base64,'))return null;const p=PNG.sync.read(Buffer.from(raw.slice(22),'base64'));return jsQR(new Uint8ClampedArray(p.data),p.width,p.height)?.data},'QR canvas',30000);
  const url=new URL(qr);assert.equal(url.origin,student);assert.match(url.hash,/^#entry=[a-f0-9]{48}$/);const entryToken=url.hash.slice(7);
- for(let n=1;n<=seats;n++)connect(await call(student,'/api/join',{entryToken,number:n,name:'시험'+n}));
+ for(let n=1;n<=seats;n++)connect(await call(student,'/api/join',{entryToken,number:n,name:'T'+String(n).padStart(2,'0')}));
  await until(()=>peers.every(x=>x.view),'student sockets');await until(()=>exists(info+'.playing'),'live board',30000);
  if(coop){await until(()=>peers.every(p=>p.view?.phase==='playing'),'cooperative playing');if(fish){const p=peers[0];p.ws.send(JSON.stringify({type:'input',requestId:1,round:1,seq:0,action:{type:'prep',fill:0}}));await until(()=>p.acks.has(1),'bakery ACK');assert.equal(p.acks.get(1),true);await until(()=>peers.at(-1).view.state.raw.includes(0),'shared dough');}else{const event=peers[0].view.state.event,p=peers[event.owner];await until(()=>p.view.state.time>=event.at-.035,'dance beat');p.ws.send(JSON.stringify({type:'input',requestId:1,round:1,seq:0,action:{type:'tap',event:p.view.state.next}}));await until(()=>p.acks.has(1),'dance ACK');assert.equal(p.acks.get(1),true);}}else for(const p of peers){await until(()=>p.view?.phase==='playing'&&(stairs?p.view?.state?.path:p.view?.field&&!p.view.field.shot),'student playing');const v=p.view,cmd=stairs?{seq:(v.ack??-1)+1,action:{value:v.state.path[0]===v.state.dir?'forward':'turn'}}:{seq:v.field.nextInputSeq,action:'fire',angle:0};p.ws.send(JSON.stringify({type:'input',requestId:1,round:1,...cmd}));await until(()=>p.acks.has(1),'input ACK');assert.equal(p.acks.get(1),true)}
  if(stairs)await until(()=>exists(info+'.floor'),'actual board floor changed');
- await until(()=>exists(info+'.results'),'final UI',coop?170000:90000);
+ await until(()=>exists(info+'.results'),'final UI',coop||seats===20?170000:90000);
  const results=await local('results');assert.equal(results.length,1);assert.equal(results[0].acked,true);
  const record=JSON.parse(results[0].payload.recordJson);assert.deepEqual(record.result.rows.map(p=>p.number).sort((a,b)=>a-b),Array.from({length:seats},(_,i)=>i+1));if(coop){assert.equal(record.result.reason,'cooperative-complete');assert.equal(record.result.gameId,gameId);assert.ok(record.result.metrics);assert.ok(record.result.rows.every(p=>!Object.hasOwn(p,'score')&&!Object.hasOwn(p,'rank')));}if(stairs){assert.equal(record.result.gameId,gameId);assert.equal(record.result.reason,'race-complete');assert.ok(record.result.rows.some(p=>p.score>0));for(const p of record.result.rows)assert.equal(p.rank,1+record.result.rows.filter(q=>q.score>p.score).length)}
  await until(()=>launch.p.exitCode!==null,'packaged launcher exit',30000);assert.equal(launch.p.exitCode,0);

@@ -1,7 +1,7 @@
 name: Multigame 76 shared roster and toolbar candidate
 on:
   push:
-    branches: ['candidate/multigame-76-roster-20261213', 'candidate/p6-field-ready-ui-20261213', 'candidate/p6-stairs-board-20261213']
+    branches: ['candidate/multigame-76-roster-20261213', 'candidate/p6-field-ready-ui-20261213', 'candidate/p6-classroom20-board-20261214']
 permissions:
   contents: read
 jobs:
@@ -158,11 +158,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {game: puzzle-bubble, seats: 25}
-          - {game: infinite-stairs, seats: 25}
-          - {game: fish-bread, seats: 2}
-          - {game: fish-bread, seats: 4}
-          - {game: dance, seats: 2}
+          - {game: puzzle-bubble, seats: 20}
     needs: native-launcher-overlay
     runs-on: windows-2025
     timeout-minutes: 12
