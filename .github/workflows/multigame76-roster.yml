@@ -139,6 +139,8 @@ jobs:
           & (Join-Path $candidate 'native-overlay-smoke.ps1') -Base $base -Overlay $out -FixtureExe $fixtureExe
           python "$candidate/package_native_field.py" $base $out "$d/field-kit"
           if($LASTEXITCODE -ne 0){throw 'field kit package'}
+          & (Join-Path $d 'field-kit/Run-Isolated-Field.ps1') -CiSmoke
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
       - uses: actions/upload-artifact@v4
         with:
           name: hoja76-full-isolated-field-kit-NOT-RELEASE

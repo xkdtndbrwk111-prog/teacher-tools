@@ -1,6 +1,7 @@
 # Test-only supervisor, NOT the PowerShell edition of HOJA Board.
 # It never installs, updates, kills an unrelated process, or edits the production profile.
-param([ValidateSet('window','wallpaper')][string]$Mode='window')
+param([ValidateSet('window','wallpaper')][string]$Mode='window',[switch]$CiSmoke)
+if($CiSmoke -and $env:GITHUB_ACTIONS -cne 'true'){throw 'CI smoke only'}
 $ErrorActionPreference='Stop'
 $kit=Split-Path -Parent $PSCommandPath
 $base=Join-Path $kit 'payload'
@@ -18,7 +19,7 @@ if($actual.Count -ne $seen.Count){throw 'Payload inventory count mismatch'}
 foreach($file in $actual){$rel=$file.FullName.Substring($base.Length+1).Replace('\','/');if(!$seen.ContainsKey($rel)){throw 'Unexpected payload file'}}
 if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'Port 17439 is occupied. Close the current HOJA Board normally; no process was stopped.'}
 $root=Join-Path ([IO.Path]::GetTempPath()) ('hoja-webview-lab-'+[Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -LiteralPath $root|Out-Null
+New-Item -ItemType Directory -Path $root|Out-Null
 Copy-Item -LiteralPath (Join-Path $base 'bin'),(Join-Path $base 'local') -Destination $root -Recurse
 foreach($name in @('field-pilot.flag','field-online.flag','coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag','multigame-candidate.flag')){[IO.File]::WriteAllText((Join-Path $root $name),'isolated-field-test')}
 $oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT
@@ -43,10 +44,11 @@ try{
  $ready=(Get-Content -LiteralPath (Join-Path $root 'native-launch.ready') -Raw).Trim().Split(' ')
  if($ready.Count -ne 3 -or $ready[0] -ne $Mode -or $ready[1] -ne "$($board.Id)"){throw 'Board ownership verification failed'}
  Write-Host 'Native board ready. Close it through the tray to end the test.'
+ if($CiSmoke){[IO.File]::WriteAllText((Join-Path $root 'native-launch.stop'),'stop')}
  while(!$board.WaitForExit(250)){if($server.HasExited){throw 'Owned local server exited'}}
  if($board.ExitCode -ne 0){throw ('Board exit '+$board.ExitCode)}
 }finally{
  StopOwned $board 'native-launch.stop';StopOwned $server 'native-read-server.stop'
  $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot
- Write-Host "Test root retained for evidence only: $root"
+ if($CiSmoke){Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}else{Write-Host "Test root retained for evidence only: $root"}
 }
