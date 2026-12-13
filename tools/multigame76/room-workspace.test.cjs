@@ -5,6 +5,14 @@ const W=require("./room-workspace.js");
 const c={scope:"private",mode:"individual",game:"puzzle-bubble",format:"normal",rounds:1,durationSec:90,expected:null};
 for(const bad of [{...c,scope:"public"},{...c,mode:"class"},{...c,mode:"team",format:"battle-royale"},{...c,rounds:3},{...c,expected:1}])assert.throws(()=>W.validate(bad));
 assert.deepEqual(W.teamCounts(21),[11,10,1]);
+const live={id:"room-x",round:1,phase:"playing",revision:8};
+assert.equal(W.acceptSnapshot(live,{id:"room-x",round:1,phase:"waiting",revision:9}),live,"same-round phase regression must be ignored");
+assert.equal(W.acceptSnapshot(live,{id:"room-x",round:1,phase:"playing",revision:7}),live,"older revision must be ignored");
+assert.equal(W.acceptSnapshot(live,{id:"room-x",round:2,phase:"waiting",revision:9}).round,2,"new round may reset phase");
+assert.equal(W.acceptSnapshot(live,null),null,"authoritative absence clears the room");
+assert.equal(W.actionAvailable({canClose:true},"close"),true);
+assert.equal(W.actionAvailable({canEnd:false},"end"),false);
+assert.equal(W.actionAvailable({},"rematch"),false);
 for(let n=2;n<=149;n++){const [a,b,bot]=W.teamCounts(n);assert.equal(a,b+bot);assert.equal(a+b,n);}
 const t=W.demoTransport(),[a,b]=t.boards;
 assert.equal(t.supports({...c,format:"tournament"}),false);
