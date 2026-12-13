@@ -49,8 +49,12 @@
 
 ## 퍼즐버블 학생 실제 화면 개선 (2026-12-13)
 - GPT 격리 게임 후보 [candidate/bubble-team-76-20261213](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/candidate/bubble-team-76-20261213) baseline d936b27, CI 49072261232 SUCCESS (학생 실제 결과 패널 포함).
-- [5fe6fd8](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/5fe6fd8acc337e7b8b2ed2dcba450f0a29f8860d): 개인전 한 학급 HUD 양쪽 분할, 25명 13/12, 동일 학생 중복 없음·탈락 후 배치 고정. 팀/학급 그룹 배치 유지. 기존 버블/돌 스프라이트에 논리 폭/높이 및 수량 기반 아이콘 크기, ready 노란 표시, 자기 금색 테두리, 종료 시 빔/큐 정리. [CI 49080355453](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49080355453) Node 전체 회귀 및 syntax PASS 확인, 브라우저/나머지 jobs 진행 중.
-- [69a59da](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/69a59da10e25e218947efb03348e1d861ba08efb): queue box-sizing 보완, 실제 Chromium 후보 25명/합성 대기열 가로·강제 회전 화면 캡처를 CI artifact bubble-actual-screen-review로 저장하도록 추가. 최신 CI 및 캡처 미확인. 물리/밸런스/서버 API/Codex 브랜치/운영판 미변경. 다음: 화면 캡처 실측, HUD/공격 도착 연출 검토, 실제 서버폰 통합.
+- [5fe6fd8](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/5fe6fd8acc337e7b8b2ed2dcba450f0a29f8860d): 개인전 한 학급 HUD 양쪽 분할, 25명 13/12, 동일 학생 중복 없음·탈락 후 배치 고정. 팀/학급 그룹 배치 유지. 기존 버블/돌 스프라이트에 논리 폭/높이 및 수량 기반 아이콘 크기, ready 노란 표시, 자기 금색 테두리, 종료 시 빔/큐 정리. [CI 49080355453](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49080355453) 7/7 SUCCESS, Node 전체 회귀·실제 Chromium 시험 통과.
+- [69a59da](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/69a59da10e25e218947efb03348e1d861ba08efb): queue box-sizing 보완, 실제 Chromium 후보 25명/합성 대기열 가로·강제 회전 화면 캡처를 CI artifact bubble-actual-screen-review로 저장하도록 추가. [CI 49080429364](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49080429364) 7/7 SUCCESS, [캡처 artifact 16661173972](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49080429364/artifacts/16661173972) 생성 확인. 시각 실측은 미완료. 물리/밸런스/서버 API/Codex 브랜치/운영판 미변경. 다음: 화면 캡처 실측, HUD/공격 도착 연출 검토, 실제 서버폰 통합.
+
+## 퍼즐버블 공격 도착 연출 후속 (2026-12-13)
+- GPT 게임 후보 [5b566ef](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/5b566ef029d260ca5a4861a8edda4626e2f59a18): 실제 pending ID에 맞춰 투명한 대기 슬롯을 먼저 확보, 해당 버블 중심에 빔 도착, 580ms에 표시. 먼저 방어되어 사라진 미도착 공격의 제거 연출 생략, geometry 변경 시 표시 지연 해제. 곡선 레이저 흰 중심광/색상 외곽/충돌 입자 추가. 기존 판정/시간/오디오/서버 프로토콜 유지. 첫 12줄 시각 표시 한도 유지.
+- 실제 후보 Chromium에 합성 attack event의 slot 숨김→도착 표시 회귀 추가, slot ID/geometry 단위 시험 추가. [CI 49081176030](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49081176030) 기록 시 진행 중. 정식 운영/서버폰/Codex 브랜치 미변경. 실제 가로형 고정 정책은 AGENTS.md 468294a. 다음: 실제 화면 시각 검토 및 방어/발사대 디자인 보완, 동작 HTML 검토판 확보.
 
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
