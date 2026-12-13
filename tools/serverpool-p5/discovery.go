@@ -60,8 +60,10 @@ func (m *Main) discover(id, addr string) error {
 	}
 	ip := net.ParseIP(host)
 	port, e := strconv.Atoi(portS)
-	if e != nil || ip == nil || ip.To4() == nil || port < 1 || port > 65535 || (!ip.IsPrivate() && !(m.cfg.AllowLoopback && ip.IsLoopback())) {
-		return errors.New("endpoint not allowed")
+	if e != nil || ip == nil || ip.To4() == nil || port < 1 || port > 65535 || (!ip.IsPrivate() && !(m.cfg.AllowLoopback && ip.IsLoopback())) { return errors.New("endpoint not allowed") }
+	if c.ControlEndpoint!="" {
+		ch,cp,ce:=net.SplitHostPort(c.ControlEndpoint);cn,cne:=strconv.Atoi(cp)
+		if ce!=nil||ch!=host||cne!=nil||cn<1024||cn>65535||cn==port||!ip.IsPrivate(){return errors.New("control endpoint mismatch")}
 	}
 	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect denied") }, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 2 * time.Second}).DialContext, DisableKeepAlives: true}}
 	base := (&url.URL{Scheme: "http", Host: addr}).String()

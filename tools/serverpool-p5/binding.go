@@ -52,7 +52,7 @@ func(m *Main) bindGame(id,server,boot,session,digest string)error{
 func validGameResult(room Room,rid string,p json.RawMessage)bool{
  if room.Binding==nil||!hex48(room.Binding.GameSessionID){return false}
  var envelope struct{Schema int `json:"schema"`; Reservation string `json:"reservationId"`; RecordJSON string `json:"recordJson"`}
- if json.Unmarshal(p,&envelope)!=nil||envelope.Schema!=1||envelope.Reservation!=room.ID||len(envelope.RecordJSON)>50000{return false}
+ if json.Unmarshal(p,&envelope)!=nil||envelope.Schema!=1||envelope.Reservation!=room.ID||len(envelope.RecordJSON)>100000{return false}
  var r struct{Schema int `json:"schema"`; ID string `json:"resultId"`; Session string `json:"sessionId"`; Game string `json:"gameId"`; Round int `json:"round"`; Rules string `json:"rulesBuild"`; Digest string `json:"digest"`; Result json.RawMessage `json:"result"`}
  if json.Unmarshal([]byte(envelope.RecordJSON),&r)!=nil||r.Schema!=1||r.ID!=rid||r.Session!=room.Binding.GameSessionID||r.Game!=boundGame||r.Round!=1||r.ID!=r.Session+"-1"||!hex64(r.Rules)||!hex64(r.Digest){return false}
  var result struct{Round int `json:"round"`;Reason string `json:"reason"`;Rows []json.RawMessage `json:"rows"`}
