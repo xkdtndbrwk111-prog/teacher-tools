@@ -8,6 +8,7 @@ import {join,resolve} from 'node:path';
 import {randomBytes,createHash,X509Certificate} from 'node:crypto';
 import {createRequire} from 'node:module';
 assert.equal(process.env.GITHUB_ACTIONS,'true');
+const gameId=process.env.HOJA_TEST_GAME||'puzzle-bubble',stairs=gameId==='infinite-stairs';assert.ok(stairs||gameId==='puzzle-bubble');
 const reqmod=createRequire(join(resolve(process.env.HOJA_TEST_NODE_MODULES),'package.json'));
 const {WebSocket}=reqmod('ws'),{PNG}=reqmod('pngjs'),jsQR=reqmod('jsqr');
 const ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
@@ -34,11 +35,11 @@ function connect(cred){const p={view:null,acks:new Map(),ws:new WebSocket(studen
 try{
  execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=isolated-ci','-addext','subjectAltName=IP:'+ip,'-keyout',key,'-out',cert],{stdio:'ignore'});
  const pin=createHash('sha256').update(new X509Certificate(await readFile(cert)).raw).digest('hex');
- for(const [name,v] of Object.entries({'pool.json':{id:'game-1',network:'ci',secret},'control.json':{bind:controlEP,cert,key,controlSecret,receiptDir:at('receipts')},'main.json':{adminToken:admin,servers:{'game-1':{secret,network:'ci',capacity:25,qualified:true,games:{'puzzle-bubble':25},externalUsed:0,controlEndpoint:controlEP,controlSecret,controlPin:pin}}},'board.json':{bind:boardEP,cert,key}}))await writeFile(at(name),JSON.stringify(v),{mode:0o600});
- const game=run(process.env.HOJA_GAME,['serve'],{HOJA_STUDENT_BIND:studentEP,HOJA_POOL_CONFIG:at('pool.json'),HOJA_CONTROL_CONFIG:at('control.json'),HOJA_RESULT_DIR:at('results'),HOJA_HOST_SEATS:'25'});await game.ready('GO_HOST_READY ');
+ for(const [name,v] of Object.entries({'pool.json':{id:'game-1',network:'ci',secret},'control.json':{bind:controlEP,cert,key,controlSecret,receiptDir:at('receipts')},'main.json':{adminToken:admin,servers:{'game-1':{secret,network:'ci',capacity:25,qualified:true,games:{[gameId]:25},externalUsed:0,controlEndpoint:controlEP,controlSecret,controlPin:pin}}},'board.json':{bind:boardEP,cert,key}}))await writeFile(at(name),JSON.stringify(v),{mode:0o600});
+ const game=run(process.env.HOJA_GAME,['serve'],{HOJA_STUDENT_BIND:studentEP,HOJA_POOL_CONFIG:at('pool.json'),HOJA_CONTROL_CONFIG:at('control.json'),HOJA_RESULT_DIR:at('results'),HOJA_HOST_SEATS:'25',HOJA_HOST_GAME:gameId,HOJA_EXTRA_POOL_CANDIDATE:stairs?'1':''});await game.ready('GO_HOST_READY ');
  const p5=run(process.env.HOJA_P5,['-mode','main','-listen','127.0.0.1:28780','-config',at('main.json'),'-state',at('main-state.json'),'-board-config',at('board.json')]);await p5.ready('P5_READY ');
  await local('discover',{id:'game-1',endpoint:studentEP});const code=await local('board/pair/open',{classId:'class-1',classLabel:'시험 1반'});
- await writeFile(info,JSON.stringify({endpoint:boardEP,pin,code:code.code}),{mode:0o600});
+ await writeFile(info,JSON.stringify({endpoint:boardEP,pin,code:code.code,game:gameId}),{mode:0o600});
  const launch=run('pwsh',['-NoProfile','-File',join(resolve(process.env.HOJA_FIELD_KIT),'Run-Isolated-Field.ps1'),'-CiSmoke','-CiRealHostInfo',info],{},true);
  await until(()=>exists(info+'.approval-request'),'native pair request',60000);
  const pending=await local('board/pair/pending',{});assert.equal(pending.classId,'class-1');assert.equal(pending.approved,false);
@@ -47,10 +48,11 @@ try{
  const url=new URL(qr);assert.equal(url.origin,student);assert.match(url.hash,/^#entry=[a-f0-9]{48}$/);const entryToken=url.hash.slice(7);
  for(let n=1;n<=2;n++)connect(await call(student,'/api/join',{entryToken,number:n,name:'시험'+n}));
  await until(()=>peers.every(x=>x.view),'student sockets');await until(()=>exists(info+'.playing'),'live board',30000);
- for(const p of peers){await until(()=>p.view?.phase==='playing'&&p.view?.field&&!p.view.field.shot,'student playing');p.ws.send(JSON.stringify({type:'input',requestId:1,round:1,seq:p.view.field.nextInputSeq,action:'fire',angle:0}));await until(()=>p.acks.has(1),'fire ACK');assert.equal(p.acks.get(1),true)}
+ for(const p of peers){await until(()=>p.view?.phase==='playing'&&(stairs?p.view?.state?.path:p.view?.field&&!p.view.field.shot),'student playing');const v=p.view,cmd=stairs?{seq:(v.ack??-1)+1,action:{value:v.state.path[0]===v.state.dir?'forward':'turn'}}:{seq:v.field.nextInputSeq,action:'fire',angle:0};p.ws.send(JSON.stringify({type:'input',requestId:1,round:1,...cmd}));await until(()=>p.acks.has(1),'input ACK');assert.equal(p.acks.get(1),true)}
+ if(stairs)await until(()=>exists(info+'.floor'),'actual board floor changed');
  await until(()=>exists(info+'.results'),'final UI',90000);
  const results=await local('results');assert.equal(results.length,1);assert.equal(results[0].acked,true);
- const record=JSON.parse(results[0].payload.recordJson);assert.deepEqual(record.result.rows.map(p=>p.number).sort((a,b)=>a-b),[1,2]);
+ const record=JSON.parse(results[0].payload.recordJson);assert.deepEqual(record.result.rows.map(p=>p.number).sort((a,b)=>a-b),[1,2]);if(stairs){assert.equal(record.result.gameId,gameId);assert.equal(record.result.reason,'race-complete');assert.ok(record.result.rows.some(p=>p.score>0));for(const p of record.result.rows)assert.equal(p.rank,1+record.result.rows.filter(q=>q.score>p.score).length)}
  await until(()=>launch.p.exitCode!==null,'packaged launcher exit',30000);assert.equal(launch.p.exitCode,0);
- console.log('REAL_HOST_WINDOWS_E2E_PASS real dashboard buttons, QR-decoded students, actual P5 + game, input ACK, stored final and clean exit');
+ console.log('REAL_HOST_WINDOWS_E2E_PASS '+gameId+' real dashboard buttons, QR-decoded students, actual P5 + game, input ACK, stored final and clean exit');
 }finally{for(const p of peers)p.ws.terminate();for(const p of children.reverse())if(p.exitCode===null&&p.signalCode===null){try{p.kill();await Promise.race([new Promise(r=>p.once('exit',r)),sleep(4000)])}catch{}}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})}
