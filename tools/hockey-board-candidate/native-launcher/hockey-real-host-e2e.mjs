@@ -35,7 +35,7 @@ function run(file,args,env={},visible=false){
 async function kill(h){const p=h.p;if(p.exitCode===null&&p.signalCode===null){const done=new Promise(r=>p.once('exit',r));p.kill();await Promise.race([done,sleep(5000)])}}
 async function call(base,path,body,token){const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(6000),redirect:'error'});if(r.status!==200)throw Error('HTTP '+r.status+' '+path);return r.json()}
 const local=(path,body)=>call(adminEP,'/v1/'+path,body,admin);
-function connect(cred){const p={cred,view:null,acks:new Map(),states:0,closed:false,ws:new WebSocket(student.replace('http:','ws:')+'/match',{origin:student})};peers.push(p);p.ws.on('open',()=>p.ws.send(JSON.stringify({type:'hello',version:1,sessionId:cred.sessionId,playerToken:cred.playerToken})));p.ws.on('error',()=>{p.closed=true});p.ws.on('close',()=>{p.closed=true});p.ws.on('message',b=>{const m=JSON.parse(b);if(m.view)p.view=m.view;if(m.type==='state')p.states++;if(m.type==='ack')p.acks.set(m.requestId,m.accepted)});return p}
+function connect(cred){const p={cred,view:null,acks:new Map(),states:0,closed:false,ws:new WebSocket(student.replace('http:','ws:')+'/match',{origin:student})};peers.push(p);p.ws.on('open',()=>p.ws.send(JSON.stringify({type:'hello',version:1,sessionId:cred.sessionId,playerToken:cred.playerToken})));p.ws.on('error',()=>{p.closed=true});p.ws.on('close',(c,r)=>{p.closed=true;if(!p.expectedClose)log('socket closed seat '+(peers.indexOf(p)+1)+' code '+c+' '+String(r).slice(0,80)+' phase '+(p.view?.phase??'-'));});p.ws.on('message',b=>{const m=JSON.parse(b);if(m.type==='error'||m.type==='reject')log('server '+m.type+' seat '+(peers.indexOf(p)+1)+' '+JSON.stringify(m).slice(0,160));if(m.view)p.view=m.view;if(m.type==='state')p.states++;if(m.type==='ack')p.acks.set(m.requestId,m.accepted)});return p}
 let p5,launch;
 const startP5=async()=>{p5=run(process.env.HOJA_P5,['-mode','main','-listen','127.0.0.1:28780','-config',at('main.json'),'-state',at('main-state.json'),'-board-config',at('board.json')]);await p5.ready('P5_READY ')};
 try{
@@ -65,7 +65,7 @@ try{
  for(let i=0;i<seats;i++)peers[i].ws.send(JSON.stringify({type:'input',requestId:11,round:1,input:{seq:0,s:[[performance.now(),i%2?1200:200,200+i*10]]}}));
  await until(()=>peers.every(x=>x.acks.get(11)===true),'input ACK');
  // 7a. one student drops and rejoins with the same credentials
- const drop=peers[seats-1];drop.ws.terminate();await mark('disconnected');
+ const drop=peers[seats-1];drop.expectedClose=true;drop.ws.terminate();await mark('disconnected');
  await step('paused-seen','paused duel on board',30000);
  const back=connect(drop.cred);await until(()=>back.view&&!back.closed,'rejoin socket');await mark('reconnected');
  await step('resumed','duel resumed on board',40000);
