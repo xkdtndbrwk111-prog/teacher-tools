@@ -1,11 +1,15 @@
 // Private child-process pipe endpoint. No LAN or localhost listening socket.
 package main
-import("flag";"fmt";"os";"path/filepath";"hoja-p5-main/internal/nativeboard")
-func run()error{
- profile:=flag.String("profile","","trusted native profile directory");flag.Parse()
- if *profile==""||!filepath.IsAbs(*profile)||flag.NArg()!=0{return fmt.Errorf("native profile required")}
- release,e:=nativeboard.LockProfile(*profile);if e!=nil{return e};defer release()
- b,e:=nativeboard.OpenBroker(*profile);if e!=nil{return e};defer b.Close()
- return b.Serve(os.Stdin,os.Stdout)
+import("flag";"fmt";"io";"os";"path/filepath";"hoja-p5-main/internal/nativeboard")
+// Fixed diagnostic stage names only. Never print paths, command lines,
+// credentials, input frames, or upstream errors.
+func run(args []string)string{
+ fs:=flag.NewFlagSet("boardnative",flag.ContinueOnError);fs.SetOutput(io.Discard)
+ profile:=fs.String("profile","","trusted native profile directory")
+ if fs.Parse(args)!=nil||*profile==""||!filepath.IsAbs(*profile)||fs.NArg()!=0{return "PROFILE_ARGUMENT"}
+ release,e:=nativeboard.LockProfile(*profile);if e!=nil{return "PROFILE_LOCK"};defer release()
+ b,e:=nativeboard.OpenBroker(*profile);if e!=nil{return "PROFILE_OPEN"};defer b.Close()
+ if b.Serve(os.Stdin,os.Stdout)!=nil{return "PIPE_FRAME"}
+ return ""
 }
-func main(){if run()!=nil{fmt.Fprintln(os.Stderr,"NATIVE_BOARD_UNAVAILABLE");os.Exit(1)}}
+func main(){if stage:=run(os.Args[1:]);stage!=""{fmt.Fprintln(os.Stderr,"NATIVE_BOARD_UNAVAILABLE "+stage);os.Exit(1)}}
