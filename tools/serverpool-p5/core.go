@@ -5,6 +5,8 @@ import (
 	"net"
 	"strconv"
 	"crypto/sha256"
+	"crypto/hmac"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,7 +27,10 @@ type Enrollment struct {
 	Capacity     int            `json:"capacity"`
 	Qualified    bool           `json:"qualified"`
 	Games        map[string]int `json:"games"`
-	ExternalUsed *int           `json:"externalUsed"`
+	ExternalUsed *int `json:"externalUsed"`
+	ControlEndpoint string `json:"controlEndpoint,omitempty"`
+	ControlSecret string `json:"controlSecret,omitempty"`
+	ControlPin string `json:"controlPin,omitempty"`
 }
 type Config struct {
 	AdminToken    string                `json:"adminToken"`
@@ -85,9 +90,11 @@ type persisted struct {
 	Rooms map[string]Room `json:"rooms"`
 	Results map[string]Result `json:"results"`
 	ServerStates map[string]ServerState `json:"serverStates,omitempty"`
+	ControlReceipts map[string]ControlReceipt `json:"controlReceipts,omitempty"`
 }
 type Main struct {
 	mu sync.RWMutex
+	controlMu sync.Mutex
 	cfg Config
 	path string
 	data persisted
@@ -107,11 +114,18 @@ const revisionBlockSize uint64 = 1024
 
 func openMain(path string, c Config) (*Main, error) {
 	if len(c.AdminToken)<32 || len(c.Servers)==0 { return nil,errors.New("invalid config") }
-	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{}}}
+	for _,en:=range c.Servers {
+		has:=en.ControlEndpoint!=""||en.ControlSecret!=""||en.ControlPin!=""
+		if !has {continue}
+		p2,e1:=base64.StdEncoding.DecodeString(en.Secret);control,e2:=base64.StdEncoding.DecodeString(en.ControlSecret);pin,e3:=hex.DecodeString(en.ControlPin)
+		if !validControlEndpoint(en.ControlEndpoint)||e1!=nil||len(p2)!=32||e2!=nil||len(control)!=32||hmac.Equal(p2,control)||e3!=nil||len(pin)!=32{return nil,errors.New("invalid game control enrollment")}
+	}
+	m:=&Main{cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{}}}
 	b,e:=os.ReadFile(path)
 	if e==nil {
 		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }
 		if m.data.ServerStates==nil { m.data.ServerStates=map[string]ServerState{} }
+		if m.data.ControlReceipts==nil {m.data.ControlReceipts=map[string]ControlReceipt{}}
 		for id,r:=range m.data.Rooms {
 			if id!=r.ID||!validID(id)||!validID(r.Server)||!validID(r.ServerBoot)||!validID(r.ServerEpoch)||!validID(r.Game)||r.Seats<1||len(r.Roster)>r.Seats||(r.ScoreSeq==0&&r.ScoreDigest!="")||(r.ScoreSeq>0&&!hex64(r.ScoreDigest)){return nil,errors.New("invalid stored room")}
 		}
@@ -187,6 +201,7 @@ func cloneState(d persisted) persisted {
 	if copy.Rooms==nil{copy.Rooms=map[string]Room{}}
 	if copy.Results==nil{copy.Results=map[string]Result{}}
 	if copy.ServerStates==nil{copy.ServerStates=map[string]ServerState{}}
+	if copy.ControlReceipts==nil{copy.ControlReceipts=map[string]ControlReceipt{}}
 	return copy
 }
 func (m *Main) change(f func(*persisted) (bool,error)) error {
