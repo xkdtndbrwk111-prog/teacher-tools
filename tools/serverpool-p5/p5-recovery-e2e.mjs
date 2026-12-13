@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {randomBytes,createHash,createHmac,X509Certificate} from 'node:crypto';
 import {createRequire} from 'node:module';
 import https from 'node:https';
+import {checkServerIdentity} from 'node:tls';
 const {WebSocket}=createRequire(import.meta.url)(process.env.HOJA_TEST_WS);
 const ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
 assert.ok(ip,'private IPv4 required');
@@ -29,7 +30,7 @@ async function req(base,path,t,body){const r=await fetch(base+path,{method:body=
 const p5=(path,body)=>req('http://'+mainEP,'/v1/'+path,admin,body);
 async function must(fn){const r=await fn();assert.equal(r.status,200,JSON.stringify(r.data));return r.data}
 const snapshot=()=>must(()=>p5('snapshot'));
-async function board(path,body,auth=true){const raw=body===undefined?'':JSON.stringify(body);return new Promise((resolve,reject)=>{const q=https.request('https://'+boardEP+'/board/v1/'+path,{method:body===undefined?'GET':'POST',ca,checkServerIdentity:(host,c)=>{if(createHash('sha256').update(c.raw).digest('hex')!==pin)return Error('pin mismatch');return undefined},headers:{...(auth?{Authorization:'Bearer '+boardToken,'X-Hoja-Board-ID':boardID}:{}),...(raw?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(raw)}:{})},timeout:8000},r=>{let buf='';r.on('data',d=>buf+=d);r.on('end',()=>{let data;try{data=JSON.parse(buf)}catch{}resolve({status:r.statusCode,data})})});q.on('error',reject);q.on('timeout',()=>q.destroy(Error('timeout')));q.end(raw)})}
+async function board(path,body,auth=true){const raw=body===undefined?'':JSON.stringify(body);return new Promise((resolve,reject)=>{const q=https.request('https://'+boardEP+'/board/v1/'+path,{method:body===undefined?'GET':'POST',ca,checkServerIdentity:(host,c)=>{if(createHash('sha256').update(c.raw).digest('hex')!==pin)return Error('pin mismatch');return checkServerIdentity(host,c)},headers:{...(auth?{Authorization:'Bearer '+boardToken,'X-Hoja-Board-ID':boardID}:{}),...(raw?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(raw)}:{})},timeout:8000},r=>{let buf='';r.on('data',d=>buf+=d);r.on('end',()=>{let data;try{data=JSON.parse(buf)}catch{}resolve({status:r.statusCode,data})})});q.on('error',reject);q.on('timeout',()=>q.destroy(Error('timeout')));q.end(raw)})}
 const gameOp=(op,payload)=>must(()=>p5('game/'+op,{id,...(payload?{payload}:{})}));
 let main,game;
 async function startGame(){game=await launch(process.env.HOJA_GAME,['serve'],{HOJA_STUDENT_BIND:studentEP,HOJA_POOL_CONFIG:pool,HOJA_CONTROL_CONFIG:control,HOJA_RESULT_DIR:resultDir,HOJA_HOST_SEATS:'2'},'GO_HOST_READY');return until(async()=>{const r=await req(student,'/pool/v1/hello');return r.status===200&&r.data?.boot?r.data.boot:null})}
