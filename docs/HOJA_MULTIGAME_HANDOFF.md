@@ -41,6 +41,12 @@
 - [시험 c20c82e](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/candidate/bubble-team-76-20261213/multiplayer/suite/bubble-render-beam.test.mjs) 저장 소스 기반 53 assertion / 4그룹 PASS(ESM 테스트용 연결 및 JSON structuredClone 대체), DPR/cleanup, 가속·회전 좌표, origin 프라이버시와 지원 pulse, HUD 배치. [최신 CI 49071434631](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49071434631) 확인 당시 queued. 실제 브라우저 시각/음향 및 Go/Android 시험, 큐/지원 연출 동기·부하 확인 미완료. 기존 방어 비율 유지, 지원 행동마다 실제 대기 공격 제거가 발생하는 것은 아님.
 - 다음: Go host/메인 서버 계약 team capability, 팀별 scoreboard/result 및 board 연결, 학생 이름/명부와 결과 화면, 실제 브라우저 확인. 운영판·P6-C branch 미변경.
 
+## P6-C 보드 복구 후보 최신 (2026-12-13)
+- GPT 후보 [candidate/p6-field-ready-ui-20261213](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/p6-field-ready-ui-20261213): boot-scoped full-state 복구 및 미확정 명령 차단 baseline bb61e76, [CI 49078913801](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49078913801) SUCCESS. 운영 manifest 1.66.75, 퍼즐버블 비활성 확인.
+- 후속 [1f44f13](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1f44f13552dea7b5f29bdd82babaf8c8d73cc843): 경기창 닫기/기존 게임 선택 이동 시 QR 폐기, 다시 열 때 fresh current 확인 전 점수·조작 숨김, 이전 창에서 시작된 read/QR 응답 폐기, 이미 보낸 명령은 취소/재전송하지 않음. 중복 subscribe 제거. room-workspace.js/mount/test 및 계약 수정. 회귀 시험 3종 추가, [CI 49079913641](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49079913641) 기록 시 진행 중. HTML 후보이며 실제 native bridge/API/실기기 미검증.
+- Codex 게임 호스트 후보 최신 조회 d917fcd: TLS 제어 listener/durable receipt 및 예약/TLS/대용량 결과 테스트 커밋 확인, CI 49079724952 진행 중. 실제 서버폰 설치 및 경기 완주 확인되지 않음. Codex 브랜치와 운영판 미변경.
+- 다음: Codex P5/Windows bridge 실제 API 및 페어링·capability 정본 확인 후 UI transport 연결, 첫 전용방 퍼즐버블 Pixel+iPad 실기기 경기 및 전광판/결과 복구 검증. 정상 Supabase 0건, ADB forward 0건, 운영판 유지.
+
 ## 다음 우선순위
 1. 공개방/전용방과 경기 모드를 분리하는 공통 방 관리, 호자보드 알림·목록·학급별 QR 및 권한을 실제 서버폰/메인 서버 구조와 대조한다. 먼저 HTML 검토와 상태/권한 시험.
 2. 학급별 실제 명부 설치·인증·재접속, 이름 입력/변경 제한을 호자보드와 서버에 연결한다. 학생 이름 노출 범위와 개인정보 경계를 확인한다.
