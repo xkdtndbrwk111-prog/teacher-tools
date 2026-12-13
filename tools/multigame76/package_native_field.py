@@ -19,7 +19,7 @@ files=[]
 for p in sorted(payload.rglob("*")):
     if p.is_file():
         raw=p.read_bytes();files.append(dict(path=p.relative_to(payload).as_posix(),bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest()))
-assert len(files)==34 and not (payload/"Setup.exe").exists()
+assert len(files)==33 and not (payload/"Setup.exe").exists()
 manifest=dict(kind="isolated-field-test-NOT-RELEASE",publishReady=False,baseVersion=meta["baseVersion"],brokerCommit=meta["brokerCommit"],launcherBlob=meta["launcherBlob"],files=files)
 (out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
 root=Path(__file__).parent

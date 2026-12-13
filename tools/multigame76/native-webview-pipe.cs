@@ -26,7 +26,11 @@ internal sealed class HojaNativePipe : IDisposable {
  static bool Allowed(string op,Dictionary<string,object> a){
   switch(op){
    case "identity":case "current":case "retry":case "recover":return Keys(a);
+#if NATIVE_EMBEDDED_BROKER
+   case "open":return Keys(a,"seats","durationMs")&&Int(a["seats"],2,20)&&Int(a["durationMs"],10000,300000);
+#else
    case "open":return (Keys(a,"seats","durationMs")&&Int(a["seats"],2,150)&&Int(a["durationMs"],10000,300000))||(Keys(a,"game","seats","durationMs")&&((Object.Equals(a["game"],"infinite-stairs")&&Int(a["seats"],2,30)&&Int(a["durationMs"],40000,40000))||(Object.Equals(a["game"],"fish-bread")&&(Int(a["seats"],2,2)||Int(a["seats"],4,4))&&Int(a["durationMs"],120000,120000))||(Object.Equals(a["game"],"dance")&&Int(a["seats"],2,2)&&Int(a["durationMs"],63000,63000))));
+#endif
    case "setup":case "ready":case "start":return Keys(a,"roomId")&&Hex(a["roomId"],48);
    case "invitation":return Keys(a,"roomId","p5Boot")&&Hex(a["roomId"],48)&&Hex(a["p5Boot"],48);
    default:return false;
@@ -34,7 +38,11 @@ internal sealed class HojaNativePipe : IDisposable {
  }
  void Start(){
   if(child!=null&&!child.HasExited)return;
-  Stop();var pi=new ProcessStartInfo{FileName=exe,Arguments="--profile \""+profile+"\"",UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=new UTF8Encoding(false,true),StandardErrorEncoding=new UTF8Encoding(false,true)};
+  Stop();
+#if NATIVE_EMBEDDED_BROKER
+  HojaEmbeddedBroker.Verify(exe);
+#endif
+  var pi=new ProcessStartInfo{FileName=exe,Arguments="--profile \""+profile+"\"",UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=new UTF8Encoding(false,true),StandardErrorEncoding=new UTF8Encoding(false,true)};
   child=Process.Start(pi);if(child==null)throw new InvalidOperationException("native unavailable");
   child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){switch(e.Data){case "NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT":case "NATIVE_BOARD_UNAVAILABLE PROFILE_LOCK":case "NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN":case "NATIVE_BOARD_UNAVAILABLE PIPE_FRAME":trace(e.Data);break;default:trace("child stderr received");break;}}};child.BeginErrorReadLine();seq=0;trace("child started");
  }

@@ -22,11 +22,22 @@ replace("        boardTrayMenu.Items.Add(boardTrayOpen);","""        boardTrayMe
         if(File.Exists(Path.Combine(root,"multigame-candidate.flag"))){
             var connect=new ToolStripMenuItem("멀티게임 메인 서버 연결");
             connect.Click+=(s,e)=>{
+                if((Control.ModifierKeys&Keys.Shift)==Keys.Shift){
+                    if(MessageBox.Show(this,"시험 기능을 끌까요? 경기를 종료한 뒤 호자보드를 다시 시작하세요.","호자보드",MessageBoxButtons.YesNo)==DialogResult.Yes){try{File.Delete(Path.Combine(root,"multigame-candidate.flag"));}catch(Exception){MessageBox.Show(this,"설정을 변경할 수 없습니다.","호자보드");}}return;
+                }
                 if(multigamePipe==null){MessageBox.Show(this,"서버 연결 모듈을 확인하세요.","호자보드");return;}
                 RestoreBoardFromTray();
                 using(var dialog=new HojaNativePairDialog(multigamePipe))dialog.ShowDialog(this);
             };
             boardTrayMenu.Items.Add(connect);
+        }else{
+            var enable=new ToolStripMenuItem("멀티게임 시험 기능 켜기");
+            enable.Click+=(s,e)=>{
+                if(MessageBox.Show(this,"퍼즐버블 시험 기능을 켤까요? 호자보드를 완전히 종료한 뒤 다시 실행하면 적용됩니다.","호자보드",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes){
+                    try{File.WriteAllText(Path.Combine(root,"multigame-candidate.flag"),"teacher-opt-in");}catch(Exception){MessageBox.Show(this,"시험 기능을 켤 수 없습니다.","호자보드");}
+                }
+            };
+            boardTrayMenu.Items.Add(enable);
         }
 #endif""")
 replace("        core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;","""        core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
@@ -35,8 +46,9 @@ replace("        core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMe
         // release files remain unchanged; no auto-enable or web pairing.
         if(File.Exists(Path.Combine(root,"multigame-candidate.flag"))){
             try{
-                string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"hoja-board-native-candidate.exe");
+                string exe=HojaEmbeddedBroker.Materialize(root);
                 multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"multigame-native-profile"));
+                await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top&&location.origin==='http://127.0.0.1:17439'&&location.pathname==='/')Object.defineProperty(window,'__hojaReleasePilot',{value:true,writable:false,configurable:false});");
                 core.Settings.IsWebMessageEnabled=true;
             }catch(Exception ex){ServerLog("native-multigame.log","Native bridge unavailable "+ex.GetType().Name);}
         }
@@ -52,7 +64,7 @@ replace(anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
 """+anchor)
 replace('Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==3,"Hoja tray available");',"""#if NATIVE_MULTIGAME_CANDIDATE
         bool candidateTray=File.Exists(Path.Combine(root,"multigame-candidate.flag"));
-        Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==(candidateTray?4:3),"Hoja tray available");
+        Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==4,"Hoja tray available");
         if(candidateTray)Require(boardTrayMenu.Items[1].Text=="멀티게임 메인 서버 연결"&&boardTrayMenu.Items[0]==boardTrayOpen&&boardTrayMenu.Items[3]==boardTrayExit,"multigame tray layout");
 #else
         Require(boardTray!=null&&boardTray.Visible&&boardTray.Icon!=null&&boardTrayMenu.Items.Count==3,"Hoja tray available");
@@ -134,7 +146,12 @@ replace(identity_anchor,"""#if NATIVE_MULTIGAME_CANDIDATE
                 File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual Windows dashboard + actual P5 + actual game host + QR-decoded synthetic students + durable final display");
             }else File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual dashboard DOM controls, paired broker, QR canvas, student tiles and mode restart against TLS wire fixture");
         }
-        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-smoke.flag"))&&!File.Exists(Path.Combine(root,"multigame-ci-paired.flag"))){
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-release-off.flag"))){
+            Require(multigamePipe==null&&!Directory.Exists(Path.Combine(root,"multigame-native-broker")),"default-off broker must not start or extract");
+            Require(await core.ExecuteScriptAsync("typeof window.HojaNativeRoomAdapter==='undefined'&&typeof window.HojaRoomWorkspace==='undefined'&&!!document.getElementById('hojaGameChooser')")=="true","default-off legacy dashboard");
+            File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS release default off, legacy dashboard intact");
+        }
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-smoke.flag"))&&!File.Exists(Path.Combine(root,"multigame-ci-paired.flag"))&&!File.Exists(Path.Combine(root,"multigame-release-off.flag"))){
             Require(multigamePipe!=null,"multigame bridge missing");
             Require(await core.ExecuteScriptAsync(@"(()=>{window.__nativeOverlayProbe=null;chrome.webview.addEventListener('message',e=>{if(e.data?.kind==='hoja-native-reply'&&e.data.id>=9100000)window.__nativeOverlayProbe=e.data;});return !!window.HojaNativeRoomAdapter&&!!window.HojaRoomQR&&!!window.HojaRoomWorkspace;})()")=="true","multigame scripts missing");
             bool identity=false;

@@ -10,7 +10,7 @@ function create(identity,request){
  const isCoop=g=>g==="fish-bread"||g==="dance";
  const validGame=(g,n,d)=>Number.isInteger(n)&&Number.isInteger(d)&&n>=2&&(g==="puzzle-bubble"?n<=150&&d>=10&&d<=300:g==="infinite-stairs"?n<=30&&d===40:g==="fish-bread"?[2,4].includes(n)&&d===120:g==="dance"&&n===2&&d===63);
  function shared(g,v){const keys=g==="fish-bread"?["earned","served","lost","combo"]:["score","combo","miss"];if(!isCoop(g)||!v||Array.isArray(v)||typeof v!=="object"||Object.keys(v).length!==keys.length||keys.some(k=>!Object.hasOwn(v,k)||!Number.isSafeInteger(v[k])||v[k]<0||v[k]>1000000000))throw Error("invalid shared metrics");return Object.fromEntries(keys.map(k=>[k,v[k]]));}
- const supports=c=>!!c&&c.scope==="private"&&c.mode==="individual"&&c.format==="normal"&&c.rounds===1&&validGame(c.game,c.expected,c.durationSec);
+ const supports=c=>!!c&&(!root.__hojaReleasePilot||c.game==="puzzle-bubble"&&c.expected<=20)&&c.scope==="private"&&c.mode==="individual"&&c.format==="normal"&&c.rounds===1&&validGame(c.game,c.expected,c.durationSec);
  function project(v){
   if(!v||v.kind!=="native-board-state-v1"||!hex(v.p5Boot)||!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.controlReady!=="boolean"||typeof v.unresolved!=="boolean")throw Error("invalid native state");
   let room=null;const r=v.room;

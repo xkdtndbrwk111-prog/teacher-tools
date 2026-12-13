@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Base,[Parameter(Mandatory=$true)][string]$Overlay,[string]$FixtureExe)
+param([Parameter(Mandatory=$true)][string]$Base,[Parameter(Mandatory=$true)][string]$Overlay,[string]$FixtureExe,[switch]$DefaultOff)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -cne 'true'){throw 'CI isolation only'}
 $root=Join-Path $env:RUNNER_TEMP ('hoja-webview-lab-'+[Guid]::NewGuid().ToString('N'))
@@ -20,6 +20,7 @@ try{
   Copy-Item -LiteralPath $from -Destination $to -Force
  }
  foreach($name in @('field-pilot.flag','field-online.flag','coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag','multigame-candidate.flag','multigame-ci-smoke.flag')){Set-Content -LiteralPath (Join-Path $root $name) 'candidate-ci'}
+ if($DefaultOff){Remove-Item -LiteralPath (Join-Path $root 'multigame-candidate.flag');Set-Content -LiteralPath (Join-Path $root 'multigame-release-off.flag') 'ci-only'}
  $env:LOCALAPPDATA=Join-Path $root 'local';$env:HOJA_LAB_ROOT=$root
  $server=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Server.exe') -ArgumentList '--lab-coin-server' -WorkingDirectory $root -PassThru -NoNewWindow
  Wait-Ready $server (Join-Path $root 'native-read-server.ready') 30
@@ -37,7 +38,7 @@ try{
   $board=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Launch-Lab.exe') -ArgumentList "--lab-launch $mode" -WorkingDirectory $root -PassThru
   Wait-Ready $board (Join-Path $root 'native-launch.ready') 60
   $proof=(Get-Content -LiteralPath (Join-Path $root 'multigame-ci-smoke.result') -Raw).Trim()
-  $expected=if($FixtureExe){'PASS actual dashboard DOM controls, paired broker, QR canvas, student tiles and mode restart against TLS wire fixture'}else{'PASS actual 75 native server + dashboard + rebuilt launcher + unpaired broker'}
+  $expected=if($DefaultOff){'PASS release default off, legacy dashboard intact'}elseif($FixtureExe){'PASS actual dashboard DOM controls, paired broker, QR canvas, student tiles and mode restart against TLS wire fixture'}else{'PASS actual 75 native server + dashboard + rebuilt launcher + unpaired broker'}
   if($proof -cne $expected){throw 'native bridge proof missing'}
   Write-Host "$mode : $proof"
   Set-Content -LiteralPath (Join-Path $root 'native-launch.stop') 'stop'

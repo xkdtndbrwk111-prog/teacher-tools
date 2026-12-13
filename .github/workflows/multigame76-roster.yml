@@ -1,7 +1,7 @@
 name: Multigame 76 shared roster and toolbar candidate
 on:
   push:
-    branches: ['candidate/multigame-76-roster-20261213', 'candidate/p6-field-ready-ui-20261213', 'candidate/p6-classroom20-board-20261214']
+    branches: ['candidate/multigame-76-roster-20261213', 'candidate/p6-field-ready-ui-20261213', 'candidate/p6-release76-pilot-20261214']
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           python3 tools/multigame76/bundle_room_qr.py /tmp/room-qr.js
           npm install --prefix /tmp/qr-decode --no-save --ignore-scripts jsqr@1.4.0
           NODE_PATH=/tmp/qr-decode/node_modules node tools/multigame76/native-room-qr.test.cjs /tmp/room-qr.js
-      - run: python3 tools/multigame76/build-preview.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hoja76
+      - run: python3 tools/multigame76/build-release-pilot.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hoja76
       - uses: actions/upload-artifact@v4
         with:
           name: multigame76-preview-NOT-RELEASE
@@ -107,13 +107,13 @@ jobs:
           New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html" -Force|Out-Null
           python "$candidate/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
           if($LASTEXITCODE -ne 0){throw 'launcher source drift'}
-          python "$candidate/build-preview.py" $zip "$d/html"
+          python "$candidate/build-release-pilot.py" $zip "$d/html"
           if($LASTEXITCODE -ne 0){throw 'dashboard build'}
-          Copy-Item "$d/html/dashboard.html" "$out/local/TeacherToolsLocal/dashboard.html"
+          Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
           Push-Location p5-source/tools/serverpool-p5
-          try{go build -trimpath -o "$out/bin/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'broker build'}}finally{Pop-Location}
+          try{go build -trimpath -o "$d/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'broker build'}}finally{Pop-Location}
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE'
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER'
           # Legacy Framework csc treats forward slash in source file paths as a switch.
           # Resolve every compiler path to a canonical Windows path before invoking it.
           $sources=@(
@@ -122,21 +122,23 @@ jobs:
             (Join-Path $src 'native-share-input.cs'),
             (Join-Path $src 'field-provider-policy.cs'),
             (Join-Path $candidate 'native-webview-pipe.cs'),
-            (Join-Path $candidate 'native-pair-dialog.cs')
+            (Join-Path $candidate 'native-pair-dialog.cs'),
+            (Join-Path $candidate 'native-embedded-broker.cs')
           ) | ForEach-Object { (Get-Item -LiteralPath $_).FullName }
           $output=Join-Path (Join-Path $out 'bin') 'HOJA-Native-Launch-Lab.exe'
           $ico=(Get-Item -LiteralPath (Join-Path $base 'local/TeacherToolsLocal/hoja.ico')).FullName
           $core=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
           $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
-          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
           if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
           python "$candidate/native_overlay_inventory.py" $base $out
           if($LASTEXITCODE -ne 0){throw 'inventory'}
+          & (Join-Path $candidate 'native-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
           & (Join-Path $candidate 'native-overlay-smoke.ps1') -Base $base -Overlay $out
           $fixtureExe=Join-Path $d 'wire-fixture.exe'
           go build -trimpath -o $fixtureExe (Join-Path $candidate 'native-p5-wire-fixture.go')
           if($LASTEXITCODE -ne 0){throw 'fixture build'}
-          & (Join-Path $candidate 'native-overlay-smoke.ps1') -Base $base -Overlay $out -FixtureExe $fixtureExe
+          # Actual 20-seat E2E below replaces the 25-seat fixture for this constrained pilot.
           python "$candidate/package_native_field.py" $base $out "$d/field-kit"
           if($LASTEXITCODE -ne 0){throw 'field kit package'}
           & (Join-Path $d 'field-kit/Run-Isolated-Field.ps1') -CiSmoke
