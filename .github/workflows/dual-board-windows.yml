@@ -1,7 +1,7 @@
 name: Dual-game single broker Windows candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/dual-board-windows-20261214']
+    branches: ['candidate/dual-board-windows-e2e-20261214']
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,6 +62,8 @@ jobs:
           New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html","$d/cs" -Force|Out-Null
           python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
           if($LASTEXITCODE -ne 0){throw '76 launcher source drift'}
+          python tools/dual-board-candidate/patch-dual-ci.py "$d/native-launch.candidate.cs" "$d/native-launch.dual.cs"
+          if($LASTEXITCODE -ne 0){throw "dual CI patch"}
           python tools/dual-board-candidate/build-dual-pilot.py $zip "$d/html"
           if($LASTEXITCODE -ne 0){throw 'dashboard build'}
           Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
@@ -71,7 +73,7 @@ jobs:
           $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER'
           $sources=@(
             (Join-Path $src 'host.cs'),
-            (Join-Path $d 'native-launch.candidate.cs'),
+            (Join-Path $d 'native-launch.dual.cs'),
             (Join-Path $src 'native-share-input.cs'),
             (Join-Path $src 'field-provider-policy.cs'),
             (Join-Path $env:GITHUB_WORKSPACE 'tools/dual-board-candidate/dual-webview-pipe.cs'),
@@ -95,6 +97,7 @@ jobs:
           python "$m76/package_native_field.py" $base $out "$d/field-kit"
           if($LASTEXITCODE -ne 0){throw 'field kit package'}
           Copy-Item tools/dual-board-candidate/FIELD_TEST_README.md "$d/field-kit/FIELD_TEST_README.md" -Force
+          Copy-Item tools/dual-board-candidate/Run-Isolated-Field.ps1 "$d/field-kit/Run-Isolated-Field.ps1" -Force
           & (Join-Path $d 'field-kit/Run-Isolated-Field.ps1') -CiSmoke
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
       - uses: actions/upload-artifact@v4
@@ -103,3 +106,78 @@ jobs:
           path: ${{ runner.temp }}/hoja-hockey-overlay/field-kit/
           if-no-files-found: error
           retention-days: 14
+  dual-real-host-e2e:
+    needs: hockey-launcher
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '47c3fe8674bc2263422c292be487f196897c7131'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: '7c7d37fd22d57c72a63361c18b136a9e91155fdd'
+          path: game-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dual-board-single-broker-NOT-RELEASE
+          path: field-kit
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply pinned Windows CI-only portability adapter
+        shell: pwsh
+        run: |
+          python tools/dual-board-candidate/prepare-dual-windows-hosts.py p5-source game-source
+          if($LASTEXITCODE -ne 0){throw 'CI adapter'}
+      - name: Build actual hockey host engine and embedded client
+        shell: pwsh
+        working-directory: game-source
+        run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          if($LASTEXITCODE -ne 0){throw 'hockey canonical'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'hockey bundle'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'engine bundle'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'host bundle'}
+          node multiplayer/go-engine-probe/pack-web.mjs
+          if($LASTEXITCODE -ne 0){throw 'pack web'}
+      - shell: pwsh
+        working-directory: game-source/multiplayer/go-engine-probe
+        run: |
+          go mod tidy
+          if($LASTEXITCODE -ne 0){throw 'mod tidy'}
+          go mod verify
+          if($LASTEXITCODE -ne 0){throw 'mod verify'}
+          go build -tags hoja_ci_windows -trimpath -o "$env:RUNNER_TEMP/hoja-real-game.exe" .
+          if($LASTEXITCODE -ne 0){throw 'game Windows build'}
+      - shell: pwsh
+        working-directory: p5-source/tools/serverpool-p5
+        run: |
+          go build -tags "hoja_ci_windows hockeyclass" -trimpath -o "$env:RUNNER_TEMP/hoja-real-p5.exe" .
+          if($LASTEXITCODE -ne 0){throw 'P5 Windows build'}
+      - name: Actual Windows common board four sequential games
+        shell: pwsh
+        run: |
+          $deps=Join-Path $env:RUNNER_TEMP 'hoja-real-host-deps'
+          npm install --prefix $deps --no-save --ignore-scripts ws@8.18.3 pngjs@7.0.0 jsqr@1.4.0
+          if($LASTEXITCODE -ne 0){throw 'test dependencies'}
+          $env:HOJA_TEST_NODE_MODULES=$deps
+          $env:HOJA_GAME=Join-Path $env:RUNNER_TEMP 'hoja-real-game.exe'
+          $env:HOJA_P5=Join-Path $env:RUNNER_TEMP 'hoja-real-p5.exe'
+          $env:HOJA_FIELD_KIT=Join-Path $env:GITHUB_WORKSPACE 'field-kit'
+          node tools/dual-board-candidate/dual-real-host-e2e.mjs
+          if($LASTEXITCODE -ne 0){throw 'actual host E2E'}

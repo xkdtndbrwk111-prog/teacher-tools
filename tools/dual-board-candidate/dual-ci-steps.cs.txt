@@ -1,0 +1,35 @@
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"multigame-ci-paired.flag"))){
+            Require(File.Exists(Path.Combine(root,"multigame-ci-real-host.flag"))&&mode=="window"&&multigamePipe!=null,"dual real host CI only");
+            string infoPath=Environment.GetEnvironmentVariable("HOJA_CI_REAL_HOST_INFO");
+            var fixture=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,string>>(File.ReadAllText(infoPath));
+            await multigamePipe.PairRequest(fixture["endpoint"],fixture["pin"],fixture["code"]);
+            bool denied=false;try{await multigamePipe.PairClaim();}catch(InvalidOperationException){denied=true;}
+            Require(denied,"pair claim before approval");
+            File.WriteAllText(infoPath+".approval-request","yes");
+            for(int n=0;n<150&&!File.Exists(infoPath+".approved");n++)await Task.Delay(100);
+            Require(File.Exists(infoPath+".approved"),"approval timeout");await multigamePipe.PairClaim();
+            await MultigameWait(core,"!!window.HojaMultigameTransport?.roomWorkspace","common paired transport");
+            Require(await core.ExecuteScriptAsync("(()=>{const d=document.getElementById('hojaGameChooser');if(!d)return false;if(!d.open)d.showModal();return true})()")=="true","common chooser");
+            for(int round=1;round<=4;round++){
+                bool h=round%2==0;string game=h?"air-hockey":"puzzle-bubble",suffix="."+round;
+                await MultigameClick(core,h?"에어하키":"퍼즐버블");
+                await MultigameWait(core,"document.querySelectorAll('.hoja-room-workspace input[type=checkbox]').length===25","participant selection");
+                for(int i=0;i<2;i++)Require(await core.ExecuteScriptAsync("(()=>{const c=document.querySelectorAll('.hoja-room-workspace input[type=checkbox]')["+i+"];if(!c||c.checked||c.disabled)return false;c.click();return true})()")=="true","select participant");
+                if(!h)Require(await core.ExecuteScriptAsync("(()=>{const i=document.querySelector('.hoja-room-workspace input[type=number]');i.value='20';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()")=="true","bubble duration");
+                await MultigameClick(core,"경기 개설");
+                await MultigameClick(core,"입장 대기실 준비");
+                await MultigameClick(core,"접속 QR");
+                await MultigameWait(core,"!!document.querySelector('.rw-qr canvas')&&document.querySelector('.rw-qr canvas').width>=200","QR");
+                File.WriteAllText(infoPath+suffix+".qr.json",await core.ExecuteScriptAsync("document.querySelector('.rw-qr canvas').toDataURL('image/png')"));
+                await MultigameClick(core,"닫기",true);
+                for(int n=0;n<300&&!File.Exists(infoPath+suffix+".students");n++)await Task.Delay(100);
+                Require(File.Exists(infoPath+suffix+".students"),"students ready");
+                await MultigameWait(core,"document.querySelector('.hoja-room-workspace')?.textContent.includes('입장 2 / 2 · 접속 2 / 2')","live linked count");
+                await MultigameClick(core,"준비 완료");await MultigameClick(core,"경기 시작");
+                await MultigameWait(core,"!!document.querySelector('[data-dual-phase=playing][data-dual-game="+game+"]')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생가')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생나')","live board and names");
+                File.WriteAllText(infoPath+suffix+".playing","yes");
+                bool complete=false;for(int n=0;n<900&&!complete;n++){complete=await core.ExecuteScriptAsync("!!document.querySelector('[data-dual-phase=results][data-dual-game="+game+"][data-dual-final=true]')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생가')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생나')")=="true";if(!complete)await Task.Delay(200);}
+                Require(complete,"acknowledged final board");File.WriteAllText(infoPath+suffix+".results","yes");
+            }
+            File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual Windows dashboard + actual P5 + actual game host + QR-decoded synthetic students + durable final display");
+        }
