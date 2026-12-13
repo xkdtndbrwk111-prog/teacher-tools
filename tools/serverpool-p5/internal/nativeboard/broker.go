@@ -77,7 +77,7 @@ func(b *Broker)claimPair(ctx context.Context)(any,error){
  return Identity{c.BoardID,c.ClassID,c.ClassLabel},nil
 }
 type SafeStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score int `json:"score"`;Connected bool `json:"connected"`}
-type SafeFinalStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score *int `json:"score"`}
+type SafeFinalStudent struct{Number int `json:"number"`;Status string `json:"status"`;Score *int `json:"score"`;Rank *int `json:"rank,omitempty"`}
 type SafeFinal struct{Reason string `json:"reason"`;WinnerNumber *int `json:"winnerNumber"`;Students []SafeFinalStudent `json:"students"`}
 type SafeRoom struct{
  RoomID string `json:"roomId"`
@@ -112,7 +112,7 @@ func safeState(s State,c Credential)(SafeState,error){
  if s.Unresolved&&(s.Receipt=="missing"||s.Receipt=="pending"){out.Recovery=s.Receipt}
  if !hexN(v.P5Boot,48)||v.Revision==0||len(v.Room)==0{return SafeState{},errors.New("invalid state")}
  if bytes.Equal(bytes.TrimSpace(v.Room),[]byte("null")){return out,nil}
- var room SafeRoom;if json.Unmarshal(v.Room,&room)!=nil||!hexN(room.RoomID,48)||room.HostBoardID!=c.BoardID||room.Scope!="private"||room.Game!="puzzle-bubble"||room.Mode!="individual"||room.Seats<2||room.Seats>150||room.DurationMS<10000||room.DurationMS>300000||len(room.Classes)!=1{return SafeState{},errors.New("room scope invalid")}
+ var room SafeRoom;if json.Unmarshal(v.Room,&room)!=nil||!hexN(room.RoomID,48)||room.HostBoardID!=c.BoardID||room.Scope!="private"||!validOpenGame(room.Game,room.Seats,room.DurationMS)||room.Mode!="individual"||len(room.Classes)!=1{return SafeState{},errors.New("room scope invalid")}
  cl:=room.Classes[0];if cl.BoardID!=c.BoardID||cl.ClassID!=c.ClassID||cl.ClassLabel!=c.ClassLabel||cl.Seats!=room.Seats{return SafeState{},errors.New("class scope invalid")}
  switch room.Phase{case "reserved","waiting","countdown","playing","result-pending","results","unavailable":default:return SafeState{},errors.New("unknown room phase")}
  if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
@@ -122,15 +122,25 @@ func safeState(s State,c Credential)(SafeState,error){
  if room.LiveStudents!=nil{
   if room.Joined==nil||room.Connected==nil||len(room.LiveStudents)!=*room.Joined||(room.Phase!="waiting"&&room.Phase!="countdown"&&room.Phase!="playing"){return SafeState{},errors.New("invalid live students")}
   last,connected,total:=0,0,0
-  for _,p:=range room.LiveStudents{if p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-total{return SafeState{},errors.New("invalid live student")};last=p.Number;total+=p.Score;if p.Connected{connected++};switch p.Status{case "alive","support","out":case "waiting":if room.Phase=="playing"{return SafeState{},errors.New("invalid player status")};default:return SafeState{},errors.New("invalid player status")}}
+  for _,p:=range room.LiveStudents{if p.Number<=last||p.Number>150||p.Score<0||p.Score>1000000000-total{return SafeState{},errors.New("invalid live student")};last=p.Number;total+=p.Score;if p.Connected{connected++}
+   if room.Game=="infinite-stairs"{
+    expected:="waiting";if room.Phase=="playing"{expected="racing"};if p.Number>room.Seats||p.Score>2000||p.Status!=expected||expected=="waiting"&&p.Score!=0{return SafeState{},errors.New("invalid race student")}
+   }else{switch p.Status{case "alive","support","out":case "waiting":if room.Phase=="playing"{return SafeState{},errors.New("invalid player status")};default:return SafeState{},errors.New("invalid player status")}}
+  }
   if connected!=*room.Connected{return SafeState{},errors.New("invalid live connection count")}
-  if room.RemainingMS!=nil&&(*room.RemainingMS<0||*room.RemainingMS>300000){return SafeState{},errors.New("invalid remaining time")}
+  if room.RemainingMS!=nil&&(*room.RemainingMS<0||*room.RemainingMS>room.DurationMS){return SafeState{},errors.New("invalid remaining time")}
   if room.Phase=="playing"&&room.RemainingMS==nil{return SafeState{},errors.New("missing remaining time")}
  }else{room.RemainingMS=nil}
  if room.Final!=nil{
   f:=room.Final;if room.Phase!="results"||!room.Available||len(f.Students)<2||len(f.Students)>room.Seats{return SafeState{},errors.New("invalid final")};last,alive:=0,0;winner:=false
-  for _,p:=range f.Students{if p.Number<=last||p.Number>150||p.Score!=nil&&(*p.Score<0||*p.Score>1000000000)||p.Status!="alive"&&p.Status!="out"{return SafeState{},errors.New("invalid final row")};last=p.Number;if p.Status=="alive"{alive++};if f.WinnerNumber!=nil&&*f.WinnerNumber==p.Number&&p.Status=="alive"{winner=true}}
+  if room.Game=="infinite-stairs"{
+   if f.Reason!="race-complete"||f.WinnerNumber!=nil{return SafeState{},errors.New("invalid race outcome")}
+   for _,p:=range f.Students{if p.Number<=last||p.Number>room.Seats||p.Status!="finished"||p.Score==nil||*p.Score<0||*p.Score>2000||p.Rank==nil{return SafeState{},errors.New("invalid race row")};last=p.Number}
+   for _,p:=range f.Students{rank:=1;for _,other:=range f.Students{if *other.Score>*p.Score{rank++}};if *p.Rank!=rank{return SafeState{},errors.New("invalid race rank")}}
+  }else{
+  for _,p:=range f.Students{if p.Number<=last||p.Number>150||p.Score!=nil&&(*p.Score<0||*p.Score>1000000000)||p.Status!="alive"&&p.Status!="out"||p.Rank!=nil{return SafeState{},errors.New("invalid final row")};last=p.Number;if p.Status=="alive"{alive++};if f.WinnerNumber!=nil&&*f.WinnerNumber==p.Number&&p.Status=="alive"{winner=true}}
   switch f.Reason{case "last-player":if !winner||alive!=1{return SafeState{},errors.New("invalid winner")};case "all-eliminated":if f.WinnerNumber!=nil||alive!=0{return SafeState{},errors.New("invalid outcome")};case "time-limit":if f.WinnerNumber!=nil{return SafeState{},errors.New("invalid outcome")};default:return SafeState{},errors.New("invalid result reason")}
+  }
  }
  out.Room=&room;return out,nil
 }
@@ -145,7 +155,10 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
   var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")}
   if q.Op=="current"{s,e=b.manager.Refresh(ctx)}else if q.Op=="recover"{s,e=b.manager.Recover(ctx)}else{s,e=b.manager.Retry(ctx)}
  case "open":
-  var a struct{Seats int `json:"seats"`;DurationMS int `json:"durationMs"`};if !strictObject(q.Args,[]string{"seats","durationMs"},&a){return nil,errors.New("invalid arguments")};s,e=b.manager.OpenRoom(ctx,a.Seats,a.DurationMS)
+  var a struct{Game string `json:"game"`;Seats int `json:"seats"`;DurationMS int `json:"durationMs"`}
+  if !strictObject(q.Args,[]string{"game","seats","durationMs"},&a){
+   a.Game="puzzle-bubble";if !strictObject(q.Args,[]string{"seats","durationMs"},&a){return nil,errors.New("invalid arguments")}
+  };s,e=b.manager.OpenGameRoom(ctx,a.Game,a.Seats,a.DurationMS)
  case "setup","ready","start":
   var a struct{RoomID string `json:"roomId"`};if !strictObject(q.Args,[]string{"roomId"},&a){return nil,errors.New("invalid arguments")};s,e=b.manager.RoomAction(ctx,q.Op,a.RoomID)
  case "invitation":

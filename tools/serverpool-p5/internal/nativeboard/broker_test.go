@@ -21,3 +21,14 @@ func TestSingleStreamLeadingUTF8Preamble(t *testing.T){
  if !strings.Contains(out.String(),"\"paired\":false"){t.Fatal("identity missing")}
  for _,raw:=range []string{"\xef\xbb\xbf\xef\xbb\xbf{\"id\":1,\"op\":\"identity\",\"args\":{}}\n","{\"id\":1,\"op\":\"identity\",\"args\":{}}\n\xef\xbb\xbf{\"id\":2,\"op\":\"identity\",\"args\":{}}\n"}{if e:=b.Serve(strings.NewReader(raw),&bytes.Buffer{});e==nil{t.Fatal("unexpected BOM accepted")}}
 }
+
+func TestStairsNativeRules(t *testing.T){
+ for _,q:=range []struct{game string;seats,duration int;ok bool}{{"infinite-stairs",30,40000,true},{"infinite-stairs",31,40000,false},{"infinite-stairs",2,39999,false},{"puzzle-bubble",150,300000,true},{"dance",2,40000,false}}{if validOpenGame(q.game,q.seats,q.duration)!=q.ok{t.Fatal(q)}}
+ id:=strings.Repeat("a",48);c:=Credential{BoardID:id,ClassID:"c1",ClassLabel:"1반"}
+ prefix:=`{"roomId":"`+id+`","hostBoardId":"`+id+`","scope":"private","game":"infinite-stairs","mode":"individual","durationMs":40000,"seats":3,"classes":[{"classId":"c1","boardId":"`+id+`","classLabel":"1반","seats":3}],"available":true,`
+ check:=func(tail string,ok bool){t.Helper();s:=State{Current:Current{P5Boot:id,Revision:1,ControlReady:true,Room:json.RawMessage(prefix+tail+"}")}};_,e:=safeState(s,c);if (e==nil)!=ok{t.Fatalf("expected %v: %v",ok,e)}}
+ check(`"phase":"playing","joined":2,"connected":2,"remainingMs":1000,"liveStudents":[{"number":1,"score":12,"connected":true,"status":"racing"},{"number":2,"score":4,"connected":true,"status":"racing"}]`,true)
+ check(`"phase":"playing","joined":1,"connected":1,"remainingMs":1000,"liveStudents":[{"number":1,"score":12,"connected":true,"status":"alive"}]`,false)
+ final:=`"phase":"results","resultId":"r","final":{"reason":"race-complete","winnerNumber":null,"students":[{"number":1,"score":5,"rank":3,"status":"finished"},{"number":2,"score":8,"rank":1,"status":"finished"},{"number":3,"score":8,"rank":1,"status":"finished"}]}`
+ check(final,true);check(strings.Replace(final,`"rank":3`,`"rank":2`,1),false)
+}

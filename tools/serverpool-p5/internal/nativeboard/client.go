@@ -107,9 +107,17 @@ func(c *Client)Current(ctx context.Context)(Current,error){
 type Open struct{CommandID string `json:"commandId"`;ExpectedRevision uint64 `json:"expectedRevision"`;Game string `json:"game"`;Mode string `json:"mode"`;Scope string `json:"scope"`;Seats int `json:"seats"`;DurationMS int `json:"durationMs"`}
 type Command struct{CommandID string `json:"commandId"`;ExpectedRevision uint64 `json:"expectedRevision"`;RoomID string `json:"roomId"`}
 type Receipt struct{RoomID string `json:"roomId"`;CommandID string `json:"commandId"`;Action string `json:"action,omitempty"`}
+// Candidate games use explicit rules; never infer eligibility from the UI.
+func validOpenGame(game string,seats,duration int)bool{
+ switch game{
+ case "puzzle-bubble":return seats>=2&&seats<=150&&duration>=10000&&duration<=300000
+ case "infinite-stairs":return seats>=2&&seats<=30&&duration==40000
+ default:return false
+ }
+}
 func(c *Client)Open(ctx context.Context,q Open)(Receipt,error){
  var v Receipt
- if !hexN(q.CommandID,48)||q.ExpectedRevision==0||q.Game!="puzzle-bubble"||q.Mode!="individual"||q.Scope!="private"||q.Seats<2||q.Seats>150||q.DurationMS<10000||q.DurationMS>300000{return v,errors.New("unsupported open")}
+ if !hexN(q.CommandID,48)||q.ExpectedRevision==0||!validOpenGame(q.Game,q.Seats,q.DurationMS)||q.Mode!="individual"||q.Scope!="private"{return v,errors.New("unsupported open")}
  e:=c.call(ctx,"rooms/open",q,true,&v);if e==nil&&(!hexN(v.RoomID,48)||v.CommandID!=q.CommandID||v.Action!=""){e=errors.New("receipt mismatch")};return v,e
 }
 func(c *Client)Command(ctx context.Context,action string,q Command)(Receipt,error){

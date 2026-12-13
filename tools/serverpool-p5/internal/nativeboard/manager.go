@@ -21,7 +21,7 @@ type Intent struct{
 func(i Intent)id()string{if i.Open!=nil{return i.Open.CommandID};if i.Command!=nil{return i.Command.CommandID};return ""}
 func(i Intent)valid()bool{
  if !hexN(i.Boot,48)||!hexN(i.id(),48){return false}
- if i.Action=="open"{q:=i.Open;return i.Command==nil&&q!=nil&&q.ExpectedRevision>0&&q.Game=="puzzle-bubble"&&q.Mode=="individual"&&q.Scope=="private"&&q.Seats>=2&&q.Seats<=150&&q.DurationMS>=10000&&q.DurationMS<=300000}
+ if i.Action=="open"{q:=i.Open;return i.Command==nil&&q!=nil&&q.ExpectedRevision>0&&validOpenGame(q.Game,q.Seats,q.DurationMS)&&q.Mode=="individual"&&q.Scope=="private"}
  switch i.Action{case "setup","ready","start":default:return false}
  return i.Open==nil&&i.Command!=nil&&i.Command.ExpectedRevision>0&&hexN(i.Command.RoomID,48)
 }
@@ -108,11 +108,15 @@ func(m *Manager)begin(ctx context.Context,i Intent)(State,error){
 }
 // Every new action gets its revision and ID inside native, never from JS.
 func(m *Manager)OpenRoom(ctx context.Context,seats,duration int)(State,error){
+ return m.OpenGameRoom(ctx,"puzzle-bubble",seats,duration)
+}
+func(m *Manager)OpenGameRoom(ctx context.Context,game string,seats,duration int)(State,error){
+ if !validOpenGame(game,seats,duration){return State{},errors.New("unsupported game")}
  m.mu.Lock();defer m.mu.Unlock()
  if m.intent!=nil{return State{Unresolved:true},errors.New("previous command unresolved")}
  s,e:=m.read(ctx);if e!=nil||!s.ControlReady{if e==nil{e=errors.New("control unavailable")};return State{},e}
  id,e:=ID();if e!=nil{return State{},e}
- return m.begin(ctx,Intent{Boot:s.P5Boot,Action:"open",Open:&Open{id,s.ExpectedRevision,"puzzle-bubble","individual","private",seats,duration}})
+ return m.begin(ctx,Intent{Boot:s.P5Boot,Action:"open",Open:&Open{id,s.ExpectedRevision,game,"individual","private",seats,duration}})
 }
 func(m *Manager)RoomAction(ctx context.Context,action,room string)(State,error){
  m.mu.Lock();defer m.mu.Unlock()
