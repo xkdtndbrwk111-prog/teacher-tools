@@ -1,0 +1,100 @@
+        // CI only (GITHUB_ACTIONS + flag files in the isolated test root). Drives the real
+        // dashboard DOM; the Node driver controls only P5/game processes and synthetic students.
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"hockey-release-off.flag"))){
+            Require(hockeyPipe==null&&!Directory.Exists(Path.Combine(root,"hockey-native-broker")),"hockey default-off broker must not start or extract");
+            Require(await core.ExecuteScriptAsync("window.__hojaHockeyCandidate!==true&&typeof window.HojaHockeyWorkspaceCandidate==='undefined'&&!document.getElementById('hojaHockeyCandidate')&&!document.getElementById('hojaHockeyOpen')&&!!document.getElementById('hojaGameChooser')")=="true","hockey default-off dashboard");
+            File.WriteAllText(Path.Combine(root,"hockey-ci-smoke.result"),"PASS hockey default off, legacy dashboard intact");
+        }
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"hockey-ci-smoke.flag"))&&!File.Exists(Path.Combine(root,"hockey-ci-real-host.flag"))){
+            Require(hockeyPipe!=null,"hockey bridge missing");
+            Require(await core.ExecuteScriptAsync(@"(()=>{window.__hockeyProbe=null;window.__hockeyCross=null;chrome.webview.addEventListener('message',e=>{let m=e.data;if(typeof m==='string'){try{m=JSON.parse(m)}catch{return}}if(m&&m.id>=9300000&&m.kind==='hoja-hockey-native-reply')window.__hockeyProbe=m;if(m&&m.id===9399999)window.__hockeyCross=m;});return window.__hojaHockeyCandidate===true&&!!window.HojaHockeyWorkspaceCandidate&&!!window.HojaHockeyBoardCandidate&&!!window.HojaRoomQR&&!!document.getElementById('hojaHockeyCandidate');})()")=="true","hockey scripts missing");
+            bool hid=false;
+            for(int probe=0;probe<20&&!hid;probe++){
+                await core.ExecuteScriptAsync("chrome.webview.postMessage(JSON.stringify({kind:'hoja-hockey-native-request',id:"+(9300000+probe)+",op:'identity',args:{}}))");
+                await Task.Delay(300);
+                hid=await core.ExecuteScriptAsync("window.__hockeyProbe?.ok===true&&window.__hockeyProbe?.data?.paired===false")=="true";
+            }
+            Require(hid,"actual dashboard hockey identity");
+            // A Puzzle Bubble channel message must never be answered by the hockey bridge.
+            await core.ExecuteScriptAsync("chrome.webview.postMessage(JSON.stringify({kind:'hoja-native-request',id:9399999,op:'identity',args:{}}))");
+            await Task.Delay(1500);
+            Require(await core.ExecuteScriptAsync("window.__hockeyCross===null")=="true","hockey bridge answered another channel");
+            File.WriteAllText(Path.Combine(root,"hockey-ci-smoke.result"),"PASS actual 75 native server + dashboard + rebuilt launcher + unpaired hockey broker on separate channel");
+        }
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"hockey-ci-real-host.flag"))&&mode=="window"){
+            var hinfo=Environment.GetEnvironmentVariable("HOJA_CI_REAL_HOST_INFO");
+            var hfx=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,string>>(File.ReadAllText(hinfo));
+            string hseats=hfx["seats"];int hn=int.Parse(hseats);
+            Require(hseats=="2"||hseats=="20","invalid hockey seats");
+            Require(hockeyPipe!=null,"hockey bridge missing");
+            const string H="document.getElementById('hojaHockeyCandidate')";
+            Func<string,string,int,Task> hwait=async(exp,stage,seconds)=>{
+                for(int n=0;n<seconds*5;n++){if(await core.ExecuteScriptAsync(exp)=="true")return;await Task.Delay(200);}
+                string text=await core.ExecuteScriptAsync("("+H+"?.textContent||'').slice(0,300)");
+                File.WriteAllText(hinfo+".failed-stage",stage+" | "+text);
+                throw new IOException("hockey DOM stage "+stage);
+            };
+            Func<string,Task> hfile=async name=>{File.WriteAllText(hinfo+"."+name,"yes");await Task.Delay(1);};
+            Func<string,string,int,Task> hawait=async(name,stage,seconds)=>{for(int n=0;n<seconds*10&&!File.Exists(hinfo+"."+name);n++)await Task.Delay(100);Require(File.Exists(hinfo+"."+name),"driver step "+stage);};
+            Func<string,string,Task> hclick=async(label,scope)=>{
+                string target=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(label);
+                string search="[...document.querySelectorAll('"+scope+" button')].find(x=>!x.disabled&&x.textContent.trim()==="+target+")";
+                await hwait("!!("+search+")","button "+label,40);
+                Require(await core.ExecuteScriptAsync("(()=>{const b="+search+";if(!b)return false;b.click();return true})()")=="true","hockey click "+label);
+            };
+            string live="document.querySelectorAll('#hojaHockeyCandidate .hockey-match[data-state=\"live\"]').length==="+(hn/2);
+            string hidden="(()=>{const h="+H+";return !!h&&!h.querySelector('.hockey-match')&&h.textContent.includes('서버 상태 확인 중')})()";
+            string final="(()=>{const h="+H+";return !!h&&h.querySelector('.hockey-kind')?.textContent==='최종 결과'&&h.querySelectorAll('.hockey-outcome').length==="+hn+"&&h.querySelectorAll('.hockey-match[data-state=\"finished\"]').length==="+(hn/2)+"})()";
+
+            // 1. Board authentication: native pairing through the hockey broker only.
+            await Task.Delay(1000);
+            await hockeyPipe.PairRequest(hfx["endpoint"],hfx["pin"],hfx["code"]);
+            bool hdenied=false;try{await hockeyPipe.PairClaim();}catch(InvalidOperationException){hdenied=true;}
+            Require(hdenied,"hockey pair claim before teacher approval");
+            await hfile("approval-request");await hawait("approved","P5 admin approval",10);
+            await hockeyPipe.PairClaim();
+            await core.ExecuteScriptAsync("document.getElementById('hojaHockeyOpen')?.click()");
+            await hwait("[...document.querySelectorAll('#hojaHockeyCandidate button')].some(x=>!x.disabled&&x.textContent==='경기 개설')","hockey home after pairing",40);
+            // Open the hockey class game with the requested even seat count.
+            Require(await core.ExecuteScriptAsync("(()=>{const i="+H+".querySelector('input[type=number]');if(!i)return false;i.value='"+hseats+"';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()")=="true","hockey seat input");
+            await hclick("경기 개설","#hojaHockeyCandidate");
+            await hclick("입장 대기실 준비","#hojaHockeyCandidate");
+            // 2. Actual invitation QR rendered by the dashboard.
+            await hclick("학급 접속 QR","#hojaHockeyCandidate");
+            await hwait("!!document.querySelector('.hockey-qr canvas')&&document.querySelector('.hockey-qr canvas').width>=200","QR canvas",20);
+            File.WriteAllText(hinfo+".qr.json",await core.ExecuteScriptAsync("document.querySelector('.hockey-qr canvas').toDataURL('image/png')"));
+            await hclick("닫기",".hockey-qr");
+            // 3. Students connected (counted by P5/game, shown on the board).
+            await hwait(H+".querySelector('.hockey-summary')?.textContent==='입장 "+hseats+" / "+hseats+" · 접속 "+hseats+" / "+hseats+"'","students connected",90);
+            await hclick("준비 완료","#hojaHockeyCandidate");
+            // 4. Start.
+            await hclick("경기 시작","#hojaHockeyCandidate");
+            await hwait(live,"live duels",40);await hfile("playing");
+            // 5. Live board updates: the clock moves and per-duel state follows the server.
+            string clock=await core.ExecuteScriptAsync(H+".querySelector('.hockey-time').textContent");
+            await hwait(H+".querySelector('.hockey-time').textContent!=="+clock+"&&"+H+".querySelector('.hockey-time').textContent!=='--:--'","live clock",15);
+            await hclick("접속 QR","#hojaHockeyCandidate");
+            await hwait("!!document.querySelector('.hockey-qr canvas')&&document.querySelector('.hockey-qr').textContent.includes('기존 참가 학생 재접속 전용')","rejoin QR",20);
+            await hclick("닫기",".hockey-qr");
+            // 7a. Student reconnect: the duel pauses on the board, then resumes.
+            await hawait("disconnected","student disconnect",30);
+            await hwait("!!document.querySelector('#hojaHockeyCandidate .hockey-match[data-state=\"paused\"]')","paused duel",25);await hfile("paused-seen");
+            await hawait("reconnected","student reconnect",30);
+            await hwait(live,"resumed duel",30);await hfile("resumed");
+            // 7b. P5 restart during play: no stale scores while P5 is down, then live again.
+            await hawait("p5-down","P5 stop",30);
+            await hwait(hidden,"live hidden while P5 down",30);await hfile("stale-hidden");
+            await hwait(live,"live after P5 restart",60);await hfile("live-after-restart");
+            bool scored=await core.ExecuteScriptAsync("[..."+H+".querySelectorAll('.hockey-score')].some(x=>Number(x.textContent)>0)")=="true";
+            // 6. End and confirmed final display.
+            await hwait(final,"confirmed final",200);
+            string summary=await core.ExecuteScriptAsync("[..."+H+".querySelectorAll('.hockey-match')].map(m=>m.textContent).join(' | ')");
+            File.WriteAllText(hinfo+".final-text",summary);await hfile("results");
+            // 7c. P5 restart after the final: hidden while down, same final after restart.
+            await hawait("p5-down-final","P5 stop after final",30);
+            await hwait(hidden,"final hidden while P5 down",30);await hfile("final-hidden");
+            await hwait(final,"final after P5 restart",60);
+            Require(await core.ExecuteScriptAsync("[..."+H+".querySelectorAll('.hockey-match')].map(m=>m.textContent).join(' | ')")==summary,"final changed after P5 restart");
+            await hfile("final-restored");
+            File.WriteAllText(Path.Combine(root,"hockey-ci-smoke.result"),"PASS actual Windows dashboard + hockey broker + actual P5 + actual game host + QR-decoded synthetic students + durable final display"+(scored?" (live score seen)":""));
+        }
