@@ -1,0 +1,21 @@
+name: Hockey P5 result projection candidate (NOT ENABLED)
+on:
+  push:
+    branches: ['candidate/p6-hockey-p5-result-20261214']
+permissions:
+  contents: read
+jobs:
+  p5-result:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race -v ./...
+        working-directory: tools/serverpool-p5
+      - run: go vet ./...
+        working-directory: tools/serverpool-p5
