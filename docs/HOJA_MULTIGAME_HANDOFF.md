@@ -1,6 +1,9 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-15 — Codex morning physical test execution order (prepared 12-14)
+- [Codex execution order](HOJA_CODEX_FIELD_ORDER_20261215.md) is the morning entrypoint; exact frozen artifacts, actual Windows/S25 preflight, just-in-time authorized synthetic Auth, F01–F08 evidence and cleanup. Android build workflow game pin 6e34cc8, P5 fcd8034. Additional hosted tests deferred only for synthetic trial; V3 approved design not yet integrated. No physical tests performed or settings changed by GPT.
+
 ## 2026-12-14 — PO approved common scoreboard V3 design
 - [공통 전광판 V3 디자인 정본](HOJA_COMMON_SCOREBOARD_V3.md) 승인. 고정 HUD/하단, 가변 중앙, 공통 radius/색상/간격, 스크롤 금지. 승인 HTML SHA256 1e0032512502f5fba47aba08b496f113a3b1d6a2350d8d98a538ab3cc215be07. 실제 연동·배포는 미실시, 내일 동결 후보 변경 없음. 신규 통합 별도 후보에서 검증.
 
