@@ -1,6 +1,6 @@
 package nativeboard
 
-import("context";"errors")
+import "context"
 
 // Candidate handoff bridge: same Manager mutex and durable intent store.
 // The legacy full-state UI is blocked in minimal mode; never fabricate a
@@ -8,6 +8,12 @@ import("context";"errors")
 type minimalHandoff struct{
  client *minimalClient
  fence transportFence
+ previous transportFence
+ activationID string
+ relayClosed bool
+ returnExpected transportFence
+ returnID string
+ restored transportFence
 }
 func(*minimalHandoff)Current(context.Context)(Current,error){return Current{},errMinimal}
 func(*minimalHandoff)ReceiptState(context.Context,string)(ReceiptState,error){return ReceiptState{},errMinimal}
@@ -21,14 +27,14 @@ func(m *Manager)enterMinimal(ctx context.Context,c *minimalClient)(minimalView,e
  if !ok||c==nil||usb.client.credential!=c.cred||usb.fence.Boot!=c.boot||usb.fence.Path!="usb"||m.lastBoot!=""&&m.lastBoot!=c.boot||m.intent!=nil&&m.intent.Boot!=c.boot{return minimalView{},errMinimal}
  // Disable the full-state path BEFORE any cloud activation. Failure leaves
  // both command interfaces locked; never fall back to stale USB epoch.
- h:=&minimalHandoff{client:c};m.net=h;usb.client.Close()
  request,e:=ID();if e!=nil{return minimalView{},e}
+ h:=&minimalHandoff{client:c,previous:usb.fence,activationID:request};m.net=h;usb.client.Close()
  f,e:=c.activate(ctx,request,usb.fence.Epoch);if e!=nil{return minimalView{},e}
  h.fence=f
  return m.minimalReadLocked(ctx,h)
 }
 func(m *Manager)minimalReadLocked(ctx context.Context,h *minimalHandoff)(minimalView,error){
- if h.fence.Epoch==0||h.fence.Path!="supabase"{return minimalView{},errMinimal}
+ if h.relayClosed||h.fence.Epoch==0||h.fence.Path!="supabase"{return minimalView{},errMinimal}
  s,e:=h.client.state(ctx,h.fence.Epoch);if e!=nil{return minimalView{},e}
  v:=minimalView{State:s,Unresolved:m.intent!=nil||len(s.Pending)>0}
  if i:=m.intent;i!=nil{
@@ -62,22 +68,55 @@ func(m *Manager)minimalAction(ctx context.Context,action,room string)(minimalVie
  if _,e=h.client.command(ctx,h.fence.Epoch,action,q);e!=nil{return v,e}
  return m.minimalReadLocked(ctx,h)
 }
-// Explicit native transition seam. USB must already be authenticated through
-// pinned TLS, and the same cloud session must be closed before reactivation.
-// Until a full current snapshot and durable receipt reconciliation succeed,
-// the legacy manager is blocked. Pending/missing remains read-only here.
+// A lost activation reply is not proof of failure. USB reconnect checks
+// the authoritative fence, including the original transition ID; only this
+// handoff's old USB, proposed cloud, or proposed return fence is acceptable.
+func(h *minimalHandoff)knownFence(f transportFence)bool{
+ if f==h.previous{return true}
+ if h.previous.Epoch!=^uint64(0)&&f==(transportFence{h.previous.Epoch+1,"supabase",h.client.boot,h.activationID}){return true}
+ return false
+}
+func(h *minimalHandoff)proposedReturn(f transportFence)bool{
+ return h.returnID!=""&&h.returnExpected.Epoch!=^uint64(0)&&f==(transportFence{h.returnExpected.Epoch+1,"usb",h.client.boot,h.returnID})
+}
+// USB must authenticate the same identity and boot. Close cloud before any
+// USB activation, even if the cloud activation reply was lost. Advance epoch
+// even if the original USB fence is still active: a delayed activation using
+// that expected epoch must never succeed after return. Lost return reply is
+// resolved by matching its exact committed fence, not by repeating mutations.
 func(m *Manager)returnFromMinimal(ctx context.Context,c *Client)(State,error){
  m.mu.Lock();defer m.mu.Unlock()
- h,ok:=m.net.(*minimalHandoff);if !ok||c==nil||c.credential!=h.client.cred||h.fence.Epoch==0{return State{},errMinimal}
+ h,ok:=m.net.(*minimalHandoff);if !ok||c==nil||c.credential!=h.client.cred{return State{},errMinimal}
  state,e:=c.readTransportState(ctx);if e!=nil{return State{},e}
- if state.Boot!=h.client.boot||state.Fence!=h.fence{return State{},errMinimal}
- if e=h.client.link.Close();e!=nil{return State{},errMinimal}
- epoch:=h.fence.Epoch;h.fence=transportFence{} // no further cloud requests
- id,e:=ID();if e!=nil{return State{},e}
- usb,e:=c.activateUSB(ctx,state.Boot,id,epoch);if e!=nil{return State{},e}
+ if state.Boot!=h.client.boot{return State{},errMinimal}
+ if h.restored.Epoch!=0{
+  if state.Fence!=h.restored{return State{},errMinimal}
+ }else if !h.knownFence(state.Fence)&&!h.proposedReturn(state.Fence){return State{},errMinimal}
+ if !h.relayClosed{
+  if e=h.client.link.Close();e!=nil{return State{},errMinimal};h.relayClosed=true
+ }
+ var usb *fencedUSBTransport
+ if h.restored.Epoch!=0||h.proposedReturn(state.Fence){
+  usb=&fencedUSBTransport{client:c,fence:state.Fence}
+ }else{
+  if state.Fence.Epoch==^uint64(0){return State{},errMinimal}
+  if h.returnID==""||h.returnExpected!=state.Fence{
+   id,e:=ID();if e!=nil{return State{},e};h.returnID=id;h.returnExpected=state.Fence
+  }
+  usb,e=c.activateUSB(ctx,state.Boot,h.returnID,state.Fence.Epoch);if e!=nil{return State{},e}
+ }
+ h.restored=usb.fence
+ // Temporarily permit only the manager's read/reconcile operation under its
+ // own mutex. No other goroutine can send. Keep a blocked handoff if the
+ // durable receipt is still missing/pending or the full read fails. Repeated
+ // return calls can refresh this exact USB fence without a new activation.
  m.net=usb
  s,e:=m.refresh(ctx)
- if e!=nil||s.Unresolved{m.net=h;if e==nil{e=errors.New("USB restored; unresolved intent requires separate read-only recovery")};return s,e}
- if s.Current.P5Boot!=state.Boot{m.net=h;return State{},errMinimal}
+ if e!=nil||s.Unresolved||s.Current.P5Boot!=state.Boot{
+  m.net=h;s.Current.ControlReady=false
+  if e!=nil{return s,e}
+  if s.Current.P5Boot!=state.Boot{return s,errMinimal}
+  return s,nil
+ }
  return s,nil
 }
