@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-15 08:58 KST — S25 현장 시험 중단 및 복구 필요
+- 사용자 요청으로 중단. [중간 보고서](HOJA_S25_FIELD_INTERIM_20261215.md): APK 해시·v2 서명, ADB 설치, 격리 Prepare 및 합성 서버 UI에서 두 게임 사용 가능 확인. 인증된 호자보드↔S25 USB 연결은 미성립; 앱 연결 코드 결과 화면이 보이지 않아 페어링 미완료. F01–F04 BLOCKED, F05–F08 NOT RUN. 실제 경기/전환/부하 측정 없음.
+- 정리 직전 S25가 ADB 목록에서 사라져 시험 서버 종료 및 설정 복구 미확인. **재연결 후 먼저 복구:** 시험 서버 정상 종료, 화면 유지 global 0 / screen_off_timeout 120000ms 복구, 시험 앱 알림 원래 차단으로 복구. 이 시험 포워드 tcp:12921 제거 시도 실패 후 목록은 비었으므로 재연결해 확인. test credential 및 Supabase 계정 생성 없음, 시험 APK·격리 폴더 남음. 운영판 변경/배포 없음.
+
 ## 2026-12-15 — S25 시험 준비 진행 (진행 중)
 - 지정 Windows ZIP SHA256 ead7717f183aaa86da490a63976abc242c7f4bb4e1a49df0e92d27c4f07fbee4, Android ZIP 3666f5d7c94880bd5a1c18098b0f3752b6646f019d52eb7af78526b73f7e0344: GitHub artifact digest 일치. APK SHA256 af2ff91a301d5dc4c8c45752fdaff25145a3f36b275ccfee38769b220f43a6e7, v2 서명 검증 및 signer 41edfe87ca024eb29e83cf1b0f9fe93774f388a70cd52613dd60c954b468eb23 일치. P5/game native payload 포함 확인; 실행 검증은 아직 안 됨.
 - 사용자 명시 승인으로 S25에 ADB install -r 성공 (시험 패키지 kr.hoja.classroom.privrelay2); 추가로 사용자 명시 승인한 ADB 화면 조작을 시험 앱 범위에 사용. 기존 운영 앱 제거 없음. Windows Prepare는 현재 사용자 전용 ACL 확인, broker SHA256 542061e23a39162d7fdd25228ebedf19f55d7786f2a50392f76f173a0547955d; 기존 보드는 사용자가 종료했고 17439 포트 비었음. 시험 보드/P5는 미실행.
