@@ -1,0 +1,41 @@
+name: Native76 release parity rehearsal (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-release-preflight-20261214']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - name: Require exact successful CI and immutable artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/49177406941 | jq -e '.head_sha=="f96345b5920f487a8d16189d4ea6d865ebbb4a7c" and .conclusion=="success"'
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/49175620852 | jq -e '.head_sha=="a67775b6360f02e4050e71b84837caafde630f8a" and .conclusion=="success"'
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16702184209 | jq -e '.digest=="sha256:48fe7c4e16cc08943756a9ee4b1c83cc82d6f18c16b1182458b1bf89ba7dee32" and .expired==false'
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16702184209/zip > "$RUNNER_TEMP/field.zip"
+          python tools/native76-release-preflight/rehearse.py stable/native-v2 "$RUNNER_TEMP/field.zip" "$RUNNER_TEMP/preflight"
+      - name: Reject altered artifact before preparing any snapshot
+        run: |
+          printf '\n' >> "$RUNNER_TEMP/field.zip"
+          if python tools/native76-release-preflight/rehearse.py stable/native-v2 "$RUNNER_TEMP/field.zip" "$RUNNER_TEMP/rejected"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/rejected"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native76-parity-report-NOT-RELEASE
+          path: ${{ runner.temp }}/preflight/
+          retention-days: 14
