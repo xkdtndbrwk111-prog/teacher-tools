@@ -34,6 +34,11 @@
 
 
 
+
+## 2026-12-14 — PO automatic bidirectional teacher transport switching
+- USB preferred; physical loss → preapproved same-P5 Supabase minimal mode; authenticated USB return → USB automatically, including active match. Same P5/board/class/boot and shared room/journal/receipt, student/game direct local plane unchanged. Freeze new mutations, stop old sender, server-owned fencing epoch, durable reconciliation before writes. Pending/missing read-only, no automatic replay. Security error fail closed. USB stable new relay zero, cold standby transition traffic counted; cloud mode no detailed scoreboard/live student state. Actual failover/failback requires both prepaired/authorized, no switch to different P5.
+- Common AGENTS fbdf114, dual spec 467b34a, Android AGENTS 45d2a1a, minigame AGENTS 657f717; historical manual-only rule superseded. [Pure model](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/native76-auto-transport-switch-20261214) 4f208b3867e374658a47b0d1bf83ad8bb13b0836, [CI 49243904485](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49243904485) completed/success. Boolean proof fixture only, real server fencing/auth/relay/executor/DPAPI/UI not connected. Actual hardware/2/22 matches not run. [Issue update](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7692287885). Production unchanged.
+
 ## 2026-12-14 — cross-repo agent instructions synchronized (PO requested)
 - Common [AGENTS](../AGENTS.md) cross-links [Android AGENTS](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/blob/main/AGENTS.md) (new, commit 5972519bd06bb8e51b78f69d2003a87868ce0bfd; GPT_HANDOFF/BOARD_CLIENT/SERVER_PROTOCOL scoped to legacy HOJA1.5) and [minigames AGENTS](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/main/AGENTS.md) (commit d760871948f84dd3acce961175e74aa20283c01e). All follow USB-first approved dedicated-phone ADB, Supabase minimal explicit fallback, fixed match transport, local game plane, no student cloud stream, no production change. Documentation-only, active candidate branches unchanged. Existing sessions must re-read current main rules; no claim of agents executing or receiving live messages.
 
