@@ -4,6 +4,13 @@
 
 
 
+
+## 2026-12-14 — TLS CI PASS / 호자보드 경기 개설 차단 상태 후보
+- Android 0802f798 [TLS/APK CI 49210489480](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49210489480) SUCCESS, [legacy 49210489471](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49210489471) SUCCESS. No signing/install/physical validation. Safe IP/identity renewal still open.
+- P5 candidate/class22-admission-status-20261214 head 2e6690edc97848eeb7c2a6718fe41822ba0a6ae4 base passed c4cc45c. Authenticated current adds admissionOpen boolean distinct from controlReady; startup/expiry/renew/close regression + real-process E2E. [CI 49211863242](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49211863242) pending.
+- Native board candidate/native76-admission-status-20261214 head 8b00b0403e0ac51d1f68aafe841b3c99476a3bfe base passed d77ef87. Optional additive admissionOpen through native current/safe projection, native pre-intent admission guard and dual UI; open/setup/ready/start disabled on explicit pause, QR/read/result-review/recovery preserved. Legacy missing field retains compatibility; new server still authoritative. UI setup selection may reset when canOpen changes (existing behavior). [CI 49212007692](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49212007692) pending. Not combined native-P5 physical E2E; candidate builds separate. No automatic reconnect/credential rotation claims.
+- Codex field kit unchanged; last confirmed PC→phone LAN blocker, no new physical PASS established. Supabase relay work deferred per PO. Next inspect CI, cross-pin board/P5/Android candidates only after PASS and field kit change authorization. No production release or deletion.
+
 ## 2026-12-14 — PO: 메인폰 시험 우선 / Supabase 보조 경로 보류
 - Direct LAN/main-phone qualification first; no new hybrid relay implementation now. Preserve legacy Supabase sources and compatibility. If revisited, event-only minimal teacher control/essential receipt and final-result-level display, no live scoreboard/student streams/polling. Result field/privacy/ACK approval separate. See [candidate updated](HOJA_HYBRID_CONTROL_CANDIDATE.md) and AGENTS. Codex frozen field kit and production unchanged.
 
