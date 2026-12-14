@@ -1,0 +1,119 @@
+name: Native76 endpoint rebind preparation candidate (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-endpoint-rebind-20261214']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  units:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: node --test tools/dual-board-candidate/dual-native-adapter.test.cjs
+      - run: go test -race ./... && go vet ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '78079b6b96790985421ef95c6e32feb50f4281ca'
+          path: migration-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build release-shaped 76 launcher and exact unsigned update payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'release76'
+          $zip=Join-Path $env:GITHUB_WORKSPACE 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
+          Expand-Archive -LiteralPath $zip -DestinationPath "$d/base"
+          $base=Join-Path $d 'base/payload'
+          $bin=Join-Path $base 'bin'
+          $out=Join-Path $d 'overlay'
+          $src=Join-Path $env:GITHUB_WORKSPACE 'launcher-source/tools/webview-lab'
+          $m76=Join-Path $env:GITHUB_WORKSPACE 'tools/multigame76'
+          New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html" -Force|Out-Null
+          python tools/native76-release-launcher/patch-release.py "$src/native-launch.cs" "$d/native-launch.release.cs"
+          if($LASTEXITCODE -ne 0){throw 'release patch'}
+          python tools/dual-board-candidate/build-dual-pilot.py $zip "$d/html"
+          if($LASTEXITCODE -ne 0){throw 'web build'}
+          Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
+          Push-Location tools/hockey-board-candidate/native-broker
+          try{go test ./...;if($LASTEXITCODE -ne 0){throw 'broker test'};go build -trimpath -o "$d/broker.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'broker build'}}finally{Pop-Location}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER'
+          $sources=@(
+            (Join-Path $src 'host.cs'),
+            (Join-Path $d 'native-launch.release.cs'),
+            (Join-Path $src 'native-share-input.cs'),
+            (Join-Path $src 'field-provider-policy.cs'),
+            (Join-Path $env:GITHUB_WORKSPACE 'tools\dual-board-candidate\dual-webview-pipe.cs'),
+            (Join-Path $m76 'native-pair-dialog.cs'),
+            (Join-Path $m76 'native-embedded-broker.cs')
+          )|ForEach-Object{(Get-Item -LiteralPath $_).FullName}
+          $output=Join-Path $out 'bin\HOJA-Native-Launch-Lab.exe'
+          $ico=(Get-Item (Join-Path $base 'local\TeacherToolsLocal\hoja.ico')).FullName
+          $core=(Get-Item (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
+          $forms=(Get-Item (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
+          $broker=(Get-Item (Join-Path $d 'broker.exe')).FullName
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$broker,Hoja.NativeBoard.Broker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+          if($LASTEXITCODE -ne 0){throw 'release launcher compile'}
+          python tools/native76-release-launcher/build-payload.py $zip $out "$d/candidate"
+          if($LASTEXITCODE -ne 0){throw 'payload'}
+      - name: Install actual signed 75 in isolated profile and exercise test-key transaction
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'release76'
+          $env:LOCALAPPDATA=Join-Path $d 'profile'
+          New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
+          $exe=Join-Path $d 'base/Setup.exe'
+          $p=Start-Process $exe -ArgumentList '--ci-smoke','window' -PassThru
+          if(!$p.WaitForExit(120000)){try{$p.Kill()}catch{};throw '75 install timeout'}
+          if($p.ExitCode -ne 0){throw '75 signed install'}
+          $root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative\hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+          if((Get-Content -Raw "$root/local/TeacherToolsLocal/release.json"|ConvertFrom-Json).version -cne '1.66.75'){throw '75 install identity'}
+          python migration-source/tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs "$d/kernel" candidate
+          if($LASTEXITCODE -ne 0){throw 'pinned kernel patch'}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $harness=(Get-Item 'tools\native76-release-launcher\transaction.cs').FullName
+          $kernel=(Get-Item (Join-Path $d 'kernel\native-update-kernel.cs')).FullName
+          $transaction=Join-Path $d 'transaction.exe'
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /main:Class22ReleaseTransaction "/out:$transaction" /reference:System.Web.Extensions.dll $kernel $harness
+          if($LASTEXITCODE -ne 0){throw 'transaction harness compile'}
+          & "$d/transaction.exe" $root "$d/candidate" "$env:GITHUB_WORKSPACE/tools/native76-release-launcher/smoke.ps1" "$d/proof.txt"
+          if($LASTEXITCODE -ne 0){throw 'transaction rehearsal'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native76-rebind-preparation-UNSIGNED-NOT-RELEASE
+          path: ${{ runner.temp }}/release76/candidate/
+          if-no-files-found: error
+          retention-days: 14

@@ -27,19 +27,23 @@ func(i Intent)valid()bool{
 }
 type journalData struct{Version int `json:"version"`;Owner string `json:"owner"`;Intent *Intent `json:"intent"`}
 // DPAPI journal binds to the full native credential without storing it.
-type Journal struct{path,owner string}
+type Journal struct{path,owner,stableOwner string}
 func NewJournal(path string,c Credential)(*Journal,error){
  if path==""||!validCredential(c,false)||c.Token==""{return nil,errors.New("invalid journal owner")}
- b,_:=json.Marshal(c);sum:=sha256.Sum256(b);clear(b);return &Journal{path,hex.EncodeToString(sum[:])},nil
+ b,_:=json.Marshal(c);sum:=sha256.Sum256(b);clear(b)
+ // V2 binds to the same authenticated board/class/token, excluding only the
+ // transport address and pin. V1 remains readable with its exact old owner.
+ b,_=json.Marshal(struct{BoardID,Token,ClassID,ClassLabel string}{c.BoardID,c.Token,c.ClassID,c.ClassLabel});stable:=sha256.Sum256(b);clear(b)
+ return &Journal{path,hex.EncodeToString(sum[:]),hex.EncodeToString(stable[:])},nil
 }
 func(j *Journal)Load()(*Intent,error){
  raw,e:=loadProtected(j.path);if errors.Is(e,os.ErrNotExist){return nil,nil};if e!=nil{return nil,e};defer clear(raw)
- var d journalData;if json.Unmarshal(raw,&d)!=nil||d.Version!=1||d.Owner!=j.owner||d.Intent!=nil&&!d.Intent.valid(){return nil,errors.New("invalid journal or owner changed")}
+ var d journalData;if json.Unmarshal(raw,&d)!=nil||!((d.Version==1&&d.Owner==j.owner)||(d.Version==2&&d.Owner==j.stableOwner))||d.Intent!=nil&&!d.Intent.valid(){return nil,errors.New("invalid journal or owner changed")}
  return d.Intent,nil
 }
 func(j *Journal)Save(i *Intent)error{
  if i!=nil&&!i.valid(){return errors.New("invalid intent")}
- raw,e:=json.Marshal(journalData{1,j.owner,i});if e!=nil{return e};defer clear(raw);return saveProtected(j.path,raw)
+ raw,e:=json.Marshal(journalData{2,j.stableOwner,i});if e!=nil{return e};defer clear(raw);return saveProtected(j.path,raw)
 }
 type intentStore interface{Load()(*Intent,error);Save(*Intent)error}
 type transport interface{
