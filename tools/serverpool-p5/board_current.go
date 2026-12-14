@@ -17,6 +17,8 @@ type boardCurrentRoom struct{
  Joined *int `json:"joined"`
  Connected *int `json:"connected"`
  ResultID string `json:"resultId,omitempty"`
+ ReviewAvailable bool `json:"reviewAvailable,omitempty"`
+ ResultReviewed bool `json:"resultReviewed,omitempty"`
  LiveStudents []displayStudent `json:"liveStudents"`
  RemainingMS *int `json:"remainingMs"`
  SharedMetrics map[string]int `json:"sharedMetrics,omitempty"`
@@ -71,6 +73,7 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
    }
   }
   if r.BoardRoom.Roster!=nil&&v.Available&&((v.Phase=="results"&&v.Final!=nil)||(fresh&&r.Binding!=nil&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest)){v.Roster=r.BoardRoom.Roster}
+  if v.Phase=="results"&&v.Final!=nil{_,h,ok:=resultReviewEvidence(m.data,r);v.ReviewAvailable=ok;if ok{receipt,found:=m.data.BoardResultReviews[r.ID];v.ResultReviewed=found&&receipt.ReviewDigest==h}}
   room=v
  }
  // Increment only the in-memory per-boot read ordering; mutations use m.revision.
