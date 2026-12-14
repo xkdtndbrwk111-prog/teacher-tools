@@ -126,6 +126,20 @@ type Main struct {
 const revisionBlockSize uint64 = 1024
 
 func openMain(path string, c Config) (*Main, error) {
+ m,e:=loadMain(path,c,false);if e!=nil{return nil,e}
+ // Reserve a durable revision range before serving. Crashes may skip unused
+ // values, but a restarted process can never publish a lower revision.
+ high:=m.data.Revision
+ if high>^uint64(0)-revisionBlockSize-1{return nil,errors.New("revision space exhausted")}
+ m.revision=high+1;m.revisionLimit=high+revisionBlockSize
+ m.data.Version=2;m.data.Revision=m.revisionLimit
+ if e=m.persist(m.data);e!=nil{return nil,e}
+ return m,nil
+}
+
+// Only openMain reserves a revision range. Offline inspection uses the same
+// validation without writing, creating or migrating the original state file.
+func loadMain(path string, c Config, requireExisting bool) (*Main, error) {
 	if len(c.AdminToken)<32 || len(c.Servers)==0 { return nil,errors.New("invalid config") }
 	if err:=validateDeviceGroups(c);err!=nil{return nil,err}
 	for _,en:=range c.Servers {
@@ -168,15 +182,8 @@ func openMain(path string, c Config) (*Main, error) {
 		}
 		for id,r:=range m.data.Rooms{if r.ScoreSeq>0{m.sequences[id]=r.ScoreSeq;m.requiresFreshSeq[id]=true}}
 		m.data.Version=2
-	} else if !errors.Is(e,os.ErrNotExist){return nil,e}
-	// Reserve a durable revision range before serving. Crashes may skip unused
-	// values, but a restarted process can never publish a lower revision.
-	high:=m.data.Revision
-	if high>^uint64(0)-revisionBlockSize-1{return nil,errors.New("revision space exhausted")}
-	m.revision=high+1;m.revisionLimit=high+revisionBlockSize
-	m.data.Version=2;m.data.Revision=m.revisionLimit
-	if e=m.persist(m.data);e!=nil{return nil,e}
-	return m,nil
+	} else if requireExisting||!errors.Is(e,os.ErrNotExist){return nil,e}
+ return m,nil
 }
 func (m *Main) persist(d persisted) error {
 	b, e := json.Marshal(d)
