@@ -1,0 +1,110 @@
+name: Dual native launcher isolated build (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-private-realtime-20261214']
+permissions:
+  contents: read
+jobs:
+  units:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs
+      - run: go test -race ./... && go vet ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+      - run: python3 tools/hockey-board-candidate/native-launcher/build-hockey-pilot.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hockey-web
+  hockey-launcher:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '94de67d93da9a783f8cd250651eab05e8af3b775'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build isolated hockey launcher overlay, never an installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'hoja-hockey-overlay'
+          $zip=Join-Path $env:GITHUB_WORKSPACE 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){throw 'baseline drift'}
+          Expand-Archive -LiteralPath $zip -DestinationPath "$d/base"
+          $base=Join-Path $d 'base/payload'
+          $bin=Join-Path $base 'bin'
+          $out=Join-Path $d 'overlay'
+          $src=Join-Path $env:GITHUB_WORKSPACE 'launcher-source/tools/webview-lab'
+          $m76=Join-Path $env:GITHUB_WORKSPACE 'tools/multigame76'
+          $hk=Join-Path $env:GITHUB_WORKSPACE 'tools/hockey-board-candidate/native-launcher'
+          New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html","$d/cs" -Force|Out-Null
+          python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
+          if($LASTEXITCODE -ne 0){throw '76 launcher source drift'}
+          python "$hk/patch_hockey_launcher.py" "$d/native-launch.candidate.cs" "$d/cs"
+          if($LASTEXITCODE -ne 0){throw 'hockey launcher patch'}
+          python "$hk/build-hockey-pilot.py" $zip "$d/html"
+          if($LASTEXITCODE -ne 0){throw 'dashboard build'}
+          Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
+          Push-Location p5-source/tools/serverpool-p5
+          try{go build -trimpath -o "$d/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'bubble broker build'}}finally{Pop-Location}
+          Push-Location tools/hockey-board-candidate/native-broker
+          try{go build -trimpath -o "$d/hoja-board-hockey-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'hockey broker build'}}finally{Pop-Location}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER,NATIVE_HOCKEY_CANDIDATE'
+          $sources=@(
+            (Join-Path $src 'host.cs'),
+            (Join-Path $d 'cs/native-launch.hockey.cs'),
+            (Join-Path $src 'native-share-input.cs'),
+            (Join-Path $src 'field-provider-policy.cs'),
+            (Join-Path $m76 'native-webview-pipe.cs'),
+            (Join-Path $m76 'native-pair-dialog.cs'),
+            (Join-Path $m76 'native-embedded-broker.cs'),
+            (Join-Path $d 'cs/hockey-webview-pipe.cs'),
+            (Join-Path $d 'cs/hockey-pair-dialog.cs'),
+            (Join-Path $d 'cs/hockey-embedded-broker.cs')
+          ) | ForEach-Object { (Get-Item -LiteralPath $_).FullName }
+          $output=Join-Path (Join-Path $out 'bin') 'HOJA-Native-Launch-Lab.exe'
+          $ico=(Get-Item -LiteralPath (Join-Path $base 'local/TeacherToolsLocal/hoja.ico')).FullName
+          $core=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
+          $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+          if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
+          python "$hk/hockey_overlay_inventory.py" $base $out "teacher-tools@$($env:GITHUB_SHA)/tools/hockey-board-candidate/native-broker"
+          if($LASTEXITCODE -ne 0){throw 'inventory'}
+          Write-Host '--- hockey default off (and Puzzle Bubble default off) ---'
+          & (Join-Path $hk 'hockey-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
+          Write-Host '--- hockey on, unpaired broker on separate channel ---'
+          & (Join-Path $hk 'hockey-overlay-smoke.ps1') -Base $base -Overlay $out
+          Write-Host '--- unchanged 76 Puzzle Bubble smokes against this launcher ---'
+          & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
+          & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out
+          python "$hk/package_hockey_field.py" $base $out "$d/field-kit"
+          if($LASTEXITCODE -ne 0){throw 'field kit package'}
+          & (Join-Path $d 'field-kit/Run-Hockey-Isolated.ps1') -CiSmoke
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dual-capable-isolated-field-kit-NOT-RELEASE
+          path: ${{ runner.temp }}/hoja-hockey-overlay/field-kit/
+          if-no-files-found: error
+          retention-days: 14

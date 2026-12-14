@@ -12,8 +12,9 @@ using Microsoft.Web.WebView2.Core;
 internal sealed class HojaNativePipe : IDisposable {
  readonly CoreWebView2 core; readonly Func<string,bool> boardDocument;
  readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=131072,RecursionLimit=16};
- readonly string exe,profile; readonly Action<string> trace; Process child; bool busy,disposed; long seq,epoch;
- public HojaNativePipe(CoreWebView2 c,Func<string,bool> allowed,string executable,string nativeProfile,Action<string> diagnostic=null) {
+ readonly string exe,profile; readonly Action<string> trace; readonly bool dualTrial; readonly Action<string> verifyTrial; Process child; bool busy,disposed; long seq,epoch;
+ public HojaNativePipe(CoreWebView2 c,Func<string,bool> allowed,string executable,string nativeProfile,Action<string> diagnostic=null,bool dualTrial=false,Action<string> verifyTrial=null) {
+  this.dualTrial=dualTrial;this.verifyTrial=verifyTrial;if(dualTrial&&verifyTrial==null)throw new InvalidOperationException("dual trial verifier required");
   core=c;boardDocument=allowed;trace=diagnostic??(x=>{});exe=Path.GetFullPath(executable);profile=Path.GetFullPath(nativeProfile).TrimEnd(Path.DirectorySeparatorChar);
   if(profile.Contains("\"")||!File.Exists(exe))throw new InvalidOperationException("native candidate missing");
   core.NavigationStarting+=OnNavigation;core.WebMessageReceived+=OnMessage;
@@ -50,13 +51,13 @@ internal sealed class HojaNativePipe : IDisposable {
   if(child!=null&&!child.HasExited)return;
   Stop();
 #if NATIVE_EMBEDDED_BROKER
-  HojaEmbeddedBroker.Verify(exe);
+  if(dualTrial)verifyTrial(exe);else HojaEmbeddedBroker.Verify(exe);
 #endif
-  var pi=new ProcessStartInfo{FileName=exe,Arguments="--profile \""+profile+"\"",UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=new UTF8Encoding(false,true),StandardErrorEncoding=new UTF8Encoding(false,true)};
+  var pi=new ProcessStartInfo{FileName=exe,Arguments="--profile \""+profile+"\""+(dualTrial?" --dual-trial":""),UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=new UTF8Encoding(false,true),StandardErrorEncoding=new UTF8Encoding(false,true)};
   child=Process.Start(pi);if(child==null)throw new InvalidOperationException("native unavailable");
   child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){switch(e.Data){case "NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT":case "NATIVE_BOARD_UNAVAILABLE PROFILE_LOCK":case "NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN":case "NATIVE_BOARD_UNAVAILABLE PIPE_FRAME":trace(e.Data);break;default:trace("child stderr received");break;}}};child.BeginErrorReadLine();seq=0;trace("child started");
  }
- void Stop(){var p=child;child=null;if(p==null)return;try{p.StandardInput.Close();if(!p.WaitForExit(200))p.Kill();}catch{}finally{p.Dispose();}}
+ void Stop(){var p=child;child=null;if(p==null)return;try{p.StandardInput.Close();if(!p.WaitForExit(dualTrial?5000:200))p.Kill();}catch{}finally{p.Dispose();}}
  async Task<Dictionary<string,object>> Send(string op,Dictionary<string,object> args){
   Start();long id=++seq;var p=child;
   try{
@@ -87,11 +88,11 @@ internal sealed class HojaNativePipe : IDisposable {
  }
  // These methods are callable only by the native teacher UI, not the page.
  public async Task<object> PairRequest(string endpoint,string pin,string code){
-  if(disposed||busy)throw new InvalidOperationException("native busy");busy=true;
+  if(disposed||busy||dualTrial)throw new InvalidOperationException("native busy or pairing disabled");busy=true;
   try{var d=await Send("pair-request",new Dictionary<string,object>{{"endpoint",endpoint},{"pin",pin},{"code",code}});if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");return d["data"];}finally{busy=false;}
  }
  public async Task PairClaim(){
-  if(disposed||busy)throw new InvalidOperationException("native busy");busy=true;
+  if(disposed||busy||dualTrial)throw new InvalidOperationException("native busy or pairing disabled");busy=true;
   try{var d=await Send("pair-claim",new Dictionary<string,object>());if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");}finally{busy=false;}
   if(Own(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event('hoja-native-paired'))");
  }

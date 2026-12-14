@@ -36,7 +36,7 @@ pipe = edit(read(m76 / "native-webview-pipe.cs"), [
     ("public HojaNativePipe(CoreWebView2 c,", "public HojaHockeyPipe(CoreWebView2 c,"),
     ('!Object.Equals(d["kind"],"hoja-native-request")', '!Object.Equals(d["kind"],"hoja-hockey-native-request")'),
     ('kind="hoja-native-reply"', 'kind="hoja-hockey-native-reply"'),
-    ("  HojaEmbeddedBroker.Verify(exe);", "  HojaHockeyEmbeddedBroker.Verify(exe);"),
+    ("  if(dualTrial)verifyTrial(exe);else HojaEmbeddedBroker.Verify(exe);", "  if(dualTrial)verifyTrial(exe);else HojaHockeyEmbeddedBroker.Verify(exe);"),
     # Own paired event: the 76 Puzzle Bubble bootstrap must not re-initialize on hockey pairing.
     ("window.dispatchEvent(new Event('hoja-native-paired'))", "window.dispatchEvent(new Event('hoja-hockey-native-paired'))"),
     ('case "open-linked":return LinkedRoster(a,"puzzle-bubble",20);', 'case "open-linked":return LinkedRoster(a,"air-hockey",20);'),
@@ -117,6 +117,34 @@ s = edit(s, [
         if(candidateTray)Require(boardTrayMenu.Items[1].Text=="멀티게임 메인 서버 연결"&&boardTrayMenu.Items[0]==boardTrayOpen&&boardTrayMenu.Items[3]==boardTrayExit,"multigame tray layout");
 #endif"""),
 ], "launcher")
+
+# --- Explicit isolated single-owner USB/relay trial.
+# Do not create two managers for one class. Require multigame flag and
+# NO hockey flag. Invalid flag combination starts neither broker.
+s = edit(s, [
+    ('''        if(File.Exists(Path.Combine(root,"multigame-candidate.flag"))){
+            try{
+                string exe=HojaEmbeddedBroker.Materialize(root);
+                multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"multigame-native-profile"));''',
+     '''        bool dualTrial=File.Exists(Path.Combine(root,"dual-transport-trial.flag"));
+        bool hockeyTrial=File.Exists(Path.Combine(root,"hockey-candidate.flag"));
+        if(File.Exists(Path.Combine(root,"multigame-candidate.flag"))&&(!dualTrial||!hockeyTrial)){
+            try{
+                string exe;
+                if(dualTrial){
+                    exe=HojaHockeyEmbeddedBroker.Materialize(root);
+                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),null,true,HojaHockeyEmbeddedBroker.Verify);
+                }else{
+                    exe=HojaEmbeddedBroker.Materialize(root);
+                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"multigame-native-profile"));
+                }'''),
+    ('''        if(File.Exists(Path.Combine(root,"hockey-candidate.flag"))){
+            try{
+                string hexe=HojaHockeyEmbeddedBroker.Materialize(root);''',
+     '''        if(!dualTrial&&File.Exists(Path.Combine(root,"hockey-candidate.flag"))){
+            try{
+                string hexe=HojaHockeyEmbeddedBroker.Materialize(root);'''),
+], "dual-single-owner")
 
 ci = (here / "hockey-ci-steps.cs.txt").read_text(encoding="utf-8")
 anchor = "        // Explicit isolated update fixture: exercise actual dashboard memo persistence."
