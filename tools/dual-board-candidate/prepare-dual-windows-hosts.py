@@ -1,4 +1,4 @@
-"""Hockey copy of multigame76/prepare_windows_ci_hosts.py, pinned to class22 P5 a67775b and game host 0685e37.
+"""Hockey copy of multigame76/prepare_windows_ci_hosts.py, pinned to admission-state P5 2e6690e and game host 6e34cc8.
 Windows CI adapters for actual P5/game protocol E2E, NOT Android release sources.
 
 The upstream Android/Linux sources remain unchanged. Only Windows CI
@@ -9,8 +9,8 @@ import sys, subprocess
 from pathlib import Path
 
 p5, game = map(Path,sys.argv[1:3])
-assert subprocess.check_output(["git","-C",str(p5),"rev-parse","HEAD"],text=True).strip()=="a67775b6360f02e4050e71b84837caafde630f8a"
-assert subprocess.check_output(["git","-C",str(game),"rev-parse","HEAD"],text=True).strip()=="0685e37fd4f3da47cbe0afc4c0955f82987f8c77"
+assert subprocess.check_output(["git","-C",str(p5),"rev-parse","HEAD"],text=True).strip()=="2e6690edc97848eeb7c2a6718fe41822ba0a6ae4"
+assert subprocess.check_output(["git","-C",str(game),"rev-parse","HEAD"],text=True).strip()=="6e34cc8b7b66d7ccac8f2731b22993daf4123386"
 def change(path,a,b):
     s=path.read_text(encoding="utf-8")
     assert s.count(a)==1,(str(path),a)
