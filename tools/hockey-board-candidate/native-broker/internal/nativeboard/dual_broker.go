@@ -1,6 +1,6 @@
 package nativeboard
 
-import("context";"encoding/hex";"encoding/json";"errors";"path/filepath";"strings";"time")
+import("context";"encoding/hex";"errors";"path/filepath";"strings";"time")
 
 // Separate explicit native trial, never silently enabled from legacy profile,
 // WebView or remote input. DPAPI CurrentUser protected configuration only.
