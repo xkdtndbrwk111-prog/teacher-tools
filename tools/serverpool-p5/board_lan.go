@@ -1,16 +1,17 @@
 package main
 import("bytes";"crypto/tls";"crypto/x509";"encoding/json";"errors";"fmt";"io";"net";"net/http";"os";"strings";"time")
-type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`}
+type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`;DualTransport bool `json:"dualTransport,omitempty"`}
 type boardService struct {m *Main;cfg boardConfig;ln net.Listener;srv *http.Server;usbLn net.Listener;usbSrv *http.Server;clients chan struct{}}
 func openBoard(m *Main,file string)(*boardService,error){
  raw,e:=os.ReadFile(file);if e!=nil||len(raw)>16384{return nil,errors.New("board config unavailable")}
  var c boardConfig;d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields();if d.Decode(&c)!=nil||d.Decode(new(any))!=io.EOF||!exactPrivate(c.Bind)||c.Cert==""||c.Key==""{return nil,errors.New("invalid board TLS config")}
+ if c.DualTransport&&!c.USBLoopback{return nil,errors.New("dual transport requires USB loopback")}
  pair,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil||len(pair.Certificate)==0{return nil,errors.New("board certificate unavailable")}
  cert,e:=x509.ParseCertificate(pair.Certificate[0]);host,_,_:=net.SplitHostPort(c.Bind);now:=m.now()
  if e!=nil||cert.VerifyHostname(host)!=nil||now.Before(cert.NotBefore)||!now.Before(cert.NotAfter){return nil,errors.New("board certificate IP SAN or validity mismatch")}
  ln,e:=net.Listen("tcp4",c.Bind);if e!=nil{return nil,errors.New("board listener unavailable")}
  s:=&boardService{m:m,cfg:c,ln:ln,clients:make(chan struct{},16)}
- s.srv=&http.Server{Handler:s.handler(),TLSConfig:&tls.Config{Certificates:[]tls.Certificate{pair},MinVersion:tls.VersionTLS12},ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:8192}
+ s.srv=&http.Server{Handler:s.lanBoardHandler(),TLSConfig:&tls.Config{Certificates:[]tls.Certificate{pair},MinVersion:tls.VersionTLS12},ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:8192}
  if c.USBLoopback{
   if _,port,_:=net.SplitHostPort(c.Bind);port!="28864"{s.close();return nil,errors.New("USB board requires fixed logical endpoint")}
   if e=s.openUSBBoard();e!=nil{s.close();return nil,e}
@@ -23,7 +24,7 @@ func(s *boardService)openUSBBoard()error{
  ln,e:=net.Listen("tcp4",usbBoardBind);if e!=nil{return errors.New("USB board loopback unavailable")}
  // Both transports use identical board handler and logical Wi-Fi Host/SAN,
  // P5 authority, client limit, command and receipt state. No admin API.
- h:=s.handler()
+ h:=s.handler();if s.cfg.DualTransport{h=s.fencedUSBHandler()}
  s.usbLn=ln;s.usbSrv=&http.Server{Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   host,_,e:=net.SplitHostPort(r.RemoteAddr);if e!=nil||host!="127.0.0.1"{http.Error(w,"forbidden",403);return};h.ServeHTTP(w,r)
  }),TLSConfig:s.srv.TLSConfig.Clone(),ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:8192}
