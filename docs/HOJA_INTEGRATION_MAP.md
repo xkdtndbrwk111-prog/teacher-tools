@@ -1,6 +1,6 @@
 # HOJA 통합 개발 지도 — 2026-12-13
 
-> **최신 PO 변경:** USB 디버깅(ADB) 우선, Supabase 최소 중계 2순위. [이중 경로 최신 규격](HOJA_DUAL_TRANSPORT_CANDIDATE.md) 및 AGENTS 우선. 아래 과거 우선순위 기록은 참고용. 승인된 전용폰/학교 정책·실기기·라이선스 검증 전 운영 활성화 금지.
+> **최신 PO 변경:** USB 디버깅(ADB) 우선, 단절 시 사전 승인된 Supabase 최소 중계 자동 전환, USB 복귀 시 자동 복귀(경기 중 포함). 전환 시 동일 P5 인증·쓰기 fence·receipt 확인, 학생 게임 유지. [이중 경로 최신 규격](HOJA_DUAL_TRANSPORT_CANDIDATE.md) 및 AGENTS 우선. 아래 과거 우선순위/자동전환 금지 기록은 참고용. 운영 활성화 별도 검증 승인.
 
 
 새 대화/작업자는 루트 AGENTS.md와 이 문서, 최신 HOJA_MULTIGAME_HANDOFF.md를 먼저 읽는다. 세 작업 축을 분리하되 계약은 공유한다. 이 문서는 설계·작업 경계이며 현재 운영 가능성을 보장하지 않는다.
