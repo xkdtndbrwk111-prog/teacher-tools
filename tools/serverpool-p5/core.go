@@ -97,11 +97,13 @@ type persisted struct {
 	BoardReceipts map[string]BoardReceipt `json:"boardReceipts,omitempty"`
  BoardAbandoned map[string]bool `json:"boardAbandoned,omitempty"`
  BoardResultReviews map[string]boardResultReviewReceipt `json:"boardResultReviews,omitempty"`
+ BoardTransportFences map[string]boardTransportFence `json:"boardTransportFences,omitempty"`
 }
 type Main struct {
 	mu sync.RWMutex
 	controlMu sync.Mutex
 	boardMu sync.Mutex
+ transportMu sync.Mutex
 	boardBoot string
 	boardReadRevision uint64
 	pairing *pairingWindow
@@ -157,6 +159,7 @@ func loadMain(path string, c Config, requireExisting bool) (*Main, error) {
 		if m.data.ControlReceipts==nil {m.data.ControlReceipts=map[string]ControlReceipt{}}
 		if m.data.Boards==nil{m.data.Boards=map[string]BoardBinding{}}
 		if !validBoardBindings(m.data.Boards){return nil,errors.New("invalid stored board bindings")}
+ if !validBoardTransportFences(m.data){return nil,errors.New("invalid stored transport fences")}
 		if m.data.BoardReceipts==nil{m.data.BoardReceipts=map[string]BoardReceipt{}}
 		if !validBoardAbandoned(m.data){return nil,errors.New("invalid abandoned board commands")}
 		if !validBoardRooms(m.data){return nil,errors.New("invalid stored board rooms")}
@@ -236,6 +239,7 @@ func cloneState(d persisted) persisted {
 	if copy.BoardReceipts==nil{copy.BoardReceipts=map[string]BoardReceipt{}}
  if copy.BoardAbandoned==nil{copy.BoardAbandoned=map[string]bool{}}
  if copy.BoardResultReviews==nil{copy.BoardResultReviews=map[string]boardResultReviewReceipt{}}
+ if copy.BoardTransportFences==nil{copy.BoardTransportFences=map[string]boardTransportFence{}}
 	return copy
 }
 func (m *Main) change(f func(*persisted) (bool,error)) error {

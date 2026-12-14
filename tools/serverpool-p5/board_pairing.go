@@ -84,7 +84,7 @@ func (m *Main) claimBoardPairing(requestID,claim string)(string,BoardBinding,err
  if !boardPairingSafe(d,p.BoardID,p.ClassID,p.ClassLabel){return "",zero,errors.New("existing board history or unsettled room")}
  token,e:=boardSecret();if e!=nil{return "",zero,e}
  b:=BoardBinding{BoardID:p.BoardID,ClassID:p.ClassID,ClassLabel:p.ClassLabel,TokenHash:boardHash(token)}
- d.Boards[b.BoardID]=b;if !validBoardBindings(d.Boards){return "",zero,errors.New("binding capacity or conflict")}
+ d.Boards[b.BoardID]=b;delete(d.BoardTransportFences,b.BoardID);if !validBoardBindings(d.Boards){return "",zero,errors.New("binding capacity or conflict")}
  if e=m.persistAuxLocked(d);e!=nil{return "",zero,e}
  m.pairing=nil
  b.TokenHash="" // never return even the token hash to a board
@@ -102,7 +102,7 @@ func (m *Main) revokeBoard(boardID string)error{
  b,exists:=m.data.Boards[boardID]
  if !exists{if m.pairing!=nil&&m.pairing.BoardID==boardID{m.pairing=nil};return nil}
  if !boardSettledForDisconnect(m.data,boardID){return errors.New("unsettled board rooms")}
- d:=cloneState(m.data);delete(d.Boards,boardID)
+ d:=cloneState(m.data);delete(d.Boards,boardID);delete(d.BoardTransportFences,boardID)
  if e:=m.persistAuxLocked(d);e!=nil{return e}
  // Cancel even an unclaimed replacement pairing for the same class.
  if m.pairing!=nil&&(m.pairing.BoardID==boardID||m.pairing.ClassID==b.ClassID){m.pairing=nil}
