@@ -1,0 +1,137 @@
+package nativeboard
+
+import(
+ "context"
+ "crypto/rand"
+ "encoding/base64"
+ "encoding/json"
+ "os"
+ "runtime"
+ "strings"
+ "testing"
+ "time"
+)
+
+// Explicit local-only hosted rehearsal. Never runs on CI, no P5 mutation,
+// no live classroom credentials or real student data. The file must be
+// supplied by the operator after approving a dedicated project/topic.
+type hostedProbeInput struct{
+ Endpoint string `json:"endpoint"`
+ Publishable string `json:"publishable"`
+ Session string `json:"session"`
+ BoardJWT string `json:"boardJwt"`
+ P5JWT string `json:"p5Jwt"`
+ OutsiderJWT string `json:"outsiderJwt"`
+ WrongSessionJWT string `json:"wrongSessionJwt"`
+ ExpiredJWT string `json:"expiredJwt"`
+ RevokedJWT string `json:"revokedJwt"`
+}
+type probeClaims struct{Role string `json:"role"`;Sub string `json:"sub"`;Session string `json:"session_id"`;Exp int64 `json:"exp"`}
+func readProbeClaims(jwt string)(probeClaims,error){
+ var c probeClaims
+ a:=strings.Split(jwt,".");if len(a)!=3||len(jwt)>8192{return c,errPrivateRelay}
+ b,e:=base64.RawURLEncoding.DecodeString(a[1]);if e!=nil{return c,errPrivateRelay}
+ if json.Unmarshal(b,&c)!=nil||c.Role!="authenticated"||c.Sub==""||c.Session==""||c.Exp==0{return c,errPrivateRelay}
+ return c,nil
+}
+func(q hostedProbeInput)validate(now time.Time)error{
+ vals:=[]string{q.BoardJWT,q.P5JWT,q.OutsiderJWT,q.WrongSessionJWT,q.ExpiredJWT,q.RevokedJWT}
+ seen:=map[string]bool{};cs:=make([]probeClaims,0,len(vals))
+ for i,j:=range vals{
+  if seen[j]{return errPrivateRelay};seen[j]=true
+  c,e:=readProbeClaims(j);if e!=nil{return e}
+  if i==4{if c.Exp>=now.Add(-time.Minute).Unix(){return errPrivateRelay}}else{
+   if !(privateRelayConfig{q.Endpoint,q.Publishable,j,q.Session}).valid(now)||c.Exp>now.Add(20*time.Minute).Unix(){return errPrivateRelay}
+  }
+  cs=append(cs,c)
+ }
+ if cs[0].Sub==cs[1].Sub||cs[2].Sub==cs[0].Sub||cs[2].Sub==cs[1].Sub||cs[5].Sub==cs[0].Sub||cs[5].Sub==cs[1].Sub||cs[3].Sub!=cs[0].Sub||cs[3].Session==cs[0].Session||cs[3].Session==cs[1].Session{return errPrivateRelay}
+ return nil
+}
+type probeJoinResult uint8
+const(probeUnknown probeJoinResult=iota;probeAllowed;probeDenied)
+func classifyProbeJoin(m realtimeMessage,topic string)(probeJoinResult,error){
+ if m.Topic!=topic||m.Event!="phx_reply"||m.Ref!="1"{return probeUnknown,nil}
+ var p struct{Status string `json:"status"`}
+ if json.Unmarshal(m.Payload,&p)!=nil||m.JoinRef!=""&&m.JoinRef!="1"{return probeUnknown,errPrivateRelay}
+ switch p.Status{case "ok":return probeAllowed,nil;case "error":return probeDenied,nil}
+ return probeUnknown,errPrivateRelay
+}
+type hostedProbePeer struct{ws privateRelaySocket;cancel context.CancelFunc;stop func()bool;topic string}
+func(p *hostedProbePeer)close(){p.stop();_ = p.ws.Close();p.cancel()}
+func(p *hostedProbePeer)push(event,ref string,v any)error{return p.ws.Push(map[string]any{"topic":p.topic,"event":event,"ref":ref,"join_ref":"1","payload":v})}
+func(p *hostedProbePeer)read()(realtimeMessage,error){
+ var m realtimeMessage
+ raw,e:=p.ws.Read();if e!=nil||len(raw)>realtimeMaxFrame||json.Unmarshal(raw,&m)!=nil{return m,errPrivateRelay};return m,nil
+}
+// Use the exact verified production TLS transport, with a valid base
+// config to open a socket. Only this test changes the join JWT/private
+// field to exercise negative authorization. No production bypass.
+func openProbePeer(parent context.Context,c privateRelayConfig,jwt,session string,private bool)(*hostedProbePeer,probeJoinResult,error){
+ ctx,cancel:=context.WithTimeout(parent,15*time.Second)
+ ws,e:=dialPrivateRealtime(ctx,c);if e!=nil{cancel();return nil,probeUnknown,e}
+ p:=&hostedProbePeer{ws:ws,cancel:cancel,stop:context.AfterFunc(ctx,func(){_ = ws.Close()}),topic:"realtime:hoja-p5-v2-"+session}
+ join:=map[string]any{"config":map[string]any{"broadcast":map[string]bool{"ack":true,"self":false},"presence":map[string]bool{"enabled":false},"postgres_changes":[]any{},"private":private}}
+ if jwt!=""{join["access_token"]=jwt}
+ if p.push("phx_join","1",join)!=nil{p.close();return nil,probeUnknown,errPrivateRelay}
+ for i:=0;i<32;i++{
+  m,e:=p.read();if e!=nil{p.close();return nil,probeUnknown,e}
+  result,e:=classifyProbeJoin(m,p.topic);if e!=nil{p.close();return nil,probeUnknown,e}
+  if result==probeDenied{p.close();return nil,result,nil}
+  if result==probeAllowed{return p,result,nil}
+ }
+ p.close();return nil,probeUnknown,errPrivateRelay
+}
+func(p *hostedProbePeer)ack(ref string)error{
+ for i:=0;i<32;i++{m,e:=p.read();if e!=nil{return e};if m.Topic==p.topic&&m.Event=="phx_reply"&&m.Ref==ref{
+  var v struct{Status string `json:"status"`};if json.Unmarshal(m.Payload,&v)!=nil||v.Status!="ok"{return errPrivateRelay};return nil
+ }}
+ return errPrivateRelay
+}
+func(p *hostedProbePeer)receive(event,id string)([]byte,error){
+ for i:=0;i<32;i++{m,e:=p.read();if e!=nil{return nil,e};if m.Topic!=p.topic||m.Event!="broadcast"{continue}
+  var v struct{Type string `json:"type"`;Event string `json:"event"`;Payload realtimeEnvelope `json:"payload"`;Meta struct{Replayed bool `json:"replayed"`} `json:"meta"`}
+  if json.Unmarshal(m.Payload,&v)!=nil||v.Type!="broadcast"||v.Event!=event||v.Payload.ExchangeID!=id||v.Meta.Replayed{continue}
+  b,e:=base64.StdEncoding.Strict().DecodeString(v.Payload.Packet);if e!=nil||len(b)>minimalPlainLimit+28{return nil,errPrivateRelay};return b,nil
+ }
+ return nil,errPrivateRelay
+}
+func TestHostedProbeJoinClassification(t *testing.T){
+ topic:="realtime:hoja-p5-v2-"+strings.Repeat("a",48)
+ for _,x:=range []struct{event,ref,status string;want probeJoinResult}{
+ {"phx_reply","1","ok",probeAllowed},{"phx_reply","1","error",probeDenied},{"phx_reply","2","error",probeUnknown},{"phx_error","1","error",probeUnknown},
+ }{raw,_:=json.Marshal(map[string]string{"status":x.status});got,e:=classifyProbeJoin(realtimeMessage{Topic:topic,Event:x.event,Ref:x.ref,Payload:raw},topic);if e!=nil||got!=x.want{t.Fatal("join classification mismatch")}}
+ if _,e:=classifyProbeJoin(realtimeMessage{Topic:topic,Event:"phx_reply",Ref:"1",Payload:json.RawMessage("{}")},topic);e==nil{t.Fatal("malformed ACK accepted")}
+}
+func TestHostedPrivateRelayOptIn(t *testing.T){
+ file:=os.Getenv("HOJA_RELAY_PROBE_FILE")
+ if file==""{t.Skip("explicit isolated hosted probe not configured")}
+ if os.Getenv("GITHUB_ACTIONS")!=""||runtime.GOOS=="windows"{t.Fatal("hosted probe requires approved local POSIX operator")}
+ st,e:=os.Lstat(file);if e!=nil||!st.Mode().IsRegular()||st.Mode().Perm()&0077!=0||st.Size()>65536{t.Fatal("protected probe input required")}
+ raw,e:=os.ReadFile(file);if e!=nil||len(raw)>65536{t.Fatal("probe input unavailable")};defer clear(raw)
+ var q hostedProbeInput
+ if !strictObject(raw,[]string{"endpoint","publishable","session","boardJwt","p5Jwt","outsiderJwt","wrongSessionJwt","expiredJwt","revokedJwt"},&q)||q.validate(time.Now())!=nil{t.Fatal("invalid test session configuration")}
+ cfg:=privateRelayConfig{q.Endpoint,q.Publishable,q.BoardJWT,q.Session}
+ ctx,cancel:=context.WithTimeout(context.Background(),3*time.Minute);defer cancel()
+ other,e:=ID();if e!=nil{t.Fatal("random test topic unavailable")}
+ for _,s:=range []struct{name,jwt,session string;private bool}{
+ {"outsider",q.OutsiderJWT,q.Session,true},{"wrong-auth-session",q.WrongSessionJWT,q.Session,true},{"expired",q.ExpiredJWT,q.Session,true},{"revoked-membership",q.RevokedJWT,q.Session,true},{"different-topic",q.BoardJWT,other,true},{"anonymous", "",q.Session,true},{"public-channel",q.BoardJWT,other,false},
+ }{
+  t.Run(s.name,func(t *testing.T){p,v,e:=openProbePeer(ctx,cfg,s.jwt,s.session,s.private);if p!=nil{p.close()};if e!=nil||v!=probeDenied{t.Fatal("expected explicit authorization denial; transport error is not PASS")}})
+ }
+ t.Run("approved-sealed-bidirectional",func(t *testing.T){
+  a,ar,e:=openProbePeer(ctx,cfg,q.BoardJWT,q.Session,true);if e!=nil||ar!=probeAllowed{t.Fatal("board join not approved")};defer a.close()
+  b,br,e:=openProbePeer(ctx,cfg,q.P5JWT,q.Session,true);if e!=nil||br!=probeAllowed{t.Fatal("P5 join not approved")};defer b.close()
+  key:=make([]byte,32);if _,e=rand.Read(key);e!=nil{t.Fatal("random key unavailable")};defer clear(key)
+  aad:=[]byte("HOJA-ISOLATED-REHEARSAL/"+q.Session)
+  round:=func(sender,receiver *hostedProbePeer,event,direction string){
+   id,e:=ID();if e!=nil{t.Fatal("random request unavailable")}
+   cipher,e:=minimalCipher(key,direction);if e!=nil{t.Fatal("cipher unavailable")}
+   wire,e:=minimalSeal(cipher,aad,[]byte(id));if e!=nil{t.Fatal("seal failed")}
+   if sender.push("broadcast","2",realtimePacket(event,id,wire))!=nil||sender.ack("2")!=nil{t.Fatal("broadcast not acknowledged")}
+   got,e:=receiver.receive(event,id);if e!=nil{t.Fatal("peer delivery not verified")}
+   plain,e:=minimalOpen(cipher,aad,got);if e!=nil||string(plain)!=id{t.Fatal("sealed delivery not verified")}
+  }
+  round(a,b,realtimeRequestEvent,"board-to-p5");round(b,a,realtimeReplyEvent,"p5-to-board")
+ })
+}
