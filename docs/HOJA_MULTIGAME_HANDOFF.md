@@ -5,6 +5,13 @@
 
 
 
+
+## 2026-12-14 — P5/Native admission status CI PASS / cross-pin E2E submitted
+- P5 2e6690ed [49211863242](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49211863242) SUCCESS: race/vet and real two-seat Bubble admission/expiry/recovery E2E. Native 8b00b040 [49212007692](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49212007692) SUCCESS: units/race/vet and actual signed75 to test-key unsigned76 isolated transaction/rollback; NOT paired real-P5 E2E.
+- Android independent candidate/class22-integrated-admission-20261214 head da13240643a88b63ec0269c5d2db6c098eccaab0 (TLS PASS base 0802f798) repins P5 2e6690ed + game 6e34cc8. [Dormant unsigned APK 49212200765](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49212200765) pending; legacy 49212200687 pending. No installation/activation.
+- Windows independent candidate/native76-admission-live-e2e-20261214 head b52811997f931c8e740aa13884761e4b3eadb30e, native PASS base 8b00b040; pins same P5/game. [49212341405](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49212341405) pending. Actual native WebView2 + actual Go P5/game with CI-only Windows portability adapter, synthetic 2-seat Bubble: starts closed, UI pause/hidden open choices, renew, native pairing/open/setup/start/QR, close admission while playing, retain live display/input/final display and durable ACK. Single round; no claim of paired result review confirmation, Hockey admission E2E, 22 physical clients or Android supervisor. Existing 4-round harness intentionally shortened to avoid unrelated review confirmation requirement.
+- Codex field APK/board and production unchanged; last verified physical LAN blocker remains. Supabase deferred. Next inspect both new runs; after passing, integrated candidate still needs real Android/Windows LAN 22-seat validation, safe IP/cert renewal and retention approval. No automatic release.
+
 ## 2026-12-14 — TLS CI PASS / 호자보드 경기 개설 차단 상태 후보
 - Android 0802f798 [TLS/APK CI 49210489480](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49210489480) SUCCESS, [legacy 49210489471](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49210489471) SUCCESS. No signing/install/physical validation. Safe IP/identity renewal still open.
 - P5 candidate/class22-admission-status-20261214 head 2e6690edc97848eeb7c2a6718fe41822ba0a6ae4 base passed c4cc45c. Authenticated current adds admissionOpen boolean distinct from controlReady; startup/expiry/renew/close regression + real-process E2E. [CI 49211863242](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49211863242) pending.
