@@ -1,6 +1,6 @@
 # HOJA 교사 제어 혼합 경로 — Supabase 우선 전환 (2026-12-14)
 
-> **최신 PO 변경:** USB 디버깅(ADB) 우선, Supabase 최소 중계 2순위. [이중 경로 최신 규격](HOJA_DUAL_TRANSPORT_CANDIDATE.md) 및 AGENTS 우선. 아래 과거 우선순위 기록은 참고용. 승인된 전용폰/학교 정책·실기기·라이선스 검증 전 운영 활성화 금지.
+> **최신 PO 변경:** USB 디버깅(ADB) 우선, 단절 시 사전 승인된 Supabase 최소 중계 자동 전환, USB 복귀 시 자동 복귀(경기 중 포함). 전환 시 동일 P5 인증·쓰기 fence·receipt 확인, 학생 게임 유지. [이중 경로 최신 규격](HOJA_DUAL_TRANSPORT_CANDIDATE.md) 및 AGENTS 우선. 아래 과거 우선순위/자동전환 금지 기록은 참고용. 운영 활성화 별도 검증 승인.
 
 상태: **PO가 Supabase 기반으로 진행 승인.** 최소 교사 제어 중계 구현 및 합성 시험 우선. 운영 DB/키/배포 변경, 학생 개인정보 필드 승인과 실제 출시 승인은 별도.
 
