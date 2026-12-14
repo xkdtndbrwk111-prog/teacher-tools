@@ -49,6 +49,11 @@ func (m *Main) handler() http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
+		if r.Method == "GET" && r.URL.Path == "/v1/retention/audit" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(m.retentionAudit())
+			return
+		}
 		if r.Method == "GET" && r.URL.Path == "/v1/snapshot" {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(m.snapshot())
