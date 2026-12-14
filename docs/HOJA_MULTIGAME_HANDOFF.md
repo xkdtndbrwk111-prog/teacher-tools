@@ -1,43 +1,10 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+## 2026-12-14 — P5 process CI confirmed / sealed minimal relay adapter candidate
+- [Native actual P5 process CI 49255101481](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49255101481) SUCCESS (ab238da). Actual child process and injected loopback TLS only; no USB hardware/game/cloud qualification.
+- [Sealed relay candidate](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/p5-sealed-minimal-relay-20261214) 098c686d7ef3c089222230cab358f60d07e99d0f, [CI 49256043537](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49256043537) in_progress at check. Based on fenced P5 926dad2a. Synthetic application-layer v2 adapter, direction-separated AES-256-GCM, bound board/boot/session, exact bounded request allowlist; existing server CAS fence, minimal state and durable receipts; existing-room setup/ready/start only, recorded pending/committed commands read-only (no automatic re-execution). Tests cover ciphertext tamper, wrong session/token, stale activation/state/receipt after USB return, same room/receipt, reject extra fields. This is NOT actual Realtime or a wire-compatible v1 parser replacement.
+- Deliberate hold: cloud open until approved roster/no-roster semantics are defined; QR, detailed result, roster and live student/score data excluded. Local credential/session key provisioning, rotation/revocation, private Realtime authorization, expiry/rate/replay lifecycle, native counterpart + one journal/UI, opt-in Android APK and actual ADB/cloud device trial still needed. No production DB/key/board/APK or game repo changes. No physical test claim. Claude may independently review Android candidate packaging without touching Codex-owned USB devices; full physical two-path kit not yet ready.
 
 ## 2026-12-14 — Windows owner check fixed; actual P5 process USB integration
 - [ADB Windows/Linux CI 49254875148](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49254875148) SUCCESS at d8fb5d032de74fe389b2aaf60514aa69edc13666. Prior Windows owner test failed (49248611609); normalize OS-returned executable path, retain independent digest/held handle/loopback owner validation. No actual ADB daemon/device. [Cross-process candidate](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/candidate/native76-p5-process-usb-20261214) ab238da36c365454c1cd16f375d6383631f4c8f1, [CI 49255101481](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49255101481) in_progress/pending. Actual pinned P5 executable (926dad2a) in isolated Linux, native pinned TLS over injected loopback, pairing, epoch/reconnect/old-path rejection and journal retention on unavailable host. No qualified host or live game/USB/cloud. [Issue](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7693913856). Android package, real ADB provisioning, authenticated minimal relay and coordinator/UI still pending. Production unchanged, user will call Claude later.
