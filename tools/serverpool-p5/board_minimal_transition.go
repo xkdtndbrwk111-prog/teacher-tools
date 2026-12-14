@@ -15,6 +15,7 @@ type boardMinimalState struct {
  RoomID string `json:"roomId,omitempty"`
  Phase string `json:"phase"`
  Pending []string `json:"pending"`
+ NextAction string `json:"nextAction,omitempty"`
 }
 func(m *Main) boardMinimalTransition(id,token,boot string,epoch uint64)(boardMinimalState,error){
  m.transportMu.Lock();defer m.transportMu.Unlock()
@@ -36,6 +37,19 @@ func(m *Main) boardMinimalTransition(id,token,boot string,epoch uint64)(boardMin
   switch{case r.Quarantined:out.Phase="unavailable";case r.Complete:out.Phase="complete";case r.Active:out.Phase="started";case r.Binding!=nil&&r.Binding.GameSessionID!="":out.Phase="prepared";default:out.Phase="reserved"}
   for _,receipt:=range m.data.BoardReceipts{if receipt.BoardID==id&&receipt.RoomID==r.ID&&receipt.Pending{out.Pending=append(out.Pending,receipt.CommandID)}}
   sort.Strings(out.Pending)
+  blocked:=false
+  for _,receipt:=range m.data.BoardReceipts{if receipt.BoardID==id&&receipt.Pending{blocked=true;break}}
+  allowed:=!blocked&&m.admissionAllowedLocked()&&m.liveLocked(r.Server)&&m.sessions[r.Server].Epoch==r.ServerEpoch
+  teacherReady:=r.BoardRoom!=nil&&len(r.BoardRoom.Classes)==1&&r.BoardRoom.Classes[0].Ready
+  out.NextAction=minimalNextAction(out.Phase,teacherReady,allowed)
  }
  return out,nil
+}
+
+// Durable control hint only. Start is a request; boardRoomCommand must
+// still validate current host/student admission and revision before effects.
+func minimalNextAction(phase string,teacherReady,allowed bool)string{
+ if !allowed{return ""}
+ switch phase{case "reserved":return "setup";case "prepared":if teacherReady{return "start"};return "ready"}
+ return ""
 }

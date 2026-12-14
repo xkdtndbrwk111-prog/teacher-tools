@@ -14,13 +14,19 @@ func TestTransportFenceRealRoomAndMinimalProjection(t *testing.T){
  if e=m.withBoardTransport(id,token,boot,"usb",1,open);e!=nil{t.Fatal(e)}
  original:=room
  if _,e=m.activateBoardTransport(id,token,boot,"supabase",strings.Repeat("2",48),1);e!=nil{t.Fatal(e)}
- v,e:=m.boardMinimalTransition(id,token,boot,2);if e!=nil||v.RoomID!=original||v.Phase!="reserved"||len(v.Pending)!=0{t.Fatal(v,e)}
+ v,e:=m.boardMinimalTransition(id,token,boot,2);if e!=nil||v.RoomID!=original||v.Phase!="reserved"||v.NextAction!="setup"||len(v.Pending)!=0{t.Fatal(v,e)}
  raw,_:=json.Marshal(v);var fields map[string]json.RawMessage;if json.Unmarshal(raw,&fields)!=nil{t.Fatal("bad JSON")}
- for k:=range fields{switch k{case "p5Boot","epoch","expectedRevision","roomId","phase","pending":default:t.Fatal("unexpected projection field",k)}}
+ for k:=range fields{switch k{case "p5Boot","epoch","expectedRevision","roomId","phase","pending","nextAction":default:t.Fatal("unexpected projection field",k)}}
  receipt,e:=m.boardReceiptState(id,token,q.CommandID);if e!=nil||receipt["state"]!="committed"||receipt["roomId"]!=original{t.Fatal(receipt,e)}
  if e=m.withBoardTransport(id,token,boot,"usb",1,open);e==nil{t.Fatal("old path accepted")}
  if _,e=m.activateBoardTransport(id,token,boot,"usb",strings.Repeat("3",48),2);e!=nil{t.Fatal(e)}
  if _,e=m.boardMinimalTransition(id,token,boot,2);e==nil{t.Fatal("old minimal path accepted")}
  if e=m.withBoardTransport(id,token,boot,"supabase",2,open);e==nil{t.Fatal("delayed relay accepted")}
  if len(m.data.Rooms)!=1||len(m.data.BoardReceipts)!=1||room!=original{t.Fatal("duplicate room or receipt")}
+}
+
+func TestMinimalNextActionDurableOnly(t *testing.T){
+ for _,c:=range []struct{phase string;ready,allowed bool;want string}{
+ {"reserved",false,true,"setup"},{"prepared",false,true,"ready"},{"prepared",true,true,"start"},{"prepared",true,false,""},{"started",true,true,""},{"complete",true,true,""},{"idle",false,true,""},{"unavailable",true,true,""},
+ }{if got:=minimalNextAction(c.phase,c.ready,c.allowed);got!=c.want{t.Fatal(c,got)}}
 }
