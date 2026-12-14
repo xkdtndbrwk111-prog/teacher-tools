@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-15 08:31 KST — Windows/S25 현장 준비 중 (BLOCKED)
+- Windows 10.0.22631, Windows PowerShell 5.1.22621.4111, Python 3.12.16 확인. Google 서명 유효 ADB 37.0.3으로 S25 SM-S931N USB `device` 확인. 실기기 P5 인증·학급·서버·APK 설치 여부는 미확인. 다른 포워드나 ADB shell/설치/파일 전송은 사용하지 않음.
+- iPad USB 인식, 원격 페어링은 기기 구성 프로파일에서 거부(MCProtectedError). 정책 우회하지 않음. 수동 학생 단말 가능 여부 및 Wi-Fi 미검증. 추가 학생 클라이언트도 미확인. Z플립 부재로 F08 NOT RUN.
+- 지정 Windows/Android artifact 메타데이터의 빌드 SHA 및 만료 전 상태 확인. ZIP 자체는 다운로드 경로 차단으로 미확보: 무결성·APK 서명·설치·Prepare·호스트 등록 미확인. 다운로드 요청 중. 시험용 인증 정보 발급 전; READY FOR AUTH 아님.
+- F01–F07 BLOCKED (준비 미완료; 실측 없음), F08 NOT RUN. 전환 시간·학생 경기 지속·결과/ACK·화면·부하는 관찰하지 않음. 운영판/운영 데이터/설정 변경 및 정식 배포 없음. 다음: 원본 두 ZIP 확보 후 해시/서명 검증, 격리 Prepare, 정상 설치, 호스트 확인 및 승인된 페어링, 준비 완료 직전 시험용 인증 조정.
+
 ## 2026-12-15 — Codex morning physical test execution order (prepared 12-14)
 - [Codex execution order](HOJA_CODEX_FIELD_ORDER_20261215.md) is the morning entrypoint; exact frozen artifacts, actual Windows/S25 preflight, just-in-time authorized synthetic Auth, F01–F08 evidence and cleanup. Android build workflow game pin 6e34cc8, P5 fcd8034. Additional hosted tests deferred only for synthetic trial; V3 approved design not yet integrated. No physical tests performed or settings changed by GPT.
 
