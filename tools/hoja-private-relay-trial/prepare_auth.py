@@ -17,7 +17,7 @@ import urllib.error
 import uuid
 
 ENDPOINT = "https://yrmxjqlnaqcjprmyfmio.supabase.co"
-SIDES = ("board", "p5", "outsider", "revoked")
+SIDES = ("board", "p5", "outsider")
 class TrialError(Exception):
     pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -119,7 +119,6 @@ commit;
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--output", required=True, help="fresh absolute local directory outside repository")
-    ap.add_argument("--expired-token-file", help="protected genuinely expired signed synthetic JWT from previous run")
     args=ap.parse_args()
     if os.name != "posix" or not sys.stdin.isatty() or os.environ.get("GITHUB_ACTIONS"):
         raise TrialError("interactive approved local POSIX operator only")
@@ -147,28 +146,23 @@ def main():
         records[side]=sign_in(key,*credentials[side],now)
     records["wrongSession"]=sign_in(key,*credentials["board"],now)
     credentials.clear()
-    if len({records[k][1] for k in SIDES})!=4 or records["wrongSession"][1]!=records["board"][1] or len({v[2] for v in records.values()})!=5:
+    if len({records[k][1] for k in SIDES})!=3 or records["wrongSession"][1]!=records["board"][1] or len({v[2] for v in records.values()})!=4:
         raise TrialError("distinct Auth session verification failed")
     session=secrets.token_hex(24)
-    # Revoked test identity has no authorization to begin with. Full revoked
-    # gate requires its own revoked membership in a separate test topic;
-    # do not add a third endpoint to the actual board/P5 topic.
     data={"endpoint":ENDPOINT,"publishable":key,"session":session,
           "boardJwt":records["board"][0],"p5Jwt":records["p5"][0],
-          "outsiderJwt":records["outsider"][0],"wrongSessionJwt":records["wrongSession"][0],
-          "revokedJwt":records["revoked"][0]}
+          "outsiderJwt":records["outsider"][0],"wrongSessionJwt":records["wrongSession"][0]}
     write_new(out/"membership.sql", membership_sql(session,records,now))
-    write_new(out/"synthetic-sessions.json",json.dumps(data,indent=2))
-    write_new(out/"future-expired-token.txt",records["outsider"][0])
-    if args.expired_token_file:
-        tok=protected_read(args.expired_token_file).strip()
-        claims(tok,now,expired=True)
-        data["expiredJwt"]=tok
-        write_new(out/"probe.json",json.dumps(data,indent=2))
-        print("Full probe input prepared; revoked-membership and public-channel gates need separate verified setup.")
-    else:
-        print("Sessions prepared. Expired signed token still required for full probe.")
-    print("Only membership.sql may be shared with authorized SQL operator. Keep all other files local.")
+    write_new(out/"probe.json",json.dumps(data,indent=2))
+    write_new(out/"future-expired-token.txt",records["board"][0])
+    topic="hoja-p5-v2-"+session
+    # Scoped administrator-only test steps, never automatically applied.
+    board_sid=str(uuid.UUID(records["board"][2]))
+    p5_sid=str(uuid.UUID(records["p5"][2]))
+    write_new(out/"revoke-board.sql",f"update hoja_relay_trial.membership set revoked=true where topic='{topic}' and side='board' and auth_session_id='{board_sid}'::uuid and not revoked returning side,revoked;\n")
+    write_new(out/"expire-p5.sql",f"update hoja_relay_trial.membership set expires_at=least(expires_at,now()+interval '30 seconds') where topic='{topic}' and side='p5' and auth_session_id='{p5_sid}'::uuid and not revoked and expires_at>now() returning side,expires_at;\n")
+    print("Private probe ready immediately after membership approval. Other stages are separate.")
+    print("Only the generated scoped SQL files may be shared with authorized SQL operator. Keep all other files local.")
 if __name__ == "__main__":
     try:
         main()

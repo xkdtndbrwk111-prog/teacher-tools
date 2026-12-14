@@ -1,31 +1,24 @@
-# Hosted private relay verification — local opt-in only
+# Hosted private relay probe — staged, local opt-in only
 
-This test is intentionally skipped by normal CI. It uses the existing native
-WebSocket TLS implementation and real Supabase join responses; it does not
-connect to a P5, alter a project, install an APK, or send a game command.
+Run locally from tools/hockey-board-candidate/native-broker. Normal CI
+skips hosted tests. Use the approved Classroom-Relay project and the
+owner-only probe.json produced by prepare_auth.py. No real P5 or student
+data; no DB writes from the Go probe. See tools/hoja-private-relay-trial/
+AUTH_PREPARATION.md for required DB operations between stages.
 
-Prerequisite: approved dedicated test project, private-only Realtime, policy
-applied, distinct short-lived synthetic Auth sessions. Provision protected
-local JSON (0600, outside repository) with exact keys endpoint, publishable,
-session, boardJwt, p5Jwt, outsiderJwt, wrongSessionJwt, expiredJwt, revokedJwt.
-The board/P5 JWT session membership rows are active; outsider has no row,
-wrongSessionJwt is a separate auth session of board user without membership,
-expiredJwt is a genuinely expired signed token, revokedJwt has a revoked
-membership row. JWT values must never be pasted into chat, shell arguments,
-logs, APK or Git. Positive JWTs expire within 20 minutes. Use macOS/Linux
-local operator only; no GitHub Actions or Windows secret file.
-
-Run from tools/hockey-board-candidate/native-broker:
 ```sh
-HOJA_RELAY_PROBE_FILE=/absolute/path/to/protected-probe.json go test -count=1 -timeout=4m -run '^TestHostedPrivateRelayOptIn$' -v ./internal/nativeboard
+HOJA_RELAY_PROBE_FILE=/absolute/probe.json HOJA_RELAY_PROBE_PHASE=private go test -count=1 -timeout=4m -run '^TestHostedPrivateRelayOptIn$' -v ./internal/nativeboard
 ```
-Expected: explicit negative phx_reply status error for outsider, wrong
-session, expired, revoked membership, other topic, anonymous and public
-channel. A timeout, network failure or disconnect alone is inconclusive and
-fails the gate. Two approved peers must join and deliver an encrypted
-random challenge both directions with ACK and authenticated ciphertext.
-No real room/student payload. Presence denial, real P5 activation and USB
-return still need separate hosted test. Revoke sessions, remove only
-trial memberships and securely dispose of the probe file after testing.
-No automatic hosted execution. Do not use production projects without
-explicit owner approval.
+
+Separate phase values: private, revocation-before, revocation-after,
+membership-expiry-before, membership-expiry-after, jwt-expiry, public.
+Use SAME file for each before/after pair. Verify DB update and timestamp
+between them; preserve nonsecret results. jwt-expiry additionally requires
+HOJA_RELAY_EXPIRED_TOKEN_FILE with a real signed expired token; use fresh
+valid probe config. The expired token's denial alone does not establish
+the server's internal denial reason; report JWT expiry separately from
+membership expiry, and retain the first run's successful signed-token
+evidence. Public gate separate; expected deny only with public access OFF.
+Explicit server join errors required; network failure or timeout is not PASS.
+Private positive peers verify encrypted random bidirectional delivery.
+No automatic test data cleanup, global setting changes, or hosted CI.
