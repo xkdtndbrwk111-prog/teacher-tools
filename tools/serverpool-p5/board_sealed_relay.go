@@ -70,6 +70,8 @@ func parseSealedRelay(raw []byte)(sealedRelayRequest,error){
  allowed:=[]string{"kind","id","epoch"}
  switch q.Kind{
  case "activate":
+ case "ready":
+  if *q.Epoch==0{return q,errRelayDenied}
  case "state":
   if *q.Epoch==0{return q,errRelayDenied}
  case "receipt":
@@ -94,6 +96,10 @@ func(s *sealedBoardRelay) handle(wire []byte)([]byte,error){
  q,e:=parseSealedRelay(raw);if e!=nil{return nil,errRelayDenied}
  reply:=sealedRelayReply{ID:q.ID,Status:"denied"}
  switch q.Kind{
+ case "ready":
+  // Read-only challenge: confirm this exact live boot/epoch, never activate.
+  f,e:=s.m.boardTransportState(s.board,s.token)
+  if e==nil&&f.Boot==s.boot&&f.Epoch==*q.Epoch&&f.Path=="usb"{reply.Status="ok";reply.Fence=&f}
  case "activate":
   f,e:=s.m.activateBoardTransport(s.board,s.token,s.boot,"supabase",q.ID,*q.Epoch)
   if e==nil{reply.Status="ok";reply.Fence=&f}
