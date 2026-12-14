@@ -1,0 +1,18 @@
+ // CI-only entry is never present in the candidate host.
+ static int CiScope76Reset(){
+  try{
+   Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI only");
+   string local=Environment.GetEnvironmentVariable("LOCALAPPDATA"),temp=Environment.GetEnvironmentVariable("RUNNER_TEMP");
+   Require(SamePath(Path.GetDirectoryName(local),temp)&&Regex.IsMatch(Path.GetFileName(local),@"\Anative-start-[a-f0-9]{32}\z"),"Disposable fixture");
+   string root=V2Root(),parent=Path.GetDirectoryName(root);
+   using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+    PortFree();V2TrustRoot(root,PublisherKey);
+    var m=Load(Path.Combine(root,"manifest.json"));var k=V2Kernel(root,m);
+    Require(!k.HasPending&&!k.HasInstalledSnapshot&&V2VerifyCurrent(root,PublisherKey)=="1.66.75","Exact 75 baseline");
+    PrivacyReset(root,m,k,PublisherKey,true);
+    Require(V2VerifyCurrent(root,PublisherKey)=="1.66.75","Signed inventory unchanged");
+   }
+   Console.WriteLine("PASS active multigame profile reset on publisher-verified baseline");
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("RESET76_FIXTURE_REJECT "+e.GetType().Name);return 1;}
+ }

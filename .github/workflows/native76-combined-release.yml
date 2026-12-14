@@ -1,0 +1,86 @@
+name: Native76 combined release candidate (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-combined-release-20261214']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '78079b6b96790985421ef95c6e32feb50f4281ca'
+          path: migration-source
+          persist-credentials: false
+      - name: Fetch exact passed launcher candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/49191654218 | jq -e '.head_sha=="d4679fe788bcad8e98f76853c5884dbf9a533c8b" and .conclusion=="success"'
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/49191815067 | jq -e '.head_sha=="7964283b113dfc74b83e9771de0ed621d1816cc6" and .conclusion=="success"'
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16708717185 | jq -e '.digest=="sha256:d93e7eb70ceb09454c56d2526a4197eec0dc22f7e941700d03c49e792b4b63c7" and .expired==false'
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16708717185/zip > "$RUNNER_TEMP/launcher.zip"
+      - name: Build minimal reset-capable Setup and combine exact inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'native76-combined'
+          New-Item -ItemType Directory $d|Out-Null
+          $zip=(Get-Item 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip').FullName
+          $src=Join-Path $d 'src'
+          python migration-source/tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs $src candidate
+          if($LASTEXITCODE -ne 0){throw 'pinned source'}
+          $production=Join-Path $src 'scope76.cs'
+          python tools/native76-reset-scope/patch.py (Join-Path $src 'online-native-start.cs') $production candidate
+          if($LASTEXITCODE -ne 0){throw 'reset patch'}
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $kernel=Join-Path $src 'native-update-kernel.cs'
+          $setup=Join-Path $d 'Setup.exe'
+          & $csc /nologo /codepage:65001 /target:winexe /main:OnlineNativeStart /platform:x64 "/out:$setup" /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $production $kernel
+          if($LASTEXITCODE -ne 0){throw 'candidate compile'}
+          python tools/native76-combined-release/combine.py $zip (Join-Path $env:RUNNER_TEMP 'launcher.zip') $setup (Join-Path $d 'candidate')
+          if($LASTEXITCODE -ne 0){throw 'combine'}
+          Expand-Archive $zip (Join-Path $d 'base')
+      - name: Exercise native transaction with changed Setup plus exact board
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'native76-combined'
+          $env:LOCALAPPDATA=Join-Path $d 'profile'
+          New-Item -ItemType Directory $env:LOCALAPPDATA|Out-Null
+          $p=Start-Process (Join-Path $d 'base\Setup.exe') -ArgumentList '--ci-smoke','window' -PassThru
+          if(!$p.WaitForExit(120000)){$p.Kill();throw '75 install timeout'}
+          if($p.ExitCode -ne 0){throw '75 install'}
+          $root=Join-Path $env:LOCALAPPDATA 'TeacherToolsWebView2OnlinePilotNative\hoja-webview-lab-8e9c39e709d14f2c9bf1dfd77f6ad5e1'
+          $bootHash=(Get-FileHash (Join-Path $root 'HOJA-Start.exe')).Hash
+          $oldHash=(Get-FileHash (Join-Path $root 'Setup.exe')).Hash
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $harness=(Get-Item 'tools\native76-release-launcher\transaction.cs').FullName
+          $kernel=Join-Path $d 'src\native-update-kernel.cs'
+          $transaction=Join-Path $d 'transaction.exe'
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /main:Class22ReleaseTransaction "/out:$transaction" /reference:System.Web.Extensions.dll $kernel $harness
+          if($LASTEXITCODE -ne 0){throw 'harness compile'}
+          & $transaction $root (Join-Path $d 'candidate') (Get-Item 'tools\native76-release-launcher\smoke.ps1').FullName (Join-Path $d 'proof.txt')
+          if($LASTEXITCODE -ne 0){throw 'transaction'}
+          $newHash=(Get-FileHash (Join-Path $root 'Setup.exe')).Hash
+          if($newHash -ceq $oldHash -or $newHash -cne (Get-FileHash (Join-Path $d 'Setup.exe')).Hash -or (Get-FileHash (Join-Path $root 'HOJA-Start.exe')).Hash -cne $bootHash){throw 'setup/bootstrap parity'}
+          Write-Host 'PASS combined Setup changed, immutable signed recovery bootstrap unchanged'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native76-combined-unsigned-NOT-RELEASE
+          path: ${{ runner.temp }}/native76-combined/candidate/
+          if-no-files-found: error
+          retention-days: 14
