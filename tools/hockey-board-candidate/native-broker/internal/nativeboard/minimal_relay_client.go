@@ -11,6 +11,7 @@ import (
  "encoding/json"
  "errors"
  "io"
+ "time"
 )
 
 // Native-only v2 sealed P5 wire client. Exchange is a trusted injected
@@ -22,6 +23,8 @@ type minimalExchange interface {
 }
 const minimalPlainLimit=2048
 var errMinimal=errors.New("minimal relay unavailable or unverified")
+// Only an acknowledged delivery with no peer response by deadline qualifies.
+var errRelayNoPeer=errors.New("relay peer did not respond")
 type minimalClient struct {
  cred Credential
  boot,session string
@@ -100,16 +103,34 @@ func(c *minimalClient)call(ctx context.Context,q minimalRequest)(minimalReply,er
  if !hexN(q.ID,48)||q.Epoch==nil{return out,errMinimal}
  raw,e:=json.Marshal(q);if e!=nil{return out,errMinimal}
  wire,e:=minimalSeal(c.send,c.aad(),raw);if e!=nil{return out,errMinimal}
- resp,e:=c.link.Exchange(ctx,wire);if e!=nil{return out,errMinimal}
+ resp,e:=c.link.Exchange(ctx,wire);if e!=nil{if q.Kind=="ready"&&errors.Is(e,errRelayNoPeer){return out,errRelayNoPeer};return out,errMinimal}
  plain,e:=minimalOpen(c.recv,c.aad(),resp);if e!=nil{return out,errMinimal}
  if minimalDecode(plain,&out)!=nil||out.ID!=q.ID||out.Status!="ok"{return minimalReply{},errMinimal}
  switch q.Kind{
- case "activate":if out.Fence==nil||out.State!=nil||out.Receipt!=nil{return minimalReply{},errMinimal}
+ case "activate","ready":if out.Fence==nil||out.State!=nil||out.Receipt!=nil{return minimalReply{},errMinimal}
  case "state":if out.State==nil||out.Fence!=nil||out.Receipt!=nil{return minimalReply{},errMinimal}
  case "receipt","command":if out.Receipt==nil||out.Fence!=nil||out.State!=nil{return minimalReply{},errMinimal}
  default:return minimalReply{},errMinimal
  }
  return out,nil
+}
+// Only read-only challenges are eligible for bounded retries. A new random
+// challenge ID is used every attempt; authentication/shape/fence failures
+// never retry. The exact previously authenticated USB fence must match.
+func(c *minimalClient)waitReady(ctx context.Context,previous transportFence)error{
+ if previous.Path!="usb"||previous.Boot!=c.boot||previous.Epoch==0||!hexN(previous.RequestID,48){return errMinimal}
+ epoch:=previous.Epoch
+ for attempt:=0;attempt<3;attempt++{
+  if ctx.Err()!=nil{return errMinimal}
+  id,e:=ID();if e!=nil{return e}
+  probe,cancel:=context.WithTimeout(ctx,5*time.Second)
+  v,e:=c.call(probe,minimalRequest{Kind:"ready",ID:id,Epoch:&epoch});cancel()
+  if e==nil{if *v.Fence!=previous{return errMinimal};return nil}
+  if !errors.Is(e,errRelayNoPeer)||attempt==2{return e}
+  timer:=time.NewTimer(500*time.Millisecond)
+  select{case <-ctx.Done():timer.Stop();return errMinimal;case <-timer.C:}
+ }
+ return errMinimal
 }
 func(c *minimalClient)activate(ctx context.Context,request string,expected uint64)(transportFence,error){
  if expected==^uint64(0){return transportFence{},errMinimal}

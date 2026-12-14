@@ -33,6 +33,7 @@ func TestUncertainHandoffUSBRecovery(t *testing.T){
  link:=&fixtureExchange{};cloud,e:=newMinimalClient(cred,boot,session,[]byte(strings.Repeat("k",32)),link);if e!=nil{t.Fatal(e)}
  link.fn=func(w []byte)([]byte,error){
  raw,e:=minimalOpen(cloud.send,cloud.aad(),w);if e!=nil{return nil,e};var q minimalRequest;if e=json.Unmarshal(raw,&q);e!=nil{return nil,e}
+ if q.Kind=="ready"{mu.Lock();f:=fence;mu.Unlock();b,_:=json.Marshal(minimalReply{ID:q.ID,Status:"ok",Fence:&f});return minimalSeal(cloud.recv,cloud.aad(),b)}
  if q.Kind!="activate"{return nil,errors.New("unexpected cloud request")}
  if scenario.cloudCommit{mu.Lock();fence=transportFence{2,"supabase",boot,q.ID};mu.Unlock()};return nil,errors.New("lost cloud reply")
  }

@@ -16,6 +16,7 @@ func TestMinimalHandoffSingleJournal(t *testing.T){
   var q minimalRequest;if e=json.Unmarshal(raw,&q);e!=nil{return nil,e}
   out:=minimalReply{ID:q.ID,Status:"ok"}
   switch q.Kind{
+  case "ready":out.Fence=&transportFence{1,"usb",boot,strings.Repeat("2",48)}
   case "activate":out.Fence=&transportFence{2,"supabase",boot,q.ID}
   case "state":out.State=&minimalState{Boot:boot,Epoch:2,Revision:8,Room:room,Phase:"prepared",Pending:[]string{}}
   case "receipt":

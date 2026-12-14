@@ -29,6 +29,7 @@ func(m *Manager)enterMinimal(ctx context.Context,c *minimalClient)(minimalView,e
  // both command interfaces locked; never fall back to stale USB epoch.
  request,e:=ID();if e!=nil{return minimalView{},e}
  h:=&minimalHandoff{client:c,previous:usb.fence,activationID:request};m.net=h;usb.client.Close()
+ if e=c.waitReady(ctx,usb.fence);e!=nil{return minimalView{},e}
  f,e:=c.activate(ctx,request,usb.fence.Epoch);if e!=nil{return minimalView{},e}
  h.fence=f
  return m.minimalReadLocked(ctx,h)

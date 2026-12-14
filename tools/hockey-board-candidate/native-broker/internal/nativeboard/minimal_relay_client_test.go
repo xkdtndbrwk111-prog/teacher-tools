@@ -38,6 +38,7 @@ func TestPinnedP5SealedPeer(t *testing.T){
  cred:=Credential{"192.168.1.2:28864",strings.Repeat("a",64),hello.Board,hello.Token,"class-a","Synthetic"}
  link:=&peerExchange{in,scanner};c,e:=newMinimalClient(cred,hello.Boot,hello.Session,[]byte(strings.Repeat("k",32)),link);if e!=nil{t.Fatal(e)}
  ctx:=context.Background()
+ if e=c.waitReady(ctx,transportFence{1,"usb",hello.Boot,strings.Repeat("1",48)});e!=nil{t.Fatal(e)}
  f,e:=c.activate(ctx,strings.Repeat("2",48),1);if e!=nil||f.Epoch!=2{t.Fatal(f,e)}
  s,e:=c.state(ctx,2);if e!=nil||s.Room!=hello.Room||s.Phase!="reserved"{t.Fatal(s,e)}
  r,e:=c.receipt(ctx,2,hello.Command);if e!=nil||r.State!="committed"||r.RoomID!=hello.Room{t.Fatal(r,e)}

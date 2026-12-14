@@ -106,7 +106,7 @@ func(x *privateRealtimeExchange)Exchange(parent context.Context,wire []byte)([]b
  if push("broadcast","2",realtimePacket(realtimeRequestEvent,id,wire))!=nil{return nil,errPrivateRelay}
  delivered:=false;var result []byte
  for i:=0;i<64;i++{
-  m,e:=read();if e!=nil{return nil,e}
+  m,e:=read();if e!=nil{if delivered&&result==nil&&ctx.Err()==context.DeadlineExceeded&&parent.Err()!=context.Canceled{return nil,errRelayNoPeer};return nil,e}
   ok,e:=ack(m,"2");if e!=nil{return nil,e};delivered=delivered||ok
   if m.Topic==topic&&m.Event=="broadcast"{
    var p struct{Type string `json:"type"`;Event string `json:"event"`;Payload realtimeEnvelope `json:"payload"`;Meta struct{Replayed bool `json:"replayed"`} `json:"meta"`}
