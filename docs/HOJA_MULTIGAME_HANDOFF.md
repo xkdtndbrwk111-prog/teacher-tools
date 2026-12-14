@@ -4,6 +4,9 @@
 
 
 
+## 2026-12-14 — PO: 메인폰 시험 우선 / Supabase 보조 경로 보류
+- Direct LAN/main-phone qualification first; no new hybrid relay implementation now. Preserve legacy Supabase sources and compatibility. If revisited, event-only minimal teacher control/essential receipt and final-result-level display, no live scoreboard/student streams/polling. Result field/privacy/ACK approval separate. See [candidate updated](HOJA_HYBRID_CONTROL_CANDIDATE.md) and AGENTS. Codex frozen field kit and production unchanged.
+
 ## 2026-12-14 — LAN 우선 + 혼합 제어 검토 후보
 - PO clarified 12/11 used Supabase without P5; 20 students connected directly to phone. Direct PC→phone not validated that day. See [hybrid control candidate](HOJA_HYBRID_CONTROL_CANDIDATE.md), legacy Android BOARD_CLIENT/SERVER_PROTOCOL checked. Current cause unknown. Separate synthetic-only design; no cloud activation, no student data, no auto fallback. Full roster/QR/per-student display/result delivery needs approved local or separately reviewed contract. Codex frozen kit and production unchanged.
 
