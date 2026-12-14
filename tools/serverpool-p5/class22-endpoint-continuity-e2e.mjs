@@ -134,6 +134,37 @@ try{
  assert.equal(await readFile(recordPath,'utf8'),original);assert.equal(await readFile(join(resultDir,rid+'.ack'),'utf8'),ack);
  const oldReceipt=await must(()=>board('receipt',{commandId:start.commandId}));assert.equal(oldReceipt.state,'committed');assert.equal(oldReceipt.roomId,id);
  const finalAudit=await must(()=>p5('retention/audit'));assert.equal(finalAudit.localReviewReady,true);assert.equal(finalAudit.deletionAuthorized,false);
+
+ // A successful identity check is insufficient: resume teaching by opening
+ // a second actual two-seat match on the new endpoint with the SAME binding.
+ for(const p of peers)p.ws.terminate();peers.length=0;
+ activeBoardBoot=migrated.p5Boot;
+ await startRenew();
+ const nextOpen={commandId:token(),expectedRevision:(await must(()=>board('rooms'))).revision,game:gameId,mode:'individual',scope:'private',seats:2,durationMs:15000};
+ const nextRoom=(await must(()=>board('rooms/open',nextOpen))).roomId;
+ assert.notEqual(nextRoom,id);
+ const nextCommand=async()=>({commandId:token(),expectedRevision:(await must(()=>board('rooms'))).revision,roomId:nextRoom});
+ await must(()=>board('rooms/setup',await nextCommand()));
+ const nextInv=await must(()=>board('rooms/invitation',{roomId:nextRoom}));assert.equal(nextInv.studentEndpoint,student);assert.notEqual(nextInv.sessionId,created.sessionId);assert.equal(nextInv.classId,'class-1');
+ await must(()=>board('rooms/ready',await nextCommand()));
+ for(let n=1;n<=2;n++)connect(await must(()=>req(student,'/api/join',null,{entryToken:nextInv.entryToken,number:n,name:['가','나'][n-1]})));
+ await until(()=>peers.every(p=>p.view&&!p.closed));
+ await must(()=>board('rooms/start',await nextCommand()));
+ await until(()=>peers.every(p=>p.view?.phase==='playing'));
+ await fire(peers[0],1);await stopRenew();
+ const nextRID=nextInv.sessionId+'-1';
+ const both=await until(async()=>{const v=await must(()=>p5('results'));return v.length===2&&v.every(x=>x.acked)?v:null},45000);
+ assert.equal(both.find(x=>x.id===rid)?.payload.recordJson,original);
+ const nextRecord=await readFile(join(resultDir,nextRID+'.json'),'utf8');
+ assert.equal(both.find(x=>x.id===nextRID)?.payload.recordJson,nextRecord);
+ assert.equal(await readFile(join(resultDir,nextRID+'.ack'),'utf8'),both.find(x=>x.id===nextRID)?.gameDigest);
+ const nextDone=await until(async()=>{const v=await must(()=>board('current'));return v.room?.resultId===nextRID&&v.room.phase==='results'&&v.room.reviewAvailable?v:null});
+ const nextReview=await must(()=>board('result/review',{roomId:nextRoom}));
+ await must(()=>board('result/confirm',{roomId:nextRoom,resultId:nextRID,reviewDigest:nextReview.reviewDigest,p5Boot:nextDone.p5Boot}));
+ const bothReviewed=await must(()=>p5('retention/audit'));assert.equal(bothReviewed.rooms,2);assert.equal(bothReviewed.results,2);assert.equal(bothReviewed.localReviewReady,true);
+ const originalReview=await must(()=>board('result/review',{roomId:id}));assert.equal(originalReview.reviewed,true);assert.equal(originalReview.reviewDigest,review.reviewDigest);
+ assert.equal(await readFile(recordPath,'utf8'),original);assert.equal(await readFile(join(resultDir,rid+'.ack'),'utf8'),ack);
+ console.log('CLASS22_POST_REBIND_MATCH_PASS actual second match, same board credential, two durable ACKs and reviews');
  console.log('CLASS22_ENDPOINT_CONTINUITY_PASS real P5 and Bubble host; changed private IP and TLS; original board identity, result, ACK, review and receipt; admission closed');
  console.log('CLASS22_ADMISSION_RECOVERY_PASS '+gameId+' actual game host + P5 + synthetic driver; clock skew; dual SIGKILL; original record exact; durable ACK; quarantine release; no duplicate');
 }finally{clearInterval(renewTimer);await renewPending;for(const p of peers)p.ws.terminate();for(const p of [...children])await stop(p);await rm(dir,{recursive:true,force:true})}
