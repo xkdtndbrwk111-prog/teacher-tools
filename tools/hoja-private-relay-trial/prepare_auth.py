@@ -161,6 +161,20 @@ def main():
     p5_sid=str(uuid.UUID(records["p5"][2]))
     write_new(out/"revoke-board.sql",f"update hoja_relay_trial.membership set revoked=true where topic='{topic}' and side='board' and auth_session_id='{board_sid}'::uuid and not revoked returning side,revoked;\n")
     write_new(out/"expire-p5.sql",f"update hoja_relay_trial.membership set expires_at=least(expires_at,now()+interval '30 seconds') where topic='{topic}' and side='p5' and auth_session_id='{p5_sid}'::uuid and not revoked and expires_at>now() returning side,expires_at;\n")
+    # JWT-expiry stage: a separate topic where this exact board Auth session
+    # keeps an active membership for 20 minutes past its JWT expiry, so the
+    # after-stage denial can only come from the token's own expiry.
+    jwt_topic=secrets.token_hex(24)
+    board_uid=str(uuid.UUID(records["board"][1]))
+    board_exp=int(records["board"][3])
+    write_new(out/"jwt-expiry-topic.txt",jwt_topic+"\n")
+    write_new(out/"jwt-membership.sql",f"""-- Synthetic JWT-expiry stage only. Membership deliberately outlives the JWT.
+insert into hoja_relay_trial.membership(topic,side,user_id,auth_session_id,expires_at)
+select 'hoja-p5-v2-{jwt_topic}','board',u.id,s.id,to_timestamp({board_exp})+interval '20 minutes'
+from auth.sessions s join auth.users u on u.id=s.user_id
+where s.id='{board_sid}'::uuid and u.id='{board_uid}'::uuid
+returning side,expires_at;
+""")
     print("Private probe ready immediately after membership approval. Other stages are separate.")
     print("Only the generated scoped SQL files may be shared with authorized SQL operator. Keep all other files local.")
 if __name__ == "__main__":

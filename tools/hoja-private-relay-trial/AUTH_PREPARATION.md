@@ -24,10 +24,15 @@ rejoin revocation, not immediate live socket revocation.
 (one row, verify recorded expiry), wait until database time is past expiry
 while P5 JWT remains valid, run membership-expiry-after. Do not conflate
 this with expired JWT. Both before/after results required.
-6. Preserve earlier genuinely signed board token in owner-only local file
-until it expires. Prepare fresh sessions if necessary. Run jwt-expiry
-with fresh config and HOJA_RELAY_EXPIRED_TOKEN_FILE. Separate negative
-test; do not claim expiry solely from missing membership.
+6. JWT expiry (same Auth session before/after). Apply jwt-membership.sql
+from run 1: a dedicated topic (jwt-expiry-topic.txt) whose board membership
+outlives the board JWT by 20 minutes. Immediately run jwt-expiry-before
+with run-1 probe.json and HOJA_RELAY_EXPIRED_TOKEN_FILE=run-1
+future-expired-token.txt (must equal boardJwt, approved). After the token
+has expired (>16 min), prepare run 2 (no membership.sql needed) and run
+jwt-expiry with run-2 probe.json, the SAME token file and topic (denied;
+server reason logged). Membership is still active, so the denial is the
+token's own expiry, not membership expiry or revocation.
 7. Public-channel check is a separate project-wide release gate. Existing
 public channels unchanged. Run only explicit public phase, never count
 failure as a failure of private tests. Do not disable global public access

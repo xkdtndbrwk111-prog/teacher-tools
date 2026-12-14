@@ -54,6 +54,18 @@ func classifyProbeJoin(m realtimeMessage,topic string)(probeJoinResult,error){
  switch p.Status{case "ok":return probeAllowed,nil;case "error":return probeDenied,nil}
  return probeUnknown,errPrivateRelay
 }
+// probeDenyReason extracts the server's join-denial reason for the local
+// report. Printable ASCII only, truncated, and anything JWT-shaped is
+// redacted, so it cannot leak a token into logs.
+func probeDenyReason(payload json.RawMessage)string{
+ var p struct{Response struct{Reason string `json:"reason"`} `json:"response"`}
+ if json.Unmarshal(payload,&p)!=nil||p.Response.Reason==""{return "(no reason)"}
+ r:=[]rune{}
+ for _,c:=range p.Response.Reason{if c>=0x20&&c<0x7f{r=append(r,c)};if len(r)>=160{break}}
+ out:=string(r)
+ if strings.Contains(out,"eyJ"){return "(redacted)"}
+ return out
+}
 type hostedProbePeer struct{ws privateRelaySocket;cancel context.CancelFunc;stop func()bool;topic string}
 func(p *hostedProbePeer)close(){p.stop();_ = p.ws.Close();p.cancel()}
 func(p *hostedProbePeer)push(event,ref string,v any)error{return p.ws.Push(map[string]any{"topic":p.topic,"event":event,"ref":ref,"join_ref":"1","payload":v})}
@@ -65,19 +77,22 @@ func(p *hostedProbePeer)read()(realtimeMessage,error){
 // config to open a socket. Only this test changes the join JWT/private
 // field to exercise negative authorization. No production bypass.
 func openProbePeer(parent context.Context,c privateRelayConfig,jwt,session string,private bool)(*hostedProbePeer,probeJoinResult,error){
+ p,v,_,e:=openProbePeerReason(parent,c,jwt,session,private);return p,v,e
+}
+func openProbePeerReason(parent context.Context,c privateRelayConfig,jwt,session string,private bool)(*hostedProbePeer,probeJoinResult,string,error){
  ctx,cancel:=context.WithTimeout(parent,15*time.Second)
- ws,e:=dialPrivateRealtime(ctx,c);if e!=nil{cancel();return nil,probeUnknown,e}
+ ws,e:=dialPrivateRealtime(ctx,c);if e!=nil{cancel();return nil,probeUnknown,"",e}
  p:=&hostedProbePeer{ws:ws,cancel:cancel,stop:context.AfterFunc(ctx,func(){_ = ws.Close()}),topic:"realtime:hoja-p5-v2-"+session}
  join:=map[string]any{"config":map[string]any{"broadcast":map[string]bool{"ack":true,"self":false},"presence":map[string]bool{"enabled":false},"postgres_changes":[]any{},"private":private}}
  if jwt!=""{join["access_token"]=jwt}
- if p.push("phx_join","1",join)!=nil{p.close();return nil,probeUnknown,errPrivateRelay}
+ if p.push("phx_join","1",join)!=nil{p.close();return nil,probeUnknown,"",errPrivateRelay}
  for i:=0;i<32;i++{
-  m,e:=p.read();if e!=nil{p.close();return nil,probeUnknown,e}
-  result,e:=classifyProbeJoin(m,p.topic);if e!=nil{p.close();return nil,probeUnknown,e}
-  if result==probeDenied{p.close();return nil,result,nil}
-  if result==probeAllowed{return p,result,nil}
+  m,e:=p.read();if e!=nil{p.close();return nil,probeUnknown,"",e}
+  result,e:=classifyProbeJoin(m,p.topic);if e!=nil{p.close();return nil,probeUnknown,"",e}
+  if result==probeDenied{p.close();return nil,result,probeDenyReason(m.Payload),nil}
+  if result==probeAllowed{return p,result,"",nil}
  }
- p.close();return nil,probeUnknown,errPrivateRelay
+ p.close();return nil,probeUnknown,"",errPrivateRelay
 }
 func(p *hostedProbePeer)ack(ref string)error{
  for i:=0;i<32;i++{m,e:=p.read();if e!=nil{return e};if m.Topic==p.topic&&m.Event=="phx_reply"&&m.Ref==ref{
@@ -100,6 +115,12 @@ func TestHostedProbeJoinClassification(t *testing.T){
  }{raw,_:=json.Marshal(map[string]string{"status":x.status});got,e:=classifyProbeJoin(realtimeMessage{Topic:topic,Event:x.event,Ref:x.ref,Payload:raw},topic);if e!=nil||got!=x.want{t.Fatal("join classification mismatch")}}
  if _,e:=classifyProbeJoin(realtimeMessage{Topic:topic,Event:"phx_reply",Ref:"1",Payload:json.RawMessage("{}")},topic);e==nil{t.Fatal("malformed ACK accepted")}
 }
+func TestProbeDenyReasonSanitized(t *testing.T){
+ if probeDenyReason(json.RawMessage(`{"response":{"reason":"Token has expired 12 seconds ago"}}`))!="Token has expired 12 seconds ago"{t.Fatal("reason not kept")}
+ if probeDenyReason(json.RawMessage(`{"response":{"reason":"bad eyJhbGciOi.x.y"}}`))!="(redacted)"{t.Fatal("JWT-shaped reason not redacted")}
+ if probeDenyReason(json.RawMessage(`{}`))!="(no reason)"{t.Fatal("missing reason not handled")}
+ if len(probeDenyReason(json.RawMessage(`{"response":{"reason":"`+strings.Repeat("x",500)+`"}}`)))!=160{t.Fatal("reason not truncated")}
+}
 func TestHostedPrivateRelayOptIn(t *testing.T){
  file:=os.Getenv("HOJA_RELAY_PROBE_FILE")
  if file==""{t.Skip("explicit isolated hosted probe not configured")}
@@ -115,7 +136,7 @@ func TestHostedPrivateRelayOptIn(t *testing.T){
  // change the verdict for private authorization. Before/after stages use
  // the SAME protected session file; preserve local test evidence.
  expect:=func(name,jwt,session string,private bool,want probeJoinResult){
-  t.Run(name,func(t *testing.T){p,v,e:=openProbePeer(ctx,cfg,jwt,session,private);if p!=nil{p.close()};if e!=nil||v!=want{t.Fatal("expected explicit join result; transport failure is not PASS")}})
+  t.Run(name,func(t *testing.T){p,v,r,e:=openProbePeerReason(ctx,cfg,jwt,session,private);if p!=nil{p.close()};if v==probeDenied{t.Logf("server denial reason: %s",r)};if e!=nil||v!=want{t.Fatal("expected explicit join result; transport failure is not PASS")}})
  }
  switch os.Getenv("HOJA_RELAY_PROBE_PHASE"){
  case "","private":
@@ -131,14 +152,23 @@ func TestHostedPrivateRelayOptIn(t *testing.T){
   expect("same-p5-approved-before-membership-expiry",q.P5JWT,q.Session,true,probeAllowed);return
  case "membership-expiry-after":
   expect("same-p5-denied-after-membership-expiry",q.P5JWT,q.Session,true,probeDenied);return
- case "jwt-expiry":
-  // Earlier real signed test token, held locally until genuinely expired.
-  // Fresh config opens the socket; only join token is the expired one.
+ case "jwt-expiry-before","jwt-expiry":
+  // Dedicated topic whose membership for this exact board Auth session
+  // outlives the JWT, so the only change between before/after is the
+  // token's own expiry (not membership expiry or revocation).
+  phase:=os.Getenv("HOJA_RELAY_PROBE_PHASE")
+  topic:=os.Getenv("HOJA_RELAY_JWT_TOPIC");if !hexN(topic,48)||topic==q.Session{t.Fatal("dedicated JWT expiry topic required")}
   path:=os.Getenv("HOJA_RELAY_EXPIRED_TOKEN_FILE")
-  st,e:=os.Lstat(path);if e!=nil||!st.Mode().IsRegular()||st.Mode().Perm()&0077!=0||st.Size()>8192{t.Fatal("protected expired token required")}
-  b,e:=os.ReadFile(path);if e!=nil{t.Fatal("expired token unavailable")};defer clear(b)
-  jwt:=strings.TrimSpace(string(b));c,e:=readProbeClaims(jwt);if e!=nil||c.Exp>=time.Now().Add(-time.Minute).Unix(){t.Fatal("token is not genuinely expired")}
-  expect("expired-jwt",jwt,q.Session,true,probeDenied);return
+  st,e:=os.Lstat(path);if e!=nil||!st.Mode().IsRegular()||st.Mode().Perm()&0077!=0||st.Size()>8192{t.Fatal("protected token file required")}
+  b,e:=os.ReadFile(path);if e!=nil{t.Fatal("token file unavailable")};defer clear(b)
+  jwt:=strings.TrimSpace(string(b));c,e:=readProbeClaims(jwt);if e!=nil{t.Fatal("invalid token file")}
+  board,e:=readProbeClaims(q.BoardJWT);if e!=nil||c.Sub!=board.Sub{t.Fatal("token file must belong to the board test user")}
+  if phase=="jwt-expiry-before"{
+   if jwt!=q.BoardJWT||c.Exp<=time.Now().Add(time.Minute).Unix(){t.Fatal("before stage needs the current, still-valid board token of this probe file")}
+   expect("same-board-session-approved-before-jwt-expiry",jwt,topic,true,probeAllowed);return
+  }
+  if c.Exp>=time.Now().Add(-time.Minute).Unix()||c.Session==board.Session{t.Fatal("after stage needs the earlier, genuinely expired board token")}
+  expect("same-board-session-denied-after-jwt-expiry",jwt,topic,true,probeDenied);return
  case "public":
   expect("global-public-channel-disabled",q.BoardJWT,other,false,probeDenied);return
  default:t.Fatal("unknown test phase")

@@ -11,7 +11,10 @@ HOJA_RELAY_PROBE_FILE=/absolute/probe.json HOJA_RELAY_PROBE_PHASE=private go tes
 ```
 
 Separate phase values: private, revocation-before, revocation-after,
-membership-expiry-before, membership-expiry-after, jwt-expiry, public.
+membership-expiry-before, membership-expiry-after, jwt-expiry-before,
+jwt-expiry, public. Both jwt stages also need HOJA_RELAY_JWT_TOPIC (from
+jwt-expiry-topic.txt) and HOJA_RELAY_EXPIRED_TOKEN_FILE (run-1 board token).
+Denials log a sanitized server reason (printable, truncated, JWT redacted).
 Use SAME file for each before/after pair. Verify DB update and timestamp
 between them; preserve nonsecret results. jwt-expiry additionally requires
 HOJA_RELAY_EXPIRED_TOKEN_FILE with a real signed expired token; use fresh
