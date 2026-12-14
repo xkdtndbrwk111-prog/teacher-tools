@@ -1,5 +1,5 @@
 package main
-import("os";"encoding/json";"errors";"path/filepath";"io";"bytes";"math")
+import("os";"encoding/json";"errors";"path/filepath";"io";"bytes")
 const offlineMaxState=64<<20
 type offlineAuditReport struct {
  Kind string `json:"kind"`
@@ -21,7 +21,7 @@ func offlineStateAudit(configPath,statePath string)(offlineAuditReport,error){
  }
  raw,e:=os.ReadFile(configPath);if e!=nil||len(raw)>65536{return out,fail}
  var cfg Config;dec:=json.NewDecoder(bytes.NewReader(raw));dec.DisallowUnknownFields();if dec.Decode(&cfg)!=nil||dec.Decode(new(any))!=io.EOF{return out,fail}
- m,e:=loadMain(statePath,cfg,true);if e!=nil||m.data.Revision>math.MaxUint64-revisionBlockSize-1{return out,fail}
+ m,e:=loadMain(statePath,cfg,true);if e!=nil||m.data.Revision>^uint64(0)-revisionBlockSize-1{return out,fail}
  out.StateValid=true;out.Retention=m.retentionAudit()
  return out,nil
 }
