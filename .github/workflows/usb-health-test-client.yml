@@ -1,0 +1,31 @@
+name: USB health test client (TEST ONLY, NOT RELEASE)
+on:
+  push:
+    branches: ['claude/usb-health-test-client-20261214']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Test and build
+        working-directory: tools/usb-health-test-client
+        run: |
+          go vet ./... && go test -race ./...
+          mkdir -p out
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o out/usb-health-test-client-windows-amd64.exe .
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o out/usb-health-test-client-darwin-arm64 .
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o out/usb-health-test-client-linux-amd64 .
+          (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: usb-health-test-client-TEST-ONLY
+          path: tools/usb-health-test-client/out/
+          retention-days: 14
