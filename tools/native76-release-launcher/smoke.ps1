@@ -30,7 +30,11 @@ try{
   $t=[Diagnostics.Stopwatch]::StartNew()
   while(!(Test-Path (Join-Path $root 'multigame-native-profile/native-owner.lock'))){if($t.Elapsed.TotalSeconds -gt 15 -or $board.HasExited){throw 'broker did not start'};Start-Sleep -Milliseconds 200}
   $exes=@(Get-ChildItem -LiteralPath (Join-Path $root 'multigame-native-broker') -Recurse -File -Filter 'hoja-board-native-candidate.exe')
-  if($exes.Count -ne 1 -or (Get-FileHash -LiteralPath $exes[0].FullName).Hash.ToLowerInvariant() -cne $exes[0].Directory.Name){throw 'embedded broker identity'}
+  if($exes.Count -ne 1){throw 'embedded broker inventory'}
+  $sha=[Security.Cryptography.SHA256]::Create()
+  $stream=[IO.File]::OpenRead($exes[0].FullName)
+  try{$hash=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}finally{$stream.Dispose();$sha.Dispose()}
+  if($hash -cne $exes[0].Directory.Name){throw 'embedded broker identity'}
  }
  [IO.File]::WriteAllText($Proof,'board-ready')
 }finally{
