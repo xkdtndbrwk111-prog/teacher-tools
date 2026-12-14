@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-14 — 22인 현장 사전 점검 (미완료)
+- Mac 세션에서 S25/Flip5 ADB 인식, 세 현장 ZIP 지정 SHA256 및 Windows payload 33개·APK 내부 해시 일치. 별도 `kr.hoja.classroom.poolpilot22` 0.2-class22-pilot/code 1을 두 기기에 신규 설치, 설치 APK SHA256 `f37e0f46f1aacb48a7e95c137f9f5ecd1b7a2f926716d70a6a3c2711f0af6f45` 일치. 운영 앱 보존. 22 시험 설정 생성·서버 시작은 하지 않음.
+- active WifiInfo 초기 RSSI S25 -65 dBm, Flip5 -82 dBm; 기기들은 서로 다른 서브넷이고 각 방향 ICMP 3개 모두 응답 없음. ICMP 차단 가능성 때문에 실제 앱 TCP 통신 실패나 원인은 아직 미확정. 초기 배터리 온도 각각 26.6°C/31.5°C. Wi-Fi/직접 LAN 조건 확인 필요.
+- 현재 Windows 보드 및 Pixel1/iPad 접근 확인 전. 실제 학생 2인, Bubble 21/22·Hockey 22 부하, 결과 ACK, 화면 OFF/복구, 성능 및 Supabase 0건은 NOT RUN. 두 기기에서 이름으로 식별 가능한 HOJA 시험 프로세스는 관찰되지 않았으나 별도 장소의 20인 시험 완료 여부는 확인하지 못함. 실제 시험·배포 게이트 불충족, 출시 불가. 기존 CI는 실기기 결과가 아님.
+
 ## 2026-12-14 08:24 — 22인 Windows 최종 SUCCESS / 현장 후보 동결
 - **Windows 22인 후보 CI 3/3 PASS** [49177406941](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49177406941), source f96345b, job 151282641778 실제 WebView2 2인 합성 4경기 Bubble→Hockey→Bubble→Hockey, 단일 pairing·실제 P5 a67775b/host 0685e37·QR·durable ACK. [artifact 16702184209](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49177406941/artifacts/16702184209) ZIP SHA256 48fe7c4e16cc08943756a9ee4b1c83cc82d6f18c16b1182458b1bf89ba7dee32, 미만료. 25 synthetic fixture/wrapper smoke PASS. 동봉 FIELD_TEST_README의 20인/paired 미검증 설명은 이전 판 기록이며, 이 최신 증거/22인 후보 범위를 적용. 운영 설치판 아님.
 - **22인 현장 도구 unit PASS** [49177480400](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49177480400), [artifact 16703015972](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49177480400/artifacts/16703015972) ZIP SHA256 e86cc207dc95c0612c55ffbb1724825d2818395e09719818aabd9feea1a3d7ab. 실제 game 경로 및 Android telemetry 미검증; 별도 field run 필요.
