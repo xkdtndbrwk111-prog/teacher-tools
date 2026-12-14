@@ -23,12 +23,12 @@ type switchObservation struct{
  SecurityFault bool
 }
 func(s switchState)begin(o switchObservation)(switchState,error){
- if o.SecurityFault{return s,errors.New("transport trust failure")}
- if s.Target!=""{return s,nil}
+ if o.SecurityFault{s.Active="";s.Target="";return s,errors.New("transport trust failure")}
  var target switchPath
  if o.USBReady{target=switchUSB}else if o.CloudApproved&&o.CloudReady{target=switchCloud}
- if target==s.Active&&target!=""{return s,nil}
- if s.Epoch==^uint64(0){return s,errors.New("transport epoch exhausted")}
+ if target==s.Target&&s.Target!=""{return s,nil}
+ if target==s.Active&&target!=""&&s.Target==""{return s,nil}
+ if s.Epoch==^uint64(0){s.Active="";s.Target="";return s,errors.New("transport epoch exhausted")}
  s.Epoch++
  s.Active=""
  s.Target=target
@@ -40,7 +40,7 @@ type switchProof struct{
  Epoch uint64
  Identity switchIdentity
  // Must be authoritative P5 proof, not inferred from a relay delivery ACK.
- FenceConfirmed,ProjectionVerified,OldSenderStopped bool
+ FenceConfirmed,ProjectionVerified,OldSenderStopped,ReceiptPersisted bool
  ReceiptID,ReceiptState string
 }
 func(s switchState)finish(p switchProof)(switchState,error){
@@ -51,7 +51,7 @@ func(s switchState)finish(p switchProof)(switchState,error){
   if p.ReceiptID!=s.PendingID{return s,fail}
   switch p.ReceiptState{
   case "committed","abandoned":
-   // Caller must persist receipt reconciliation before allowing another write.
+   if !p.ReceiptPersisted{return s,fail}
    s.PendingID=""
   case "pending","missing":
    // Switch transport for reads, but keep command gate closed.
