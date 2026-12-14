@@ -116,14 +116,14 @@ func(m *Manager)openGameRoom(ctx context.Context,game string,seats,duration int,
  if !validOpenGame(game,seats,duration){return State{},errors.New("unsupported game")}
  m.mu.Lock();defer m.mu.Unlock()
  if m.intent!=nil{return State{Unresolved:true},errors.New("previous command unresolved")}
- s,e:=m.read(ctx);if e!=nil||!s.ControlReady{if e==nil{e=errors.New("control unavailable")};return State{},e}
+ s,e:=m.read(ctx);if e!=nil||!s.ControlReady||s.AdmissionOpen!=nil&&!*s.AdmissionOpen{if e==nil{e=errors.New("control unavailable or admission paused")};return State{},e}
  id,e:=ID();if e!=nil{return State{},e}
  return m.begin(ctx,Intent{Boot:s.P5Boot,Action:"open",Open:&Open{id,s.ExpectedRevision,game,"individual","private",seats,duration,roster}})
 }
 func(m *Manager)RoomAction(ctx context.Context,action,room string)(State,error){
  m.mu.Lock();defer m.mu.Unlock()
  if m.intent!=nil{return State{Unresolved:true},errors.New("previous command unresolved")}
- s,e:=m.read(ctx);if e!=nil||!s.ControlReady{if e==nil{e=errors.New("control unavailable")};return State{},e}
+ s,e:=m.read(ctx);if e!=nil||!s.ControlReady||s.AdmissionOpen!=nil&&!*s.AdmissionOpen{if e==nil{e=errors.New("control unavailable or admission paused")};return State{},e}
  var current struct{RoomID string `json:"roomId"`};if json.Unmarshal(s.Room,&current)!=nil||current.RoomID!=room{return State{},errors.New("room not current")}
  id,e:=ID();if e!=nil{return State{},e}
  return m.begin(ctx,Intent{Boot:s.P5Boot,Action:action,Command:&Command{id,s.ExpectedRevision,room}})
