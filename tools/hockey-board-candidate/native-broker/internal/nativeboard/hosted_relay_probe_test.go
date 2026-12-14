@@ -136,7 +136,7 @@ func TestHostedPrivateRelayOptIn(t *testing.T){
  // change the verdict for private authorization. Before/after stages use
  // the SAME protected session file; preserve local test evidence.
  expect:=func(name,jwt,session string,private bool,want probeJoinResult){
-  t.Run(name,func(t *testing.T){p,v,r,e:=openProbePeerReason(ctx,cfg,jwt,session,private);if p!=nil{p.close()};if v==probeDenied{t.Logf("server denial reason: %s",r)};if e!=nil||v!=want{t.Fatal("expected explicit join result; transport failure is not PASS")}})
+  t.Run(name,func(t *testing.T){p,v,r,e:=openProbePeerReason(ctx,cfg,jwt,session,private);if p!=nil{p.close()};if v==probeDenied{t.Logf("server denial reason: %s",r)};t.Logf("join result: %s, transport error: %t",[]string{"unknown","allowed","denied"}[v],e!=nil);if e!=nil||v!=want{t.Fatal("expected explicit join result; transport failure is not PASS")}})
  }
  switch os.Getenv("HOJA_RELAY_PROBE_PHASE"){
  case "","private":
