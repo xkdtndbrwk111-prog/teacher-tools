@@ -56,8 +56,9 @@ try{
  const binding=await must(()=>board('pair/claim',claim,false));boardToken=binding.token;
  const rooms=await must(()=>board('rooms'));const bootBefore=await must(()=>board('current'));activeBoardBoot=bootBefore.p5Boot;const open={commandId:token(),expectedRevision:rooms.revision,game:gameId,mode:'individual',scope:'private',seats,durationMs:duration};
  assert.equal((await board('rooms/open',open)).status,409,'new process must start closed');
- await renew();await sleep(4500);assert.equal((await board('rooms/open',open)).status,409,'expired lease must reject open');
- await startRenew();
+ await renew();await sleep(4500);open.expectedRevision=(await must(()=>board('rooms'))).revision;assert.equal((await board('rooms/open',open)).status,409,'expired lease must reject open');
+ assert.equal((await must(()=>board('receipt',{commandId:open.commandId}))).state,'missing');
+ await startRenew();open.expectedRevision=(await must(()=>board('rooms'))).revision;
  assert.equal((await board('rooms/open',open,true,null)).status,409);assert.equal((await board('rooms/open',open,true,token())).status,409);id=(await must(()=>board('rooms/open',open,true,bootBefore.p5Boot))).roomId;assert.ok(id);assert.equal((await must(()=>board('rooms/open',open))).roomId,id);const openedReceipt=await must(()=>board('receipt',{commandId:open.commandId}));assert.equal(openedReceipt.state,'committed');assert.equal(openedReceipt.roomId,id);assert.equal(openedReceipt.action,'open');assert.equal((await must(()=>board('receipt',{commandId:token()}))).state,'missing');
  assert.equal((await must(()=>board('rooms'))).rooms.length,1);
  const stale={...open,commandId:token()};assert.equal((await board('rooms/open',stale)).status,409);await must(()=>board('receipt/abandon',{commandId:stale.commandId,p5Boot:activeBoardBoot}));assert.equal((await must(()=>board('receipt',{commandId:stale.commandId}))).state,'abandoned');assert.equal((await board('rooms/open',{...stale,expectedRevision:(await must(()=>board('rooms'))).revision})).status,409);assert.equal((await board('receipt/abandon',{commandId:open.commandId,p5Boot:activeBoardBoot})).status,409);
