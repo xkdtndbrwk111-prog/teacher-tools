@@ -50,3 +50,18 @@ handoff/board creation cannot produce a complete startup profile. Failure
 attempts to remove only the new handoff. On failure inspect only the new isolated
 profile, never replace operating data. Actual Windows ACL, phone import and
 live end-to-end verification remain field gates. No production token renewal.
+
+## Local preparation helper (synthetic, Windows Python 3.11+)
+`tools/hoja-private-relay-trial/provision_pair_local.py` combines the approved
+health-client pairing JSON, prepare_auth probe.json and trusted ADB metadata
+JSON (adbPid, adbPort, adbPath, adbPin, serial). Supply only paths and approved
+class-id/class-label, the verified broker executable SHA256 and fresh absolute
+dual-native-profile directory. It invokes the native pair command over stdin
+without a combined plaintext file or token output; drops old forward and
+outsider tokens. Before running, the operator MUST check source/target
+directories are local, unsynced, current-user-only ACL (the explicit
+--confirm-private-local-files is an acknowledgement, not automated ACL
+verification), and binary digest from the trusted isolated field kit.
+No reuse of health-client forward or concurrent sender. Exact CLI options
+are available via --help. Actual USB authentication and boot/claim checks
+remain in the broker; no live accounts or membership changes here.

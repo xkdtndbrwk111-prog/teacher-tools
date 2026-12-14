@@ -5,6 +5,8 @@ on:
     paths:
       - 'tools/hoja-private-relay-trial/prepare_auth.py'
       - 'tools/hoja-private-relay-trial/test_prepare_auth.py'
+      - 'tools/hoja-private-relay-trial/provision_pair_local.py'
+      - 'tools/hoja-private-relay-trial/test_provision_pair_local.py'
       - '.github/workflows/hoja-relay-auth-prepare.yml'
 permissions:
   contents: read
@@ -15,5 +17,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 -m unittest -v test_prepare_auth
+      - run: python3 -m unittest -v test_prepare_auth test_provision_pair_local
         working-directory: tools/hoja-private-relay-trial
