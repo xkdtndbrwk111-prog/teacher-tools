@@ -32,6 +32,7 @@ type relayStandbyConfig struct {
 	// detection and the start/stop timing can be tested on a device.
 	// Real relay transports register a factory in relayReceiverFactories.
 	Mode string `json:"mode"`
+ CredentialsFile string `json:"credentialsFile,omitempty"`
 }
 
 // A receiver owns one relay connection. Run blocks until ctx ends or the
@@ -98,7 +99,7 @@ func newRelayStandby(m *Main, dual bool, c *relayStandbyConfig) (*relayStandby, 
 		return nil, nil
 	}
 	f, ok := relayReceiverFactories[c.Mode]
-	if !ok || !dual {
+	if !ok || !dual || (c.Mode=="private-realtime-v2" && c.CredentialsFile=="") || (c.Mode=="probe" && c.CredentialsFile!="") {
 		return nil, errors.New("relay standby requires dual transport and a known mode")
 	}
 	s := &relayStandby{m: m, mode: c.Mode, factory: f, cfg: *c, now: m.now, minGap: time.Second, maxGap: 30 * time.Second,
