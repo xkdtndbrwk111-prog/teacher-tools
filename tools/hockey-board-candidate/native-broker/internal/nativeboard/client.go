@@ -96,6 +96,7 @@ type Current struct{
  Revision uint64 `json:"revision"`
  ExpectedRevision uint64 `json:"expectedRevision"`
  ControlReady bool `json:"controlReady"`
+ AdmissionOpen *bool `json:"admissionOpen,omitempty"`
  Room json.RawMessage `json:"room"`
  Rooms []json.RawMessage `json:"rooms"`
  Pending []struct{CommandID string `json:"commandId"`;Action string `json:"action"`} `json:"pending"`
