@@ -24,3 +24,27 @@ real private-realtime-v2 config. Do not distribute secrets by APK/Git.
 
 This is only the PC-side import/verification primitive, not a complete
 cross-device provisioner. Live hosted project and physical test pending.
+
+## Paired synthetic preparation (new opt-in)
+Use `--dual-provision-pair --profile <fresh absolute dual-native-profile>`.
+Trusted local stdin JSON (never display, paste into chat or commit):
+- credential: same already teacher-approved Credential as above;
+- adb: adbPid, adbPort, adbPath, adbPin, serial (approved exact owner);
+- relay: endpoint, publishable, session, boardJwt, p5Jwt (same approved topic
+  from local prepare_auth probe, two different users and sessions).
+No boot or key input. The broker reads the live authenticated P5 boot through
+the approved fixed USB forward and generates a fresh 256-bit key. Only
+Classroom-Relay and short-lived synthetic tokens (2–20 min left) are accepted.
+Local claims checks do not verify signatures or membership; the authorized
+SQL operator must already have approved the exact topic and both Auth sessions.
+Outputs: CurrentUser DPAPI board.dat and dual.dat; p5-session.json with only
+the eight P5 fields, a protected Windows DACL for the current user, CREATE_NEW.
+This last file is temporary plaintext: transfer only by an approved private
+local method into the explicitly approved Android test app import, never via
+ADB shell/files, chat, Git or public storage; delete local and temporary
+copies after verified import. No automatic transfer. No credentials on stdout.
+Keep the profile directory private and non-synced. Do not run health client
+or leave its forward active. Start the matched broker only after phone import.
+No existing file is overwritten. On failure inspect only the new isolated
+profile, never replace operating data. Actual Windows ACL, phone import and
+live end-to-end verification remain field gates. No production token renewal.

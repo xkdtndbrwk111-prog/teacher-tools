@@ -8,8 +8,10 @@ func run(args []string)string{
  profile:=fs.String("profile","","trusted native profile directory")
  dual:=fs.Bool("dual-trial",false,"explicit isolated dual transport trial")
  provision:=fs.Bool("dual-provision",false,"explicit protected local trial profile setup from stdin")
- if fs.Parse(args)!=nil||*profile==""||!filepath.IsAbs(*profile)||fs.NArg()!=0||(*dual&&*provision){return "PROFILE_ARGUMENT"}
+ pair:=fs.Bool("dual-provision-pair",false,"explicit paired synthetic profile and phone handoff from stdin")
+ if fs.Parse(args)!=nil||*profile==""||!filepath.IsAbs(*profile)||fs.NArg()!=0||(*dual&&(*provision||*pair))||(*provision&&*pair){return "PROFILE_ARGUMENT"}
  release,e:=nativeboard.LockProfile(*profile);if e!=nil{return "PROFILE_LOCK"};defer release()
+ if *pair{if nativeboard.ProvisionDualPair(*profile,os.Stdin)!=nil{return "PROFILE_OPEN"};return ""}
  if *provision{if nativeboard.ProvisionDualProfile(*profile,os.Stdin)!=nil{return "PROFILE_OPEN"};return ""}
  var b *nativeboard.Broker
  if *dual{b,e=nativeboard.OpenDualBroker(*profile)}else{b,e=nativeboard.OpenBroker(*profile)};if e!=nil{return "PROFILE_OPEN"};defer b.Close()
