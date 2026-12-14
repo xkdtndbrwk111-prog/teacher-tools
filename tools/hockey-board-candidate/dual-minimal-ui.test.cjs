@@ -30,3 +30,24 @@ for(const [name,N,options] of [['hockey',H,{enabled:true,projection:P}],['multig
   await assert.rejects(a.current(a.board));
  });
 }
+
+// Isolated dual-mode capacity only: the ordinary embedded release pilot stays at 20.
+test('dual trial permits 22 Bubble students, not 23, and preserves ordinary pilot cap',async()=>{
+ const oldPilot=globalThis.__hojaReleasePilot,oldDual=globalThis.__hojaDualTransportTrial;
+ const cfg={game:'puzzle-bubble',scope:'private',mode:'individual',format:'normal',rounds:1,durationSec:90,expected:22};
+ const roster={classId:'A',revision:'a'.repeat(64),students:Array.from({length:22},(_,i)=>({number:i+1,name:'synthetic'+i,studentId:'local'+i}))};
+ const calls=[];const req=async(op,args)=>{calls.push([op,args]);return {}};
+ const R=require('../multigame76/shared-roster.js');
+ try{
+  globalThis.__hojaReleasePilot=true;globalThis.__hojaDualTransportTrial=false;
+  let a=M.create(identity,req,{rosterTools:R,readRoster:async()=>roster});
+  assert.equal(a.supports(cfg),false);await assert.rejects(a.open(a.board,cfg));
+  globalThis.__hojaDualTransportTrial=true;
+  a=M.create(identity,req,{rosterTools:R,readRoster:async()=>roster});
+  assert.equal(a.supports(cfg),true);assert.equal(a.supports({...cfg,expected:23}),false);assert.equal(a.supports({...cfg,game:'air-hockey'}),false);
+  await a.open(a.board,{...cfg,rosterChoice:{displayed:roster,selection:roster.students.map(s=>s.number)}});
+  assert.equal(calls[0][0],'open-linked');assert.equal(calls[0][1].roster.students.length,22);assert.equal(Object.hasOwn(calls[0][1].roster.students[0],'studentId'),false);
+  a=M.create(identity,req,{rosterTools:R,readRoster:async()=>null});await a.open(a.board,cfg);
+  assert.deepEqual(calls[1],['open',{game:'puzzle-bubble',seats:22,durationMs:90000}]);
+ }finally{globalThis.__hojaReleasePilot=oldPilot;globalThis.__hojaDualTransportTrial=oldDual;}
+});

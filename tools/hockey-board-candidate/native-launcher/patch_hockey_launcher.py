@@ -39,10 +39,10 @@ pipe = edit(read(m76 / "native-webview-pipe.cs"), [
     ("  if(dualTrial)verifyTrial(exe);else HojaEmbeddedBroker.Verify(exe);", "  if(dualTrial)verifyTrial(exe);else HojaHockeyEmbeddedBroker.Verify(exe);"),
     # Own paired event: the 76 Puzzle Bubble bootstrap must not re-initialize on hockey pairing.
     ("window.dispatchEvent(new Event('hoja-native-paired'))", "window.dispatchEvent(new Event('hoja-hockey-native-paired'))"),
-    ('case "open-linked":return LinkedRoster(a,"puzzle-bubble",20);', 'case "open-linked":return LinkedRoster(a,"air-hockey",20);'),
+    ('case "open-linked":return LinkedRoster(a,"puzzle-bubble",dualTrial?22:20);', 'case "open-linked":return LinkedRoster(a,"air-hockey",20);'),
     # Hockey candidate contract: even 2..20 seats, fixed 90 s. Nothing else may open.
     ('''#if NATIVE_EMBEDDED_BROKER
-   case "open":return Keys(a,"seats","durationMs")&&Int(a["seats"],2,20)&&Int(a["durationMs"],10000,300000);
+   case "open":return ((Keys(a,"seats","durationMs"))||(dualTrial&&Keys(a,"game","seats","durationMs")&&Object.Equals(a["game"],"puzzle-bubble")))&&Int(a["seats"],2,dualTrial?22:20)&&Int(a["durationMs"],10000,300000);
 #else''', '''#if NATIVE_EMBEDDED_BROKER
    case "open":return Keys(a,"game","seats","durationMs")&&Object.Equals(a["game"],"air-hockey")&&Int(a["seats"],2,20)&&(int)a["seats"]%2==0&&Int(a["durationMs"],90000,90000);
 #else'''),
@@ -138,6 +138,9 @@ s = edit(s, [
                     exe=HojaEmbeddedBroker.Materialize(root);
                     multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"multigame-native-profile"));
                 }'''),
+    ('await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top&&location.origin===\'http://127.0.0.1:17439\'&&location.pathname===\'/\')Object.defineProperty(window,\'__hojaReleasePilot\',{value:true,writable:false,configurable:false});");',
+     '''if(dualTrial)await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top&&location.origin==='http://127.0.0.1:17439'&&location.pathname==='/')Object.defineProperty(window,'__hojaDualTransportTrial',{value:true,writable:false,configurable:false});");
+                await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top&&location.origin==='http://127.0.0.1:17439'&&location.pathname==='/')Object.defineProperty(window,'__hojaReleasePilot',{value:true,writable:false,configurable:false});");'''),
     ('''        if(File.Exists(Path.Combine(root,"hockey-candidate.flag"))){
             try{
                 string hexe=HojaHockeyEmbeddedBroker.Materialize(root);''',

@@ -38,9 +38,9 @@ internal sealed class HojaNativePipe : IDisposable {
    case "identity":case "current":case "retry":case "recover":return Keys(a);
    case "minimal-refresh":return dualTrial&&Keys(a);
    case "minimal-action":return dualTrial&&Keys(a,"roomId","action")&&Hex(a["roomId"],48)&&(Object.Equals(a["action"],"setup")||Object.Equals(a["action"],"ready")||Object.Equals(a["action"],"start"));
-   case "open-linked":return LinkedRoster(a,"puzzle-bubble",20);
+   case "open-linked":return LinkedRoster(a,"puzzle-bubble",dualTrial?22:20);
 #if NATIVE_EMBEDDED_BROKER
-   case "open":return Keys(a,"seats","durationMs")&&Int(a["seats"],2,20)&&Int(a["durationMs"],10000,300000);
+   case "open":return ((Keys(a,"seats","durationMs"))||(dualTrial&&Keys(a,"game","seats","durationMs")&&Object.Equals(a["game"],"puzzle-bubble")))&&Int(a["seats"],2,dualTrial?22:20)&&Int(a["durationMs"],10000,300000);
 #else
    case "open":return (Keys(a,"seats","durationMs")&&Int(a["seats"],2,150)&&Int(a["durationMs"],10000,300000))||(Keys(a,"game","seats","durationMs")&&((Object.Equals(a["game"],"infinite-stairs")&&Int(a["seats"],2,30)&&Int(a["durationMs"],40000,40000))||(Object.Equals(a["game"],"fish-bread")&&(Int(a["seats"],2,2)||Int(a["seats"],4,4))&&Int(a["durationMs"],120000,120000))||(Object.Equals(a["game"],"dance")&&Int(a["seats"],2,2)&&Int(a["durationMs"],63000,63000))));
 #endif
