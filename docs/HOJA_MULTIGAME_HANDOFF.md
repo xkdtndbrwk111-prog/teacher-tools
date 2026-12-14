@@ -30,6 +30,11 @@
 
 
 
+
+## 2026-12-14 — USB tether HOLD_NETWORK_CHANGE / stop USB default development
+- [Field report 7691257283](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7691257283): Flip5 toggle reported ON, new active RNDIS candidate 1; physical ownership not independently confirmed. Default routes 1→2, DNS 2→3 and preferred IPv4 changed; existing adapter remained. OFF restored baseline. No ADB, route/driver changes, P5 connection or match. T0 HOLD_NETWORK_CHANGE, not USB data PASS.
+- [Technical decision](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7691275643): hold AOA and USB tether as ordinary teacher default; no repetitive toggles or routing modifications. Only reassess approved institution-managed connection. LAN qualification pending. Recommend revisiting existing minimal Supabase control fallback for PO decision, no new implementation/activation without approval. Local game plane stays unchanged, no real-time cloud scoreboard/student traffic. All physical 2/22-seat qualifications remain pending.
+
 ## 2026-12-14 16:35 KST — tether T0 S25 HOLD_ADAPTER / bounded follow-up
 - [Codex 7691148265](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7691148265): school tether permission teacher-confirmed, S25 normal UI switch failed to enable, Wi-Fi maintained, new active/USB NIC 0, baseline default route/DNS unchanged. No ADB, no admin, no game/P5/USB endpoint test. Cause unknown; Wi-Fi not assumed causal. [T0 CI 49230205367](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49230205367) SUCCESS; [native fixed-link CI 49229326819](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49229326819) SUCCESS virtual TLS and lost reply + regression, not physical USB.
 - [Bounded follow-up](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7691182652): distinguish switch disabled/reverts/error, check current SIM/data/carrier/device policy status and data cable/normal USB notice, one Flip5 comparison with Wi-Fi preserved under prior approval; approved separate PC only if needed. No forced mobile data, security/driver/route changes or debug. If both fail or policy blocks, tether HOLD and stop speculative USB integration. Existing LAN/relay fallback preserved. No production change.
