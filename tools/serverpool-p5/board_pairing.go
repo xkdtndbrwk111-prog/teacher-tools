@@ -72,6 +72,7 @@ func (m *Main) approveBoardPairing(requestID,boardID,classID string)error{
  for id,b:=range m.data.Boards{
   if (id==boardID&&b.ClassID!=classID)||(id!=boardID&&b.ClassID==classID){return errors.New("revoke existing binding before changing class")}
  }
+ if !boardPairingSafe(m.data,p.BoardID,p.ClassID,p.ClassLabel){return errors.New("existing board history or unsettled room")}
  p.Approved=true;return nil
 }
 func (m *Main) claimBoardPairing(requestID,claim string)(string,BoardBinding,error){
@@ -80,6 +81,7 @@ func (m *Main) claimBoardPairing(requestID,claim string)(string,BoardBinding,err
  if m.storageFault||p==nil||!m.now().Before(p.Expires)||!p.Approved||p.RequestID!=requestID||!hex64(claim)||!equalBoardSecret(boardHash(claim),p.ClaimHash){return "",zero,errors.New("pairing unavailable")}
  d:=cloneState(m.data)
  for id,b:=range d.Boards{if (id==p.BoardID&&b.ClassID!=p.ClassID)||(id!=p.BoardID&&b.ClassID==p.ClassID){return "",zero,errors.New("binding conflict")}}
+ if !boardPairingSafe(d,p.BoardID,p.ClassID,p.ClassLabel){return "",zero,errors.New("existing board history or unsettled room")}
  token,e:=boardSecret();if e!=nil{return "",zero,e}
  b:=BoardBinding{BoardID:p.BoardID,ClassID:p.ClassID,ClassLabel:p.ClassLabel,TokenHash:boardHash(token)}
  d.Boards[b.BoardID]=b;if !validBoardBindings(d.Boards){return "",zero,errors.New("binding capacity or conflict")}
@@ -96,9 +98,14 @@ func (m *Main) authenticateBoard(boardID,token string)(BoardBinding,error){
 func (m *Main) revokeBoard(boardID string)error{
  m.boardMu.Lock();defer m.boardMu.Unlock()
  m.mu.Lock();defer m.mu.Unlock();if m.storageFault{return errors.New("storage fault")}
+ if !hex48(boardID){return errors.New("invalid board identity")}
+ b,exists:=m.data.Boards[boardID]
+ if !exists{if m.pairing!=nil&&m.pairing.BoardID==boardID{m.pairing=nil};return nil}
+ if !boardSettledForDisconnect(m.data,boardID){return errors.New("unsettled board rooms")}
  d:=cloneState(m.data);delete(d.Boards,boardID)
  if e:=m.persistAuxLocked(d);e!=nil{return e}
- if m.pairing!=nil&&m.pairing.BoardID==boardID{m.pairing=nil}
+ // Cancel even an unclaimed replacement pairing for the same class.
+ if m.pairing!=nil&&(m.pairing.BoardID==boardID||m.pairing.ClassID==b.ClassID){m.pairing=nil}
  return nil
 }
 
