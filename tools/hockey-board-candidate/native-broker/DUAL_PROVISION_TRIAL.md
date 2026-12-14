@@ -45,6 +45,8 @@ ADB shell/files, chat, Git or public storage; delete local and temporary
 copies after verified import. No automatic transfer. No credentials on stdout.
 Keep the profile directory private and non-synced. Do not run health client
 or leave its forward active. Start the matched broker only after phone import.
-No existing file is overwritten. On failure inspect only the new isolated
+No existing file is overwritten. The dual.dat record is written last; failed
+handoff/board creation cannot produce a complete startup profile. Failure
+attempts to remove only the new handoff. On failure inspect only the new isolated
 profile, never replace operating data. Actual Windows ACL, phone import and
 live end-to-end verification remain field gates. No production token renewal.

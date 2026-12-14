@@ -53,8 +53,13 @@ func ProvisionDualPair(profile string,in io.Reader)error{
  d,p,e:=q.makePair(health.state,time.Now());if e!=nil{return e}
  raw,e:=json.Marshal(d);if e!=nil{return errDualProfile};defer clear(raw)
  phone,e:=json.Marshal(p);if e!=nil{return errDualProfile};defer clear(phone)
- // A partially written trial profile must be explicitly inspected/reset.
- // Publish the phone file last, only once both DPAPI records exist.
+ // The dual record is the startup commit point. If phone output or board
+ // protection fails, the broker cannot start with a complete dual profile.
+ handoff:=filepath.Join(profile,"p5-session.json")
+ if writePairHandoff(handoff,phone)!=nil{return errDualProfile}
+ committed:=false
+ defer func(){if !committed{_ = os.Remove(handoff)}}()
  if SaveCredential(filepath.Join(profile,"board.dat"),q.Credential)!=nil||saveProtected(filepath.Join(profile,"dual.dat"),raw)!=nil{return errDualProfile}
- return writePairHandoff(filepath.Join(profile,"p5-session.json"),phone)
+ committed=true
+ return nil
 }
