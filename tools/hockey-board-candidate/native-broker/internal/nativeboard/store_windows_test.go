@@ -19,7 +19,7 @@ func TestDPAPIJournalSurvivesNativeRestartAndRejectsDifferentOwner(t *testing.T)
  c:=Credential{"192.168.1.2:28864",strings.Repeat("a",64),strings.Repeat("b",48),strings.Repeat("c",64),"class-1","1반"}
  j,e:=NewJournal(path,c);if e!=nil{t.Fatal(e)}
  if got,e:=j.Load();e!=nil||got!=nil{t.Fatal("initial journal",e)}
- i:=Intent{Boot:strings.Repeat("e",48),Action:"open",Open:&Open{strings.Repeat("f",48),42,"puzzle-bubble","individual","private",25,90000}}
+ i:=Intent{Boot:strings.Repeat("e",48),Action:"open",Open:&Open{CommandID:strings.Repeat("f",48),ExpectedRevision:42,Game:"puzzle-bubble",Mode:"individual",Scope:"private",Seats:22,DurationMS:90000}}
  if e=j.Save(&i);e!=nil{t.Fatal(e)}
  raw,e:=os.ReadFile(path);if e!=nil||bytes.Contains(raw,[]byte(i.Open.CommandID)){t.Fatal("plaintext intent")}
  j,e=NewJournal(path,c);if e!=nil{t.Fatal(e)}
