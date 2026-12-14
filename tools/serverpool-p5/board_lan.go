@@ -42,6 +42,15 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
   token,b,e:=s.m.claimBoardPairing(q.RequestID,q.Claim);if e!=nil{http.Error(w,"pairing unavailable",403);return};boardJSON(w,map[string]any{"token":token,"boardId":b.BoardID,"classId":b.ClassID,"classLabel":b.ClassLabel})
  case r.Method=="GET"&&r.URL.Path=="/board/v1/current":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};out,e:=s.m.boardCurrent(id,token);if e!=nil{http.Error(w,"state unavailable",409);return};boardJSON(w,out)
+ case r.Method=="POST"&&r.URL.Path=="/board/v1/result/review":
+  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q struct{RoomID string `json:"roomId"`}
+  if !boardDecode(w,r,[]string{"roomId"},&q){http.Error(w,"invalid request",400);return}
+  out,e:=s.m.boardReviewResult(id,token,q.RoomID);if e!=nil{http.Error(w,"review unavailable",409);return};boardJSON(w,out)
+ case r.Method=="POST"&&r.URL.Path=="/board/v1/result/confirm":
+  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return}
+  var q struct{RoomID string `json:"roomId"`;ResultID string `json:"resultId"`;ReviewDigest string `json:"reviewDigest"`;P5Boot string `json:"p5Boot"`}
+  if !boardDecode(w,r,[]string{"roomId","resultId","reviewDigest","p5Boot"},&q){http.Error(w,"invalid request",400);return}
+  if e:=s.m.confirmBoardResultReview(id,token,q.P5Boot,q.RoomID,q.ResultID,q.ReviewDigest);e!=nil{http.Error(w,"review unavailable",409);return};boardJSON(w,map[string]any{"reviewed":true,"deletionAuthorized":false})
  case r.Method=="GET"&&r.URL.Path=="/board/v1/rooms":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};out,e:=s.m.boardRooms(id,token);if e!=nil{http.Error(w,"forbidden",403);return};boardJSON(w,out)
  case r.Method=="POST"&&r.URL.Path=="/board/v1/receipt":

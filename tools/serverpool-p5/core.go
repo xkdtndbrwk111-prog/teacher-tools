@@ -96,6 +96,7 @@ type persisted struct {
 	Boards map[string]BoardBinding `json:"boards,omitempty"`
 	BoardReceipts map[string]BoardReceipt `json:"boardReceipts,omitempty"`
  BoardAbandoned map[string]bool `json:"boardAbandoned,omitempty"`
+ BoardResultReviews map[string]boardResultReviewReceipt `json:"boardResultReviews,omitempty"`
 }
 type Main struct {
 	mu sync.RWMutex
@@ -158,6 +159,7 @@ func openMain(path string, c Config) (*Main, error) {
 			}
 			if room.ResultID!=""&&room.ResultID!=id{return nil,errors.New("stored result reference mismatch")}
 		}
+		if !validBoardResultReviews(m.data){return nil,errors.New("invalid stored board result reviews")}
 		for id,s:=range m.data.ServerStates {
 			if id!=s.ID||!validID(id)||!validID(s.Boot)||!hex64(s.Epoch)||!validServerEndpoint(s.Endpoint){return nil,errors.New("invalid stored server state")}
 			m.sessions[id]=Session{ID:s.ID,Boot:s.Boot,Endpoint:s.Endpoint,Epoch:s.Epoch,Seen:0}
@@ -224,6 +226,7 @@ func cloneState(d persisted) persisted {
 	if copy.Boards==nil{copy.Boards=map[string]BoardBinding{}}
 	if copy.BoardReceipts==nil{copy.BoardReceipts=map[string]BoardReceipt{}}
  if copy.BoardAbandoned==nil{copy.BoardAbandoned=map[string]bool{}}
+ if copy.BoardResultReviews==nil{copy.BoardResultReviews=map[string]boardResultReviewReceipt{}}
 	return copy
 }
 func (m *Main) change(f func(*persisted) (bool,error)) error {

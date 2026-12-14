@@ -11,6 +11,7 @@ type retentionAudit struct {
  Quarantined int `json:"quarantined"`
  Unacknowledged int `json:"unacknowledged"`
  UnverifiedCompleted int `json:"unverifiedCompleted"`
+ UnreviewedCompleted int `json:"unreviewedCompleted"`
  PendingBoardCommands int `json:"pendingBoardCommands"`
  Results int `json:"results"`
  BoardBindings int `json:"boardBindings"`
@@ -35,13 +36,13 @@ func(m *Main) retentionAudit() retentionAudit {
   if r.Quarantined{v.Quarantined++}
   if r.Complete {
    res,ok:=d.Results[r.ResultID]
-   if !ok||res.Room!=r.ID||res.ID!=r.ResultID||!res.Acked||r.BoardRoom==nil||ownFinal(r,res)==nil {v.UnverifiedCompleted++}
+   if !ok||res.Room!=r.ID||res.ID!=r.ResultID||!res.Acked||r.BoardRoom==nil||ownFinal(r,res)==nil {v.UnverifiedCompleted++}else{_,h,ok:=resultReviewEvidence(d,r);x,found:=d.BoardResultReviews[r.ID];if !ok||!found||x.ReviewDigest!=h{v.UnreviewedCompleted++}}
   }
  }
  for _,x:=range d.Results{if !x.Acked{v.Unacknowledged++}}
  for _,x:=range d.BoardReceipts{if x.Pending{v.PendingBoardCommands++}}
  // Even a clean local inventory is NOT proof that a game phone or board
  // has finished its lifecycle; never interpret this as purge authorization.
- v.LocalReviewReady=!v.StorageFault&&!v.PairingOpen&&v.Incomplete==0&&v.Active==0&&v.Quarantined==0&&v.Unacknowledged==0&&v.UnverifiedCompleted==0&&v.PendingBoardCommands==0
+ v.LocalReviewReady=!v.StorageFault&&!v.PairingOpen&&v.Incomplete==0&&v.Active==0&&v.Quarantined==0&&v.Unacknowledged==0&&v.UnverifiedCompleted==0&&v.UnreviewedCompleted==0&&v.PendingBoardCommands==0
  return v
 }

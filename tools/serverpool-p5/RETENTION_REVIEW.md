@@ -10,3 +10,6 @@ P5 persisted.Rooms includes frozen names, live roster identifiers and binding. R
 - Local PC reset, P5 state, game phone stores, setup transfer copies and backups are distinct scopes. No claims of physical secure erasure on flash.
 ## This change
 Authenticated loopback GET /v1/retention/audit returns counts only, no IDs/names/tokens/raw records. LocalReviewReady is a conservative inventory flag, NOT deletion authorization. DeletionAuthorized is always false. No mutation, no delete or revoke API added. Host-side audit/board consumption/retirement protocol and real device tests remain. Branch independent of frozen field/Android artifacts.
+
+## Board review receipt candidate
+Explicit authenticated own-board review and confirm endpoints bind exact final projection, roster and result digest to room/board/class and current P5 boot. Review GET-equivalent POST never writes; confirm is durable/idempotent, pending or unacknowledged/quarantined denied, startup validates receipt. UI not yet wired, no claim of local archival or human acknowledgment. Deletion remains unauthorized. Local audit counts unreviewed completed rooms. Do not activate without teacher UI, policy and cross-device tests.
