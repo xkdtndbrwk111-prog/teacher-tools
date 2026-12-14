@@ -27,6 +27,7 @@ type automaticCoordinator struct{
  observe usbObserver
  cloud cloudFactory
  mode string
+ cachedMinimal *minimalView
 }
 const usbHealthInterval=2*time.Second
 const usbHealthTimeout=1500*time.Millisecond
@@ -47,7 +48,7 @@ func(a *automaticCoordinator)hold()coordinatorView{
  a.m.mu.Lock()
  if h,ok:=a.m.net.(*minimalHandoff);ok{_ = h.client.link.Close();h.relayClosed=true}
  a.m.net=blockedTransport{};a.m.mu.Unlock()
- a.mode="hold";return coordinatorView{Mode:a.mode}
+ a.cachedMinimal=nil;a.mode="hold";return coordinatorView{Mode:a.mode}
 }
 // Poll only the local USB observer, never cloud. Cloud application calls
 // occur only on a loss episode, explicit teacher operations or reconciliation.
@@ -86,7 +87,7 @@ func(a *automaticCoordinator)step(ctx context.Context)(coordinatorView,error){
   s,e:=a.m.returnFromMinimal(ctx,o.client)
   if e!=nil{return coordinatorView{Mode:a.mode},e}
   if s.Unresolved{return coordinatorView{Mode:a.mode,Full:&s},nil}
-  a.mode="usb";return coordinatorView{Mode:a.mode,Full:&s},nil
+  a.cachedMinimal=nil;a.mode="usb";return coordinatorView{Mode:a.mode,Full:&s},nil
  }
  // An approved ordinary loss is the only cloud trigger. A failed readiness
  // or activation is not replayed on every tick; wait for USB recovery.
@@ -99,7 +100,7 @@ func(a *automaticCoordinator)step(ctx context.Context)(coordinatorView,error){
   if !locked{_ = c.link.Close();return a.hold(),e}
   a.mode="waiting-usb";return coordinatorView{Mode:a.mode},e
  }
- a.mode="supabase";return coordinatorView{Mode:a.mode,Minimal:&v},nil
+ a.cachedMinimal=&v;a.mode="supabase";return coordinatorView{Mode:a.mode,Minimal:&v},nil
 }
 // Local probe on an already approved native link. No new transport creation,
 // arbitrary address or network fallback. Ordinary errors may only be supplied

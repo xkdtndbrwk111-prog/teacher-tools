@@ -6,9 +6,11 @@ import("flag";"fmt";"io";"os";"path/filepath";"hoja-p5-main/internal/nativeboard
 func run(args []string)string{
  fs:=flag.NewFlagSet("boardnative",flag.ContinueOnError);fs.SetOutput(io.Discard)
  profile:=fs.String("profile","","trusted native profile directory")
+ dual:=fs.Bool("dual-trial",false,"explicit isolated dual transport trial")
  if fs.Parse(args)!=nil||*profile==""||!filepath.IsAbs(*profile)||fs.NArg()!=0{return "PROFILE_ARGUMENT"}
  release,e:=nativeboard.LockProfile(*profile);if e!=nil{return "PROFILE_LOCK"};defer release()
- b,e:=nativeboard.OpenBroker(*profile);if e!=nil{return "PROFILE_OPEN"};defer b.Close()
+ var b *nativeboard.Broker
+ if *dual{b,e=nativeboard.OpenDualBroker(*profile)}else{b,e=nativeboard.OpenBroker(*profile)};if e!=nil{return "PROFILE_OPEN"};defer b.Close()
  if b.Serve(os.Stdin,os.Stdout)!=nil{return "PIPE_FRAME"}
  return ""
 }

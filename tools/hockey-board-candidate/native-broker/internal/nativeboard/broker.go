@@ -22,6 +22,8 @@ type Broker struct {
  manager *Manager
  pending *PairRequest
  credential Credential
+ dual *automaticCoordinator
+ stopDual func()
 }
 func OpenBroker(profile string)(*Broker,error){
  b:=&Broker{path:filepath.Join(profile,"board.dat"),journalPath:filepath.Join(profile,"intent.dat")}
@@ -38,7 +40,7 @@ func(b *Broker)install(c Credential)error{
  if b.client!=nil{b.client.Close()}
  b.client=client;b.manager=manager;b.credential=c;return nil
 }
-func(b *Broker)Close(){if b.client!=nil{b.client.Close()};b.pending=nil}
+func(b *Broker)Close(){if b.stopDual!=nil{b.stopDual();b.stopDual=nil};if b.client!=nil{b.client.Close()};b.pending=nil}
 type pipeRequest struct {
  ID uint64 `json:"id"`
  Op string `json:"op"`
@@ -166,7 +168,7 @@ func safeState(s State,c Credential)(SafeState,error){
  }
  out.Room=&room;return out,nil
 }
-func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
+func(b *Broker)runLegacy(ctx context.Context,q pipeRequest)(any,error){
  if q.Op=="pair-request"{var a pairArgs;if !strictObject(q.Args,[]string{"endpoint","pin","code"},&a){return nil,errors.New("invalid arguments")};return b.requestPair(ctx,a)}
  if q.Op=="pair-claim"{var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")};return b.claimPair(ctx)}
  if q.Op=="identity"{var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")};if b.manager==nil{return map[string]bool{"paired":false},nil};id,e:=b.client.Me(ctx);if e!=nil{return nil,e};return id,nil}
