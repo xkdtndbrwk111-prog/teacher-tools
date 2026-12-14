@@ -26,6 +26,12 @@
 
 
 
+
+## 2026-12-14 — native fixed board-link transport rehearsal (USB hardware gated)
+- Independent teacher-tools candidate/native76-usb-transport-seam-20261214 head a4e9ca110a1beaa202e953940cd2b8b2ec9502d1, base passed 5626903 native rebind transaction. Trusted internal boardLink seam to open only a fixed P5 stream, endpoint private IPv4:28864, no arbitrary destination, no TCP fallback, no WebView operation, one connection per request, original credential/pin/IP SAN/expiry/TLS/HTTP API/DPAPI unchanged. New() direct LAN unchanged. No real adapter nor Android forwarding, not activated.
+- Test-only local TLS fixture (private IP SAN different from loopback listener): same credential/identity/current; rejects wrong pin, IP, expiry, class, redirect, invalid destination and disconnected link. Added actual TLS HTTP lost mutation reply after simulated commit: journal keeps original ID, rejects second open while offline, restart/reconnect refresh reconciles committed receipt without mutation replay (in-memory journal fixture, not actual USB or durable OS store). [initial CI 49229262309](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49229262309); [latest CI 49229326819](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49229326819) in_progress/pending. Native release-shaped regression/Windows transaction included.
+- Physical U0 still NOT RUN as of issue latest 7689998378; no-debug probe artifacts fixed 81d1b745 CI PASS. Legacy Android regression 49228230864 completed/success. No integration or field policy changes; next review CI then wait for actual approved U0 evidence before USB hardware adapter/activation. Direct LAN HOLD; no Supabase expansion.
+
 ## 2026-12-14 — no-debug USB U0 build PASS / pinned physical procedure
 - [CI 49228230861](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49228230861) SUCCESS both Android and Windows at 81d1b745. Signed test-only non-debuggable APK and unsigned EXE, artifact IDs 16724420605 / 16723883275, archive digests recorded in issue. [Field instruction](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7689998378) posted: ordinary account/approved PC, first read-only list, if inaccessible HOLD before install; normal installation only, no ADB/debug/driver/admin, S25 then Flip5; initial mode switching, reenumeration, permission and nonce echo separate evidence. Physical U0 NOT RUN, P5 USB integration NOT IMPLEMENTED. Existing LAN HOLD and production unchanged. Legacy CI 49228230864 in progress at check.
 
