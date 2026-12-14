@@ -16,6 +16,9 @@ func TestAdmissionLeaseFailClosed(t *testing.T){
  if call("/v1/admission/renew","{}",cfg.AdminToken,"")!=200||!m.admissionAllowed(){t.Fatal("renew")}
  now=now.Add(admissionTTL);if m.admissionAllowed(){t.Fatal("expired permission")}
  if _,e=m.openPrivateBoardRoom(board,tok,q);e==nil{t.Fatal("expired open")}
+ // The mock host authenticates against real time. Restore the real clock
+ // before exercising the actual signed capabilities exchange.
+ m.now=time.Now
  if call("/v1/admission/renew","{}",cfg.AdminToken,"")!=200{t.Fatal("renew again")}
  out,e:=m.openPrivateBoardRoom(board,tok,q);if e!=nil{t.Fatal(e)}
  room:=out["roomId"].(string)
@@ -24,6 +27,7 @@ func TestAdmissionLeaseFailClosed(t *testing.T){
  if _,e=m.boardRoomCommand(board,tok,"setup",boardRoomCommand{strings.Repeat("c",48),m.revision,room});e==nil{t.Fatal("setup admitted")}
  if _,e=m.gameMutation("s1",room,"prepare",json.RawMessage(`{}`));e==nil{t.Fatal("prepare admitted")}
  if len(m.data.ControlReceipts)!=0{t.Fatal("blocked prepare made receipt")}
+ if _,e=m.gameMutation("s1",room,"resultAck",json.RawMessage(`{}`));e!=nil{t.Fatal("result ACK path fenced",e)}
  if _,e=m.boardCurrent(board,tok);e!=nil{t.Fatal("reads blocked",e)}
  n,e:=openMain(path,cfg);if e!=nil{t.Fatal(e)};n.admissionRequired=true;if n.admissionAllowed(){t.Fatal("permission persisted")}
 }
