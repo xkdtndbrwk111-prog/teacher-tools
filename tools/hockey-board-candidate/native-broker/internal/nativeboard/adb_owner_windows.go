@@ -87,17 +87,19 @@ func(o *adbWindowsOwner)close(){o.mu.Lock();defer o.mu.Unlock();if o.handle!=0{_
 func newPinnedWindowsOwner(ctx context.Context,pid uint32,port int,path,pin string)(*adbWindowsOwner,error){
  fail:=errors.New("approved local process unverified")
  if pid==0||port<1024||port>65535||!filepath.IsAbs(path)||!hexN(pin,64){return nil,fail}
- canonical,e:=filepath.EvalSymlinks(path);if e!=nil||!strings.EqualFold(filepath.Clean(path),filepath.Clean(canonical)){return nil,fail}
+ canonical,e:=filepath.EvalSymlinks(path);if e!=nil{return nil,errors.New("approved process path unavailable")}
+ if !strings.EqualFold(filepath.Clean(path),filepath.Clean(canonical)){return nil,errors.New("approved process path is not canonical")}
  h,e:=syscall.OpenProcess(0x1000|0x00100000,false,pid);if e!=nil{return nil,fail}
  o:=&adbWindowsOwner{handle:h,pid:pid,serverPort:port}
  passed:=false;defer func(){if !passed{o.close()}}()
  buf:=make([]uint16,32768);n:=uint32(len(buf))
  rc,_,_:=adbProcessImage.Call(uintptr(h),0,uintptr(unsafe.Pointer(&buf[0])),uintptr(unsafe.Pointer(&n)))
- if rc==0||n==0||int(n)>=len(buf)||!strings.EqualFold(filepath.Clean(syscall.UTF16ToString(buf[:n])),filepath.Clean(path)){return nil,fail}
+ if rc==0||n==0||int(n)>=len(buf){return nil,errors.New("approved process image unavailable")}
+ image:=syscall.UTF16ToString(buf[:n]);resolved,e:=filepath.EvalSymlinks(image);if e!=nil||!strings.EqualFold(filepath.Clean(resolved),filepath.Clean(canonical)){return nil,errors.New("approved process image path mismatch")}
  f,e:=os.Open(path);if e!=nil{return nil,fail};defer f.Close()
  info,e:=f.Stat();if e!=nil||!info.Mode().IsRegular()||info.Size()<1||info.Size()>64*1024*1024{return nil,fail}
  hash:=sha256.New();read,e:=io.Copy(hash,io.LimitReader(f,64*1024*1024+1))
- if e!=nil||read!=info.Size()||hex.EncodeToString(hash.Sum(nil))!=pin{return nil,fail}
+ if e!=nil||read!=info.Size()||hex.EncodeToString(hash.Sum(nil))!=pin{return nil,errors.New("approved process digest mismatch")}
  if e=o.check(ctx,port);e!=nil{return nil,e}
  passed=true;return o,nil
 }
