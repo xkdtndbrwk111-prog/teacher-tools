@@ -14,8 +14,8 @@ function create(identity,request,{enabled=false,bubble=root.HojaNativeRoomAdapte
  let boot=null,revision=0;
  async function exclusive(fn){if(busy)throw Error('native busy');busy=true;try{return await fn()}catch(e){clear();throw e}finally{busy=false}}
  function project(v){
-  if(!v||v.kind!=='native-board-state-v1'||!hex(v.p5Boot)||!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.controlReady!=='boolean'||typeof v.unresolved!=='boolean'||retired.has(v.p5Boot)||v.p5Boot===boot&&v.revision<=revision)throw Error('stale or invalid native state');
-  const r=v.room,ready=v.controlReady&&!v.unresolved;
+  if(!v||v.kind!=='native-board-state-v1'||!hex(v.p5Boot)||!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.controlReady!=='boolean'||typeof v.unresolved!=='boolean'||(v.admissionOpen!==undefined&&typeof v.admissionOpen!=='boolean')||retired.has(v.p5Boot)||v.p5Boot===boot&&v.revision<=revision)throw Error('stale or invalid native state');
+  const r=v.room,ready=v.controlReady&&!v.unresolved,admissionOpen=v.admissionOpen!==false;
   let room=null;
   if(r!==null){
    if(!r||!hex(r.roomId)||!games.includes(r.game)||r.hostBoardId!==board.id||r.scope!=='private'||r.mode!=='individual'||r.classes?.length!==1||r.classes[0].boardId!==board.id||r.classes[0].classId!==board.classId||r.classes[0].classLabel!==board.label||!supports({game:r.game,scope:r.scope,mode:r.mode,format:'normal',rounds:1,expected:r.seats,durationSec:r.durationMs/1000})||!['reserved','waiting','countdown','playing','result-pending','results','unavailable'].includes(r.phase)||typeof r.available!=='boolean')throw Error('invalid room scope');
@@ -29,18 +29,18 @@ function create(identity,request,{enabled=false,bubble=root.HojaNativeRoomAdapte
    }
    const finalVerified=r.phase==='results'&&r.available&&typeof r.resultId==='string'&&r.resultId.length>0&&(r.game==='air-hockey'?model?.available===true&&model.final===true:model?.rosterKnown===true&&!!r.final);
    const reviewAvailable=r.reviewAvailable===true&&finalVerified&&/^[a-f0-9]{48}-1$/.test(r.resultId);if(r.resultReviewed===true&&!reviewAvailable)throw Error("invalid review state");
-   room={id:r.roomId,resultId:r.resultId||null,reviewAvailable,resultReviewed:reviewAvailable&&r.resultReviewed===true,game:r.game,phase:r.phase,seats:r.seats,durationSec:r.durationMs/1000,available:r.available,joined,connected,model,finalVerified,canStart:ready&&r.available&&r.phase==='waiting'&&r.canStart===true&&c.ready===true&&(r.game!=='air-hockey'||joined===r.seats&&connected===r.seats)};
+   room={id:r.roomId,resultId:r.resultId||null,reviewAvailable,resultReviewed:reviewAvailable&&r.resultReviewed===true,game:r.game,phase:r.phase,seats:r.seats,durationSec:r.durationMs/1000,available:r.available,joined,connected,model,finalVerified,canStart:admissionOpen&&ready&&r.available&&r.phase==='waiting'&&r.canStart===true&&c.ready===true&&(r.game!=='air-hockey'||joined===r.seats&&connected===r.seats)};
   }
   if(boot&&boot!==v.p5Boot){if(retired.size>=64)throw Error('too many retired boots');retired.add(boot);}
   boot=v.p5Boot;revision=v.revision;
-  return {p5Boot:boot,revision,controlReady:ready,unresolved:v.unresolved,recovery:v.unresolved&&['pending','missing'].includes(v.recovery)?v.recovery:null,room,canOpen:ready&&(!room||room.finalVerified&&(!room.reviewAvailable||room.resultReviewed))};
+  return {p5Boot:boot,revision,controlReady:ready,admissionOpen,unresolved:v.unresolved,recovery:v.unresolved&&['pending','missing'].includes(v.recovery)?v.recovery:null,room,canOpen:admissionOpen&&ready&&(!room||room.finalVerified&&(!room.reviewAvailable||room.resultReviewed))};
  }
  async function current(b){own(b);return exclusive(async()=>last=project(await request('current',{})))}
  async function participants(b){own(b);const r=await readRoster();if(r!==null&&r.classId!==board.classId)throw Error('학급 명부 불일치');return r}
  async function open(b,c){own(b);return exclusive(async()=>{if(!last?.canOpen||!supports(c)||!Object.hasOwn(c,'rosterChoice'))throw Error('unsupported or unconfirmed open');
  const roster=await rosterTools.resolveChoice({choice:c.rosterChoice,classId:board.classId,expected:c.expected,max:22,even:c.game==='air-hockey',readRoster});
  const args={game:c.game,seats:c.expected,durationMs:c.durationSec*1000};clear();return roster?request('open-linked',{...args,roster}):request('open',args)})}
- function command(b,id,op){own(b);return exclusive(async()=>{const r=last?.room;if(!last?.controlReady||!r||r.id!==id||!r.available||op==='setup'&&r.phase!=='reserved'||op==='ready'&&r.phase!=='waiting'||op==='start'&&!r.canStart)throw Error('room not ready');clear();return request(op,{roomId:id})})}
+ function command(b,id,op){own(b);return exclusive(async()=>{const r=last?.room;if(!last?.controlReady||!last.admissionOpen||!r||r.id!==id||!r.available||op==='setup'&&r.phase!=='reserved'||op==='ready'&&r.phase!=='waiting'||op==='start'&&!r.canStart)throw Error('room not ready');clear();return request(op,{roomId:id})})}
  async function invitation(b,id){own(b);return exclusive(async()=>{const r=last?.room,expectedBoot=last?.p5Boot;if(!last?.controlReady||!r?.available||r.id!==id||!['waiting','countdown','playing'].includes(r.phase))throw Error('invitation unavailable');
  const v=await request('invitation',{roomId:id,p5Boot:expectedBoot});
  if(v?.roomId!==id||v.classId!==board.classId||v.p5Boot!==expectedBoot)throw Error('invitation scope');
