@@ -28,7 +28,11 @@ func run() error {
 	resultDir := flag.String("game-results", "", "private game results directory")
 	admissionLease := flag.Bool("admission-lease",false,"require local supervisor admission renewal")
 	flag.Parse()
-	if *mode == "offline-audit" {
+	if *mode == "offline-compare" {
+  if *config==""||*state==""||*displayConfig!=""||*boardConfig!=""||*game!=""||*resultDir!=""||*admissionLease||flag.NArg()!=0{return errors.New("invalid offline compare arguments")}
+  v,e:=offlineCrossRecordAudit(*config,*state);if e!=nil{return errors.New("offline comparison unavailable")};return json.NewEncoder(os.Stdout).Encode(v)
+ }
+ if *mode == "offline-audit" {
   if *config==""||*state==""||*displayConfig!=""||*boardConfig!=""||*game!=""||*resultDir!=""||*admissionLease||flag.NArg()!=0{return errors.New("invalid offline audit arguments")}
   v,e:=offlineStateAudit(*config,*state);if e!=nil{return errors.New("offline state audit unavailable")};return json.NewEncoder(os.Stdout).Encode(v)
  }
