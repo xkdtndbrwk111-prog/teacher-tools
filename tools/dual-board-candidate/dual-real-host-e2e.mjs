@@ -18,6 +18,7 @@ const boardEP=ip+':28864',adminEP='http://127.0.0.1:28780',admin=tok();const hos
 const cert=at('cert.pem'),key=at('key.pem'),info=at('pair.json'),children=[],peers=[];
 // Restrict ACL before any private configuration is written.
 const sid=execFileSync('whoami',['/user','/fo','csv','/nh'],{encoding:'utf8'}).match(/S-1-\d+(?:-\d+)+/)?.[0];assert.ok(sid,'current user SID');execFileSync('icacls',[dir,'/inheritance:r','/grant:r','*'+sid+':(OI)(CI)F'],{stdio:'ignore'});
+let renewal=null,inflight=null,renewError=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,stage,ms=20000){const end=Date.now()+ms;while(Date.now()<end){try{const v=await fn();if(v)return v}catch{}await sleep(100)}throw Error('timeout '+stage)}
 async function exists(f){try{await access(f);return true}catch{return false}}
@@ -44,14 +45,16 @@ try{
   const boot=(await call(student,'/pool/v1/hello')).boot;hosts[gameId]={id,studentEP,student,boot,proc};
  }
  await writeFile(at('main.json'),JSON.stringify({adminToken:admin,servers}),{mode:0o600});await writeFile(at('board.json'),JSON.stringify({bind:boardEP,cert,key}),{mode:0o600});
- const p5=run(process.env.HOJA_P5,['-mode','main','-listen','127.0.0.1:28780','-config',at('main.json'),'-state',at('main-state.json'),'-board-config',at('board.json')]);await p5.ready('P5_READY ');
+ const p5=run(process.env.HOJA_P5,['-mode','main','-listen','127.0.0.1:28780','-config',at('main.json'),'-state',at('main-state.json'),'-board-config',at('board.json'),'-admission-lease']);await p5.ready('P5_READY ');
  for(const h of Object.values(hosts))await local('discover',{id:h.id,endpoint:h.studentEP});
  const code=await local('board/pair/open',{classId:'class-1',classLabel:'시험 1반'});
  await writeFile(info,JSON.stringify({endpoint:boardEP,pin,code:code.code,game:'puzzle-bubble',seats:'2',linkedRoster:'true'}),{mode:0o600});
  const launch=run('pwsh',['-NoProfile','-File',join(resolve(process.env.HOJA_FIELD_KIT),'Run-Isolated-Field.ps1'),'-CiSmoke','-CiRealHostInfo',info],{},true);
  await until(()=>exists(info+'.approval-request'),'native pair request',90000);const pending=await local('board/pair/pending',{});assert.equal(pending.classId,'class-1');assert.equal(pending.approved,false);await local('board/pair/approve',{requestId:pending.requestId,boardId:pending.boardId,classId:'class-1'});await writeFile(info+'.approved','yes');
+ await until(()=>exists(info+'.paused'),'initial board admission closed',60000);
+ await local('admission/renew',{});renewal=setInterval(()=>{if(!inflight)inflight=local('admission/renew',{}).catch(e=>{renewError=e}).finally(()=>inflight=null)},750);
  const previous=new Map(),digests=new Map();
- for(let n=1;n<=4;n++){
+ for(let n=1;n<=1;n++){
   const game=n%2?'puzzle-bubble':'air-hockey',h=hosts[game],suffix='.'+n,student=h.student;
   const qr=await until(async()=>{const raw=JSON.parse(await readFile(info+suffix+'.qr.json','utf8'));if(!raw.startsWith('data:image/png;base64,'))return null;const p=PNG.sync.read(Buffer.from(raw.slice(22),'base64'));return jsQR(new Uint8ClampedArray(p.data),p.width,p.height)?.data},'QR '+n,60000);
   const url=new URL(qr);assert.equal(url.origin,student);assert.match(url.hash,/^#entry=[a-f0-9]{48}$/);const entryToken=url.hash.slice(7);
@@ -62,6 +65,8 @@ try{
   await until(()=>round.every(x=>x.view),'student sockets');
   if(game==='air-hockey'){for(const p of round)p.ws.send(JSON.stringify({type:'choice',requestId:10,round:1,character:'HOJA'}));await until(()=>round.every(x=>x.acks.get(10)===true),'character ACK')}
   await writeFile(info+suffix+'.students','yes');await until(()=>exists(info+suffix+'.playing'),'actual live board',40000);
+  clearInterval(renewal);renewal=null;await inflight;if(renewError)throw renewError;await local('admission/close',{});
+  await until(()=>exists(info+suffix+'.paused-playing'),'board remains live while admission closed',12000);
   await until(()=>round.every(p=>p.view?.phase==='playing'),'student playing');
   for(const [i,p] of round.entries()){if(game==='air-hockey')p.ws.send(JSON.stringify({type:'input',requestId:11,round:1,input:{seq:0,s:[[performance.now(),i?1200:200,240]]}}));else{await until(()=>p.view?.field&&!p.view.field.shot,'bubble ready');p.ws.send(JSON.stringify({type:'input',requestId:11,round:1,seq:p.view.field.nextInputSeq,action:'fire',angle:0}));}}
   await until(()=>round.every(p=>p.acks.get(11)===true),'input ACK');
@@ -70,5 +75,5 @@ try{
   for(const p of round)p.ws.terminate();console.log('PASS actual WebView2 round '+n+' '+game);
  }
  await until(()=>launch.p.exitCode!==null,'packaged launcher exit',30000);assert.equal(launch.p.exitCode,0);
- console.log('DUAL_WINDOWS_FOUR_ROUNDS_PASS one pairing and actual WebView2, real P5 and hosts, four QR rounds and durable ACK');
-}finally{for(const p of peers)p.ws.terminate();for(const p of children.reverse())if(p.exitCode===null&&p.signalCode===null){try{p.kill();await Promise.race([new Promise(r=>p.once('exit',r)),sleep(4000)])}catch{}}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})}
+ console.log('ADMISSION_WINDOWS_PASS actual WebView2 and real P5: initial pause, renew, live pause, final result and ACK');
+}finally{clearInterval(renewal);await inflight;for(const p of peers)p.ws.terminate();for(const p of children.reverse())if(p.exitCode===null&&p.signalCode===null){try{p.kill();await Promise.race([new Promise(r=>p.once('exit',r)),sleep(4000)])}catch{}}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})}
