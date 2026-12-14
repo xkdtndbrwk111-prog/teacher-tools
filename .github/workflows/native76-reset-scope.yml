@@ -1,0 +1,51 @@
+name: Native76 scoped local reset rehearsal (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-reset-scope-20261214']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '78079b6b96790985421ef95c6e32feb50f4281ca'
+          path: migration-source
+          persist-credentials: false
+      - name: Compile scoped reset candidate and test-only fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'native76-reset'
+          New-Item -ItemType Directory $d|Out-Null
+          $zip=Get-Item 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
+          if((Get-FileHash $zip.FullName).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){throw '75 hash'}
+          Expand-Archive $zip.FullName (Join-Path $d 'base')
+          $src=Join-Path $d 'src'
+          python migration-source/tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs $src candidate
+          if($LASTEXITCODE -ne 0){throw 'pinned source'}
+          $production=Join-Path $src 'scope76.cs';$test=Join-Path $src 'scope76-test.cs'
+          python tools/native76-reset-scope/patch.py (Join-Path $src 'online-native-start.cs') $production candidate
+          if($LASTEXITCODE -ne 0){throw 'production patch'}
+          python tools/native76-reset-scope/patch.py (Join-Path $src 'online-native-start.cs') $test test
+          if($LASTEXITCODE -ne 0){throw 'test patch'}
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $kernel=Join-Path $src 'native-update-kernel.cs'
+          $candidateExe=Join-Path $d 'Setup76-UNSIGNED.exe';$testExe=Join-Path $d 'scope76-test.exe'
+          $common=@('/nologo','/codepage:65001','/target:exe','/main:OnlineNativeStart','/platform:x64','/reference:System.Web.Extensions.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
+          & $csc @common "/out:$candidateExe" $production $kernel
+          if($LASTEXITCODE -ne 0){throw 'candidate compile'}
+          & $csc @common "/out:$testExe" $test $kernel
+          if($LASTEXITCODE -ne 0){throw 'test compile'}
+          & tools/native76-reset-scope/test.ps1 (Join-Path $d 'base\Setup.exe') $testExe
+          if($LASTEXITCODE -ne 0){throw 'reset proof'}
