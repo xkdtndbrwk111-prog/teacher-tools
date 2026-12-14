@@ -1,0 +1,184 @@
+name: Four actual Windows game rounds with teacher result review (CI ONLY)
+on:
+  push:
+    branches: ['candidate/native76-review-e2e-20261214']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  units:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: node --test tools/dual-board-candidate/dual-native-adapter.test.cjs tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs tools/hockey-board-candidate/linked-roster.test.cjs
+      - run: node --test tools/multigame76/shared-roster.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/room-workspace.test.cjs tools/hockey-board-candidate/participant-workspace.test.cjs
+      - run: go test -race ./... && go vet ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+      - run: python3 tools/dual-board-candidate/build-dual-pilot.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hockey-web
+  hockey-launcher:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '219d3d3c8bbdd24cbdb268b7cd5141cae071d949'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build single broker isolated dual launcher, never installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'hoja-hockey-overlay'
+          $zip=Join-Path $env:GITHUB_WORKSPACE 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){throw 'baseline drift'}
+          Expand-Archive -LiteralPath $zip -DestinationPath "$d/base"
+          $base=Join-Path $d 'base/payload'
+          $bin=Join-Path $base 'bin'
+          $out=Join-Path $d 'overlay'
+          $src=Join-Path $env:GITHUB_WORKSPACE 'launcher-source/tools/webview-lab'
+          $m76=Join-Path $env:GITHUB_WORKSPACE 'tools/multigame76'
+          $hk=Join-Path $env:GITHUB_WORKSPACE 'tools/hockey-board-candidate/native-launcher'
+          New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html","$d/cs" -Force|Out-Null
+          python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
+          if($LASTEXITCODE -ne 0){throw '76 launcher source drift'}
+          python tools/dual-board-candidate/patch-dual-ci.py "$d/native-launch.candidate.cs" "$d/native-launch.dual.cs"
+          if($LASTEXITCODE -ne 0){throw "dual CI patch"}
+          python tools/dual-board-candidate/build-dual-pilot.py $zip "$d/html"
+          if($LASTEXITCODE -ne 0){throw 'dashboard build'}
+          Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
+          Push-Location tools/hockey-board-candidate/native-broker
+          try{go build -trimpath -o "$d/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'dual broker build'}}finally{Pop-Location}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER,HOJA_REVIEW_E2E'
+          $sources=@(
+            (Join-Path $src 'host.cs'),
+            (Join-Path $d 'native-launch.dual.cs'),
+            (Join-Path $src 'native-share-input.cs'),
+            (Join-Path $src 'field-provider-policy.cs'),
+            (Join-Path $env:GITHUB_WORKSPACE 'tools/dual-board-candidate/dual-webview-pipe.cs'),
+            (Join-Path $m76 'native-pair-dialog.cs'),
+            (Join-Path $m76 'native-embedded-broker.cs')
+          ) | ForEach-Object { (Get-Item -LiteralPath $_).FullName }
+          $output=Join-Path (Join-Path $out 'bin') 'HOJA-Native-Launch-Lab.exe'
+          $ico=(Get-Item -LiteralPath (Join-Path $base 'local/TeacherToolsLocal/hoja.ico')).FullName
+          $core=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
+          $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+          if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
+          python "$m76/native_overlay_inventory.py" $base $out
+          if($LASTEXITCODE -ne 0){throw 'inventory'}
+          $meta=Join-Path $out 'overlay-NOT-RELEASE.json'
+          $v=Get-Content $meta -Raw|ConvertFrom-Json
+          $v.brokerCommit=$env:GITHUB_SHA
+          $v|ConvertTo-Json -Depth 8|Set-Content $meta -Encoding utf8NoBOM
+          & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
+          & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out
+          python "$m76/package_native_field.py" $base $out "$d/field-kit"
+          if($LASTEXITCODE -ne 0){throw 'field kit package'}
+          Copy-Item tools/dual-board-candidate/FIELD_TEST_README.md "$d/field-kit/FIELD_TEST_README.md" -Force
+          Copy-Item tools/dual-board-candidate/Run-Isolated-Field.ps1 "$d/field-kit/Run-Isolated-Field.ps1" -Force
+          Copy-Item tools/dual-board-candidate/New-SyntheticRoster.ps1 "$d/field-kit/New-SyntheticRoster.ps1" -Force
+          & (Join-Path $d 'field-kit/Run-Isolated-Field.ps1') -CiSmoke -SyntheticRoster
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-e2e-CI-ONLY-NEVER-DEPLOY
+          path: ${{ runner.temp }}/hoja-hockey-overlay/field-kit/
+          if-no-files-found: error
+          retention-days: 1
+  dual-real-host-e2e:
+    needs: hockey-launcher
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '4f63a9c2d7b07e9e8adbefafafd4b14fbfac5fe8'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: '0685e37fd4f3da47cbe0afc4c0955f82987f8c77'
+          path: game-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: review-e2e-CI-ONLY-NEVER-DEPLOY
+          path: field-kit
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply pinned Windows CI-only portability adapter
+        shell: pwsh
+        run: |
+          python tools/dual-board-candidate/prepare-dual-windows-hosts.py p5-source game-source
+          if($LASTEXITCODE -ne 0){throw 'CI adapter'}
+      - name: Build actual hockey host engine and embedded client
+        shell: pwsh
+        working-directory: game-source
+        run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          if($LASTEXITCODE -ne 0){throw 'hockey canonical'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'hockey bundle'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'engine bundle'}
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          if($LASTEXITCODE -ne 0){throw 'host bundle'}
+          node multiplayer/go-engine-probe/pack-web.mjs
+          if($LASTEXITCODE -ne 0){throw 'pack web'}
+      - shell: pwsh
+        working-directory: game-source/multiplayer/go-engine-probe
+        run: |
+          go mod tidy
+          if($LASTEXITCODE -ne 0){throw 'mod tidy'}
+          go mod verify
+          if($LASTEXITCODE -ne 0){throw 'mod verify'}
+          go build -tags hoja_ci_windows -trimpath -o "$env:RUNNER_TEMP/hoja-real-game.exe" .
+          if($LASTEXITCODE -ne 0){throw 'game Windows build'}
+      - shell: pwsh
+        working-directory: p5-source/tools/serverpool-p5
+        run: |
+          go build -tags "hoja_ci_windows hockeyclass" -trimpath -o "$env:RUNNER_TEMP/hoja-real-p5.exe" .
+          if($LASTEXITCODE -ne 0){throw 'P5 Windows build'}
+      - name: Actual Windows common board four sequential games
+        shell: pwsh
+        run: |
+          $deps=Join-Path $env:RUNNER_TEMP 'hoja-real-host-deps'
+          npm install --prefix $deps --no-save --ignore-scripts ws@8.18.3 pngjs@7.0.0 jsqr@1.4.0
+          if($LASTEXITCODE -ne 0){throw 'test dependencies'}
+          $env:HOJA_TEST_NODE_MODULES=$deps
+          $env:HOJA_GAME=Join-Path $env:RUNNER_TEMP 'hoja-real-game.exe'
+          $env:HOJA_P5=Join-Path $env:RUNNER_TEMP 'hoja-real-p5.exe'
+          $env:HOJA_FIELD_KIT=Join-Path $env:GITHUB_WORKSPACE 'field-kit'
+          node tools/dual-board-candidate/dual-real-host-e2e.mjs
+          if($LASTEXITCODE -ne 0){throw 'actual host E2E'}

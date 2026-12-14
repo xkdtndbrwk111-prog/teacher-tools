@@ -84,7 +84,16 @@ internal sealed class HojaNativePipe : IDisposable {
   try{
    if(op=="confirm-result-review"){
     var clock=Stopwatch.StartNew();
-    var decision=System.Windows.Forms.MessageBox.Show("현재 경기의 최종 결과를 확인했습니까?\n확인 기록만 저장합니다. 학생 정보는 삭제하지 않습니다.","경기 결과 확인",System.Windows.Forms.MessageBoxButtons.YesNo,System.Windows.Forms.MessageBoxIcon.Question,System.Windows.Forms.MessageBoxDefaultButton.Button2);
+    var decision=System.Windows.Forms.DialogResult.No;
+#if HOJA_REVIEW_E2E
+    if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new InvalidOperationException("CI only");
+    string fixture=Environment.GetEnvironmentVariable("HOJA_CI_REAL_HOST_INFO");
+    if(String.IsNullOrEmpty(fixture)||!File.Exists(fixture+".review-decision"))throw new InvalidOperationException("missing CI decision");
+    string choice=File.ReadAllText(fixture+".review-decision");File.Delete(fixture+".review-decision");
+    if(choice=="yes")decision=System.Windows.Forms.DialogResult.Yes;else if(choice!="no")throw new InvalidOperationException("invalid CI decision");
+#else
+    decision=System.Windows.Forms.MessageBox.Show("현재 경기의 최종 결과를 확인했습니까?\n확인 기록만 저장합니다. 학생 정보는 삭제하지 않습니다.","경기 결과 확인",System.Windows.Forms.MessageBoxButtons.YesNo,System.Windows.Forms.MessageBoxIcon.Question,System.Windows.Forms.MessageBoxDefaultButton.Button2);
+#endif
     if(decision!=System.Windows.Forms.DialogResult.Yes||clock.ElapsedMilliseconds>30000||fence!=epoch||!Own(source))throw new InvalidOperationException("review cancelled or expired");
    }
    var d=await Send(op,a);ok=(bool)d["ok"];if(ok)d.TryGetValue("data",out data);

@@ -66,9 +66,19 @@ try{
   for(const [i,p] of round.entries()){if(game==='air-hockey')p.ws.send(JSON.stringify({type:'input',requestId:11,round:1,input:{seq:0,s:[[performance.now(),i?1200:200,240]]}}));else{await until(()=>p.view?.field&&!p.view.field.shot,'bubble ready');p.ws.send(JSON.stringify({type:'input',requestId:11,round:1,seq:p.view.field.nextInputSeq,action:'fire',angle:0}));}}
   await until(()=>round.every(p=>p.acks.get(11)===true),'input ACK');
   await until(()=>exists(info+suffix+'.results'),'actual final board',180000);const results=await local('results');assert.equal(results.length,n);for(const x of results){assert.equal(x.acked,true);if(digests.has(x.id))assert.equal(digests.get(x.id),x.gameDigest);else digests.set(x.id,x.gameDigest)}
+  const audit=async()=>local('retention/audit');
+  let a=await audit();assert.equal(a.UnreviewedCompleted??a.unreviewedCompleted,1);assert.equal(a.deletionAuthorized,false);
+  await writeFile(info+suffix+'.allow-cancel','yes');
+  await until(()=>exists(info+suffix+'.cancelled'),'cancelled review',30000);
+  a=await audit();assert.equal(a.unreviewedCompleted,1);assert.equal(a.deletionAuthorized,false);
+  await writeFile(info+suffix+'.allow-confirm','yes');
+  await until(()=>exists(info+suffix+'.reviewed'),'confirmed review',45000);
+  a=await audit();assert.equal(a.unreviewedCompleted,0);assert.equal(a.deletionAuthorized,false);
+  const after=await local('results');assert.deepEqual(after,results);
+  await writeFile(info+suffix+'.next','yes');
   assert.equal(p5.p.exitCode,null);for(const x of Object.values(hosts)){assert.equal(x.proc.p.exitCode,null);assert.equal((await call(x.student,'/pool/v1/hello')).boot,x.boot)}
   for(const p of round)p.ws.terminate();console.log('PASS actual WebView2 round '+n+' '+game);
  }
  await until(()=>launch.p.exitCode!==null,'packaged launcher exit',30000);assert.equal(launch.p.exitCode,0);
- console.log('DUAL_WINDOWS_FOUR_ROUNDS_PASS one pairing and actual WebView2, real P5 and hosts, four QR rounds and durable ACK');
+ console.log('REVIEW_WINDOWS_FOUR_ROUNDS_PASS real WebView2 and P5, four games, cancel blocks, confirm persisted, no deletion');
 }finally{for(const p of peers)p.ws.terminate();for(const p of children.reverse())if(p.exitCode===null&&p.signalCode===null){try{p.kill();await Promise.race([new Promise(r=>p.once('exit',r)),sleep(4000)])}catch{}}await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})}

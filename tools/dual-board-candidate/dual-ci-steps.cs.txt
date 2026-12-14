@@ -31,7 +31,23 @@
                 await MultigameWait(core,"!!document.querySelector('[data-dual-phase=playing][data-dual-game="+game+"]')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생가')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생나')","live board and names");
                 File.WriteAllText(infoPath+suffix+".playing","yes");
                 bool complete=false;for(int n=0;n<900&&!complete;n++){complete=await core.ExecuteScriptAsync("!!document.querySelector('[data-dual-phase=results][data-dual-game="+game+"][data-dual-final=true]')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생가')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생나')")=="true";if(!complete)await Task.Delay(200);}
-                Require(complete,"acknowledged final board");File.WriteAllText(infoPath+suffix+".results","yes");
+                Require(complete,"acknowledged final board");
+                await MultigameWait(core,"[...document.querySelectorAll('.hoja-room-workspace button')].some(x=>!x.disabled&&x.textContent==='결과 확인')&&!document.querySelector('.hoja-room-workspace').textContent.includes('새 경기 설정')","review gate");
+                File.WriteAllText(infoPath+suffix+".results","yes");
+                for(int n=0;n<100&&!File.Exists(infoPath+suffix+".allow-cancel");n++)await Task.Delay(100);
+                Require(File.Exists(infoPath+suffix+".allow-cancel"),"cancel gate");
+                File.WriteAllText(infoPath+".review-decision","no");
+                await MultigameClick(core,"결과 확인");
+                await MultigameWait(core,"[...document.querySelectorAll('.hoja-room-workspace button')].some(x=>!x.disabled&&x.textContent==='결과 확인')&&!document.querySelector('.hoja-room-workspace').textContent.includes('새 경기 설정')","cancel retains gate");
+                File.WriteAllText(infoPath+suffix+".cancelled","yes");
+                for(int n=0;n<100&&!File.Exists(infoPath+suffix+".allow-confirm");n++)await Task.Delay(100);
+                Require(File.Exists(infoPath+suffix+".allow-confirm"),"confirm gate");
+                File.WriteAllText(infoPath+".review-decision","yes");
+                await MultigameClick(core,"결과 확인");
+                await MultigameWait(core,"document.querySelector('.hoja-room-workspace')?.textContent.includes('결과 확인 완료')&&document.querySelector('.hoja-room-workspace').textContent.includes('새 경기 설정')","durable reviewed state");
+                File.WriteAllText(infoPath+suffix+".reviewed","yes");
+                for(int n=0;n<100&&!File.Exists(infoPath+suffix+".next");n++)await Task.Delay(100);
+                Require(File.Exists(infoPath+suffix+".next"),"server review verified");
             }
             File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual Windows dashboard + actual P5 + actual game host + QR-decoded synthetic students + durable final display");
         }
