@@ -78,7 +78,7 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  }
  // Increment only the in-memory per-boot read ordering; mutations use m.revision.
  m.boardReadRevision++
- return map[string]any{"kind":"board-current-v1","p5Boot":m.boardBoot,"revision":m.boardReadRevision,"expectedRevision":m.revision,"controlReady":len(pending)==0&&(room==nil||room.Available&&room.Phase!="result-pending"),"room":room,"rooms":[]json.RawMessage{},"pending":pending},nil
+ return map[string]any{"kind":"board-current-v1","p5Boot":m.boardBoot,"revision":m.boardReadRevision,"expectedRevision":m.revision,"admissionOpen":m.admissionAllowedLocked(),"controlReady":len(pending)==0&&(room==nil||room.Available&&room.Phase!="result-pending"),"room":room,"rooms":[]json.RawMessage{},"pending":pending},nil
 }
 
 var boardDisplayHTTP=&http.Client{Timeout:1200*time.Millisecond,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("redirect denied")},Transport:&http.Transport{Proxy:nil,DisableKeepAlives:true}}
