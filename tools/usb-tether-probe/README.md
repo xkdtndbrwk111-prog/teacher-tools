@@ -1,0 +1,8 @@
+# HOJA USB tethering feasibility T0 (NOT RELEASE)
+Read-only PC inventory and before/after comparison, no ADB, debug mode, administrator elevation, routing edits, network sharing setup, firewall changes, drivers, or Internet traffic. Run only on an approved isolated test setup; school tethering requires explicit administrator authorization first. Do not use tethering to circumvent school restrictions.
+
+1. Confirm USB debugging OFF using phone settings, no ADB even for status. Confirm no existing test server/phone connection. Capture baseline using `powershell -File probe.ps1 -Mode capture -Snapshot before.json`.
+2. Only when authorized, use normal Galaxy settings to enable standard USB tethering on one phone. Capture `after.json` immediately. Compare `powershell -File probe.ps1 -Mode compare -Before before.json -After after.json`.
+3. HOLD if a driver/permission issue, additional default route, DNS change, lost existing active adapter, missing/ambiguous new USB adapter. Turn tethering off via normal phone UI; capture restoration. Do not modify PC route/metric/DNS to make it pass. OBSERVE_ONLY does not authorize traffic or prove actual PC/phone connectivity.
+4. Local snapshots contain private addresses; keep local, share only counts/booleans and decision. No student/credential data. A failed/blocked command is HOLD; do not change execution policy.
+5. Existing P5 board service binds exact Wi-Fi IPv4:28864 and validates its certificate against that IP. USB tether IP is not currently served. T0 is network coexistence only; after policy/actual link approval prepare isolated phone USB endpoint with explicit TLS identity, no wildcard binds, no student/admin ports and no QR changes. Current P5 remains unchanged.
