@@ -311,7 +311,11 @@ func main() {
 		}
 	case "health", "once":
 		var c creds
-		if c, err = loadCreds(*credPath); err == nil {
+		if c, err = loadCreds(*credPath); err == nil && t.Forward != "" {
+			c.Forward = t.Forward // new ADB forward port after re-creating it
+			err = c.validate()
+		}
+		if err == nil {
 			if os.Args[1] == "once" {
 				err = json.NewEncoder(os.Stdout).Encode(checkOnce(c, c.client(), 1))
 			} else if err = p.validate(); err == nil {
@@ -330,7 +334,7 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, `usb-health-test-client (TEST ONLY)
   pair   -forward 127.0.0.1:PORT -host IP:28864 -pin SHA256 -code 12345678 [-out file]
-  health [-creds file] [-interval 2s] [-duration 60s] [-pause-after 20s -pause-for 12s]
+  health [-creds file] [-forward 127.0.0.1:NEWPORT] [-interval 2s] [-duration 60s] [-pause-after 20s -pause-for 12s]
   once   [-creds file]`)
 	os.Exit(2)
 }

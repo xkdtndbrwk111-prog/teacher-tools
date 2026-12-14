@@ -57,7 +57,7 @@ CI workflow `usb-health-test-client.yml` also uploads Windows/macOS/Linux binari
 8. ADB-only loss with cable in (run `health -duration 120s` in another window):
    a. `adb -s <serial> forward --remove tcp:<port>` → client lines show transport
       errors; ~8–9 s later 수신기 켜짐. Re-create a forward (new port) and start
-      a new `health` with an edited `forward` in the creds file → 꺼짐.
+      a new `health -forward 127.0.0.1:<new port>` → 꺼짐.
    b. `adb kill-server` (only if no other test uses this ADB server) → same
       expectation; `adb start-server`, re-authorize if asked, new forward.
    c. USB debugging off, then 설정 → USB 디버깅 권한 승인 취소: the phone's own
