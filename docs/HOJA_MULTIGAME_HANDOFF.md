@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-14 — PO reprioritized practical field validation; frozen candidate unchanged
+- Latest PO decision: no separate hosted isolation/forgery/Presence pass required before approved synthetic field trials. Keep existing authorization, sealed minimal payload, fencing, no real student data. Additional security checks remain pre-production follow-up, not canceled. No new Auth/settings tonight. Codex reported Mac only, Windows PC and S25 identity not verified; actual trial not started.
+- [Practical field test and code review](HOJA_FIELD_PRIORITY_20261215.md): exact request counts, timing budgets, UI timeout/expired fallback/ADB owner concerns, F01–F08 measurement sheet, product onboarding design and actual dual game support boundary. Code review only, no new runtime measurement. Board 673fc4f / Android 6b7d171 / P5 fcd8034 fixed. No candidate code, device, DB or deployment changes.
+
+
 ## 2026-12-14 — Matched field kit CI PASS; five Android backups reported complete
 - Native 673fc4ff79ef61559f60131d08031c7739e16b10 UI 49297504560, native 49297504139, launcher 49297504833 all SUCCESS. Field artifact [16755383417](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49297504833/artifacts/16755383417) exists. This verifies build and isolated preparation, not actual phone/cloud Run.
 - Claude reports all five APK backups verified and retained at ~/클로드/hoja-integration/apk-backup-20261214 with SHA256SUMS.txt/README.md; latest #5 Android 6b7d171, P5 fcd8034, APK digest prefix af2ff91a, signer prefix 41edfe87. #4 and #5 same package but different ephemeral debug signers; only if #4 is installed, Codex must explicitly confirm safe removal of that isolated test package before #5 install, knowing app-local data will be removed. Do not uninstall production or use ADB install/shell under board transport approval. GPT has not accessed local backups.
