@@ -96,6 +96,8 @@ type SafeRoom struct{
  Joined *int `json:"joined"`
  Connected *int `json:"connected"`
  ResultID string `json:"resultId,omitempty"`
+ ReviewAvailable bool `json:"reviewAvailable,omitempty"`
+ ResultReviewed bool `json:"resultReviewed,omitempty"`
  LiveStudents []SafeStudent `json:"liveStudents"`
  RemainingMS *int `json:"remainingMs"`
  SharedMetrics map[string]*int `json:"sharedMetrics,omitempty"`
@@ -127,6 +129,7 @@ func safeState(s State,c Credential)(SafeState,error){
  switch room.Phase{case "reserved","waiting","countdown","playing","result-pending","results","unavailable":default:return SafeState{},errors.New("unknown room phase")}
  if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
  if room.Phase=="results"{if room.ResultID==""{return SafeState{},errors.New("result unavailable")}}else if room.ResultID!=""{return SafeState{},errors.New("unexpected result ID")}
+ if room.ResultReviewed&&!room.ReviewAvailable||room.ReviewAvailable&&(room.Phase!="results"||!room.Available||room.Final==nil||room.Seats>22||(room.Game!="air-hockey"&&room.Game!="puzzle-bubble")||!validReviewResultID(room.ResultID)){return SafeState{},errors.New("invalid review readiness")}
  if room.Game=="air-hockey"{if !hockeyRawScoresPresent(v.Room){return SafeState{},errors.New("invalid hockey live fields")};if e:=validateHockeyRoom(&room,out.ControlReady);e!=nil{return SafeState{},e};out.Room=&room;return out,nil}
  coop:=isCoop(room.Game)
  if room.Phase!="waiting"||!room.Available||!out.ControlReady||coop&&(room.Joined==nil||room.Connected==nil||*room.Joined!=room.Seats||*room.Connected!=room.Seats){room.CanStart=false}
@@ -184,6 +187,13 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
   };s,e=b.manager.OpenGameRoom(ctx,a.Game,a.Seats,a.DurationMS)
  case "setup","ready","start":
   var a struct{RoomID string `json:"roomId"`};if !strictObject(q.Args,[]string{"roomId"},&a){return nil,errors.New("invalid arguments")};s,e=b.manager.RoomAction(ctx,q.Op,a.RoomID)
+ case "confirm-result-review":
+  var a struct{RoomID string `json:"roomId"`;ResultID string `json:"resultId"`;P5Boot string `json:"p5Boot"`}
+  if !strictObject(q.Args,[]string{"roomId","resultId","p5Boot"},&a)||!hexN(a.RoomID,48)||!validReviewResultID(a.ResultID)||!hexN(a.P5Boot,48){return nil,errors.New("invalid review arguments")}
+  current,e:=b.manager.Refresh(ctx);if e!=nil||current.Unresolved{return nil,errors.New("review state unavailable")}
+  v,e:=safeState(current,b.credential);if e!=nil||!v.ControlReady||v.P5Boot!=a.P5Boot||v.Room==nil||v.Room.RoomID!=a.RoomID||v.Room.ResultID!=a.ResultID||!v.Room.ReviewAvailable||v.Room.Final==nil{return nil,errors.New("review scope unavailable")}
+  if e=b.client.ConfirmReview(ctx,v,current.Current.Room);e!=nil{return nil,e}
+  return map[string]bool{"reviewed":true,"deletionAuthorized":false},nil
  case "invitation":
   var a struct{RoomID string `json:"roomId"`;P5Boot string `json:"p5Boot"`};if !strictObject(q.Args,[]string{"roomId","p5Boot"},&a){return nil,errors.New("invalid arguments")}
   current,e:=b.manager.Refresh(ctx);if e!=nil||current.Unresolved{return nil,errors.New("state unavailable")}

@@ -42,6 +42,7 @@ internal sealed class HojaNativePipe : IDisposable {
    case "open":return (Keys(a,"seats","durationMs")&&Int(a["seats"],2,150)&&Int(a["durationMs"],10000,300000))||(Keys(a,"game","seats","durationMs")&&((Object.Equals(a["game"],"infinite-stairs")&&Int(a["seats"],2,30)&&Int(a["durationMs"],40000,40000))||(Object.Equals(a["game"],"fish-bread")&&(Int(a["seats"],2,2)||Int(a["seats"],4,4))&&Int(a["durationMs"],120000,120000))||(Object.Equals(a["game"],"dance")&&Int(a["seats"],2,2)&&Int(a["durationMs"],63000,63000))));
 #endif
    case "setup":case "ready":case "start":return Keys(a,"roomId")&&Hex(a["roomId"],48);
+   case "confirm-result-review":return Keys(a,"roomId","resultId","p5Boot")&&Hex(a["roomId"],48)&&Hex(a["p5Boot"],48)&&a["resultId"] is string&&((string)a["resultId"]).Length==50&&((string)a["resultId"]).EndsWith("-1",StringComparison.Ordinal)&&Hex(((string)a["resultId"]).Substring(0,48),48);
    case "invitation":return Keys(a,"roomId","p5Boot")&&Hex(a["roomId"],48)&&Hex(a["p5Boot"],48);
    default:return false;
   }
@@ -80,7 +81,14 @@ internal sealed class HojaNativePipe : IDisposable {
   }catch(Exception ex){trace("web parse error "+ex.GetType().Name);return;}
   if(busy||pairWaiting||!Allowed(op,a)){trace("operation denied");Reply(id,false,null);return;}
   busy=true;long fence=epoch;string source=e.Source;bool ok=false;object data=null;
-  try{var d=await Send(op,a);ok=(bool)d["ok"];if(ok)d.TryGetValue("data",out data);}
+  try{
+   if(op=="confirm-result-review"){
+    var clock=Stopwatch.StartNew();
+    var decision=System.Windows.Forms.MessageBox.Show("현재 경기의 최종 결과를 확인했습니까?\n확인 기록만 저장합니다. 학생 정보는 삭제하지 않습니다.","경기 결과 확인",System.Windows.Forms.MessageBoxButtons.YesNo,System.Windows.Forms.MessageBoxIcon.Question,System.Windows.Forms.MessageBoxDefaultButton.Button2);
+    if(decision!=System.Windows.Forms.DialogResult.Yes||clock.ElapsedMilliseconds>30000||fence!=epoch||!Own(source))throw new InvalidOperationException("review cancelled or expired");
+   }
+   var d=await Send(op,a);ok=(bool)d["ok"];if(ok)d.TryGetValue("data",out data);
+  }
   catch(Exception ex){trace("operation error "+ex.GetType().Name);}
   finally{busy=false;}
   if(fence==epoch&&Own(source)){try{Reply(id,ok,data);trace(ok?"web reply success":"web reply rejected");}catch(Exception ex){trace("web reply error "+ex.GetType().Name);}}else trace("navigation fence denied reply");

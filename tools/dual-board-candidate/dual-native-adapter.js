@@ -28,11 +28,12 @@ function create(identity,request,{enabled=false,bubble=root.HojaNativeRoomAdapte
     else model=projection.project(v).room;
    }
    const finalVerified=r.phase==='results'&&r.available&&typeof r.resultId==='string'&&r.resultId.length>0&&(r.game==='air-hockey'?model?.available===true&&model.final===true:model?.rosterKnown===true&&!!r.final);
-   room={id:r.roomId,game:r.game,phase:r.phase,seats:r.seats,durationSec:r.durationMs/1000,available:r.available,joined,connected,model,finalVerified,canStart:ready&&r.available&&r.phase==='waiting'&&r.canStart===true&&c.ready===true&&(r.game!=='air-hockey'||joined===r.seats&&connected===r.seats)};
+   const reviewAvailable=r.reviewAvailable===true&&finalVerified&&/^[a-f0-9]{48}-1$/.test(r.resultId);if(r.resultReviewed===true&&!reviewAvailable)throw Error("invalid review state");
+   room={id:r.roomId,resultId:r.resultId||null,reviewAvailable,resultReviewed:reviewAvailable&&r.resultReviewed===true,game:r.game,phase:r.phase,seats:r.seats,durationSec:r.durationMs/1000,available:r.available,joined,connected,model,finalVerified,canStart:ready&&r.available&&r.phase==='waiting'&&r.canStart===true&&c.ready===true&&(r.game!=='air-hockey'||joined===r.seats&&connected===r.seats)};
   }
   if(boot&&boot!==v.p5Boot){if(retired.size>=64)throw Error('too many retired boots');retired.add(boot);}
   boot=v.p5Boot;revision=v.revision;
-  return {p5Boot:boot,revision,controlReady:ready,unresolved:v.unresolved,recovery:v.unresolved&&['pending','missing'].includes(v.recovery)?v.recovery:null,room,canOpen:ready&&(!room||room.finalVerified)};
+  return {p5Boot:boot,revision,controlReady:ready,unresolved:v.unresolved,recovery:v.unresolved&&['pending','missing'].includes(v.recovery)?v.recovery:null,room,canOpen:ready&&(!room||room.finalVerified&&(!room.reviewAvailable||room.resultReviewed))};
  }
  async function current(b){own(b);return exclusive(async()=>last=project(await request('current',{})))}
  async function participants(b){own(b);const r=await readRoster();if(r!==null&&r.classId!==board.classId)throw Error('학급 명부 불일치');return r}
@@ -46,7 +47,8 @@ function create(identity,request,{enabled=false,bubble=root.HojaNativeRoomAdapte
  const u=new URL(v.url);if(u.protocol!=='http:'||u.username||u.password||!/^#entry=[a-f0-9]{48}$/.test(u.hash))throw Error('invitation URL');
  return {url:v.url,rejoinOnly:v.rejoinOnly===true,roomId:id,p5Boot:expectedBoot}})}
  function recover(b){own(b);return exclusive(async()=>{if(!last?.recovery)throw Error('no recoverable intent');clear();return request('recover',{})})}
- return Object.freeze({board,supports,current,participants,open,setup:(b,id)=>command(b,id,'setup'),ready:(b,id)=>command(b,id,'ready'),start:(b,id)=>command(b,id,'start'),invitation,recover});
+ function confirmResult(b,id,resultId,expectedBoot){own(b);return exclusive(async()=>{const r=last?.room;if(!last?.controlReady||last.p5Boot!==expectedBoot||!r?.reviewAvailable||r.resultReviewed||r.id!==id||r.resultId!==resultId)throw Error("review unavailable");clear();const v=await request("confirm-result-review",{roomId:id,resultId,p5Boot:expectedBoot});if(v?.reviewed!==true||v.deletionAuthorized!==false)throw Error("review unconfirmed");return v;})}
+ return Object.freeze({board,supports,current,participants,open,confirmResult,setup:(b,id)=>command(b,id,'setup'),ready:(b,id)=>command(b,id,'ready'),start:(b,id)=>command(b,id,'start'),invitation,recover});
 }
 const api={create,supports};if(typeof module!=='undefined')module.exports=api;else root.HojaDualNativeAdapter=api;
 })(typeof window==='undefined'?globalThis:window);
