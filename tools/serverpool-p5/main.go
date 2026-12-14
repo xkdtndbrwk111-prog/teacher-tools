@@ -18,7 +18,7 @@ import (
 )
 
 func run() error {
-	mode := flag.String("mode", "main", "main, game, or combined")
+	mode := flag.String("mode", "main", "main, game, or offline-audit")
 	listen := flag.String("listen", "127.0.0.1:28780", "loopback only")
 	config := flag.String("config", "", "private JSON config")
 	state := flag.String("state", "", "private state file")
@@ -28,6 +28,10 @@ func run() error {
 	resultDir := flag.String("game-results", "", "private game results directory")
 	admissionLease := flag.Bool("admission-lease",false,"require local supervisor admission renewal")
 	flag.Parse()
+	if *mode == "offline-audit" {
+  if *config==""||*state==""||*displayConfig!=""||*boardConfig!=""||*game!=""||*resultDir!=""||*admissionLease||flag.NArg()!=0{return errors.New("invalid offline audit arguments")}
+  v,e:=offlineStateAudit(*config,*state);if e!=nil{return errors.New("offline state audit unavailable")};return json.NewEncoder(os.Stdout).Encode(v)
+ }
 	if *mode == "combined" { return errors.New("P6 candidate: run main and game as independently supervised processes; combined child ownership disabled") }
 	if *mode != "main" && *mode != "game" {
 		return errors.New("invalid mode")
