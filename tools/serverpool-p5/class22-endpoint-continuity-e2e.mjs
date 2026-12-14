@@ -144,12 +144,12 @@ try{
  const nextRoom=(await must(()=>board('rooms/open',nextOpen))).roomId;
  assert.notEqual(nextRoom,id);
  const nextCommand=async()=>({commandId:token(),expectedRevision:(await must(()=>board('rooms'))).revision,roomId:nextRoom});
- await must(()=>board('rooms/setup',await nextCommand()));
+ await must(async()=>board('rooms/setup',await nextCommand()));
  const nextInv=await must(()=>board('rooms/invitation',{roomId:nextRoom}));assert.equal(nextInv.studentEndpoint,student);assert.notEqual(nextInv.sessionId,created.sessionId);assert.equal(nextInv.classId,'class-1');
- await must(()=>board('rooms/ready',await nextCommand()));
+ await must(async()=>board('rooms/ready',await nextCommand()));
  for(let n=1;n<=2;n++)connect(await must(()=>req(student,'/api/join',null,{entryToken:nextInv.entryToken,number:n,name:['가','나'][n-1]})));
  await until(()=>peers.every(p=>p.view&&!p.closed));
- await must(()=>board('rooms/start',await nextCommand()));
+ await must(async()=>board('rooms/start',await nextCommand()));
  await until(()=>peers.every(p=>p.view?.phase==='playing'));
  await fire(peers[0],1);await stopRenew();
  const nextRID=nextInv.sessionId+'-1';
