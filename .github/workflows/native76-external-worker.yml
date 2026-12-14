@@ -1,0 +1,61 @@
+name: Native76 actual external worker handoff rehearsal (TEST ONLY)
+on:
+  push:
+    branches: ['candidate/native76-external-worker-20261214']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '616116fac378054b215f79a40b460cdeb66a494d'
+          path: native-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '78079b6b96790985421ef95c6e32feb50f4281ca'
+          path: migration-source
+          persist-credentials: false
+      - name: Fetch exact combined candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/49192970706 | jq -e '.head_sha=="134876f66c715db33a51ae2c35dd670f7fd95eb0" and .conclusion=="success"'
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16708159241 | jq -e '.digest=="sha256:d1f8e9aa29e558dd2bcd55f36f9fd0f4aa19dc5ca25e32a5b1392d911b1ae59a" and .expired==false'
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16708159241/zip > "$RUNNER_TEMP/combined.zip"
+      - name: Test actual installed bootstrap and separate worker process handoff
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'external76-bundle'
+          python tools/native76-manual-install/prepare.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip (Join-Path $env:RUNNER_TEMP 'combined.zip') $d
+          if($LASTEXITCODE -ne 0){throw 'bundle'}
+          $src=Join-Path $env:RUNNER_TEMP 'external76-src'
+          python migration-source/tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs $src candidate
+          if($LASTEXITCODE -ne 0){throw 'pinned source'}
+          $old=Join-Path $src 'worker75.cs';$new=Join-Path $src 'worker76.cs';$reset=Join-Path $src 'reset76.cs'
+          python tools/native76-reset-scope/patch.py (Join-Path $src 'online-native-start.cs') $reset candidate
+          if($LASTEXITCODE -ne 0){throw 'reset scope'}
+          python tools/native76-external-worker/patch.py (Join-Path $src 'online-native-start.cs') $old
+          if($LASTEXITCODE -ne 0){throw 'old test worker'}
+          python tools/native76-external-worker/patch.py $reset $new
+          if($LASTEXITCODE -ne 0){throw 'new test worker'}
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $kernel=Join-Path $src 'native-update-kernel.cs'
+          $exe=Join-Path $src 'worker75-test.exe';$next=Join-Path $src 'worker76-test.exe'
+          $common=@('/nologo','/codepage:65001','/main:OnlineNativeStart','/platform:x64','/target:exe','/define:HOJA_EXTERNAL76_TEST','/reference:System.Web.Extensions.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
+          & $csc @common "/out:$exe" $old $kernel
+          if($LASTEXITCODE -ne 0){throw 'old compile'}
+          & $csc @common "/out:$next" $new $kernel
+          if($LASTEXITCODE -ne 0){throw 'new compile'}
+          & $exe --ci-external76-fixture $d $next
+          if($LASTEXITCODE -ne 0){throw 'external worker rehearsal'}

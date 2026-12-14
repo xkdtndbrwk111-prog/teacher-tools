@@ -1,0 +1,97 @@
+// External-worker proof only. This file is never compiled into a release artifact.
+#if HOJA_EXTERNAL76_TEST
+ static string E76Parent(string root){
+  string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+  string parent=Path.GetDirectoryName(root);
+  Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&parent.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Regex.IsMatch(Path.GetFileName(parent),@"\Aexternal76-ci-[a-f0-9]{32}\z")&&Path.GetFileName(root)==InstallName,"Disposable fixture only");
+  Plain(parent);Plain(root);return parent;
+ }
+ static string E76Key(string parent){return Encoding.UTF8.GetString(MigRead(Path.Combine(parent,"fixture-feed","key.xml"),8192));}
+ static int E76Worker(){
+  try{
+   string exe=Path.GetFullPath(Application.ExecutablePath),parent=Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(exe))),root=Path.Combine(parent,InstallName);
+   E76Parent(root);string key=E76Key(parent),feed=Path.Combine(parent,"fixture-feed");Plain(feed);
+   string mode=V2TakeTicket(root,key);
+   return V2Host(root,key,mode,true,()=>MigRead(Path.Combine(feed,"latest.json"),524288),(sha,length)=>{
+    Require(Regex.IsMatch(sha,@"\A[a-f0-9]{64}\z"),"Blob digest");
+    return MigRead(Path.Combine(feed,"blobs",sha+".bin"),length);
+   });
+  }catch(Exception e){Console.Error.WriteLine("EXTERNAL76_WORKER_REJECT "+e.GetType().Name+" "+e.Message);return 1;}
+ }
+ static int E76Boot(){
+  try{
+   string root=Path.GetDirectoryName(Application.ExecutablePath),parent=E76Parent(root),key=E76Key(parent);
+   Require(SamePath(Application.ExecutablePath,Path.Combine(root,V2BootstrapName)),"Installed fixture bootstrap");
+   string modes=Path.Combine(parent,"modes.txt");File.WriteAllText(modes,"");
+   return V2Bootstrap(root,key,false,mode=>{File.AppendAllText(modes,mode+"\r\n");return V2StartWorker(root,mode,key,true);});
+  }catch(Exception e){Console.Error.WriteLine("EXTERNAL76_BOOT_REJECT "+e.GetType().Name+" "+e.Message);return 1;}
+ }
+ static byte[] E76Sign(byte[] raw,RSACryptoServiceProvider key){
+  return JsonBytes(new Dictionary<string,object>{{"payload",Convert.ToBase64String(raw)},{"signature",Convert.ToBase64String(key.SignData(raw,"SHA256"))}});
+ }
+ static void E76RunBoot(string root,string parent,string expected){
+  var pi=new ProcessStartInfo(Path.Combine(root,V2BootstrapName),"--ci-external76-bootstrap"){UseShellExecute=false,WorkingDirectory=root};
+  using(var p=Process.Start(pi)){
+   Require(p!=null,"Bootstrap start");
+   if(!p.WaitForExit(120000)){p.Kill();p.WaitForExit(5000);throw new IOException("Bootstrap timeout");}
+   Require(p.ExitCode==0,"Bootstrap failed");
+  }
+  Require(String.Join(",",File.ReadAllLines(Path.Combine(parent,"modes.txt")))==expected,"Unexpected worker handoff sequence");
+  Require(!V2LockHeld(parent),"Install lock still held");
+ }
+ static int E76Fixture(string[] args){
+  try{
+   Require(args.Length==3&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI fixture only");
+   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+   string bundle=Path.GetFullPath(args[1]),next=Path.GetFullPath(args[2]);
+   Require(bundle.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(bundle)=="external76-bundle"&&next.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(next)=="worker76-test.exe","Fixture inputs");
+   string parent=Path.Combine(temp,"external76-ci-"+Guid.NewGuid().ToString("N")),root=Path.Combine(parent,InstallName),feed=Path.Combine(parent,"fixture-feed"),blobs=Path.Combine(feed,"blobs");
+   Dir(parent);Dir(root);Dir(feed);Dir(blobs);
+   string foundation=Path.Combine(bundle,"foundation75"),snapshot=Path.Combine(bundle,"snapshot76");
+   var orig=MigDocument(Path.Combine(foundation,"migration-signed.json"),PublisherKey);
+   var m=MigVerifyTarget(foundation,orig);
+   foreach(Entry e in m.Files){string dest=LocalPath(root,e.Path);Directory.CreateDirectory(Path.GetDirectoryName(dest));File.Copy(LocalPath(Path.Combine(foundation,"payload"),e.Path),dest);}
+   File.Copy(Path.Combine(foundation,"manifest.json"),Path.Combine(root,"manifest.json"));
+   File.Copy(Path.Combine(foundation,"Setup.exe"),Path.Combine(root,"Setup.exe"));File.Copy(Path.Combine(foundation,"Setup.exe"),Path.Combine(root,V2BootstrapName));File.Copy(Path.Combine(foundation,"migration-signed.json"),Path.Combine(root,MigOrigin));
+   Require(V2VerifyCurrent(root,PublisherKey)=="1.66.75","Publisher foundation verified");
+   using(var rsa=new RSACryptoServiceProvider(2048)){
+    rsa.PersistKeyInCsp=false;string key=rsa.ToXmlString(false);File.WriteAllText(Path.Combine(feed,"key.xml"),key);
+    // Re-sign only the disposable origin to authorize the separately compiled test worker.
+    string own=Application.ExecutablePath,setup=Path.Combine(root,"Setup.exe"),boot=Path.Combine(root,V2BootstrapName);
+    File.Copy(own,setup,true);File.Copy(own,boot,true);orig["setupSha256"]=Hash(setup);
+    File.WriteAllBytes(Path.Combine(root,MigOrigin),E76Sign(JsonBytes(orig),rsa));
+    Require(V2VerifyCurrent(root,key)=="1.66.75","Test trust root");
+    string initial=Hash(setup),bootHash=Hash(boot),sentinel=LocalPath(root,"local/TeacherToolsLocal/external76.keep"),probe=Path.Combine(root,"update-profile-probe");
+    File.WriteAllText(sentinel,"synthetic classroom");File.WriteAllText(probe,"seed");Run(root,true,"window");File.WriteAllText(probe,"verify");
+    byte[] raw=MigRead(Path.Combine(snapshot,"snapshot-TEST-KEY-ONLY.json"),262144);
+    var j=new JavaScriptSerializer{MaxJsonLength=524288,RecursionLimit=16};
+    var target=j.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(raw));Require(Text(target,"version")=="1.66.76","Target version");
+    string nextHash=Hash(next);Require(nextHash!=initial,"Distinct test worker");
+    int count=0;foreach(Dictionary<string,object> f in (IEnumerable)target["files"]){
+     string h=Text(f,"sha256"),n=Text(f,"path");int len=Convert.ToInt32(f["bytes"]);
+     Require(Regex.IsMatch(h,@"\A[a-f0-9]{64}\z"),"Hash shape");
+     byte[] bytes=MigRead(Path.Combine(snapshot,"blobs",h+".bin"),len);Require(bytes.Length==len&&HashBytes(bytes)==h,"Exact candidate blob");
+     if(n=="Setup.exe"){bytes=File.ReadAllBytes(next);h=HashBytes(bytes);f["sha256"]=h;f["bytes"]=bytes.Length;}
+     File.WriteAllBytes(Path.Combine(blobs,h+".bin"),bytes);count++;
+    }
+    Require(count==34,"Exact 34 files");
+    byte[] goodRaw=JsonBytes(target),good=E76Sign(goodRaw,rsa);
+    var bad=j.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(goodRaw));
+    byte[] broken=Encoding.UTF8.GetBytes("<!doctype html><title>broken external fixture</title>");string badHash=HashBytes(broken);File.WriteAllBytes(Path.Combine(blobs,badHash+".bin"),broken);
+    foreach(Dictionary<string,object> f in (IEnumerable)bad["files"])if(Text(f,"path")=="local/TeacherToolsLocal/dashboard.html"){f["sha256"]=badHash;f["bytes"]=broken.Length;}
+    string latest=Path.Combine(feed,"latest.json");File.WriteAllBytes(latest,E76Sign(JsonBytes(bad),rsa));
+    E76RunBoot(root,parent,"normal,accept,skip");
+    Require(V2VerifyCurrent(root,key)=="1.66.75"&&Hash(setup)==initial&&Hash(boot)==bootHash&&File.ReadAllText(sentinel)=="synthetic classroom","External rollback parity");
+    Console.WriteLine("PASS actual external worker 75 to broken 76 rollback, memo preserved");
+    File.WriteAllBytes(latest,good);E76RunBoot(root,parent,"normal,accept");
+    Require(V2VerifyCurrent(root,key)=="1.66.76"&&Hash(setup)==nextHash&&Hash(boot)==bootHash&&File.ReadAllText(sentinel)=="synthetic classroom","External commit parity");
+    E76RunBoot(root,parent,"normal");
+    Console.WriteLine("PASS actual external worker handoff to new 76 worker and restart, exact board bytes, memo and bootstrap preserved");
+    File.Delete(latest);E76RunBoot(root,parent,"normal");
+    Require(V2VerifyCurrent(root,key)=="1.66.76"&&Hash(setup)==nextHash,"Offline fallback");
+    Console.WriteLine("PASS updated worker offline reopen");
+   }
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("EXTERNAL76_FIXTURE_FAIL "+e.GetType().Name+" "+e.Message);return 1;}
+ }
+#endif
