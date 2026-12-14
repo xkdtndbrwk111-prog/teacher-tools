@@ -6,6 +6,8 @@ func openBoard(m *Main,file string)(*boardService,error){
  raw,e:=os.ReadFile(file);if e!=nil||len(raw)>16384{return nil,errors.New("board config unavailable")}
  var c boardConfig;d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields();if d.Decode(&c)!=nil||d.Decode(new(any))!=io.EOF||!exactPrivate(c.Bind)||c.Cert==""||c.Key==""{return nil,errors.New("invalid board TLS config")}
  if c.DualTransport&&!c.USBLoopback{return nil,errors.New("dual transport requires USB loopback")}
+ m.mu.RLock();hasFence:=len(m.data.BoardTransportFences)>0;m.mu.RUnlock()
+ if hasFence&&!c.DualTransport{return nil,errors.New("persisted transport fence requires dual mode")}
  pair,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil||len(pair.Certificate)==0{return nil,errors.New("board certificate unavailable")}
  cert,e:=x509.ParseCertificate(pair.Certificate[0]);host,_,_:=net.SplitHostPort(c.Bind);now:=m.now()
  if e!=nil||cert.VerifyHostname(host)!=nil||now.Before(cert.NotBefore)||!now.Before(cert.NotAfter){return nil,errors.New("board certificate IP SAN or validity mismatch")}
