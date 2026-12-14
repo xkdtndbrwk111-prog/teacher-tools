@@ -1,0 +1,19 @@
+name: Local synthetic Auth preparation unit tests (NO NETWORK)
+on:
+  push:
+    branches: ['candidate/native76-private-realtime-20261214']
+    paths:
+      - 'tools/hoja-private-relay-trial/prepare_auth.py'
+      - 'tools/hoja-private-relay-trial/test_prepare_auth.py'
+      - '.github/workflows/hoja-relay-auth-prepare.yml'
+permissions:
+  contents: read
+jobs:
+  units:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v test_prepare_auth
+        working-directory: tools/hoja-private-relay-trial
