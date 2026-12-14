@@ -118,6 +118,8 @@ type Main struct {
 	revisionLimit uint64
 	displayHz float64
 	storageFault bool
+	admissionRequired bool
+	admissionUntil time.Time
 	localGameRunning *atomic.Bool
 	now func() time.Time
 }
@@ -300,6 +302,7 @@ func (m *Main) reserve(r Room) error {
 	return m.change(func(d *persisted)(bool,error){return m.reserveLocked(d,r)})
 }
 func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
+        if !m.admissionAllowedLocked(){return false,errors.New("admission paused")}
 		if !validID(r.ID) || !validID(r.Server) || !validID(r.Game) || r.Seats < 1 || r.Active || r.Complete || len(r.Roster) > 0 || r.Binding != nil || (isBoundGame(r.Game) && !hex48(r.ID)) {
 			return false, errors.New("invalid room")
 		}

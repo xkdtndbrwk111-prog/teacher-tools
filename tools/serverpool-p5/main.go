@@ -26,6 +26,7 @@ func run() error {
 	boardConfig := flag.String("board-config", "", "optional isolated board LAN TLS config")
 	game := flag.String("game-bin", "", "independent candidate game executable")
 	resultDir := flag.String("game-results", "", "private game results directory")
+	admissionLease := flag.Bool("admission-lease",false,"require local supervisor admission renewal")
 	flag.Parse()
 	if *mode == "combined" { return errors.New("P6 candidate: run main and game as independently supervised processes; combined child ownership disabled") }
 	if *mode != "main" && *mode != "game" {
@@ -104,6 +105,7 @@ func run() error {
 	if *mode == "combined" {
 		m.localGameRunning = &gameRunning
 	}
+	m.admissionRequired=*admissionLease
 	ln, e := net.Listen("tcp", *listen)
 	if e != nil {
 		return e

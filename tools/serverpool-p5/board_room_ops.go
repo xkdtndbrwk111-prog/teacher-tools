@@ -31,6 +31,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
  if m.data.BoardAbandoned[key]{m.mu.Unlock();return nil,errors.New("command retired")}
  existing,has:=m.data.BoardReceipts[key]
  if has{if existing.Action!=action||existing.Digest!=digest||existing.RoomID!=q.RoomID{m.mu.Unlock();return nil,errors.New("command conflict")};if !existing.Pending{m.mu.Unlock();return receiptOut(),nil};if r.Complete&&!r.Quarantined{d:=cloneState(m.data);if reconcileSettledBoardReceipts(&d,r){e:=m.persistAuxLocked(d);m.mu.Unlock();if e!=nil{return nil,e};return receiptOut(),nil}}}
+ if !m.admissionAllowedLocked(){m.mu.Unlock();return nil,errors.New("admission paused")}
  if r.Complete||r.Quarantined||!m.liveLocked(r.Server)||m.sessions[r.Server].Epoch!=r.ServerEpoch{m.mu.Unlock();return nil,errors.New("room unavailable")}
  if !has&&m.revision!=q.ExpectedRevision{m.mu.Unlock();return nil,errors.New("stale revision")}
  for k,x:=range m.data.BoardReceipts{if k!=key&&x.RoomID==r.ID&&x.Pending{m.mu.Unlock();return nil,errors.New("reconcile pending command first")}}
@@ -55,6 +56,7 @@ func(m *Main) boardRoomCommand(id,token,action string,q boardRoomCommand)(map[st
  }
  m.mu.Lock()
  current:=m.data.Rooms[r.ID]
+ if !m.admissionAllowedLocked(){m.mu.Unlock();return nil,errors.New("admission paused")}
  if !has&&m.revision!=q.ExpectedRevision||current.Complete||current.Quarantined||current.ServerEpoch!=r.ServerEpoch||m.sessions[r.Server].Epoch!=r.ServerEpoch{m.mu.Unlock();return nil,errors.New("room changed")}
  if !has{d:=cloneState(m.data);d.BoardReceipts[key]=BoardReceipt{BoardID:id,CommandID:q.CommandID,Digest:digest,RoomID:r.ID,Action:action,Pending:true};if e:=m.persistAuxLocked(d);e!=nil{m.mu.Unlock();return nil,e}}
  m.mu.Unlock()

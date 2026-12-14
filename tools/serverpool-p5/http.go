@@ -49,6 +49,12 @@ func (m *Main) handler() http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
+        if r.Method=="POST"&&(r.URL.Path=="/v1/admission/renew"||r.URL.Path=="/v1/admission/close"){
+            var q struct{}
+            if !boardDecode(w,r,[]string{},&q){http.Error(w,"invalid request",400);return}
+            if e:=m.setAdmission(r.URL.Path=="/v1/admission/renew");e!=nil{http.Error(w,"admission unavailable",409);return}
+            boardJSON(w,map[string]bool{"ok":true});return
+        }
 		if r.Method == "GET" && r.URL.Path == "/v1/retention/audit" {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(m.retentionAudit())
@@ -148,7 +154,7 @@ func (m *Main) handler() http.Handler {
 		case "/v1/bind-game":
 			e = m.bindGame(q.ID,q.Server,q.ServerBoot,q.GameSessionID,q.SetupDigest)
 		case "/v1/start":
-			e = m.start(q.ID,proof)
+			if !m.admissionAllowed(){e=fmt.Errorf("admission paused")}else{e = m.start(q.ID,proof)}
 		case "/v1/release":
 			e = m.releasePending(q.ID)
 		case "/v1/roster":

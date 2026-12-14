@@ -24,12 +24,14 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 		if receipt.Status=="ok"{out:=append(json.RawMessage(nil),receipt.Payload...);m.mu.Unlock();return out,nil}
 		if receipt.Status=="rejected"{m.mu.Unlock();return nil,errors.New("previous game mutation was rejected")}
 	} else {
+		if (action=="setup"||action=="prepare")&&!m.admissionAllowedLocked(){m.mu.Unlock();return nil,errors.New("admission paused")}
 		if len(m.data.ControlReceipts)>=10000{m.mu.Unlock();return nil,errors.New("control receipt capacity reached")}
 		id,e:=randomControlID();if e!=nil{m.mu.Unlock();return nil,e}
 		receipt=ControlReceipt{CommandID:id,Server:server,Room:room,Action:action,HostBoot:sess.Boot,PayloadSHA256:digest,Status:"pending"}
 		d:=cloneState(m.data);d.ControlReceipts[id]=receipt
 		if e=m.persistAuxLocked(d);e!=nil{m.mu.Unlock();return nil,e}
 	}
+	if (action=="setup"||action=="prepare")&&!m.admissionAllowedLocked(){m.mu.Unlock();return nil,errors.New("admission paused")}
 	m.mu.Unlock()
 	response,e:=m.callGameControl(server,room,action,payload,receipt.CommandID,sess)
 	if e!=nil{return nil,e} // leave the durable intent pending; retry same command ID
