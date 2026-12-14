@@ -27,3 +27,14 @@ for name in ("Run-Hockey-Isolated.ps1","HOCKEY_FIELD_README.md"):
     shutil.copyfile(root/name,out/name)
 shutil.copyfile(root.parents[1]/"multigame76"/"Run-Isolated-Field.ps1",out/"Run-Isolated-Field.ps1")
 print("Full isolated hockey field payload: "+str(len(files))+" verified files; NOT RELEASE")
+
+# Only dual workflow supplies the exact same executable embedded in launcher.
+if len(sys.argv)==5:
+    broker=Path(sys.argv[4])
+    shutil.copyfile(broker,out/"hoja-board-dual-provision.exe")
+    shutil.copyfile(root.parents[1]/"hoja-private-relay-trial"/"provision_pair_local.py",out/"provision_pair_local.py")
+    for name in ("Run-Dual-Isolated.ps1","DUAL_FIELD_README.md"):
+        shutil.copyfile(root/name,out/name)
+    manifest["dualTrial"]=True
+    manifest["dualFiles"]=[dict(path=n,bytes=(out/n).stat().st_size,sha256=hashlib.sha256((out/n).read_bytes()).hexdigest()) for n in ("hoja-board-dual-provision.exe","provision_pair_local.py")]
+    (out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")

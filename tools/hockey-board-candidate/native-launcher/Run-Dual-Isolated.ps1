@@ -1,0 +1,104 @@
+# Synthetic field trial only; no install, no ADB command, no production profile.
+[CmdletBinding()]
+param([Parameter(Mandatory=$true)][ValidateSet('Prepare','Run')][string]$Stage,
+ [string]$TrialRoot,[ValidateSet('window','wallpaper')][string]$Mode='window',
+ [switch]$PhoneImportConfirmed)
+$ErrorActionPreference='Stop'
+$kit=Split-Path -Parent $PSCommandPath
+$base=Join-Path $kit 'payload'
+$manifest=Join-Path $kit 'field-inventory.json'
+$meta=Get-Content -LiteralPath $manifest -Raw|ConvertFrom-Json
+if($meta.kind -cne 'isolated-field-test-NOT-RELEASE' -or $meta.publishReady -ne $false -or !$meta.dualTrial){throw 'Not a dual trial kit'}
+$manifestHash=(Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash.ToLowerInvariant()
+function Plain([string]$path){$i=Get-Item -LiteralPath $path -Force;if($i.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked path refused'};return $i}
+function MatchFile($file,$entry){
+ if($file.PSIsContainer -or $file.Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256){throw 'Kit hash mismatch'}
+}
+$seen=@{}
+foreach($f in $meta.files){
+ if($f.path -cnotmatch '^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$' -or $f.path.Split('/') -contains '..' -or $seen.ContainsKey($f.path)){throw 'Invalid inventory'}
+ $seen[$f.path]=$true;MatchFile (Plain (Join-Path $base $f.path)) $f
+}
+if(@(Get-ChildItem -LiteralPath $base -Recurse -File -Force).Count -ne $seen.Count){throw 'Unexpected payload'}
+foreach($f in $meta.dualFiles){
+ if($f.path -cnotmatch '^(hoja-board-dual-provision.exe|provision_pair_local.py)$'){throw 'Invalid dual component'}
+ MatchFile (Plain (Join-Path $kit $f.path)) $f
+}
+if(@($meta.dualFiles).Count -ne 2){throw 'Missing dual components'}
+$temp=(Plain ([IO.Path]::GetTempPath())).FullName.TrimEnd('\')
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+function PrivateDirectory([string]$path){
+ $acl=New-Object Security.AccessControl.DirectorySecurity
+ $acl.SetOwner($sid);$acl.SetAccessRuleProtection($true,$false)
+ $rule=New-Object Security.AccessControl.FileSystemAccessRule($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
+ $acl.AddAccessRule($rule)
+ # Creation with restrictive ACL in one operation (Windows PowerShell 5.1).
+ if($PSVersionTable.PSEdition -eq 'Core'){
+  [IO.FileSystemAclExtensions]::CreateDirectory($acl,$path)|Out-Null
+ }else{[IO.Directory]::CreateDirectory($path,$acl)|Out-Null}
+}
+function CheckPrivate([string]$path){
+ $i=Plain $path
+ $acl=Get-Acl -LiteralPath $i.FullName
+ if($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){throw 'Trial owner mismatch'}
+ foreach($ace in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+  if($ace.AccessControlType -eq 'Allow' -and $ace.IdentityReference.Value -ne $sid.Value){throw 'Trial path not private'}
+ }
+}
+if($Stage -eq 'Prepare'){
+ if($TrialRoot -or $PhoneImportConfirmed){throw 'Prepare creates a fresh root only'}
+ $root=Join-Path $temp ('hoja-dual-trial-'+[Guid]::NewGuid().ToString('N'))
+ PrivateDirectory $root;CheckPrivate $root
+ Copy-Item -LiteralPath (Join-Path $base 'bin'),(Join-Path $base 'local') -Destination $root -Recurse
+ PrivateDirectory (Join-Path $root 'dual-native-profile')
+ foreach($name in @('field-pilot.flag','field-online.flag','coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag','multigame-candidate.flag','dual-transport-trial.flag')){
+  [IO.File]::WriteAllText((Join-Path $root $name),'isolated-dual-trial')
+ }
+ [IO.File]::WriteAllText((Join-Path $root 'dual-kit.identity'),$manifestHash)
+ Write-Host "TRIAL ROOT: $root"
+ Write-Host "PROFILE: $(Join-Path $root 'dual-native-profile')"
+ Write-Host "BROKER: $(Join-Path $kit 'hoja-board-dual-provision.exe')"
+ Write-Host "BROKER SHA256: $(@($meta.dualFiles | Where-Object {$_.path -ceq 'hoja-board-dual-provision.exe'})[0].sha256)"
+ Write-Host 'Prepare complete. No process started. Provision, import on phone, remove temporary handoff, then Run.'
+ return
+}
+if(!$TrialRoot -or !$PhoneImportConfirmed){throw 'Explicit phone import confirmation required'}
+$root=[IO.Path]::GetFullPath($TrialRoot).TrimEnd('\')
+if([IO.Path]::GetDirectoryName($root) -ine $temp -or [IO.Path]::GetFileName($root) -cnotmatch '^hoja-dual-trial-[a-f0-9]{32}$'){throw 'Not a prepared trial root'}
+CheckPrivate $root
+if((Get-Content -LiteralPath (Join-Path $root 'dual-kit.identity') -Raw) -cne $manifestHash){throw 'Kit identity mismatch'}
+foreach($f in $meta.files){MatchFile (Plain (Join-Path $root $f.path)) $f}
+$profile=Join-Path $root 'dual-native-profile';CheckPrivate $profile
+foreach($name in @('board.dat','dual.dat')){CheckPrivate (Join-Path $profile $name)}
+if(Test-Path -LiteralPath (Join-Path $profile 'p5-session.json')){throw 'Remove temporary phone handoff after verified import'}
+foreach($name in @('multigame-candidate.flag','dual-transport-trial.flag')){if((Get-Content -LiteralPath (Join-Path $root $name) -Raw) -cne 'isolated-dual-trial'){throw 'Missing trial flag'}}
+foreach($name in @('hockey-candidate.flag','native-launch.ready','native-read-server.ready','native-launch.stop','native-read-server.stop')){if(Test-Path -LiteralPath (Join-Path $root $name)){throw 'Conflicting flag or previous run; inspect trial root'}}
+if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'Port occupied; close board normally'}
+$oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT
+$server=$null;$board=$null
+function Ready($p,$file,[int]$seconds){
+ $t=[Diagnostics.Stopwatch]::StartNew()
+ while(!(Test-Path -LiteralPath $file)){if($p.HasExited){throw 'Owned process exited'};if($t.Elapsed.TotalSeconds -gt $seconds){throw 'Readiness timeout'};Start-Sleep -Milliseconds 200}
+}
+function StopOwned($p,$flag){
+ if(!$p){return}
+ try{if(!$p.HasExited){[IO.File]::WriteAllText((Join-Path $root $flag),'stop');if(!$p.WaitForExit(20000)){$p.Kill();$p.WaitForExit(5000)|Out-Null}}}finally{$p.Dispose()}
+}
+try{
+ $env:LOCALAPPDATA=Join-Path $root 'local';$env:HOJA_LAB_ROOT=$root
+ $server=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Server.exe') -ArgumentList '--lab-coin-server' -WorkingDirectory $root -PassThru -NoNewWindow
+ Ready $server (Join-Path $root 'native-read-server.ready') 30
+ $owner=@(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 17439 -State Listen)
+ if($owner.Count -ne 1 -or $owner[0].OwningProcess -ne $server.Id -or (Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw).Trim() -ne "$($server.Id)"){throw 'Server identity mismatch'}
+ $board=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Launch-Lab.exe') -ArgumentList "--lab-launch $Mode" -WorkingDirectory $root -PassThru
+ Ready $board (Join-Path $root 'native-launch.ready') 240
+ $ready=(Get-Content -LiteralPath (Join-Path $root 'native-launch.ready') -Raw).Trim().Split(' ')
+ if($ready.Count -ne 3 -or $ready[0] -ne $Mode -or $ready[1] -ne "$($board.Id)"){throw 'Board identity mismatch'}
+ Write-Host 'Isolated UI started; verify authenticated USB state before opening any game. UI ready is NOT transport success.'
+ while(!$board.WaitForExit(250)){if($server.HasExited){throw 'Owned server exited'}}
+ if($board.ExitCode -ne 0){throw 'Board exited with error'}
+}finally{
+ StopOwned $board 'native-launch.stop';StopOwned $server 'native-read-server.stop'
+ $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot
+ Write-Host 'Trial root retained privately; stop phone, revoke scoped membership and remove trial secrets after evidence review.'
+}

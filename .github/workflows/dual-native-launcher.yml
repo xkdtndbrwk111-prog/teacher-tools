@@ -98,8 +98,17 @@ jobs:
           Write-Host '--- unchanged 76 Puzzle Bubble smokes against this launcher ---'
           & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
           & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out
-          python "$hk/package_hockey_field.py" $base $out "$d/field-kit"
+          python "$hk/package_hockey_field.py" $base $out "$d/field-kit" "$d/hoja-board-hockey-candidate.exe"
           if($LASTEXITCODE -ne 0){throw 'field kit package'}
+          $prep=@(& powershell.exe -NoProfile -File "$d/field-kit/Run-Dual-Isolated.ps1" -Stage Prepare)
+          if($LASTEXITCODE -ne 0){throw 'dual prepare failed'}
+          $prep|Write-Host
+          $line=@($prep|Where-Object {$_ -like 'TRIAL ROOT: *'})
+          if($line.Count -ne 1){throw 'dual preparation root missing'}
+          $trial=$line[0].Substring(12)
+          if(!(Test-Path -LiteralPath "$trial/dual-transport-trial.flag") -or !(Test-Path -LiteralPath "$trial/dual-native-profile") -or (Test-Path -LiteralPath "$trial/hockey-candidate.flag") -or (Test-Path -LiteralPath "$trial/native-launch.ready")){throw 'dual prepare invariant'}
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'prepare started listener'}
+          Remove-Item -LiteralPath $trial -Recurse -Force
           & (Join-Path $d 'field-kit/Run-Hockey-Isolated.ps1') -CiSmoke
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
       - uses: actions/upload-artifact@v4
