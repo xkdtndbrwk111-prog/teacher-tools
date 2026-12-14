@@ -25,6 +25,10 @@
 
 
 
+
+## 2026-12-14 — no-debug USB U0 build PASS / pinned physical procedure
+- [CI 49228230861](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49228230861) SUCCESS both Android and Windows at 81d1b745. Signed test-only non-debuggable APK and unsigned EXE, artifact IDs 16724420605 / 16723883275, archive digests recorded in issue. [Field instruction](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7689998378) posted: ordinary account/approved PC, first read-only list, if inaccessible HOLD before install; normal installation only, no ADB/debug/driver/admin, S25 then Flip5; initial mode switching, reenumeration, permission and nonce echo separate evidence. Physical U0 NOT RUN, P5 USB integration NOT IMPLEMENTED. Existing LAN HOLD and production unchanged. Legacy CI 49228230864 in progress at check.
+
 ## 2026-12-14 — U0 build correction / field instructions
 - Original U0 [49227993286](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49227993286) FAIL: Android Java echo/compile succeeded, release lint HardcodedDebugMode; Windows MSVC compile and enumeration succeeded, expected invalid command exit 2 leaked through PowerShell workflow wrapper. No hardware. Restricted interface candidate 970df68 same initial workflow failures, superseded. Head 81d1b745cb9817999c80743f5916e2849f584d2d removes manifest hardcoded flag (release build type debuggable=false, APK badging guard retained), explicit successful shell exit only after invalid exit assertion. [CI 49228230861](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49228230861) in_progress/pending.
 - [Field U0 instructions](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7689935258) posted. No debugging, including setup/installation/automation. Standard user and approved normal APK install, no driver replacement or policy change. No real device tests; no P5 integration. Production unchanged.
