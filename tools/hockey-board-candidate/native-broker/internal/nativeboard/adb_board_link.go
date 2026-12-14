@@ -81,7 +81,7 @@ func(l *adbBoardLink)OpenBoardStream(ctx context.Context)(net.Conn,error){
  l.mu.Lock();defer l.mu.Unlock()
  if l.closed{return nil,errors.New("USB link closed")}
  if e:=l.validate(ctx);e!=nil{return nil,errors.New("USB link unavailable")}
- return (&net.Dialer{}).DialContext(ctx,"tcp4",net.JoinHostPort("127.0.0.1",strconv.Itoa(l.port)))
+ c,e:=(&net.Dialer{}).DialContext(ctx,"tcp4",net.JoinHostPort("127.0.0.1",strconv.Itoa(l.port)));if e!=nil{return nil,errP5Reachability};return c,nil
 }
 func(l *adbBoardLink)Close(ctx context.Context)error{
  l.mu.Lock();defer l.mu.Unlock()

@@ -22,7 +22,7 @@ func newBoardLinkClient(c Credential,link boardLink)(*Client,error){
   if e:=ctx.Err();e!=nil{return nil,e}
   openCtx,cancel:=context.WithTimeout(ctx,3*time.Second);defer cancel()
   conn,e:=link.OpenBoardStream(openCtx)
-  if e!=nil||conn==nil||openCtx.Err()!=nil{if conn!=nil{_ = conn.Close()};return nil,errors.New("board link unavailable")}
+  if e!=nil||conn==nil||openCtx.Err()!=nil{if conn!=nil{_ = conn.Close()};if errors.Is(e,errP5Reachability)||openCtx.Err()==context.DeadlineExceeded{return nil,errP5Reachability};return nil,errors.New("board link unavailable")}
   return conn,nil
  })
 }

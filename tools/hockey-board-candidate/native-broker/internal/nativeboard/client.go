@@ -61,6 +61,7 @@ func newClientTransport(c Credential,loopback bool,dial func(context.Context,str
 func(c *Client)Close(){c.transport.CloseIdleConnections()}
 type bootContextKey struct{}
 type transportEpochContextKey struct{}
+var errP5Reachability=errors.New("P5 connection unavailable")
 type HTTPError struct{Status int}
 func(e HTTPError)Error()string{return "P5 HTTP "+strconv.Itoa(e.Status)}
 func(c *Client)call(ctx context.Context,path string,body any,auth bool,out any)error{
@@ -71,7 +72,7 @@ func(c *Client)call(ctx context.Context,path string,body any,auth bool,out any)e
  if boot,ok:=ctx.Value(bootContextKey{}).(string);ok{if !hexN(boot,48){return errors.New("invalid boot fence")};q.Header.Set("X-Hoja-P5-Boot",boot)}
  if epoch,ok:=ctx.Value(transportEpochContextKey{}).(uint64);ok{if epoch==0{return errors.New("invalid transport epoch")};q.Header.Set("X-Hoja-Transport-Epoch",strconv.FormatUint(epoch,10))}
  if auth{if !hexN(c.credential.Token,64){return errors.New("board is not paired")};q.Header.Set("Authorization","Bearer "+c.credential.Token);q.Header.Set("X-Hoja-Board-ID",c.credential.BoardID)}
- r,e:=c.http.Do(q);if e!=nil{return errors.New("P5 connection failed")};defer r.Body.Close()
+ r,e:=c.http.Do(q);if e!=nil{if errors.Is(e,context.DeadlineExceeded)||errors.Is(e,io.EOF)||errors.Is(e,io.ErrUnexpectedEOF)||errors.Is(e,errP5Reachability){return errP5Reachability};return errors.New("P5 connection failed")};defer r.Body.Close()
  if r.StatusCode!=200{return HTTPError{r.StatusCode}}
  raw,e:=io.ReadAll(io.LimitReader(r.Body,131073));if e!=nil||len(raw)>131072||!utf8.Valid(raw){return errors.New("invalid P5 response size or encoding")}
  d:=json.NewDecoder(bytes.NewReader(raw));if d.Decode(out)!=nil||d.Decode(new(any))!=io.EOF{return errors.New("invalid P5 response")};return nil

@@ -74,7 +74,7 @@ func(o *adbWindowsOwner)check(ctx context.Context,port int)error{
  if e:=ctx.Err();e!=nil{return e}
  if o.handle==0{return errors.New("ADB owner closed")}
  rc,_,_:=adbWaitProcess.Call(uintptr(o.handle),0)
- if rc!=258{return errors.New("approved ADB server stopped")}
+ if rc==0{return errApprovedADBStopped};if rc!=258{return errors.New("approved ADB process state unknown")}
  if e:=o.checkPort(o.serverPort);e!=nil{return e}
  if port!=o.serverPort{if e:=o.checkPort(port);e!=nil{return e}}
  return ctx.Err()
