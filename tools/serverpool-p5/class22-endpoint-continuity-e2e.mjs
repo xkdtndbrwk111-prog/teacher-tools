@@ -11,7 +11,7 @@ import https from 'node:https';
 import {checkServerIdentity} from 'node:tls';
 const {WebSocket}=createRequire(import.meta.url)(process.env.HOJA_TEST_WS);
 const gameId='puzzle-bubble',stairs=gameId==='infinite-stairs',fish=gameId==='fish-bread',dance=gameId==='dance',coop=fish||dance,seats=Number(process.env.HOJA_TEST_SEATS||2),duration=stairs?40000:fish?120000:dance?63000:30000;assert.ok(stairs||coop||gameId==='puzzle-bubble');assert.ok(seats===2||fish&&seats===4);
-let ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
+let ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&x.address!==process.env.HOJA_REBIND_TEST_IP&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
 assert.ok(ip,'private IPv4 required');
 const dir=await mkdtemp(join(tmpdir(),'p5-gate-b-')),token=()=>randomBytes(24).toString('hex'),secret=randomBytes(32),controlKey=randomBytes(32),admin=token(),server='game-1',network='isolated';
 let id;let boardEP=ip+':28864';const boardID=token();let boardToken,activeBoardBoot;
@@ -110,7 +110,7 @@ try{
  const offline=JSON.parse(execFileSync(process.env.HOJA_P5,['-mode','offline-audit','-config',config,'-state',state],{encoding:'utf8'}));
  assert.equal(offline.stateValid,true);assert.equal(offline.retention.localReviewReady,true);assert.equal(offline.rebindAuthorized,false);assert.deepEqual(await readFile(state),originalState);
  const oldCA=ca,oldPin=pin,oldEP=boardEP,oldPool=await readFile(pool);
- const newIP=process.env.HOJA_REBIND_TEST_IP;assert.ok(newIP&&newIP!==ip&&/^10\\.254\\.253\\.2$/.test(newIP));
+ const newIP=process.env.HOJA_REBIND_TEST_IP;assert.equal(newIP,'10.254.253.2');assert.notEqual(newIP,ip);
  ip=newIP;boardEP=ip+':28864';studentEP=ip+':28862';controlEP=ip+':28863';student='http://'+studentEP;
  const nextCert=join(dir,'renewed-cert.pem'),nextKey=join(dir,'renewed-key.pem');
  execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=isolated-renewal','-addext','subjectAltName=IP:'+ip,'-keyout',nextKey,'-out',nextCert],{stdio:'ignore'});
