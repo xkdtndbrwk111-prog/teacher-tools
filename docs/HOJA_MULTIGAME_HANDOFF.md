@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-15 — S25 시험 준비 진행 (진행 중)
+- 지정 Windows ZIP SHA256 ead7717f183aaa86da490a63976abc242c7f4bb4e1a49df0e92d27c4f07fbee4, Android ZIP 3666f5d7c94880bd5a1c18098b0f3752b6646f019d52eb7af78526b73f7e0344: GitHub artifact digest 일치. APK SHA256 af2ff91a301d5dc4c8c45752fdaff25145a3f36b275ccfee38769b220f43a6e7, v2 서명 검증 및 signer 41edfe87ca024eb29e83cf1b0f9fe93774f388a70cd52613dd60c954b468eb23 일치. P5/game native payload 포함 확인; 실행 검증은 아직 안 됨.
+- 사용자 명시 승인으로 S25에 ADB install -r 성공 (시험 패키지 kr.hoja.classroom.privrelay2); 추가로 사용자 명시 승인한 ADB 화면 조작을 시험 앱 범위에 사용. 기존 운영 앱 제거 없음. Windows Prepare는 현재 사용자 전용 ACL 확인, broker SHA256 542061e23a39162d7fdd25228ebedf19f55d7786f2a50392f76f173a0547955d; 기존 보드는 사용자가 종료했고 17439 포트 비었음. 시험 보드/P5는 미실행.
+- S25 잠금 해제 요청 중. 이후 앱 시작, 호스트/페어링, 준비 완료 직전 합성 Auth 필요. F01–F07 준비 미완료로 BLOCKED, F08 Z플립 부재로 NOT RUN. 전환·경기·부하 실측 없으며 READY FOR AUTH 아님. 이전 다운로드 차단 기록은 해소됨.
+
 ## 2026-12-15 08:31 KST — Windows/S25 현장 준비 중 (BLOCKED)
 - Windows 10.0.22631, Windows PowerShell 5.1.22621.4111, Python 3.12.16 확인. Google 서명 유효 ADB 37.0.3으로 S25 SM-S931N USB `device` 확인. 실기기 P5 인증·학급·서버·APK 설치 여부는 미확인. 다른 포워드나 ADB shell/설치/파일 전송은 사용하지 않음.
 - iPad USB 인식, 원격 페어링은 기기 구성 프로파일에서 거부(MCProtectedError). 정책 우회하지 않음. 수동 학생 단말 가능 여부 및 Wi-Fi 미검증. 추가 학생 클라이언트도 미확인. Z플립 부재로 F08 NOT RUN.
