@@ -53,6 +53,7 @@ type Manager struct{
  mu sync.Mutex
  net transport
  store intentStore
+ transitions transitionStore
  intent *Intent
  lastBoot string
  lastRevision uint64

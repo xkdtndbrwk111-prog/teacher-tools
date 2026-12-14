@@ -28,7 +28,9 @@ func(m *Manager)enterMinimal(ctx context.Context,c *minimalClient)(minimalView,e
  // Disable the full-state path BEFORE any cloud activation. Failure leaves
  // both command interfaces locked; never fall back to stale USB epoch.
  request,e:=ID();if e!=nil{return minimalView{},e}
- h:=&minimalHandoff{client:c,previous:usb.fence,activationID:request};m.net=h;usb.client.Close()
+ h:=&minimalHandoff{client:c,previous:usb.fence,activationID:request}
+ if e=m.saveTransition(h);e!=nil{return minimalView{},e}
+ m.net=h;usb.client.Close()
  if e=c.waitReady(ctx,usb.fence);e!=nil{return minimalView{},e}
  f,e:=c.activate(ctx,request,usb.fence.Epoch);if e!=nil{return minimalView{},e}
  h.fence=f
@@ -104,6 +106,7 @@ func(m *Manager)returnFromMinimal(ctx context.Context,c *Client)(State,error){
   if h.returnID==""||h.returnExpected!=state.Fence{
    id,e:=ID();if e!=nil{return State{},e};h.returnID=id;h.returnExpected=state.Fence
   }
+  if e=m.saveTransition(h);e!=nil{return State{},e}
   usb,e=c.activateUSB(ctx,state.Boot,h.returnID,state.Fence.Epoch);if e!=nil{return State{},e}
  }
  h.restored=usb.fence
@@ -119,5 +122,6 @@ func(m *Manager)returnFromMinimal(ctx context.Context,c *Client)(State,error){
   if s.Current.P5Boot!=state.Boot{return s,errMinimal}
   return s,nil
  }
+ if e=m.saveTransition(nil);e!=nil{m.net=h;s.Current.ControlReady=false;return s,e}
  return s,nil
 }

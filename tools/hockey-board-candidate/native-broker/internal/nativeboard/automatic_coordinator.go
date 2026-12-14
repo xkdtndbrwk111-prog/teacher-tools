@@ -41,8 +41,13 @@ func(blockedTransport)Command(context.Context,string,Command)(Receipt,error){ret
 func newAutomaticCoordinator(m *Manager,observe usbObserver,cloud cloudFactory)(*automaticCoordinator,error){
  if m==nil||observe==nil||cloud==nil{return nil,errAutoHold}
  m.mu.Lock();defer m.mu.Unlock()
- u,ok:=m.net.(*fencedUSBTransport);if !ok||u.client==nil||u.fence.Path!="usb"||u.fence.Epoch==0{return nil,errAutoHold}
- return &automaticCoordinator{m:m,observe:observe,cloud:cloud,mode:"usb"},nil
+ mode:="usb"
+ switch u:=m.net.(type){
+ case *fencedUSBTransport:if u.client==nil||u.fence.Path!="usb"||u.fence.Epoch==0{return nil,errAutoHold}
+ case *minimalHandoff:if u.client==nil||!u.record().valid(u.client.boot){return nil,errAutoHold};mode="returning"
+ default:return nil,errAutoHold
+ }
+ return &automaticCoordinator{m:m,observe:observe,cloud:cloud,mode:mode},nil
 }
 func(a *automaticCoordinator)hold()coordinatorView{
  a.m.mu.Lock()

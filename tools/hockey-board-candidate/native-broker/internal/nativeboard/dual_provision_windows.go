@@ -11,7 +11,7 @@ import("context";"encoding/json";"io";"os";"path/filepath";"strings";"time")
 func ProvisionDualProfile(profile string,in io.Reader)error{
  if !filepath.IsAbs(profile)||!strings.EqualFold(filepath.Base(profile),"dual-native-profile"){return errDualProfile}
  canonical,e:=filepath.EvalSymlinks(profile);if e!=nil||!strings.EqualFold(filepath.Clean(canonical),filepath.Clean(profile)){return errDualProfile}
- for _,name:=range []string{"board.dat","dual.dat","intent.dat"}{
+ for _,name:=range []string{"board.dat","dual.dat","intent.dat","transition.dat"}{
   if _,e=os.Lstat(filepath.Join(profile,name));!os.IsNotExist(e){return errDualProfile}
  }
  c,d,e:=parseDualProvision(in,time.Now());if e!=nil{return e}
