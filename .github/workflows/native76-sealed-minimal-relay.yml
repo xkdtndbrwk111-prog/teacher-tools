@@ -1,0 +1,45 @@
+name: Native76 sealed minimal relay candidate (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-sealed-minimal-relay-20261214']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./... && go vet ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+  pinned-peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 098c686d7ef3c089222230cab358f60d07e99d0f
+          path: p5-pinned
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          cp tools/hockey-board-candidate/native-broker/internal/nativeboard/testdata/p5_sealed_peer_test.go p5-pinned/tools/serverpool-p5/native_sealed_peer_test.go
+          cd p5-pinned/tools/serverpool-p5
+          go test -c -o "$RUNNER_TEMP/hoja-p5-sealed-peer" .
+      - run: HOJA_SEALED_P5_TEST_BIN="$RUNNER_TEMP/hoja-p5-sealed-peer" go test -race -count=1 -run '^TestPinnedP5SealedPeer$' ./internal/nativeboard
+        working-directory: tools/hockey-board-candidate/native-broker
