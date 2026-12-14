@@ -29,10 +29,10 @@ func(s *boardService)fencedUSBHandler()http.Handler{
    f,e:=s.m.boardTransportState(id,token);if e!=nil{http.Error(w,"forbidden",403);return}
    boardJSON(w,map[string]any{"p5Boot":s.m.boardBoot,"fence":f});return
   case "POST /board/v1/transport/activate":
-   var q struct{Boot string `json:"p5Boot"`;RequestID string `json:"requestId"`;Expected uint64 `json:"expectedEpoch"`}
-   if !boardDecode(w,r,[]string{"p5Boot","requestId","expectedEpoch"},&q){http.Error(w,"invalid request",400);return}
+   var q struct{Boot string `json:"p5Boot"`;RequestID string `json:"requestId"`;Expected *uint64 `json:"expectedEpoch"`}
+   if !boardDecode(w,r,[]string{"p5Boot","requestId","expectedEpoch"},&q)||q.Expected==nil{http.Error(w,"invalid request",400);return}
    // Never accept caller-supplied path; this listener represents USB.
-   f,e:=s.m.activateBoardTransport(id,token,q.Boot,"usb",q.RequestID,q.Expected);if e!=nil{http.Error(w,"transition denied",409);return}
+   f,e:=s.m.activateBoardTransport(id,token,q.Boot,"usb",q.RequestID,*q.Expected);if e!=nil{http.Error(w,"transition denied",409);return}
    boardJSON(w,f);return
   case "GET /board/v1/current","GET /board/v1/rooms","POST /board/v1/receipt","POST /board/v1/receipt/abandon","POST /board/v1/rooms/open","POST /board/v1/rooms/setup","POST /board/v1/rooms/ready","POST /board/v1/rooms/start","POST /board/v1/rooms/invitation","POST /board/v1/result/review","POST /board/v1/result/confirm":
    boot,epochs:=r.Header.Values("X-Hoja-P5-Boot"),r.Header.Values("X-Hoja-Transport-Epoch")
