@@ -1,6 +1,9 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-14 — PO approved common scoreboard V3 design
+- [공통 전광판 V3 디자인 정본](HOJA_COMMON_SCOREBOARD_V3.md) 승인. 고정 HUD/하단, 가변 중앙, 공통 radius/색상/간격, 스크롤 금지. 승인 HTML SHA256 1e0032512502f5fba47aba08b496f113a3b1d6a2350d8d98a538ab3cc215be07. 실제 연동·배포는 미실시, 내일 동결 후보 변경 없음. 신규 통합 별도 후보에서 검증.
+
 ## 2026-12-14 — PO reprioritized practical field validation; frozen candidate unchanged
 - Latest PO decision: no separate hosted isolation/forgery/Presence pass required before approved synthetic field trials. Keep existing authorization, sealed minimal payload, fencing, no real student data. Additional security checks remain pre-production follow-up, not canceled. No new Auth/settings tonight. Codex reported Mac only, Windows PC and S25 identity not verified; actual trial not started.
 - [Practical field test and code review](HOJA_FIELD_PRIORITY_20261215.md): exact request counts, timing budgets, UI timeout/expired fallback/ADB owner concerns, F01–F08 measurement sheet, product onboarding design and actual dual game support boundary. Code review only, no new runtime measurement. Board 673fc4f / Android 6b7d171 / P5 fcd8034 fixed. No candidate code, device, DB or deployment changes.
