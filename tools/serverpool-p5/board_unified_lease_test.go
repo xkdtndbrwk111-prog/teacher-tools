@@ -1,6 +1,6 @@
 package main
 
-import("strings";"testing";"sync/atomic";"time";"net/http";"net/http/httptest")
+import("strings";"testing";"sync/atomic";"time";"net/http/httptest")
 
 func TestUnifiedStandbyUSBLease(t *testing.T){
  m,id,token:=transportFixture(t)
