@@ -1,10 +1,14 @@
-# HOJA 교사 제어 혼합 경로 — 검토 후보 (2026-12-14)
-상태: PO가 방향 검토 동의. 구현/운영 활성화/개인정보 전송/학교 정책 변경 승인 아님.
+# HOJA 교사 제어 혼합 경로 — Supabase 우선 전환 (2026-12-14)
+상태: **PO가 Supabase 기반으로 진행 승인.** 최소 교사 제어 중계 구현 및 합성 시험 우선. 운영 DB/키/배포 변경, 학생 개인정보 필드 승인과 실제 출시 승인은 별도.
 
-## 최신 PO 결정 — 2026-12-14 (아래 후보보다 우선)
-- 메인폰 직접 LAN 실험 및 단일폰 22인 검증 최우선. 혼합 경로 구현/합성 relay 신규 개발은 보류; Codex A/B 및 실제 LAN 원인 진단 우선. 기존 Supabase 소스/호자1.5 호환 경로는 삭제하지 않고 보조 수단으로 보존한다.
-- Supabase를 추후 사용할 경우 메시지 양 최소화: 교사의 명시적 경기 제어와 필수 접수/완료 응답만 이벤트 단위로 검토. 주기적 상태 polling/broadcast, 실시간 전광판·생존·입장 현황·학생별 진행/위치/점수 스트리밍 금지. 전광판은 진행 중 실시간 표시를 포기하고 최종 결과 정도만 표시하는 저기능 보조 모드로 제한. 최종 결과의 필드·개인정보·전달/ACK는 별도 승인 계약 필요; 기존 개인정보 규칙 유지. 자동 fallback 미승인.
-- 직접 LAN 전광판은 기존 상세 기능을 그대로 유지. 기존 운영판 및 현장 동결 키트 변경 금지. 아래 문서는 후순위 설계 참고이며 지금 구현 지시가 아니다.
+## 최신 PO 결정 — 이전 보류보다 우선
+- [직접 LAN HOLD](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7689749064), [AOA HOLD](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7690108434), [테더링 HOLD](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7691257283) 이후 PO: "안되겠군. 어쩔수없이 수파베이스 기반으로 가자". 1폰 기본, 22명 교실 목표 유지. 기존 LAN은 가능한 학교의 선택 경로로 유지. USB 기본 경로 개발 종료/보존. 
+- 기본 개발/출시 후보: Native Board ↔ Supabase 최소 relay ↔ P5; P5↔게임 호스트, 학생↔게임 호스트는 직접 교실망. Supabase에서 경기 연산/예약/승패 결정 금지. 교사 명령 이벤트 및 필수 접수·완료 응답/최종 요약만. 실시간 전광판, 학생 명부·입장 인원·위치·점수·입력, 주기 앱 polling/broadcast, Presence, Postgres Changes 사용 금지. 프로토콜 heartbeat와 제한된 장애/미확인 명령 재조정은 별도로 계수. 
+- 기존 Android core/realtime.go (main blob 1d7766a...)는 Phoenix WebSocket, 공개 topic, Broadcast ACK, Presence disabled, Postgres Changes [], pairing/미확정 거래만 제한 재전송, heartbeat 분리. BOARD_CLIENT.md와 SERVER_PROTOCOL.md의 256-bit QR/AES-GCM 및 로컬 결과/ACK 흐름 참고. 기존 공개 토픽/키/1.5 snapshot 전체를 신규 P5에 무비판 복사 금지. 기존 호자1.5 운영 경로 불변. 신규 별도 topic/version, private channel + 최소 권한 RLS 후보, native-only credential, 방향별 AEAD/nonce/session/command binding 및 명령별 검증. [공식 Realtime authorization](https://supabase.com/docs/guides/realtime/authorization), [Broadcast](https://supabase.com/docs/guides/realtime/broadcast). Publishable key는 비밀 권한이 아님; service_role/secret key 클라이언트 금지.
+- QR 발급의 학생 entry token과 명부/개별 최종 결과는 기존 개인정보 경계 유지. 합성 자료로 통신 먼저 검증; 운영에서는 폰 화면 QR 등 승인된 로컬 전달 또는 최소 암호화 필드 계약 별도 승인. QR 운반 수단/개인별 결과 계약이 미확정이면 해당 기능 미지원 표시, 무명부 자동 전환 금지. 최종 집계의 구체 필드/retention/ACK는 별도 승인. 기존 P5 원장/영속 receipt, idempotency, 결과 review 및 삭제 불허 유지. 자동 fallback/경기 중 경로 변경 금지.
+- 새 개발: 실제 기존 relay 구현 분석 → 로컬 가짜 relay에서 명령/receipt 및 암호·중복·분실·만료·교차 학급 검증 → 별도 승인 격리 Supabase 프로젝트 synthetic-only → 실제 2인/22인 게임 및 호출량, 비용, 재접속, 개인정보/기존 1.5 회귀 검증 → 별도 출시 승인. 실제 운영 프로젝트 변경 없음.
+
+## 이전 설계 참고 (최신 결정과 충돌 시 위 우선)
 
 ## 근거
 - PO 설명: 12/11 임시 프로그램은 P5 없음, 보드↔서버폰 Supabase 제어, 학생 20명은 서버폰 직접 접속. 그날 직접 보드↔폰 경로는 검증하지 않음.
