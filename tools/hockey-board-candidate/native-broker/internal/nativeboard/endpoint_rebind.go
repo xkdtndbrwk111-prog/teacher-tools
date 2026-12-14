@@ -3,7 +3,7 @@ package nativeboard
 // Rebind preparation only. Not a pipe operation and not called by the UI.
 // A future trusted native teacher dialog must explicitly confirm the new
 // endpoint and full fingerprint. Never discover or accept a new pin silently.
-import("context";"errors";"net";"strings")
+import("context";"encoding/json";"errors";"net";"strings")
 type rebindProbe interface{Me(context.Context)(Identity,error);Current(context.Context)(Current,error)}
 func rebindCredential(old Credential,endpoint,pin string)(Credential,error){
  fail:=errors.New("invalid native rebind identity")
@@ -39,5 +39,5 @@ func prepareEmptyRebindJournal(j *Journal,old,next Credential)error{
  a,e:=NewJournal(j.path,old);if e!=nil||a.owner!=j.owner||a.stableOwner!=j.stableOwner{return errors.New("old journal mismatch")}
  b,e:=NewJournal(j.path,next);if e!=nil||b.stableOwner!=a.stableOwner{return errors.New("new journal mismatch")}
  i,e:=j.Load();if e!=nil||i!=nil{return errors.New("journal not settled")}
- return j.Save(nil)
+ raw,e:=json.Marshal(journalData{2,j.stableOwner,nil});if e!=nil{return e};defer clear(raw);return saveProtected(j.path,raw)
 }

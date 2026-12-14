@@ -43,7 +43,7 @@ func(j *Journal)Load()(*Intent,error){
 }
 func(j *Journal)Save(i *Intent)error{
  if i!=nil&&!i.valid(){return errors.New("invalid intent")}
- raw,e:=json.Marshal(journalData{2,j.stableOwner,i});if e!=nil{return e};defer clear(raw);return saveProtected(j.path,raw)
+ raw,e:=json.Marshal(journalData{1,j.owner,i});if e!=nil{return e};defer clear(raw);return saveProtected(j.path,raw)
 }
 type intentStore interface{Load()(*Intent,error);Save(*Intent)error}
 type transport interface{
