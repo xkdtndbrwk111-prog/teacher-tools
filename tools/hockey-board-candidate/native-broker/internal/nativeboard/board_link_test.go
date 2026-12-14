@@ -79,3 +79,43 @@ func TestBoardLinkExpiredCert(t *testing.T){
  link:=&testBoardLink{server:s.Listener.Addr().String()};client,e:=newBoardLinkClient(c,link);if e!=nil{t.Fatal(e)};defer client.Close()
  if _,e=client.Me(context.Background());e==nil||n.Load()!=0{t.Fatal("expired cert accepted")}
 }
+
+func TestBoardLinkLostMutationReplyKeepsOriginalIntent(t *testing.T){
+ const ip="192.168.72.3"
+ cert:=privateBoardTLS(t,ip,false);sum:=sha256.Sum256(cert.Certificate[0])
+ cred:=Credential{ip+":28864",hex.EncodeToString(sum[:]),strings.Repeat("a",48),strings.Repeat("b",64),"class-1","1반"}
+ boot,room:=strings.Repeat("c",48),strings.Repeat("d",48)
+ var calls atomic.Int32
+ var revision atomic.Uint64
+ var committed atomic.Bool
+ var id atomic.Value
+ s:=httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.Header.Get("Authorization")!="Bearer "+cred.Token||r.Header.Get("X-Hoja-Board-ID")!=cred.BoardID{http.Error(w,"denied",403);return}
+  switch r.URL.Path{
+  case "/board/v1/current":
+   n:=revision.Add(1);var active any;if committed.Load(){active=map[string]string{"roomId":room}}
+   _=json.NewEncoder(w).Encode(map[string]any{"kind":"board-current-v1","p5Boot":boot,"revision":n,"expectedRevision":n,"controlReady":true,"admissionOpen":true,"room":active,"rooms":[]any{},"pending":[]any{}})
+  case "/board/v1/rooms/open":
+   var q Open;if r.Method!="POST"||r.Header.Get("X-Hoja-P5-Boot")!=boot||json.NewDecoder(r.Body).Decode(&q)!=nil||!hexN(q.CommandID,48){http.Error(w,"bad",400);return}
+   calls.Add(1);id.Store(q.CommandID);committed.Store(true)
+   // Simulate loss of cable after commit but before the HTTP response.
+   h,ok:=w.(http.Hijacker);if !ok{http.Error(w,"test unavailable",500);return};conn,_,e:=h.Hijack();if e==nil{_ = conn.Close()}
+  case "/board/v1/receipt":
+   var q struct{CommandID string `json:"commandId"`};if json.NewDecoder(r.Body).Decode(&q)!=nil||!committed.Load()||q.CommandID!=id.Load(){http.Error(w,"bad",400);return}
+   _=json.NewEncoder(w).Encode(ReceiptState{P5Boot:boot,CommandID:q.CommandID,State:"committed",RoomID:room,Action:"open"})
+  default:http.NotFound(w,r)
+  }
+ }));s.TLS=&tls.Config{Certificates:[]tls.Certificate{cert}};s.StartTLS();defer s.Close()
+ link:=&testBoardLink{server:s.Listener.Addr().String()};c,e:=newBoardLinkClient(cred,link);if e!=nil{t.Fatal(e)};defer c.Close()
+ j:=&memoryJournal{};m,e:=newManager(c,j);if e!=nil{t.Fatal(e)}
+ ctx:=context.Background()
+ if _,e=m.OpenRoom(ctx,22,90000);e==nil||j.i==nil||calls.Load()!=1{t.Fatal("lost reply failed to retain intent",e)}
+ first:=j.i.id();if first!=id.Load(){t.Fatal("wrong persisted command")}
+ link.offline.Store(true)
+ if _,e=m.Refresh(ctx);e==nil||j.i==nil{t.Fatal("offline discarded intent")}
+ if _,e=m.OpenRoom(ctx,22,90000);e==nil||calls.Load()!=1{t.Fatal("second mutation allowed")}
+ link.offline.Store(false)
+ // Restart manager with same journal and unchanged board credential.
+ m,e=newManager(c,j);if e!=nil{t.Fatal(e)}
+ state,e:=m.Refresh(ctx);if e!=nil||state.Unresolved||j.i!=nil||calls.Load()!=1||id.Load()!=first{t.Fatal("committed command was not reconciled",e)}
+}
