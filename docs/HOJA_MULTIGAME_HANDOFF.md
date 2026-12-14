@@ -4,6 +4,9 @@
 
 
 
+## 2026-12-14 — LAN 우선 + 혼합 제어 검토 후보
+- PO clarified 12/11 used Supabase without P5; 20 students connected directly to phone. Direct PC→phone not validated that day. See [hybrid control candidate](HOJA_HYBRID_CONTROL_CANDIDATE.md), legacy Android BOARD_CLIENT/SERVER_PROTOCOL checked. Current cause unknown. Separate synthetic-only design; no cloud activation, no student data, no auto fallback. Full roster/QR/per-student display/result delivery needs approved local or separately reviewed contract. Codex frozen kit and production unchanged.
+
 ## 2026-12-14 — Codex A/B 현장 준비 완료 / PC↔폰 LAN HOLD
 - [Codex 현장 보고](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7687078594): ADB and isolated fieldab APK installation on S25/Flip5 PASS, board launch PASS; pinned Android 861af383, P5 2828ebd/game 6e34cc8. Phone↔phone synthetic TCP 1/1 each, PC→each phone 0/3. Cause unknown. All real matches, 22-seat load, teacher pairing and comparison NOT RUN.
 - [GPT follow-up](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7687330999): keep school policy intact, split independently feasible local startup/registration and phone-to-phone application smoke from blocked PC board LAN E2E. No A/B superiority from unequal load-generator CPU; no actual LAN pass from USB diagnosis. Frozen field kit unchanged.
