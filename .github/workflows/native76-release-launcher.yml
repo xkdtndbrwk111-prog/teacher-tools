@@ -54,8 +54,21 @@ jobs:
           try{go test ./...;if($LASTEXITCODE -ne 0){throw 'broker test'};go build -trimpath -o "$d/broker.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'broker build'}}finally{Pop-Location}
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER'
-          $sources=@("$src/host.cs","$d/native-launch.release.cs","$src/native-share-input.cs","$src/field-provider-policy.cs","$env:GITHUB_WORKSPACE/tools/dual-board-candidate/dual-webview-pipe.cs","$m76/native-pair-dialog.cs","$m76/native-embedded-broker.cs")
-          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$out/bin/HOJA-Native-Launch-Lab.exe" "/win32icon:$base/local/TeacherToolsLocal/hoja.ico" "/reference:$bin/Microsoft.Web.WebView2.Core.dll" "/reference:$bin/Microsoft.Web.WebView2.WinForms.dll" "/resource:$d/broker.exe,Hoja.NativeBoard.Broker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+          $sources=@(
+            (Join-Path $src 'host.cs'),
+            (Join-Path $d 'native-launch.release.cs'),
+            (Join-Path $src 'native-share-input.cs'),
+            (Join-Path $src 'field-provider-policy.cs'),
+            (Join-Path $env:GITHUB_WORKSPACE 'tools\dual-board-candidate\dual-webview-pipe.cs'),
+            (Join-Path $m76 'native-pair-dialog.cs'),
+            (Join-Path $m76 'native-embedded-broker.cs')
+          )|ForEach-Object{(Get-Item -LiteralPath $_).FullName}
+          $output=Join-Path $out 'bin\HOJA-Native-Launch-Lab.exe'
+          $ico=(Get-Item (Join-Path $base 'local\TeacherToolsLocal\hoja.ico')).FullName
+          $core=(Get-Item (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
+          $forms=(Get-Item (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
+          $broker=(Get-Item (Join-Path $d 'broker.exe')).FullName
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$broker,Hoja.NativeBoard.Broker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
           if($LASTEXITCODE -ne 0){throw 'release launcher compile'}
           python tools/native76-release-launcher/build-payload.py $zip $out "$d/candidate"
           if($LASTEXITCODE -ne 0){throw 'payload'}
@@ -75,7 +88,10 @@ jobs:
           python migration-source/tools/multigame-board/patch-native75-migration.py native-source/tools/webview-lab/online-native-start.cs native-source/tools/webview-lab/native-update-kernel.cs "$d/kernel" candidate
           if($LASTEXITCODE -ne 0){throw 'pinned kernel patch'}
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /main:Class22ReleaseTransaction "/out:$d/transaction.exe" /reference:System.Web.Extensions.dll "$d/kernel/native-update-kernel.cs" tools/native76-release-launcher/transaction.cs
+          $harness=(Get-Item 'tools\native76-release-launcher\transaction.cs').FullName
+          $kernel=(Get-Item (Join-Path $d 'kernel\native-update-kernel.cs')).FullName
+          $transaction=Join-Path $d 'transaction.exe'
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /main:Class22ReleaseTransaction "/out:$transaction" /reference:System.Web.Extensions.dll $kernel $harness
           if($LASTEXITCODE -ne 0){throw 'transaction harness compile'}
           & "$d/transaction.exe" $root "$d/candidate" "$env:GITHUB_WORKSPACE/tools/native76-release-launcher/smoke.ps1" "$d/proof.txt"
           if($LASTEXITCODE -ne 0){throw 'transaction rehearsal'}
