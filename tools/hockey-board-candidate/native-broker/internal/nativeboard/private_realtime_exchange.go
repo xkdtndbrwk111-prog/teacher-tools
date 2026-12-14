@@ -153,12 +153,12 @@ func(w *privateWS)send(op byte,b []byte)error{
 func(w *privateWS)Read()([]byte,error){
  var out []byte;active:=false
  for frames:=0;frames<64;frames++{
-  var h [2]byte;if _,e:=io.ReadFull(w,h[:]);e!=nil{return nil,errPrivateRelay}
+  var h [2]byte;if _,e:=io.ReadFull(w.ReadWriteCloser,h[:]);e!=nil{return nil,errPrivateRelay}
   fin,op,n:=h[0]&128!=0,h[0]&15,int(h[1]&127)
   if h[0]&0x70!=0||h[1]&128!=0||n==127{return nil,errPrivateRelay}
-  if n==126{var b [2]byte;if _,e:=io.ReadFull(w,b[:]);e!=nil{return nil,errPrivateRelay};n=int(binary.BigEndian.Uint16(b[:]));if n<126{return nil,errPrivateRelay}}
+  if n==126{var b [2]byte;if _,e:=io.ReadFull(w.ReadWriteCloser,b[:]);e!=nil{return nil,errPrivateRelay};n=int(binary.BigEndian.Uint16(b[:]));if n<126{return nil,errPrivateRelay}}
   if n>realtimeMaxFrame||len(out)+n>realtimeMaxFrame||op>=8&&(!fin||n>125){return nil,errPrivateRelay}
-  b:=make([]byte,n);if _,e:=io.ReadFull(w,b);e!=nil{return nil,errPrivateRelay}
+  b:=make([]byte,n);if _,e:=io.ReadFull(w.ReadWriteCloser,b);e!=nil{return nil,errPrivateRelay}
   switch op{
   case 8:return nil,errPrivateRelay
   case 9:if w.send(10,b)!=nil{return nil,errPrivateRelay};continue
