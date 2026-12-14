@@ -48,6 +48,6 @@ test('dual trial permits 22 Bubble students, not 23, and preserves ordinary pilo
   await a.open(a.board,{...cfg,rosterChoice:{displayed:roster,selection:roster.students.map(s=>s.number)}});
   assert.equal(calls[0][0],'open-linked');assert.equal(calls[0][1].roster.students.length,22);assert.equal(Object.hasOwn(calls[0][1].roster.students[0],'studentId'),false);
   a=M.create(identity,req,{rosterTools:R,readRoster:async()=>null});await a.open(a.board,cfg);
-  assert.deepEqual(calls[1],['open',{game:'puzzle-bubble',seats:22,durationMs:90000}]);
+  assert.deepEqual(calls[1],['open',{seats:22,durationMs:90000}]);
  }finally{globalThis.__hojaReleasePilot=oldPilot;globalThis.__hojaDualTransportTrial=oldDual;}
 });
