@@ -7,6 +7,12 @@
 
 
 
+
+## 2026-12-14 — paused diagnostics APK PASS / offline state audit candidate
+- Android e701af6 [49213775305](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49213775305) SUCCESS. Read-only local diagnostic policy test and dormant unsigned APK build. Legacy 49213775121 last checked in progress; no physical install.
+- Independent P5 candidate/class22-offline-state-audit-20261214 head 5723e4f4eaecb3566099523db7e4007fa5621386 (base passed 2e6690ed). Refactor loadMain to reuse original persisted-state validation without reserving/writing revision lease. New local -mode offline-audit with bounded private regular canonical file checks, strict config decode, count-only report, no listener/child, rejects missing/corrupt state, never authorizes rebind/deletion or claims quiescence. Tests compare exact before/after state bytes, unfinished/active blockers, no private content in report, missing/corrupt state untouched. [CI 49214203589](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49214203589) in_progress/pending. Earlier 49214165696 superseded. No phone UI integration yet.
+- Offline audit alone cannot establish exclusive ownership, game-host receipts or final consistency. Must run under caller-held role lease before relying on stopped-state snapshot; absence of state is not proof of empty history. No actual IP/cert rotation, no re-pair/record deletion. Next validate CI and design safe staged rebind; Codex frozen test and production unchanged; Supabase deferred.
+
 ## 2026-12-14 — cross-pin integration PASS / paused local diagnostics candidate
 - Android da132406 [49212200765](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49212200765) SUCCESS, legacy [49212200687](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49212200687) SUCCESS. P5 2e6690ed/game 6e34cc8 exact pins, dormant unsigned original-identity APK.
 - Windows b528119 [49212341405](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49212341405) all three jobs SUCCESS incl real WebView2 P5/game two-seat Bubble admission pause/renew/playing/final ACK. Windows CI-only portability adapter, not actual phone/22-seat/Hockey admission test.
