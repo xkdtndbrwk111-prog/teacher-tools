@@ -15,6 +15,12 @@
 
 
 
+
+## 2026-12-14 — endpoint preparation PASS / backward-compatible DPAPI transaction rehearsal
+- Native 3427dc7 [49219045942](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49219045942) units and Windows SUCCESS. Android field UI repair legacy [49218610336](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49218610336) SUCCESS.
+- Independent native candidate/native76-rebind-transaction-20261214 head 5626903aef522b62dd3a673fd44887ac12d230d6. Supersedes unreleased V2 journal approach: restore original V1 manager byte-for-byte, exclusive profile lock, verified empty old DPAPI journal archived using write-through rename without replacement, then atomic credential replacement. Pending/corrupt journal, stale credential, changed token/board/class, competing owner refuse. Interruption after archive leaves old credential and no pending journal readable; retry and reverse transition synthetic test, archived bytes preserved. Actual pinned HTTPS read-only me/current test and wrong-pin no HTTP request test. [CI 49220458905](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49220458905) in_progress/pending. Earlier 49220436672 superseded by race-safe test counter.
+- Rehearsal is not a broker/teacher dialog operation and is not live-connected; commit helper does not authenticate target itself, caller must establish explicit pin confirmation, remote settled/global state and exclusive ownership. No real Android IP/TLS rotation, no actual credential change. Need full old/new P5+host continuity E2E, safe teacher native UI, runtime activation gate and physical tests. Existing Codex experiment and production untouched; Supabase deferred.
+
 ## 2026-12-14 — native board endpoint rebind preparation candidate
 - Android field UI repair 83958ca [49218610446](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49218610446) and legacy 49218610336 last checked in same turn; see exact CI result rather than infer physical fixes.
 - Independent native candidate/class22-endpoint-rebind-20261214 head 3427dc7c6733c79d93bb9379f9bb9b2e751ace50, base native PASS 8b00b040. Read-only rebind preparation: explicit new private IPv4:28864 and full pin, existing board ID/class/token unchanged, pin-authenticated /me + /current checks, explicit admission closed, no pending commands, safe latest room absent or verified/reviewed final. No new credential persisted, no pipe operation/UI invocation. Latest projection is not global host/history proof. Local unresolved intent refuses preparation.
