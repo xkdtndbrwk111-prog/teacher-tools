@@ -3,6 +3,12 @@
 
 
 
+
+## 2026-12-14 — Codex A/B 현장 준비 완료 / PC↔폰 LAN HOLD
+- [Codex 현장 보고](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7687078594): ADB and isolated fieldab APK installation on S25/Flip5 PASS, board launch PASS; pinned Android 861af383, P5 2828ebd/game 6e34cc8. Phone↔phone synthetic TCP 1/1 each, PC→each phone 0/3. Cause unknown. All real matches, 22-seat load, teacher pairing and comparison NOT RUN.
+- [GPT follow-up](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7687330999): keep school policy intact, split independently feasible local startup/registration and phone-to-phone application smoke from blocked PC board LAN E2E. No A/B superiority from unequal load-generator CPU; no actual LAN pass from USB diagnosis. Frozen field kit unchanged.
+- Repinned unsigned Android [49210164152](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49210164152) SUCCESS; TLS preflight candidate remains separate, not yet qualified. No production release or deletion.
+
 ## 2026-12-14 — 실제 P5 복구 PASS / TLS 사전검사 후보
 - P5 actual-process admission recovery c4cc45c [49210130625](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49210130625) SUCCESS, earlier fc19105 [49210099207](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49210099207) SUCCESS. Actual Go P5/game, synthetic 2-seat Bubble: cold/expired admission rejection, renew, P5 SIGKILL with student WS traffic, receipt and result recovery/ACK, no duplicate. Not Android supervisor or physical school Wi-Fi.
 - Android candidate/class22-tls-preflight-20261214 head 0802f798c0ab4fa48f2dea4534e5d3ed63ba3a47, base bee64f5. Added local EC self-signed X509/IP SAN/private-key match and time validity preflight before launching child processes; distinct missing Wi-Fi, changed IP, invalid identity, expired/not-yet-valid notices. 24h expiry warning; combined renew checks validity before/after, closes lease on expiry, preserves living children, retains existing game-child failure isolation. No automated credential rotation or data deletion. Split mode has local startup validation/status only; no new remote admission gate. Expired TLS may prevent result transport, not guaranteed recoverable until a separately approved safe re-pair/renew path is implemented. Same-IP network identity and real school LAN not qualified.
