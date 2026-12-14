@@ -1,0 +1,44 @@
+name: Class22 real endpoint continuity (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/class22-endpoint-continuity-20261214']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 6e34cc8b7b66d7ccac8f2731b22993daf4123386
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/p6-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go test -race -tags hockeyclass ./... && go vet -tags hockeyclass ./...
+        working-directory: tools/serverpool-p5
+      - run: go mod verify && go build -tags hockeyclass -trimpath -o /tmp/p6-main .
+        working-directory: tools/serverpool-p5
+      - run: npm install --prefix /tmp/p6-ws --no-save --ignore-scripts ws@8.18.3
+      - run: node --check tools/serverpool-p5/class22-endpoint-continuity-e2e.mjs
+      - run: sudo ip addr add 10.254.253.2/32 dev lo
+      - run: HOJA_REBIND_TEST_IP=10.254.253.2 HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/class22-endpoint-continuity-e2e.mjs
