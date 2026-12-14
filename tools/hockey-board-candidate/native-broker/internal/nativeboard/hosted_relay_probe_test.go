@@ -80,10 +80,15 @@ func openProbePeer(parent context.Context,c privateRelayConfig,jwt,session strin
  p,v,_,e:=openProbePeerReason(parent,c,jwt,session,private);return p,v,e
 }
 func openProbePeerReason(parent context.Context,c privateRelayConfig,jwt,session string,private bool)(*hostedProbePeer,probeJoinResult,string,error){
- ctx,cancel:=context.WithTimeout(parent,15*time.Second)
+ return openProbePeerJoin(parent,c,jwt,session,private,map[string]any{"enabled":false})
+}
+// openProbePeerJoin lets only the presence stage request presence; every
+// other stage keeps the production join config (presence disabled).
+func openProbePeerJoin(parent context.Context,c privateRelayConfig,jwt,session string,private bool,presence map[string]any)(*hostedProbePeer,probeJoinResult,string,error){
+ ctx,cancel:=context.WithTimeout(parent,30*time.Second) // probe peers live through multi-step stages
  ws,e:=dialPrivateRealtime(ctx,c);if e!=nil{cancel();return nil,probeUnknown,"",e}
  p:=&hostedProbePeer{ws:ws,cancel:cancel,stop:context.AfterFunc(ctx,func(){_ = ws.Close()}),topic:"realtime:hoja-p5-v2-"+session}
- join:=map[string]any{"config":map[string]any{"broadcast":map[string]bool{"ack":true,"self":false},"presence":map[string]bool{"enabled":false},"postgres_changes":[]any{},"private":private}}
+ join:=map[string]any{"config":map[string]any{"broadcast":map[string]bool{"ack":true,"self":false},"presence":presence,"postgres_changes":[]any{},"private":private}}
  if jwt!=""{join["access_token"]=jwt}
  if p.push("phx_join","1",join)!=nil{p.close();return nil,probeUnknown,"",errPrivateRelay}
  for i:=0;i<32;i++{
@@ -169,6 +174,8 @@ func TestHostedPrivateRelayOptIn(t *testing.T){
   }
   if c.Exp>=time.Now().Add(-time.Minute).Unix()||c.Session==board.Session{t.Fatal("after stage needs the earlier, genuinely expired board token")}
   expect("same-board-session-denied-after-jwt-expiry",jwt,topic,true,probeDenied);return
+ case "isolation","forgery","presence":
+  hostedExtraPhase(t,ctx,cfg,q,os.Getenv("HOJA_RELAY_PROBE_PHASE"));return
  case "public":
   expect("global-public-channel-disabled",q.BoardJWT,other,false,probeDenied);return
  default:t.Fatal("unknown test phase")

@@ -25,3 +25,21 @@ evidence. Public gate separate; expected deny only with public access OFF.
 Explicit server join errors required; network failure or timeout is not PASS.
 Private positive peers verify encrypted random bidirectional delivery.
 No automatic test data cleanup, global setting changes, or hosted CI.
+
+## Extra stages (prepared 2026-12-14, not yet run)
+Same probe.json from a fresh prepare_auth.py run with membership.sql applied
+(both rows active). Each is its own verdict; run within the membership window.
+- isolation: board+P5 private members and an outsider joined to the PUBLIC
+  channel with the identical topic name. Private broadcast must reach P5
+  (control) and not the public peer; public sends (request and reply events,
+  ACKed) must reach neither private member. If the public join is denied
+  (public access OFF), isolation holds trivially and is logged as such.
+- forgery: member-delivered wrong-key, tampered and reflected packets must
+  fail AEAD open (genuine control must open). HTTP broadcast API
+  (/realtime/v1/api/broadcast, private=true): member control must deliver;
+  outsider and anonymous sends must not reach P5. HTTP status is logged.
+- presence: both members join with presence enabled; a track from board
+  must not be accepted and no presence entry may reach P5. A presence-enabled
+  join refused for a member is logged as "denied at join".
+A silent watch is PASS only if the socket stayed healthy for the full window.
+Production join config keeps presence disabled; only this stage enables it.
