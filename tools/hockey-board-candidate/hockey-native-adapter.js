@@ -3,11 +3,15 @@
 (function(root){'use strict';
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{48}$/.test(x);
 const validConfig=c=>!!c&&c.game==='air-hockey'&&c.scope==='private'&&c.mode==='individual'&&c.format==='normal'&&c.rounds===1&&c.durationSec===90&&Number.isInteger(c.expected)&&c.expected>=2&&c.expected<=22&&c.expected%2===0;
+function minimalProjection(v){
+ if(!v||v.kind!=="native-board-minimal-v1"||v.mode!=="supabase"||!hex(v.p5Boot)||typeof v.unresolved!=="boolean"||typeof v.canCommand!=="boolean"||!["idle","reserved","prepared","started","complete","unavailable"].includes(v.phase)||v.unresolved&&v.canCommand||v.phase==="idle"&&v.roomId!==undefined||v.phase!=="idle"&&!hex(v.roomId)||Object.keys(v).some(k=>!["kind","mode","p5Boot","roomId","phase","unresolved","canCommand"].includes(k)))throw Error("invalid minimal state");
+ return {kind:"native-minimal-display-v1",p5Boot:v.p5Boot,phase:v.phase,unresolved:v.unresolved,room:null,controlReady:false};
+}
 function create(identity,request,{enabled=false,projection,namesForRoom=()=>null,rosterTools=root.HojaSharedRoster,readRoster=()=>{if(!root.HojaSharedRoster?.read)throw Error("명부 모듈 없음");return root.HojaSharedRoster.read();}}={}){
  if(!enabled)throw Error('hockey candidate disabled');if(!identity||!hex(identity.boardId)||typeof identity.classId!=='string'||!identity.classId||typeof identity.classLabel!=='string'||!identity.classLabel||typeof request!=='function'||!projection?.project||typeof namesForRoom!=='function')throw Error('invalid native identity');
  const board=Object.freeze({id:identity.boardId,classId:identity.classId,label:identity.classLabel});let boot=null,roomId=null,revision=0,serial=0,applied=0,currentRoom=null;const retired=new Set();
  function own(b){if(b!==board)throw Error('board identity mismatch');}
- async function current(b){own(b);const n=++serial,v=await request('current',{});if(n<applied)throw Error('old read');if(!v||v.kind!=='native-board-state-v1'||!hex(v.p5Boot)||!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.controlReady!=='boolean'||typeof v.unresolved!=='boolean')throw Error('invalid native state');
+ async function current(b){own(b);const n=++serial,v=await request('current',{});if(n<applied)throw Error('old read');if(v?.kind==='native-board-minimal-v1'){const q=minimalProjection(v);if(boot&&boot!==q.p5Boot||retired.has(q.p5Boot))throw Error('minimal boot mismatch');applied=n;currentRoom=null;roomId=null;return q;}if(!v||v.kind!=='native-board-state-v1'||!hex(v.p5Boot)||!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.controlReady!=='boolean'||typeof v.unresolved!=='boolean')throw Error('invalid native state');
   if(retired.has(v.p5Boot))throw Error('retired boot');if(v.p5Boot===boot&&v.revision<revision)throw Error('old revision');const r=v.room;
   if(r!==null){if(!r||!hex(r.roomId)||r.hostBoardId!==board.id||!Array.isArray(r.classes)||r.classes.length!==1||r.classes[0].boardId!==board.id||r.classes[0].classId!==board.classId||r.classes[0].classLabel!==board.label||!['reserved','waiting','countdown','playing','result-pending','results','unavailable'].includes(r.phase))throw Error('room scope invalid');
    // Names must come from a caller that has verified the local roster belongs to this room.

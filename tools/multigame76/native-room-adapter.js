@@ -2,6 +2,10 @@
  * Host supplies an authenticated request callback over its private pipe. */
 (function(root){"use strict";
 const hex=s=>typeof s==="string"&&/^[a-f0-9]{48}$/.test(s);
+function minimalProjection(v){
+ if(!v||v.kind!=="native-board-minimal-v1"||v.mode!=="supabase"||!hex(v.p5Boot)||typeof v.unresolved!=="boolean"||typeof v.canCommand!=="boolean"||!["idle","reserved","prepared","started","complete","unavailable"].includes(v.phase)||v.unresolved&&v.canCommand||v.phase==="idle"&&v.roomId!==undefined||v.phase!=="idle"&&!hex(v.roomId)||Object.keys(v).some(k=>!["kind","mode","p5Boot","roomId","phase","unresolved","canCommand"].includes(k)))throw Error("invalid minimal state");
+ return {kind:"native-minimal-display-v1",p5Boot:v.p5Boot,phase:v.phase,unresolved:v.unresolved,room:null,controlReady:false};
+}
 function create(identity,request,{rosterTools=root.HojaSharedRoster,readRoster=()=>{if(!root.HojaSharedRoster?.read)throw Error("명부 모듈 없음");return root.HojaSharedRoster.read();}}={}){
  if(!identity||!hex(identity.boardId)||typeof identity.classId!=="string"||!identity.classId||typeof identity.classLabel!=="string"||!identity.classLabel||typeof request!=="function")throw Error("native identity invalid");
  const board=Object.freeze({id:identity.boardId,classId:identity.classId,label:identity.classLabel});
@@ -12,6 +16,7 @@ function create(identity,request,{rosterTools=root.HojaSharedRoster,readRoster=(
  function shared(g,v){const keys=g==="fish-bread"?["earned","served","lost","combo"]:["score","combo","miss"];if(!isCoop(g)||!v||Array.isArray(v)||typeof v!=="object"||Object.keys(v).length!==keys.length||keys.some(k=>!Object.hasOwn(v,k)||!Number.isSafeInteger(v[k])||v[k]<0||v[k]>1000000000))throw Error("invalid shared metrics");return Object.fromEntries(keys.map(k=>[k,v[k]]));}
  const supports=c=>!!c&&(!root.__hojaReleasePilot||c.game==="puzzle-bubble"&&c.expected<=20)&&c.scope==="private"&&c.mode==="individual"&&c.format==="normal"&&c.rounds===1&&validGame(c.game,c.expected,c.durationSec);
  function project(v){
+  if(v?.kind==="native-board-minimal-v1")return minimalProjection(v);
   if(!v||v.kind!=="native-board-state-v1"||!hex(v.p5Boot)||!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.controlReady!=="boolean"||typeof v.unresolved!=="boolean")throw Error("invalid native state");
   let room=null;const r=v.room;
   if(r!==null){
@@ -42,7 +47,7 @@ function create(identity,request,{rosterTools=root.HojaSharedRoster,readRoster=(
   return {kind:"room-workspace-state",p5Boot:v.p5Boot,revision:v.revision,controlReady:v.controlReady&&!v.unresolved,recovery,room,rooms:[]};
  }
  let readSerial=0,appliedSerial=0;
- async function current(b){own(b);const serial=++readSerial;const v=project(await request("current",{}));if(serial<appliedSerial)throw Error("old native read");appliedSerial=serial;boot=v.p5Boot;roomId=v.room?.id??null;return v;}
+ async function current(b){own(b);const serial=++readSerial;const v=project(await request("current",{}));if(serial<appliedSerial)throw Error("old native read");if(v.kind==="native-minimal-display-v1"&&boot&&v.p5Boot!==boot)throw Error("minimal boot mismatch");appliedSerial=serial;if(v.kind!=="native-minimal-display-v1")boot=v.p5Boot;roomId=v.room?.id??null;return v;}
  const command=(b,id,op)=>{own(b);if(id!==roomId)throw Error("room not current");return request(op,{roomId:id});};
  return Object.freeze({board,supports,current,project,async participants(b){own(b);const r=await readRoster();if(r!==null&&(!r||r.classId!==board.classId))throw Error("학급 명부 불일치");return r;},recover(b){own(b);return request("recover",{});},async list(b){own(b);return [];},async open(b,c){own(b);if(!supports(c))throw Error("unsupported config");const args={game:c.game,seats:c.expected,durationMs:c.durationSec*1000};if(c.game!=="puzzle-bubble")return request("open",args);if(Object.hasOwn(c,"rosterChoice")){if(!rosterTools?.resolveChoice)throw Error("명부 선택 모듈 없음");const chosen=await rosterTools.resolveChoice({choice:c.rosterChoice,classId:board.classId,expected:c.expected,max:20,readRoster});return chosen?request("open-linked",{...args,roster:chosen}):request("open",{seats:c.expected,durationMs:c.durationSec*1000});}const r=await readRoster();if(r===null)return request("open",{seats:c.expected,durationMs:c.durationSec*1000});if(!r||r.classId!==board.classId||!Array.isArray(r.students)||r.students.length!==c.expected)throw Error("저장 명부 학급 또는 인원 불일치");const students=r.students.map(({number,name})=>({number,name}));const again=await readRoster();if(!again||JSON.stringify(again)!==JSON.stringify(r))throw Error("명부 변경 · 다시 개설하세요");return request("open-linked",{...args,roster:{classId:board.classId,students}});},setup:(b,id)=>command(b,id,"setup"),ready:(b,id)=>command(b,id,"ready"),start:(b,id)=>command(b,id,"start"),async invitation(b,id){own(b);const expectedBoot=boot;if(!expectedBoot||id!==roomId)throw Error("room not current");const v=await request("invitation",{roomId:id,p5Boot:expectedBoot});if(boot!==expectedBoot||roomId!==id||v?.roomId!==id||v.classId!==board.classId||v.p5Boot!==expectedBoot)throw Error("invitation scope invalid");const u=new URL(v.url);if(u.protocol!=="http:"||u.username||u.password||!/^#entry=[a-f0-9]{48}$/.test(u.hash))throw Error("invalid invitation");return {roomId:id,classId:board.classId,p5Boot:expectedBoot,url:v.url,rejoinOnly:v.rejoinOnly===true};},subscribe(){return ()=>{};}});
 }

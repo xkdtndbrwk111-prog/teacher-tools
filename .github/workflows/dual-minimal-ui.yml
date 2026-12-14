@@ -1,0 +1,17 @@
+name: Dual board minimal UI rehearsal (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-private-realtime-20261214']
+permissions:
+  contents: read
+jobs:
+  projection:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/hockey-board-candidate/dual-minimal-ui.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs tools/hockey-board-candidate/participant-workspace.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/room-workspace.test.cjs

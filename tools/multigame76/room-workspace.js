@@ -57,7 +57,7 @@ function demoTransport(){
  async close(b,id){const r=get(id);host(r,b);if(r.phase==="playing")throw Error("먼저 경기를 종료하세요.");r.phase="closed";r.revision=(r.revision||0)+1;r.canClose=false;r.canEnd=false;r.canRematch=false;notify();return copy(r);}
  };}
 function mount(el,{transport:api,board:b,onLegacy,onNotify}={}){
- let rosterPicker=null;
+ let rosterPicker=null,minimalDisplay=null;
  const doc=el.ownerDocument,create=(t,text,cl)=>{const e=doc.createElement(t);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e;},add=(p,t,text,cl)=>{const e=create(t,text,cl);p.append(e);return e;};
  let connected=!!api?.demo,r=null,rooms=[],stage="home",scope="private",game="puzzle-bubble",mode="individual",format="normal",rounds=1,duration=90,expected=null,error="",busy=false,qr=null,qrTimer=null,epoch=0,notifyIds=new Set(),unsubscribe,disposed=false,polling=false,controlReady=!!api?.demo,recovery=null,fence=createStateFence(),lastSupported=false,visible=true,visibilityVersion=0;
  const btn=(p,label,fn,disabled=false,primary=false)=>{const e=add(p,"button",label,primary?"rw-primary":"");e.type="button";e.disabled=disabled||busy;e.onclick=fn;return e;};
@@ -66,16 +66,17 @@ function mount(el,{transport:api,board:b,onLegacy,onNotify}={}){
  function normalizeRoom(v){if(v?.kind==='bubble-host-status'){if(api?.demo||!root.HojaBubbleBoardProjection)throw Error('실제 경기 투영 모듈 연결 필요');v=root.HojaBubbleBoardProjection.project({room:v.room,status:v.status,resultRecord:v.resultRecord??null,board:b});}const candidate=v===null?null:snapshot(v,b);if(candidate&&!api?.demo&&(!Number.isSafeInteger(candidate.revision)||candidate.revision<0))throw Error('경기 revision을 확인할 수 없습니다.');return candidate;}
  function setRoom(v,full=false){const candidate=normalizeRoom(v),prior=r;const keepSetup=stage==="setup"&&!prior&&(!candidate||candidate.phase==="results"&&candidate.canOpenNext===true);if(keepSetup&&candidate){r=null;return;}r=full?candidate:acceptSnapshot(r,candidate);if(prior&&(!r||r.id!==prior.id||r.round!==prior.round))dismissQR();if(!r||r.phase==="closed"){r=null;dismissQR();if(!keepSetup)stage="home";}else{stage=r.phase==="playing"?"playing":r.phase==="results"?"results":"waiting";if(stage==="results")dismissQR();}}
  function applyRooms(list){rooms=visibleRooms(list,b);for(const x of rooms)if(!notifyIds.has(x.id)){notifyIds.add(x.id);onNotify?.(x);}for(const id of notifyIds)if(!rooms.some(x=>x.id===id))notifyIds.delete(id);}
- function loseConnection(ex){connected=false;controlReady=false;recovery=null;rooms=[];dismissQR();error=api?.demo?"연결 확인 중 · "+String(ex.message||ex):"메인 서버 연결 및 경기 상태를 확인 중입니다." ;render();}
+ function loseConnection(ex){minimalDisplay=null;connected=false;controlReady=false;recovery=null;rooms=[];dismissQR();error=api?.demo?"연결 확인 중 · "+String(ex.message||ex):"메인 서버 연결 및 경기 상태를 확인 중입니다." ;render();}
  async function refresh(){if(!api||!b||disposed||busy||polling)return;polling=true;const e=epoch,vv=visibilityVersion;const still=()=>e===epoch&&vv===visibilityVersion&&!busy&&!disposed;try{
   if(api.demo){if(stage==="setup")return;const list=await withDeadline(api.list(b));if(!still())return;const v=r?await withDeadline(api.snapshot(b,r.id)):await withDeadline(api.current(b));if(!still())return;applyRooms(list);if(v||r)setRoom(v);connected=true;controlReady=true;error="";if(!qr)render();return;}
   // Full current-board read also works if the previously displayed room no longer exists.
   const raw=await withDeadline(api.current(b),45000);if(!still())return;
+  if(raw?.kind==="native-minimal-display-v1"){minimalDisplay=raw;connected=true;controlReady=false;recovery=null;rooms=[];r=null;dismissQR();error="";render();return;}
   if(raw?.kind!=="room-workspace-state"||!Array.isArray(raw.rooms)||!Object.hasOwn(raw,"room"))throw Error("메인 서버 상태 규격 확인 필요");
   const next={...raw,room:normalizeRoom(raw.room)};
   const previous=fence.current,wasConnected=connected,wasReady=controlReady,oldStage=stage,oldRecovery=recovery;
   const oldSupported=lastSupported;
-  fence.accept(next);
+  fence.accept(next);minimalDisplay=null;
   if(previous&&previous.p5Boot!==next.p5Boot)dismissQR();
   setRoom(next.room,true);applyRooms(next.rooms);connected=true;controlReady=next.controlReady;recovery=["missing","pending"].includes(next.recovery)?next.recovery:null;error="";
   if(!controlReady)dismissQR();
@@ -94,6 +95,8 @@ function mount(el,{transport:api,board:b,onLegacy,onNotify}={}){
  function render(){if(disposed)return;el.replaceChildren();const top=add(el,"div",undefined,"rw-top"),title=add(top,"div");add(title,"small","HOJA · MULTIPLAYER");add(title,"h2",({home:"멀티게임",setup:"경기 설정",waiting:"입장 대기실",playing:"경기 전광판",results:"경기 결과"})[stage]);const side=add(top,"div",undefined,"rw-actions");add(side,"span",b?.label||"학급 확인 필요","rw-tag");add(side,"span",api?.demo?"검토판 · 가상 데이터":api?(connected?"메인 서버 연결":"메인 서버 연결 확인 중"):"메인 서버 연결 준비 중","rw-tag");
  lastSupported=stage==="setup"&&connected&&controlReady&&!!api?.supports?.(config());
  if(api?.demo)for(const x of api.boards)chip(side,x.label,b.id===x.id,()=>{epoch++;dismissQR();b=x;r=null;fence=createStateFence();stage="home";notifyIds.clear();render();void refresh();});if(error)add(el,"p",error,"rw-error");
+ if(minimalDisplay){add(el,"h3","최소 메시지 모드");add(el,"p","USB 연결 복구 중 · 마지막으로 확인된 경기 상태");add(el,"p",({idle:"개설된 경기 없음",reserved:"경기 예약",prepared:"경기 준비",started:"경기 시작됨",complete:"경기 완료 확인",unavailable:"경기 상태 확인 불가"})[minimalDisplay.phase]);if(minimalDisplay.unresolved)add(el,"p","이전 명령 확인 중");add(el,"p","상세 현황과 QR은 USB 복귀 후 표시됩니다.");return;}
+ if(!api?.demo&&!connected&&!controlReady&&r){add(el,"p","상세 경기 정보 확인 중");return;}
  if(!api?.demo&&connected&&recovery&&typeof api.recover==="function"){const recoverBox=add(el,"div",undefined,"rw-card");add(recoverBox,"p",recovery==="missing"?"서버에 기록되지 않은 이전 명령을 정리할 수 있습니다. 경기 자체를 종료하지 않습니다.":"이전 명령의 완료 여부를 다시 확인합니다. 새 경기를 만들지 않습니다.","rw-muted");btn(recoverBox,recovery==="missing"?"미처리 명령 정리":"이전 명령 복구",()=>action(()=>api.recover(b),true,true),busy,true);}
 
  if(stage==="home"){const choices=add(el,"div",undefined,"rw-two");for(const [s,label,sub] of [["private","우리 반 전용방","다른 학급 알림 없이 개인전·팀전"],["public","공개방 만들기","참여 가능한 다른 호자보드에 개설 알림"]]){const c=add(choices,"section",undefined,"rw-card");add(c,"h3",label);add(c,"p",sub);btn(c,"방 만들기",()=>{scope=s;mode=s==="public"?"class":"individual";game="puzzle-bubble";format="normal";rounds=1;beginRoster();setStage("setup");},false,true);}
