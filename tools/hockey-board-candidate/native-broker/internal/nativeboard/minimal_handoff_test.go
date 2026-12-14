@@ -18,7 +18,7 @@ func TestMinimalHandoffSingleJournal(t *testing.T){
   switch q.Kind{
   case "ready":out.Fence=&transportFence{1,"usb",boot,strings.Repeat("2",48)}
   case "activate":out.Fence=&transportFence{2,"supabase",boot,q.ID}
-  case "state":out.State=&minimalState{Boot:boot,Epoch:2,Revision:8,Room:room,Phase:"prepared",Pending:[]string{}}
+  case "state":out.State=&minimalState{Boot:boot,Epoch:2,Revision:8,Room:room,Phase:"prepared",Pending:[]string{},NextAction:"start"}
   case "receipt":
    out.Receipt=&ReceiptState{P5Boot:boot,CommandID:q.Command,State:status}
    if status=="committed"{out.Receipt.RoomID=room;out.Receipt.Action="open";if q.Command!=original{out.Receipt.Action="start"}}

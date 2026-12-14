@@ -9,7 +9,7 @@ func TestDualPipeCachedMinimalNoPoll(t *testing.T){
  a.mode="supabase";a.cachedMinimal=&minimalView{State:minimalState{Boot:boot,Room:strings.Repeat("f",48),Phase:"started",Pending:[]string{}},CanCommand:false}
  b:=&Broker{manager:m,credential:c,dual:a}
  for i:=0;i<20;i++{v,e:=b.run(context.Background(),pipeRequest{Op:"current",Args:json.RawMessage("{}")});if e!=nil||v.(safeMinimalState).Phase!="started"{t.Fatal(v,e)}}
- for _,op:=range []string{"open","retry","recover","invitation","identity","pair-claim","confirm-result-review"}{if _,e=b.run(context.Background(),pipeRequest{Op:op,Args:json.RawMessage("{}")});e==nil{t.Fatal("forbidden op",op)}}
+ for _,op:=range []string{"open","retry","recover","invitation","identity","pair-claim","confirm-result-review","setup","ready","start","minimal-action"}{if _,e=b.run(context.Background(),pipeRequest{Op:op,Args:json.RawMessage("{}")});e==nil{t.Fatal("forbidden op",op)}}
  a.mode="returning";if _,e=b.run(context.Background(),pipeRequest{Op:"current",Args:json.RawMessage("{}")});e==nil{t.Fatal("transition leaked state")}
  if v,e:=b.run(context.Background(),pipeRequest{Op:"transport-status",Args:json.RawMessage("{}")});e!=nil||v.(map[string]string)["mode"]!="returning"{t.Fatal(v,e)}
 }

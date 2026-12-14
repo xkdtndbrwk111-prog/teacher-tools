@@ -47,6 +47,7 @@ type minimalState struct{
  Room string `json:"roomId,omitempty"`
  Phase string `json:"phase"`
  Pending []string `json:"pending"`
+ NextAction string `json:"nextAction,omitempty"`
 }
 type minimalReply struct{
  ID string `json:"id"`
@@ -146,6 +147,7 @@ func(c *minimalClient)state(ctx context.Context,epoch uint64)(minimalState,error
  switch s.Phase{case "idle":if s.Room!=""||len(s.Pending)!=0{return minimalState{},errMinimal}
  case "reserved","prepared","started","complete","unavailable":if !hexN(s.Room,48){return minimalState{},errMinimal}
  default:return minimalState{},errMinimal}
+ if s.NextAction!=""&&(len(s.Pending)>0||!((s.Phase=="reserved"&&s.NextAction=="setup")||(s.Phase=="prepared"&&(s.NextAction=="ready"||s.NextAction=="start")))){return minimalState{},errMinimal}
  seen:=map[string]bool{};for _,id:=range s.Pending{if !hexN(id,48)||seen[id]{return minimalState{},errMinimal};seen[id]=true};return s,nil
 }
 func(c *minimalClient)receipt(ctx context.Context,epoch uint64,command string)(ReceiptState,error){

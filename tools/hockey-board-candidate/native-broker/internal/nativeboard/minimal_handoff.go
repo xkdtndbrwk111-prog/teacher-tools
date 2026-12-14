@@ -51,7 +51,7 @@ func(m *Manager)minimalReadLocked(ctx context.Context,h *minimalHandoff)(minimal
   }
  }
  v.Unresolved=m.intent!=nil||len(s.Pending)>0
- v.CanCommand=!v.Unresolved&&(s.Phase=="reserved"||s.Phase=="prepared")
+ v.CanCommand=!v.Unresolved&&s.NextAction!=""
  return v,nil
 }
 func(m *Manager)readMinimal(ctx context.Context)(minimalView,error){
@@ -62,7 +62,7 @@ func(m *Manager)minimalAction(ctx context.Context,action,room string)(minimalVie
  m.mu.Lock();defer m.mu.Unlock()
  h,ok:=m.net.(*minimalHandoff);if !ok{return minimalView{},errMinimal}
  v,e:=m.minimalReadLocked(ctx,h);if e!=nil{return v,e}
- if !v.CanCommand||v.State.Room!=room{return v,errMinimal}
+ if !v.CanCommand||v.State.Room!=room||v.State.NextAction!=action{return v,errMinimal}
  if action=="setup"&&v.State.Phase!="reserved"||(action=="ready"||action=="start")&&v.State.Phase!="prepared"{return v,errMinimal}
  id,e:=ID();if e!=nil{return v,e}
  q:=Command{CommandID:id,ExpectedRevision:v.State.Revision,RoomID:room}

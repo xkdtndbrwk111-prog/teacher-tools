@@ -44,8 +44,9 @@ type safeMinimalState struct{
  Phase string `json:"phase"`
  Unresolved bool `json:"unresolved"`
  CanCommand bool `json:"canCommand"`
+ NextAction string `json:"nextAction,omitempty"`
 }
-func minimalPipe(v minimalView)safeMinimalState{return safeMinimalState{"native-board-minimal-v1","supabase",v.State.Boot,v.State.Room,v.State.Phase,v.Unresolved,v.CanCommand}}
+func minimalPipe(v minimalView)safeMinimalState{action:="";if v.CanCommand&&!v.Unresolved{action=v.State.NextAction};return safeMinimalState{"native-board-minimal-v1","supabase",v.State.Boot,v.State.Room,v.State.Phase,v.Unresolved,action!="",action}}
 // Pipe operations share the coordinator lock, so transitions cannot overlap
 // teacher mutations or invitation/result operations. Only a sanitized status
 // and minimal projection are returned in cloud mode. No automatic replay.
@@ -71,13 +72,13 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
   var empty struct{};if !strictObject(q.Args,nil,&empty){return nil,errAutoHold}
   // A regular UI poll must NOT become a periodic cloud application request.
   // Use the latest authenticated projection; explicit refresh is separate.
-  if a.cachedMinimal==nil{return nil,errAutoHold};return minimalPipe(*a.cachedMinimal),nil
+  if a.cachedMinimal==nil{a.m.mu.Lock();defer a.m.mu.Unlock();h,ok:=a.m.net.(*minimalHandoff);if !ok{return nil,errAutoHold};return safeMinimalState{Kind:"native-board-minimal-v1",Mode:"supabase",P5Boot:h.client.boot,Phase:"unavailable",Unresolved:a.m.intent!=nil},nil};return minimalPipe(*a.cachedMinimal),nil
  case "minimal-refresh":
   var empty struct{};if !strictObject(q.Args,nil,&empty){return nil,errAutoHold}
   v,e:=a.m.readMinimal(ctx);if e!=nil{a.cachedMinimal=nil;return nil,e};a.cachedMinimal=&v;return minimalPipe(v),nil
- case "setup","ready","start":
-  var arg struct{RoomID string `json:"roomId"`};if !strictObject(q.Args,[]string{"roomId"},&arg){return nil,errAutoHold}
-  v,e:=a.m.minimalAction(ctx,q.Op,arg.RoomID);if e!=nil{a.cachedMinimal=nil;return nil,e};a.cachedMinimal=&v;return minimalPipe(v),nil
+ case "minimal-action":
+  var arg struct{RoomID string `json:"roomId"`;Action string `json:"action"`};if !strictObject(q.Args,[]string{"roomId","action"},&arg)||!hexN(arg.RoomID,48)||a.cachedMinimal==nil||!a.cachedMinimal.CanCommand||a.cachedMinimal.State.Room!=arg.RoomID||a.cachedMinimal.State.NextAction!=arg.Action{return nil,errAutoHold}
+  v,e:=a.m.minimalAction(ctx,arg.Action,arg.RoomID);if e!=nil{a.cachedMinimal=nil;return nil,e};a.cachedMinimal=&v;return minimalPipe(v),nil
  default:return nil,errAutoHold
  }
 }

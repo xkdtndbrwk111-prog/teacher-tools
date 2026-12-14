@@ -5,7 +5,7 @@ function connect(web,adapter,onReady){
  let next=0,closed=false;const pending=new Map();
  const receive=e=>{let m=e.data;if(typeof m==="string"){try{m=JSON.parse(m)}catch{return}}if(!m||m.kind!=="hoja-native-reply"||!Number.isSafeInteger(m.id))return;const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);if(m.ok===true)p.resolve(m.data);else p.reject(Error("native operation unavailable"));};
  web.addEventListener("message",receive);
- const allowed=new Set(["identity","current","open","open-linked","setup","ready","start","invitation","retry","recover"]);
+ const allowed=new Set(["identity","current","open","open-linked","setup","ready","start","invitation","retry","recover","minimal-refresh","minimal-action"]);
  function request(op,args){if(closed||!allowed.has(op)||pending.size>=2)return Promise.reject(Error("native unavailable"));const id=++next;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error("native response unconfirmed"));},45000);pending.set(id,{resolve,reject,timer});try{web.postMessage(JSON.stringify({kind:"hoja-native-request",id,op,args}));}catch(e){clearTimeout(timer);pending.delete(id);reject(e)}});}
  async function initialize(){const identity=await request("identity",{});if(identity?.paired===false)return false;const a=adapter.create(identity,request);onReady(a);return true;}
  function close(){closed=true;web.removeEventListener?.("message",receive);for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("document closed"));}pending.clear();}

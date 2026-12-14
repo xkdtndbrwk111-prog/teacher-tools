@@ -33,9 +33,11 @@ internal sealed class HojaNativePipe : IDisposable {
   var seen=new HashSet<int>();foreach(object row in rows){var v=row as Dictionary<string,object>;if(!Keys(v,"number","name")||!Int(v["number"],1,150)||!seen.Add((int)v["number"]))return false;var n=v["name"] as string;if(String.IsNullOrWhiteSpace(n)||n.Length>64||n!=n.Trim())return false;foreach(char c in n)if(Char.IsControl(c))return false;}
   return true;
  }
- static bool Allowed(string op,Dictionary<string,object> a){
+ bool Allowed(string op,Dictionary<string,object> a){
   switch(op){
    case "identity":case "current":case "retry":case "recover":return Keys(a);
+   case "minimal-refresh":return dualTrial&&Keys(a);
+   case "minimal-action":return dualTrial&&Keys(a,"roomId","action")&&Hex(a["roomId"],48)&&(Object.Equals(a["action"],"setup")||Object.Equals(a["action"],"ready")||Object.Equals(a["action"],"start"));
    case "open-linked":return LinkedRoster(a,"puzzle-bubble",20);
 #if NATIVE_EMBEDDED_BROKER
    case "open":return Keys(a,"seats","durationMs")&&Int(a["seats"],2,20)&&Int(a["durationMs"],10000,300000);

@@ -15,3 +15,18 @@ for(const [name,N,options] of [['hockey',H,{enabled:true,projection:P}],['multig
   s={...state(),unresolved:true,canCommand:true};await assert.rejects(a.current(a.board));
  });
 }
+
+for(const [name,N,options] of [['hockey',H,{enabled:true,projection:P}],['multigame',M,{}]]){
+ test(name+' explicit minimal action and refresh use scoped operations',async()=>{
+  let s={...state(),phase:'prepared',canCommand:true,nextAction:'start'},calls=[];
+  const a=N.create(identity,async(op,args)=>{calls.push([op,args]);return s;},options);
+  assert.equal((await a.current(a.board)).nextAction,'start');
+  await assert.rejects(a.actMinimal(a.board,'ready'));
+  await a.actMinimal(a.board,'start');
+  await assert.rejects(a.actMinimal(a.board,'start'));
+  await a.refreshMinimal(a.board);
+  assert.deepEqual(calls,[['current',{}],['minimal-action',{roomId:rid,action:'start'}],['minimal-refresh',{}]]);
+  s={...state(),phase:'prepared',canCommand:true,nextAction:'setup'};
+  await assert.rejects(a.current(a.board));
+ });
+}

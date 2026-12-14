@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 0aabf13478b4d2f07daaf90792cc0a041adf910c
+          ref: fcd803467e164d2397caa89c2c8634755e67171c
           path: p5-pinned
           persist-credentials: false
       - uses: actions/setup-go@v5
