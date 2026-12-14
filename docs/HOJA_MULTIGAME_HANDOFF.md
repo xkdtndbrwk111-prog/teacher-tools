@@ -6,6 +6,14 @@
 
 
 
+
+## 2026-12-14 — cross-pin integration PASS / paused local diagnostics candidate
+- Android da132406 [49212200765](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49212200765) SUCCESS, legacy [49212200687](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49212200687) SUCCESS. P5 2e6690ed/game 6e34cc8 exact pins, dormant unsigned original-identity APK.
+- Windows b528119 [49212341405](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49212341405) all three jobs SUCCESS incl real WebView2 P5/game two-seat Bubble admission pause/renew/playing/final ACK. Windows CI-only portability adapter, not actual phone/22-seat/Hockey admission test.
+- Android candidate/class22-paused-diagnostics-20261214 head e701af67e6f151420aaf2c000cf8c8f58c49a363, base da132406. Separate localMainReady from new-match ready; authenticated local read-only diagnostics while P5 alive but admission paused; allowlist status/retention-audit, existing register/pair operations continue gated by ready, no renewal/delete operations added. Count-only UI, JVM policy test and APK CI requested. Does not inspect state offline or rotate IP/cert. Readiness is advisory; local authenticated endpoint must still answer. No guarantee of game-host record consistency.
+- Safe rebind remains unimplemented: openMain writes revision lease even on load; never use it to inspect the original stopped state. Future design needs read-only validated state inventory, exact preservation of board identity/tokens, server/control secrets and all state/receipt/result paths, settled/quiescent lifecycle evidence, staged atomic configuration switch/rollback, explicit teacher pin verification, no reset/deletion. Unsettled state blocks rotation; do not bypass revocation guard. Same IP renewal and changed IP migration must be tested separately.
+- Codex field kit untouched; no new field evidence in this turn. Supabase development deferred. Production untouched.
+
 ## 2026-12-14 — P5/Native admission status CI PASS / cross-pin E2E submitted
 - P5 2e6690ed [49211863242](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49211863242) SUCCESS: race/vet and real two-seat Bubble admission/expiry/recovery E2E. Native 8b00b040 [49212007692](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49212007692) SUCCESS: units/race/vet and actual signed75 to test-key unsigned76 isolated transaction/rollback; NOT paired real-P5 E2E.
 - Android independent candidate/class22-integrated-admission-20261214 head da13240643a88b63ec0269c5d2db6c098eccaab0 (TLS PASS base 0802f798) repins P5 2e6690ed + game 6e34cc8. [Dormant unsigned APK 49212200765](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49212200765) pending; legacy 49212200687 pending. No installation/activation.
