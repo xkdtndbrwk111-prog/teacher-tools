@@ -1,0 +1,95 @@
+ // External offline installer, using the immutable publisher-signed 75 foundation.
+ static byte[] M76Blob(string feed,string sha,int length){
+  Require(Regex.IsMatch(sha??"",@"\A[a-f0-9]{64}\z")&&length>0&&length<=16*1024*1024,"Invalid blob");
+  Plain(feed);string dir=Path.Combine(feed,"blobs");Plain(dir);
+  byte[] b=MigRead(Path.Combine(dir,sha+".bin"),length);
+  Require(b.Length==length&&HashBytes(b)==sha,"Blob integrity");return b;
+ }
+ static void M76VerifyBlobs(string feed,byte[] envelope){
+  var j=new JavaScriptSerializer{MaxJsonLength=524288,RecursionLimit=16};
+  var e=j.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(envelope));
+  var p=j.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(Convert.FromBase64String(Text(e,"payload"))));
+  int count=0;foreach(Dictionary<string,object> f in (IEnumerable)p["files"]){M76Blob(feed,Text(f,"sha256"),Convert.ToInt32(f["bytes"]));count++;}
+  Require(count==34,"Expected 34 files");
+ }
+ static void M76MakeBase(string stage,string foundation){
+  var doc=MigDocument(Path.Combine(foundation,"migration-signed.json"),PublisherKey);
+  var manifest=MigVerifyTarget(foundation,doc);
+  foreach(Entry e in manifest.Files){
+   string dest=LocalPath(stage,e.Path);Directory.CreateDirectory(Path.GetDirectoryName(dest));
+   File.Copy(LocalPath(Path.Combine(foundation,"payload"),e.Path),dest);
+  }
+  File.Copy(Path.Combine(foundation,"manifest.json"),Path.Combine(stage,"manifest.json"));
+  File.Copy(Path.Combine(foundation,"Setup.exe"),Path.Combine(stage,"Setup.exe"));
+  File.Copy(Path.Combine(foundation,"Setup.exe"),Path.Combine(stage,V2BootstrapName));
+  File.Copy(Path.Combine(foundation,"migration-signed.json"),Path.Combine(stage,MigOrigin));
+  Require(V2VerifyCurrent(stage,PublisherKey)=="1.66.75","Signed foundation");
+ }
+ static string M76Current(string root,NativeUpdateKernel k,string targetKey){
+  V2TrustRoot(root,PublisherKey);
+  if(ReadVersion(root)=="1.66.75")return V2VerifyCurrent(root,PublisherKey);
+  Require(ReadVersion(root)=="1.66.76"&&k.HasInstalledSnapshot&&!k.HasPending,"Only native-v2 75 or 76 supported");
+  return k.VerifyInstalledSnapshot(targetKey);
+ }
+ static void M76Install(string root,string bundle,string targetKey,bool ci){
+  string parent=Path.GetDirectoryName(root);
+  Plain(bundle);string foundation=Path.Combine(bundle,"foundation75"),feed=Path.Combine(bundle,"snapshot76");Plain(foundation);Plain(feed);
+  byte[] envelope=MigRead(Path.Combine(feed,"latest.json"),524288);
+  Dir(parent);PortFree();
+  Require(!File.Exists(Path.Combine(parent,MigPending))&&!Directory.Exists(Path.Combine(parent,MigPending)),"Complete previous migration first");
+  Require(Directory.Exists(root)||!Directory.Exists(Path.Combine(parent,"previous-beta-backup")),"Existing backup requires review");
+  using(var guard=new FileStream(Path.Combine(parent,"pilot.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+   PortFree();bool fresh=!Directory.Exists(root);
+   if(fresh){
+    Require(!File.Exists(root),"Invalid installation path");
+    string stage=Path.Combine(parent,"manual76-stage-"+Guid.NewGuid().ToString("N"));Dir(stage);
+    try{
+     M76MakeBase(stage,foundation);
+     var sk=V2Kernel(stage,Load(Path.Combine(stage,"manifest.json")));
+     Require(sk.TargetVersion(envelope,targetKey,"1.66.75")=="1.66.76","Expected signed 76 target");
+     M76VerifyBlobs(feed,envelope);Directory.Move(stage,root);
+    }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
+   }
+   var m=Load(Path.Combine(root,"manifest.json"));var k=V2Kernel(root,m);V2TrustRoot(root,PublisherKey);
+   Require(!ResetPendingExists(root)&&!File.Exists(Path.Combine(root,ResetRequest)),"Complete pending classroom reset first");
+   if(k.Recover())UpdateStatus(root,"rolled-back-before-launch");else k.ClearCompleted();
+   string current=M76Current(root,k,targetKey);
+   if(current=="1.66.76"){
+    Require(k.VerifySnapshotEnvelope(envelope,targetKey)=="1.66.76","Installed 76 must match package");
+    M76VerifyBlobs(feed,envelope);
+    if(!ci){V2RefreshShortcuts(root);Run(root,false,"wallpaper");}
+    return;
+   }
+   Require(current=="1.66.75"&&k.TargetVersion(envelope,targetKey,current)=="1.66.76","Unsupported installed version");
+   M76VerifyBlobs(feed,envelope);
+   if(!SelectDisplay(root,ci,false))throw new IOException("Display selection cancelled; no update applied");
+   string token=k.Prepare(envelope,targetKey,current,(sha,length)=>M76Blob(feed,sha,length));
+   bool accepted=false;
+   try{
+    k.Apply(token);Require(k.VerifyPendingSnapshot(targetKey)=="1.66.76","Pending target");
+    Run(root,ci,ci?"window":"wallpaper",()=>{
+     k.Confirm(token,"1.66.76");accepted=true;UpdateStatus(root,"updated-1.66.76");
+    });
+    Require(accepted&&M76Current(root,k,targetKey)=="1.66.76","New board readiness");
+   }catch{
+    if(!accepted){Require(k.Recover()||!k.HasPending,"Rollback failed");Require(M76Current(root,k,targetKey)=="1.66.75","Original 75 restored");}
+    throw;
+   }
+   if(!ci){
+    V2RefreshShortcuts(root);
+    if(fresh){var choice=MessageBox.Show("Windows 로그인 시 호자보드를 자동으로 실행할까요?","호자보드",MessageBoxButtons.YesNo,MessageBoxIcon.Question);SetShortcut(root,true,choice==DialogResult.Yes,false);}
+   }
+  }
+ }
+ [STAThread] static int Main(string[] args){
+  try{
+#if HOJA_MANUAL76_TEST
+   if(args.Length==1&&args[0]=="--ci-manual76")return CiManual76();
+#endif
+   if(args.Length!=0)return 2;
+   string root=V2Root(),bundle=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
+   Require(!bundle.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)&&!SamePath(bundle,root),"Extract installer outside installed directory");
+   if(MessageBox.Show("호자보드 1.66.76을 설치합니다.\n기존 75 교실 자료는 보존합니다. 설치 전 호자보드를 완전히 종료하세요.","호자보드 설치",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 0;
+   M76Install(root,bundle,PublisherKey,false);return 0;
+  }catch(Exception e){MessageBox.Show("설치하지 못했습니다. 기존 설치를 확인하세요.\n"+e.Message,"호자보드 설치",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+ }

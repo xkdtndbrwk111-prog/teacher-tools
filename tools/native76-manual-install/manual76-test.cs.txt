@@ -1,0 +1,48 @@
+#if HOJA_MANUAL76_TEST
+ static byte[] M76Sign(byte[] raw,RSACryptoServiceProvider key){return JsonBytes(new Dictionary<string,object>{{"payload",Convert.ToBase64String(raw)},{"signature",Convert.ToBase64String(key.SignData(raw,"SHA256"))}});}
+ static int CiManual76(){
+  try{
+   Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","CI only");
+   string temp=Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+   string bundle=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
+   Require(bundle.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(bundle)=="manual76-bundle","Disposable bundle");
+   string feed=Path.Combine(bundle,"snapshot76"),signed=Path.Combine(feed,"latest.json");
+   byte[] raw=MigRead(Path.Combine(feed,"snapshot-TEST-KEY-ONLY.json"),262144);
+   string work=Path.Combine(temp,"manual76-fixtures-"+Guid.NewGuid().ToString("N"));Dir(work);
+   using(var rsa=new RSACryptoServiceProvider(2048)){
+    rsa.PersistKeyInCsp=false;string key=rsa.ToXmlString(false);
+    byte[] good=M76Sign(raw,rsa);
+    string clean=Path.Combine(work,"clean",InstallName);
+    File.WriteAllText(signed,"{}");bool denied=false;
+    try{M76Install(clean,bundle,key,true);}catch(Exception){denied=true;}
+    Require(denied&&!Directory.Exists(clean),"Unsigned new install must fail before installing");
+    File.WriteAllBytes(signed,good);
+    string existing=Path.Combine(work,"existing",InstallName);Dir(Path.GetDirectoryName(existing));Dir(existing);
+    M76MakeBase(existing,Path.Combine(bundle,"foundation75"));
+    string memo=Path.Combine(existing,"update-profile-probe"),sentinel=LocalPath(existing,"local/TeacherToolsLocal/manual76.keep");
+    File.WriteAllText(sentinel,"synthetic class");File.WriteAllText(memo,"seed");Run(existing,true,"window");File.WriteAllText(memo,"verify");
+    string boot=Hash(Path.Combine(existing,V2BootstrapName)),setup=Hash(Path.Combine(existing,"Setup.exe"));
+    var bad=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(raw));
+    byte[] broken=Encoding.UTF8.GetBytes("<!doctype html><title>broken manual fixture</title>");string h=HashBytes(broken);
+    string badBlob=Path.Combine(feed,"blobs",h+".bin");File.WriteAllBytes(badBlob,broken);
+    foreach(Dictionary<string,object> f in (IEnumerable)bad["files"])if(Text(f,"path")=="local/TeacherToolsLocal/dashboard.html"){f["sha256"]=h;f["bytes"]=broken.Length;}
+    File.WriteAllBytes(signed,M76Sign(JsonBytes(bad),rsa));
+    denied=false;try{M76Install(existing,bundle,key,true);}catch(IOException){denied=true;}
+    Require(denied&&ReadVersion(existing)=="1.66.75"&&Hash(Path.Combine(existing,"Setup.exe"))==setup&&Hash(Path.Combine(existing,V2BootstrapName))==boot&&File.ReadAllText(sentinel)=="synthetic class","Failed manual upgrade rollback");
+    Run(existing,true,"window");File.Delete(badBlob);
+    Console.WriteLine("PASS manual failed WebView rollback and existing memo reopened");
+    File.WriteAllBytes(signed,good);
+    M76Install(existing,bundle,key,true);M76Install(existing,bundle,key,true);
+    Require(ReadVersion(existing)=="1.66.76"&&Hash(Path.Combine(existing,V2BootstrapName))==boot&&Hash(Path.Combine(existing,"Setup.exe"))!=setup&&File.ReadAllText(sentinel)=="synthetic class","Existing 75 upgraded");
+    Run(existing,true,"window");
+    Console.WriteLine("PASS manual 75 to exact 76, repeated installer no-op and existing memo preserved");
+    M76Install(clean,bundle,key,true);
+    var k=V2Kernel(clean,Load(Path.Combine(clean,"manifest.json")));
+    Require(M76Current(clean,k,key)=="1.66.76"&&Hash(Path.Combine(clean,V2BootstrapName))==boot&&Hash(Path.Combine(clean,"Setup.exe"))==Hash(Path.Combine(existing,"Setup.exe")),"Fresh install parity");
+    Run(clean,true,"wallpaper");
+    Console.WriteLine("PASS fresh manual 76 and same signed 34-file snapshot as upgrade");
+   }
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("MANUAL76_FIXTURE_FAIL "+e.GetType().Name+" "+e.Message);return 1;}
+ }
+#endif
