@@ -109,6 +109,7 @@ type SafeState struct{
  P5Boot string `json:"p5Boot"`
  Revision uint64 `json:"revision"`
  ControlReady bool `json:"controlReady"`
+ AdmissionOpen *bool `json:"admissionOpen,omitempty"`
  Unresolved bool `json:"unresolved"`
  Recovery string `json:"recovery,omitempty"`
  Room *SafeRoom `json:"room"`
@@ -119,7 +120,7 @@ func validSharedMetrics(game string,v map[string]*int)bool{
  if !isCoop(game)||len(v)!=len(keys){return false};for _,k:=range keys{n:=v[k];if n==nil||*n<0||*n>1000000000{return false}};return true
 }
 func safeState(s State,c Credential)(SafeState,error){
- v:=s.Current;out:=SafeState{Kind:"native-board-state-v1",P5Boot:v.P5Boot,Revision:v.Revision,ControlReady:v.ControlReady&&!s.Unresolved,Unresolved:s.Unresolved}
+ v:=s.Current;out:=SafeState{Kind:"native-board-state-v1",P5Boot:v.P5Boot,Revision:v.Revision,ControlReady:v.ControlReady&&!s.Unresolved,AdmissionOpen:v.AdmissionOpen,Unresolved:s.Unresolved}
  if s.Unresolved&&(s.Receipt=="missing"||s.Receipt=="pending"){out.Recovery=s.Receipt}
  if !hexN(v.P5Boot,48)||v.Revision==0||len(v.Room)==0{return SafeState{},errors.New("invalid state")}
  if bytes.Equal(bytes.TrimSpace(v.Room),[]byte("null")){return out,nil}
@@ -130,9 +131,9 @@ func safeState(s State,c Credential)(SafeState,error){
  if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
  if room.Phase=="results"{if room.ResultID==""{return SafeState{},errors.New("result unavailable")}}else if room.ResultID!=""{return SafeState{},errors.New("unexpected result ID")}
  if room.ResultReviewed&&!room.ReviewAvailable||room.ReviewAvailable&&(room.Phase!="results"||!room.Available||room.Final==nil||room.Seats>22||(room.Game!="air-hockey"&&room.Game!="puzzle-bubble")||!validReviewResultID(room.ResultID)){return SafeState{},errors.New("invalid review readiness")}
- if room.Game=="air-hockey"{if !hockeyRawScoresPresent(v.Room){return SafeState{},errors.New("invalid hockey live fields")};if e:=validateHockeyRoom(&room,out.ControlReady);e!=nil{return SafeState{},e};out.Room=&room;return out,nil}
+ if room.Game=="air-hockey"{if !hockeyRawScoresPresent(v.Room){return SafeState{},errors.New("invalid hockey live fields")};if e:=validateHockeyRoom(&room,out.ControlReady&&(v.AdmissionOpen==nil||*v.AdmissionOpen));e!=nil{return SafeState{},e};out.Room=&room;return out,nil}
  coop:=isCoop(room.Game)
- if room.Phase!="waiting"||!room.Available||!out.ControlReady||coop&&(room.Joined==nil||room.Connected==nil||*room.Joined!=room.Seats||*room.Connected!=room.Seats){room.CanStart=false}
+ if room.Phase!="waiting"||!room.Available||!out.ControlReady||(v.AdmissionOpen!=nil&&!*v.AdmissionOpen)||coop&&(room.Joined==nil||room.Connected==nil||*room.Joined!=room.Seats||*room.Connected!=room.Seats){room.CanStart=false}
  if !room.Available{out.ControlReady=false;room.Joined=nil;room.Connected=nil;room.LiveStudents=nil;room.RemainingMS=nil;room.SharedMetrics=nil}
  if room.LiveStudents!=nil{
   if room.Joined==nil||room.Connected==nil||len(room.LiveStudents)!=*room.Joined||(room.Phase!="waiting"&&room.Phase!="countdown"&&room.Phase!="playing"){return SafeState{},errors.New("invalid live students")}
