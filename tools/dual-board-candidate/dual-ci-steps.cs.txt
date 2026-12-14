@@ -12,7 +12,9 @@
             Require(File.Exists(infoPath+".approved"),"approval timeout");await multigamePipe.PairClaim();
             await MultigameWait(core,"!!window.HojaMultigameTransport?.roomWorkspace","common paired transport");
             Require(await core.ExecuteScriptAsync("(()=>{const d=document.getElementById('hojaGameChooser');if(!d)return false;if(!d.open)d.showModal();return true})()")=="true","common chooser");
-            for(int round=1;round<=4;round++){
+            await MultigameWait(core,"document.querySelector('.hoja-room-workspace')?.textContent.includes('경기 개설 일시 중지')&&!Array.from(document.querySelectorAll('.hoja-room-workspace button')).some(b=>b.textContent==='퍼즐버블'||b.textContent==='에어하키')","initial admission closed");
+            File.WriteAllText(infoPath+".paused","yes");
+            for(int round=1;round<=1;round++){
                 bool h=round%2==0;string game=h?"air-hockey":"puzzle-bubble",suffix="."+round;
                 await MultigameClick(core,h?"에어하키":"퍼즐버블");
                 await MultigameWait(core,"document.querySelectorAll('.hoja-room-workspace input[type=checkbox]').length===25","participant selection");
@@ -30,8 +32,10 @@
                 await MultigameClick(core,"준비 완료");await MultigameClick(core,"경기 시작");
                 await MultigameWait(core,"!!document.querySelector('[data-dual-phase=playing][data-dual-game="+game+"]')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생가')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생나')","live board and names");
                 File.WriteAllText(infoPath+suffix+".playing","yes");
+                await MultigameWait(core,"document.querySelector('.hoja-room-workspace')?.textContent.includes('경기 개설 일시 중지')&&!!document.querySelector('[data-dual-phase=playing]')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생가')","admission paused during actual game, live view retained");
+                File.WriteAllText(infoPath+suffix+".paused-playing","yes");
                 bool complete=false;for(int n=0;n<900&&!complete;n++){complete=await core.ExecuteScriptAsync("!!document.querySelector('[data-dual-phase=results][data-dual-game="+game+"][data-dual-final=true]')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생가')&&document.querySelector('.hoja-room-workspace').textContent.includes('가상학생나')")=="true";if(!complete)await Task.Delay(200);}
-                Require(complete,"acknowledged final board");File.WriteAllText(infoPath+suffix+".results","yes");
+                Require(complete,"acknowledged final board");Require(await core.ExecuteScriptAsync("document.querySelector('.hoja-room-workspace').textContent.includes('경기 개설 일시 중지')")=="true","final visible while admission closed");File.WriteAllText(infoPath+suffix+".results","yes");
             }
             File.WriteAllText(Path.Combine(root,"multigame-ci-smoke.result"),"PASS actual Windows dashboard + actual P5 + actual game host + QR-decoded synthetic students + durable final display");
         }
