@@ -1,0 +1,39 @@
+name: Isolated relay policy rehearsal (NOT HOSTED)
+on:
+  push:
+    branches: ['candidate/native76-private-realtime-20261214']
+    paths:
+      - 'tools/hoja-private-relay-trial/**'
+      - '.github/workflows/hoja-private-relay-policy.yml'
+permissions:
+  contents: read
+jobs:
+  rls:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+          POSTGRES_DB: relay_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: local_fixture_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test policy against disposable local PostgreSQL only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d relay_fixture -v ON_ERROR_STOP=1 -f fixture.sql -f policy.sql -f assertions.sql
+          if psql -h 127.0.0.1 -U postgres -d relay_fixture -v ON_ERROR_STOP=1 -f policy.sql; then
+            echo 'ERROR: isolation guard allowed reapplication'
+            exit 1
+          fi
+        working-directory: tools/hoja-private-relay-trial
