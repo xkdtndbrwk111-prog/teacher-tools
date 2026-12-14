@@ -32,7 +32,16 @@ type relayStandbyConfig struct {
 	// detection and the start/stop timing can be tested on a device.
 	// Real relay transports register a factory in relayReceiverFactories.
 	Mode string `json:"mode"`
- CredentialsFile string `json:"credentialsFile,omitempty"`
+	// "private-realtime-v2": absolute path of the locally provisioned session
+	// file (0600, never in Git/APK). Re-read on each receiver start.
+	CredentialsFile string `json:"credentialsFile,omitempty"`
+	// Opt-in, 0 = off. Cable attached but the board stopped talking over USB
+	// (ADB server gone, forward removed, P5 USB listener unreachable): if an
+	// authenticated USB board request was seen before and none arrived for
+	// this long while the fence is on USB, start the receiver. Only sound if
+	// the board sends a bounded USB keepalive (e.g. transport/state) more often
+	// than this; otherwise an idle board would open the relay needlessly.
+	USBSilenceMs int `json:"usbSilenceMs,omitempty"`
 }
 
 // A receiver owns one relay connection. Run blocks until ctx ends or the
@@ -42,7 +51,8 @@ type relayReceiver interface {
 }
 
 var relayReceiverFactories = map[string]func(m *Main, c relayStandbyConfig) (relayReceiver, error){
-	"probe": func(*Main, relayStandbyConfig) (relayReceiver, error) { return probeReceiver{}, nil },
+	"probe":            func(*Main, relayStandbyConfig) (relayReceiver, error) { return probeReceiver{}, nil },
+
 }
 
 type probeReceiver struct{}
@@ -59,6 +69,7 @@ type relayStandbyStatus struct {
 	Enabled        bool   `json:"enabled"`
 	Mode           string `json:"mode"`
 	USBLink        string `json:"usbLink"`
+	USBSilent      bool   `json:"usbSilent"`
 	Seq            uint64 `json:"seq"`
 	CloudFence     bool   `json:"cloudFence"`
 	Receiving      bool   `json:"receiving"`
@@ -82,6 +93,8 @@ type relayStandby struct {
 	link      string
 	seq       uint64
 	lostAt    time.Time
+	usbSeen   time.Time // last authenticated board request on the USB listener
+	silence   time.Duration
 	startedAt time.Time
 	cancel    context.CancelFunc
 	done      chan struct{}
@@ -99,11 +112,15 @@ func newRelayStandby(m *Main, dual bool, c *relayStandbyConfig) (*relayStandby, 
 		return nil, nil
 	}
 	f, ok := relayReceiverFactories[c.Mode]
-	if !ok || !dual || (c.Mode=="private-realtime-v2" && c.CredentialsFile=="") || (c.Mode=="probe" && c.CredentialsFile!="") {
+	if !ok || !dual || c.USBSilenceMs < 0 || c.USBSilenceMs > 0 && c.USBSilenceMs < 3000 || c.USBSilenceMs > 600000 {
 		return nil, errors.New("relay standby requires dual transport and a known mode")
+	}
+	if (c.Mode == "private-realtime-v2") != (c.CredentialsFile != "") {
+		return nil, errors.New("session file only and always for private-realtime")
 	}
 	s := &relayStandby{m: m, mode: c.Mode, factory: f, cfg: *c, now: m.now, minGap: time.Second, maxGap: 30 * time.Second,
 		link: usbLinkUnknown, kick: make(chan struct{}, 1), stopAll: make(chan struct{})}
+	s.silence = time.Duration(c.USBSilenceMs) * time.Millisecond
 	s.st = relayStandbyStatus{Enabled: true, Mode: c.Mode, USBLink: usbLinkUnknown, LastStartMs: -1}
 	return s, nil
 }
@@ -152,12 +169,30 @@ func (s *relayStandby) cloudFence() bool {
 	return false
 }
 
+// touchUSB records an authenticated board request that arrived over USB.
+func (s *relayStandby) touchUSB() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	wasSilent := s.silentLocked()
+	s.usbSeen = s.now()
+	s.mu.Unlock()
+	if wasSilent {
+		s.poke()
+	}
+}
+
+func (s *relayStandby) silentLocked() bool {
+	return s.silence > 0 && s.link == usbLinkPresent && !s.usbSeen.IsZero() && s.now().Sub(s.usbSeen) > s.silence
+}
+
 func (s *relayStandby) desired() bool {
 	cloud := s.cloudFence()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.st.CloudFence = cloud
-	return s.link == usbLinkLost || cloud
+	return s.link == usbLinkLost || cloud || s.silentLocked()
 }
 
 func (s *relayStandby) status() relayStandbyStatus {
@@ -165,7 +200,7 @@ func (s *relayStandby) status() relayStandbyStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := s.st
-	v.USBLink, v.Seq, v.CloudFence, v.Receiving = s.link, s.seq, cloud, s.cancel != nil
+	v.USBLink, v.Seq, v.CloudFence, v.Receiving, v.USBSilent = s.link, s.seq, cloud, s.cancel != nil, s.silentLocked()
 	return v
 }
 
@@ -191,8 +226,15 @@ func (s *relayStandby) loop() {
 	defer s.wg.Done()
 	gap := s.minGap
 	var retry <-chan time.Time
+	var check <-chan time.Time // local-only silence check, no network
+	if s.silence > 0 {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		check = t.C
+	}
 	for {
 		select {
+		case <-check:
 		case <-s.stopAll:
 			s.stopReceiver()
 			return
