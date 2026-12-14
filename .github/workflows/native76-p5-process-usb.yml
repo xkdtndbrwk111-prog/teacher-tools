@@ -1,0 +1,28 @@
+name: Native76 pinned P5 process USB integration (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/native76-p5-process-usb-20261214']
+permissions:
+  contents: read
+jobs:
+  process:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 926dad2ae6b0018cc3e8edb2fcf19a86da00599a
+          path: p5-pinned
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go build -trimpath -o "$RUNNER_TEMP/hoja-p5-synthetic" .
+        working-directory: p5-pinned/tools/serverpool-p5
+      - run: HOJA_SYNTHETIC_P5_BIN="$RUNNER_TEMP/hoja-p5-synthetic" go test -race -count=1 -run '^TestPinnedP5ProcessUSB$' -v ./internal/nativeboard
+        working-directory: tools/hockey-board-candidate/native-broker
+      - run: go test -race ./... && go vet ./...
+        working-directory: tools/hockey-board-candidate/native-broker
