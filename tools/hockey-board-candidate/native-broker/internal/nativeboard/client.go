@@ -42,7 +42,9 @@ func validCredential(c Credential,loopback bool)bool{
 }
 type Client struct{credential Credential;http *http.Client;transport *http.Transport}
 func New(c Credential)(*Client,error){return newClient(c,false)}
-func newClient(c Credential,loopback bool)(*Client,error){
+func newClient(c Credential,loopback bool)(*Client,error){return newClientTransport(c,loopback,nil)}
+// dial is supplied only by trusted native code, never by WebView or a remote request.
+func newClientTransport(c Credential,loopback bool,dial func(context.Context,string,string)(net.Conn,error))(*Client,error){
  if !validCredential(c,loopback){return nil,errors.New("invalid native board credential")}
  host,_,_:=net.SplitHostPort(c.Endpoint);pin,_:=hex.DecodeString(c.Pin)
  t:=&http.Transport{Proxy:nil,DisableKeepAlives:false,MaxIdleConnsPerHost:2,IdleConnTimeout:15*time.Second,TLSHandshakeTimeout:3*time.Second,ResponseHeaderTimeout:12*time.Second,
@@ -53,6 +55,7 @@ func newClient(c Credential,loopback bool)(*Client,error){
   digest:=sha256.Sum256(leaf.Raw);if subtle.ConstantTimeCompare(digest[:],pin)!=1{return errors.New("P5 certificate pin mismatch")}
   return nil
  }}}
+ if dial!=nil{t.DialContext=dial;t.MaxConnsPerHost=1;t.DisableKeepAlives=true}
  return &Client{credential:c,transport:t,http:&http.Client{Transport:t,Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("redirect denied")}}},nil
 }
 func(c *Client)Close(){c.transport.CloseIdleConnections()}
