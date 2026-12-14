@@ -1,11 +1,10 @@
 package main
 import("bytes";"crypto/tls";"crypto/x509";"encoding/json";"errors";"fmt";"io";"net";"net/http";"os";"strings";"time")
-type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`;DualTransport bool `json:"dualTransport,omitempty"`}
-type boardService struct {m *Main;cfg boardConfig;ln net.Listener;srv *http.Server;usbLn net.Listener;usbSrv *http.Server;clients chan struct{}}
+type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`;DualTransport bool `json:"dualTransport,omitempty"`;Relay *relayStandbyConfig `json:"relay,omitempty"`}
+type boardService struct {m *Main;cfg boardConfig;ln net.Listener;srv *http.Server;usbLn net.Listener;usbSrv *http.Server;clients chan struct{};standby *relayStandby}
 func openBoard(m *Main,file string)(*boardService,error){
  raw,e:=os.ReadFile(file);if e!=nil||len(raw)>16384{return nil,errors.New("board config unavailable")}
- var c boardConfig;d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields();if d.Decode(&c)!=nil||d.Decode(new(any))!=io.EOF||!exactPrivate(c.Bind)||c.Cert==""||c.Key==""{return nil,errors.New("invalid board TLS config")}
- if c.DualTransport&&!c.USBLoopback{return nil,errors.New("dual transport requires USB loopback")}
+ c,e:=decodeBoardConfig(raw);if e!=nil{return nil,e}
  m.mu.RLock();hasFence:=len(m.data.BoardTransportFences)>0;m.mu.RUnlock()
  if hasFence&&!c.DualTransport{return nil,errors.New("persisted transport fence requires dual mode")}
  pair,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil||len(pair.Certificate)==0{return nil,errors.New("board certificate unavailable")}
@@ -18,7 +17,17 @@ func openBoard(m *Main,file string)(*boardService,error){
   if _,port,_:=net.SplitHostPort(c.Bind);port!="28864"{s.close();return nil,errors.New("USB board requires fixed logical endpoint")}
   if e=s.openUSBBoard();e!=nil{s.close();return nil,e}
  }
+ if c.Relay!=nil{
+  st,e:=newRelayStandby(m,c.DualTransport,c.Relay);if e!=nil{s.close();return nil,e}
+  s.standby=st;m.usbStandby=st
+ }
  return s,nil
+}
+func decodeBoardConfig(raw []byte)(boardConfig,error){
+ var c boardConfig;d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields();if d.Decode(&c)!=nil||d.Decode(new(any))!=io.EOF||!exactPrivate(c.Bind)||c.Cert==""||c.Key==""{return boardConfig{},errors.New("invalid board TLS config")}
+ if c.DualTransport&&!c.USBLoopback{return boardConfig{},errors.New("dual transport requires USB loopback")}
+ if c.Relay!=nil&&!c.DualTransport{return boardConfig{},errors.New("relay standby requires dual transport")}
+ return c,nil
 }
 const usbBoardBind="127.0.0.1:28866"
 func(s *boardService)openUSBBoard()error{
@@ -32,8 +41,8 @@ func(s *boardService)openUSBBoard()error{
  }),TLSConfig:s.srv.TLSConfig.Clone(),ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:8192}
  return nil
 }
-func(s *boardService)close(){if s.usbSrv!=nil{_ = s.usbSrv.Close()};if s.usbLn!=nil{_ = s.usbLn.Close()};if s.srv!=nil{_ = s.srv.Close()};if s.ln!=nil{_ = s.ln.Close()}}
-func(s *boardService)start(){go func(){if e:=s.srv.ServeTLS(s.ln,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"BOARD_LISTENER_FAILED")}}();fmt.Println("BOARD_READY",s.ln.Addr().String());if s.usbLn!=nil{go func(){if e:=s.usbSrv.ServeTLS(s.usbLn,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"USB_BOARD_LISTENER_FAILED")}}();fmt.Println("USB_BOARD_LOOPBACK_READY")}}
+func(s *boardService)close(){s.standby.close();if s.usbSrv!=nil{_ = s.usbSrv.Close()};if s.usbLn!=nil{_ = s.usbLn.Close()};if s.srv!=nil{_ = s.srv.Close()};if s.ln!=nil{_ = s.ln.Close()}}
+func(s *boardService)start(){go func(){if e:=s.srv.ServeTLS(s.ln,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"BOARD_LISTENER_FAILED")}}();fmt.Println("BOARD_READY",s.ln.Addr().String());if s.usbLn!=nil{go func(){if e:=s.usbSrv.ServeTLS(s.usbLn,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"USB_BOARD_LISTENER_FAILED")}}();fmt.Println("USB_BOARD_LOOPBACK_READY")};if s.standby!=nil{s.standby.start();fmt.Println("USB_RELAY_STANDBY_READY",s.standby.mode)}}
 func boardJSON(w http.ResponseWriter,v any){w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(v)}
 func boardDecode(w http.ResponseWriter,r *http.Request,allowed []string,out any)bool{
  if r.Header.Get("Content-Type")!="application/json"{return false}

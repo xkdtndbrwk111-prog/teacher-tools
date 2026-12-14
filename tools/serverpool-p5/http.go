@@ -49,6 +49,7 @@ func (m *Main) handler() http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
+        if m.usbStandby.serveAdmin(w,r){return}
         if r.Method=="POST"&&(r.URL.Path=="/v1/admission/renew"||r.URL.Path=="/v1/admission/close"){
             var q struct{}
             if !boardDecode(w,r,[]string{},&q){http.Error(w,"invalid request",400);return}

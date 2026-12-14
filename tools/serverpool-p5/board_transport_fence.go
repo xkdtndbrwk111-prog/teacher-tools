@@ -37,6 +37,8 @@ func(m *Main) activateBoardTransport(id,token,boot,path,requestID string,expecte
  d:=cloneState(m.data);d.BoardTransportFences[id]=next
  if !validBoardTransportFences(d){return boardTransportFence{},fail}
  if e:=m.persistAuxLocked(d);e!=nil{return boardTransportFence{},e}
+ // Non-blocking hint; the standby controller re-reads the fence itself.
+ m.usbStandby.poke()
  return next,nil
 }
 // Hold gate across whole mutation, including durable intent and game-host

@@ -123,6 +123,7 @@ type Main struct {
 	admissionRequired bool
 	admissionUntil time.Time
 	localGameRunning *atomic.Bool
+	usbStandby *relayStandby
 	now func() time.Time
 }
 const revisionBlockSize uint64 = 1024
