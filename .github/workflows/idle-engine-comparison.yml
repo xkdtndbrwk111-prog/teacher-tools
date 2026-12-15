@@ -1,0 +1,65 @@
+name: Idle engine candidate comparative resource and actual match regression
+on:
+  push:
+    branches: [candidate/idle-engine-comparison-20261215]
+permissions:
+  contents: read
+jobs:
+  real-process:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [budget-default, budget-optimized, six-matches]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 35294bc9c67f105c9ac86b256eb08e42ce9e49f2
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -tags extrarostertrial -trimpath -o /tmp/hoja-extra-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -tags "hockeyclass extrarostertrial" -trimpath -o /tmp/hoja-extra-p5 .
+        working-directory: tools/serverpool-p5
+      - if: matrix.test != 'six-matches'
+        run: node tools/serverpool-p5/five-host-idle-budget.mjs
+        env:
+          HOJA_P5: /tmp/hoja-extra-p5
+          HOJA_GAME: /tmp/hoja-extra-game
+          HOJA_RESOURCE_REPORT: /tmp/hoja-idle-budget.json
+          HOJA_IDLE_ENGINE_TRIAL: ${{ matrix.test == 'budget-optimized' && '1' || '0' }}
+      - if: matrix.test != 'six-matches'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-idle-${{ matrix.test }}-NOT-ANDROID
+          path: /tmp/hoja-idle-budget.json
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.test == 'six-matches'
+        run: npm install --prefix /tmp/hoja-ws --no-save --ignore-scripts ws@8.18.3
+      - if: matrix.test == 'six-matches'
+        run: node tools/serverpool-p5/five-host-one-device-e2e.mjs
+        env:
+          HOJA_P5: /tmp/hoja-extra-p5
+          HOJA_GAME: /tmp/hoja-extra-game
+          HOJA_TEST_WS: /tmp/hoja-ws/node_modules/ws
+          HOJA_IDLE_ENGINE_TRIAL: '1'
