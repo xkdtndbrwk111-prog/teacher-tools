@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,5 +16,11 @@ jobs:
           node-version: '22'
       - run: node --test tools/multigame76/room-workspace.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/bubble-board-projection.test.cjs tools/hockey-board-candidate/dual-minimal-ui.test.cjs tools/hockey-board-candidate/hockey-board.test.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.51.1
-      - run: npx playwright install chromium
+      - name: Use runner Chrome or install pinned Chromium
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install chromium
+          fi
       - run: node tools/multigame76/scoreboard-v3-browser-test.mjs
