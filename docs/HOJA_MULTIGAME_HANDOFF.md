@@ -30,6 +30,8 @@
 
 - 실제 경기+영속 정산 통합 [ba59d12](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/ba59d126a36467d9b790ccb631494e6fdbaeb2f4), 재경기 [49662795779](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49662795779) 및 독립 저널 [49663082271](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49663082271) SUCCESS 기반. 3호스트/2브라우저, 유료 2회/무료 교사 1회, 매 원장 호출 별도 Node reopen·중복 차감·6개 첫 정산 응답 pending 모사·동일 영수증·3 ACK·각 40코인/거래 6개 검증. [CI 49666065670](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49666065670) 최초 진행 중. [CURRENT 178153f](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/178153f539afa4536d99af046968fd74deeee9b2). 실제 인증/P5/TTCoins, coordinator/브라우저 재시작·멀티 writer·전원 장애·실기 미연결, 기존 운영/APK/P5/USB 및 통과 핀 불변.
 
+- 2026-12-16 PO 서버폰 전용 API 지시: [PhoneClient V0.1 c929c2e](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/c929c2e43161fe3f2a35a942fe7d405c15f24de9) 독립 frontend 후보, 공유 명세 15386e9 / fixtures 12a9a26, 기존 launch-driver/엔진 소스 유지. [CI 49676351672](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49676351672) SUCCESS 18/18 fixture adapter+driver. context/quote/UTC/동일 attempt pending/zero/teacher/receipt·late grant 검증. started ACK와 host-end는 추가 합성 시험값; 실제 UI/engine admission/room/event/등록 미연결. [CURRENT 92b6179](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/92b6179a17f41851fe00576bc0a6c3ad7e4486da) 협의 5항, [상세 b3dddbb](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/b3dddbb4eb4d9798b6d907dedaacf1d9dcaa53bc/game-center-candidate/PHONE_CLIENT_V01.md). 선행 durable engine CI 49666065670 SUCCESS는 별도 구 fixture 근거. 실제 원장/호자보드/USB/Supabase/APK/운영 핀 불변.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
