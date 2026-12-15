@@ -10,6 +10,8 @@
 
 - 게임센터 V0.3 PO UI 수정: [후보 b8b6cf5](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/b8b6cf5287fe3e9479f1c6058dab48918b9d4fd9), [격리 Pages 소스 b1d8071](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/b1d80710e31f6e580faac73a09e53f730eff40c1), [설계 b03b3ee](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/b03b3ee58d3f493c0654e8ca9478b0779dd6488d), [CURRENT bdaf7f5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/bdaf7f548aa90ab2891add209a2258d729c6cd36). 원본 울음 호자/나한상 및 큰 이용 불가 안내, 학생 기술 정보/조작 선택 제거, 자동 감지 및 색상 입력 태그, 6개 카테고리와 빈 탭 숨김, 모드 미구현 숨김/입력 미지원 비활성. 합성 DOM 7/7 및 JS 문법 PASS. 실기기/브라우저/실제 서버·원장 검증 없음. Pages run 49568563074 최초 확인 waiting, 운영판/기존 후보/APK/USB 불변.
 
+- 게임센터 입력 통합 후보 [c3e1506](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/c3e150691c5bed54dbc36698b882dbfa9f97d94c): 기존 Bubble keyboard 후보 65bfa81의 웹 허용 목록 누락 수정, Hockey mouse hover/no click 및 release 수명주기 추가. 기존 touch capture 유지. 실제 Go host/Chromium 키보드 입력 고유 ACK, 마우스 좌표/반대 좌석 판정 이동 및 release, 기존 touch 회귀 CI [49570280464](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49570280464) 시작, 결과 미확정. [CURRENT 9b1bbc2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9b1bbc2503744d19fffd1177cf8327d55d8e937c). 5개 변경 파일 재조회, 운영판/기존 APK/USB/P5/실기 핀/게임센터 V0.3 변경 없음. 실제 기기 검증 및 지원 태그 승격 별도.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
