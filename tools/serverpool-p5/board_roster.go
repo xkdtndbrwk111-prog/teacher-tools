@@ -17,7 +17,7 @@ import (
 // board binding, never a student field. Names are scoped to the private room.
 type boardRosterSeat struct {Number int `json:"number"`;Name string `json:"name"`}
 type boardRosterSnapshot struct {ClassID string `json:"classId"`;Students []boardRosterSeat `json:"students"`}
-func rosterGame(game string)bool{return game==boundGame||game==hockeyGameID}
+func rosterGame(game string)bool{return game==boundGame||game==hockeyGameID||extraRosterTrial&&(game==stairsGame||isCoopGame(game))}
 func freezeBoardRoster(q *boardRosterSnapshot,seats int)(*boardRosterSnapshot,error){
  if q==nil||!validID(q.ClassID)||seats<2||seats>150||len(q.Students)!=seats{return nil,errors.New("invalid roster capacity")}
  v:=&boardRosterSnapshot{ClassID:q.ClassID,Students:append([]boardRosterSeat(nil),q.Students...)}
@@ -50,4 +50,25 @@ func decodeBoardOpen(w http.ResponseWriter,r *http.Request,q *boardOpen)bool{
  if d.Decode(q)!=nil||d.Decode(new(any))!=io.EOF{return false}
  if _,ok:=fields["roster"];ok{return q.Roster!=nil&&q.Roster.Students!=nil}
  return true
+}
+
+// Return the authenticated frozen seat numbers, never inferred from capacity.
+// Empty means the legacy unlinked room, which keeps its 1..capacity range.
+func extraRosterNumbers(r Room) []int {
+ if r.BoardRoom==nil||r.BoardRoom.Roster==nil{return nil}
+ out:=make([]int,0,len(r.BoardRoom.Roster.Students))
+ for _,p:=range r.BoardRoom.Roster.Students{out=append(out,p.Number)}
+ return out
+}
+func validExtraSeatSet(seats int,numbers []int)bool{
+ if len(numbers)==0{return true}
+ if len(numbers)!=seats{return false}
+ seen:=map[int]bool{}
+ for _,n:=range numbers{if n<1||n>150||seen[n]{return false};seen[n]=true}
+ return true
+}
+func extraSeatAllowed(number,seats int,numbers []int)bool{
+ if len(numbers)==0{return number>=1&&number<=seats}
+ for _,n:=range numbers{if n==number{return true}}
+ return false
 }

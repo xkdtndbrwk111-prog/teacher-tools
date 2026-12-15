@@ -35,7 +35,7 @@ func coopMetricKeys(game string)[]string{
  }
 }
 // Shared outcome validation for explicit signed candidate hosts.
-func parseCoopOutcome(raw json.RawMessage,game string,seats int)(coopOutcome,bool){
+func parseCoopOutcome(raw json.RawMessage,game string,seats int,numbers ...int)(coopOutcome,bool){
  var out coopOutcome
  var v struct{
   Schema int `json:"schema"`
@@ -46,14 +46,14 @@ func parseCoopOutcome(raw json.RawMessage,game string,seats int)(coopOutcome,boo
   Rows []map[string]json.RawMessage `json:"rows"`
   Metrics map[string]*int `json:"metrics"`
  }
- if !coopGameSeats(game,seats)||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&v)!=nil||v.Schema!=2||v.GameID!=game||v.Round!=1||v.Mode!="coop"||v.Reason!="cooperative-complete"||len(v.Rows)!=seats{return out,false}
+ if !validExtraSeatSet(seats,numbers)||!coopGameSeats(game,seats)||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&v)!=nil||v.Schema!=2||v.GameID!=game||v.Round!=1||v.Mode!="coop"||v.Reason!="cooperative-complete"||len(v.Rows)!=seats{return out,false}
  var envelope map[string]json.RawMessage
  if json.Unmarshal(raw,&envelope)!=nil||len(envelope)!=7{return out,false}
  ids:=map[string]bool{};nums:=map[int]bool{}
  for _,r:=range v.Rows{
   if len(r)!=3{return out,false}
   var p coopParticipant
-  if json.Unmarshal(r["id"],&p.ID)!=nil||json.Unmarshal(r["classId"],&p.ClassID)!=nil||json.Unmarshal(r["number"],&p.Number)!=nil||p.ID==""||p.ClassID!="A"||p.Number<1||p.Number>seats||ids[p.ID]||nums[p.Number]{return out,false}
+  if json.Unmarshal(r["id"],&p.ID)!=nil||json.Unmarshal(r["classId"],&p.ClassID)!=nil||json.Unmarshal(r["number"],&p.Number)!=nil||p.ID==""||p.ClassID!="A"||!extraSeatAllowed(p.Number,seats,numbers)||ids[p.ID]||nums[p.Number]{return out,false}
   ids[p.ID]=true;nums[p.Number]=true;out.Rows=append(out.Rows,p)
  }
  keys:=coopMetricKeys(game)
@@ -83,12 +83,13 @@ func validCoopDisplay(g gameDisplay,r Room)bool{
  c:=g.Classes[0];if c.Slot!=1||c.Capacity!=r.Seats||c.Joined<0||c.Joined>r.Seats||c.Connected<0||c.Connected>c.Joined||len(c.Students)!=c.Joined||c.Score!=0||c.Alive!=0||c.Support!=0||c.Out!=0{return false}
  status:="waiting"
  if g.Phase=="waiting"{if g.Metrics!=nil||g.RemainingMS!=nil{return false}}else{if c.Joined!=r.Seats||g.RemainingMS==nil{return false};if _,ok:=coopMetrics(r.Game,g.Metrics);!ok{return false};status="cooperating";if g.Phase=="finished"{status="finished"}}
+ numbers:=extraRosterNumbers(r);if !validExtraSeatSet(r.Seats,numbers){return false}
  last,connected:=0,0
- for _,p:=range c.Students{if p.Number<=last||p.Number>r.Seats||p.Status!=status||p.Score!=0{return false};last=p.Number;if p.Connected{connected++}}
+ for _,p:=range c.Students{if p.Number<=last||!extraSeatAllowed(p.Number,r.Seats,numbers)||p.Status!=status||p.Score!=0{return false};last=p.Number;if p.Connected{connected++}}
  return connected==c.Connected
 }
-func coopFinal(record []byte,game string,seats int)*boardFinal{
- var rec struct{Result json.RawMessage};if json.Unmarshal(record,&rec)!=nil{return nil};v,ok:=parseCoopOutcome(rec.Result,game,seats);if !ok{return nil}
+func coopFinal(record []byte,game string,seats int,numbers ...int)*boardFinal{
+ var rec struct{Result json.RawMessage};if json.Unmarshal(record,&rec)!=nil{return nil};v,ok:=parseCoopOutcome(rec.Result,game,seats,numbers...);if !ok{return nil}
  f:=&boardFinal{Reason:v.Reason,SharedMetrics:v.Metrics,Students:[]boardFinalStudent{}}
  for _,p:=range v.Rows{f.Students=append(f.Students,boardFinalStudent{Number:p.Number,Status:"finished"})}
  return f
