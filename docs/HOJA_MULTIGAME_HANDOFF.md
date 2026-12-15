@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 선택 메모리 USB 진단 강화 (GPT, 별도 후보)
+- [소스 0f1d50a](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0f1d50a07d1c6755eef6a772caa84655a8d80457) / candidate/usb-memory-hardening-20261215, parent a0e19c8. 30회 조회 후 마지막 2초는 확인 없이 종료하던 문제를 0~60초 31회 실제 조회로 수정. 숨김 입력을 보장하지 못하는 getpass fallback은 코드 입력 전에 중단. 인증 거부·잘못된 코드/학급/보드·승인 취소·claim 응답 유실·boot 변경·활성 fence·조회 거부/단절에 대한 순수 상태 회귀 시험 추가. 승인·격리 합성 학급·서버 binding 정리 계획 필수.
+- [CI 49437471651](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49437471651) 실행 중 확인. Linux 실제 고정 P5 handler 및 Windows/Linux 합성 TLS 재검증과 순수 상태 시험 예정. 신규 60초 실기기/원래 ACL 문제/실제 Android UI 미검증. 기존 V1/동결 APK·보드/P5/game 및 Codex/Claude 브랜치 변경 없음. 기존 시험 순서 유지.
+
 ## 2026-12-15 — USB pairing UI build and archive integrity verified
 - Android 9bfd02d general/specialized CI 2/2 SUCCESS, AdminResultGate 7 cases PASS. Actual candidate ZIP downloaded and hash/CRC/internal hashes checked; both native binaries identical to frozen report. [Evidence and installation caveat](HOJA_USB_PAIR_UI_BUILD_20261215.md).
 - Same isolated package kr.hoja.classroom.privrelay2, different debug signer (ca3de0b1… vs 41edfe87…). No ordinary update over existing test app. No uninstall, installation, settings or production changes. Original APK first; new candidate independent review and separate approval only. Actual USB and Android UI still unverified.
