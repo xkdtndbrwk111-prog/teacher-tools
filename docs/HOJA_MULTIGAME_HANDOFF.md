@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 추가 3게임 공통 명부 연결 준비 (GPT)
+- 감사: frozen P5 fcd8034의 rosterGame은 Bubble/Hockey만 허용. stairs/coop live/outcome/final 번호 1..정원 강제; V3 board native adapter도 동일 제한. Go game host의 extra-result는 1..150을 허용하지만 실제 linked capability/입장/영속 결과 조합은 미검증. 기존 추가 게임 개설을 임의 해제하지 않음.
+- [P5 후보 d84635c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/d84635ca55ad3daea7fb98671a16e8b9aefecbda), 별도 candidate/p5-extra-roster-20261215: 동결 명부 번호 집합 사용, unlinked 기존 범위 유지, 기본 admission 차단/격리 extrarostertrial만 허용. [CI 49441434030](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49441434030) hockeyclass 및 hockeyclass+extrarostertrial 각 go test/vet 성공. 합성 결번 3/25·동명이인·타 번호·동점·협동 no rank/score·live 검증.
+- [V3 board read-only 후보 17459ad](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/17459adb5562ecededc3376d1518350d0d283b3c), candidate/board-extra-roster-20261215: 명시 opt-in에서만 추가 3게임 인증 명부 이름/번호·실시간/확정 결과 읽기, 기존 supports/open 수정 없음. [CI 49441533033](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49441533033) 진행 중. 다음은 담당 호스트별 capability와 실제 game result, native broker 및 명부 선택/개설 통합. 실기기/서버 조합/배포 미실시; 동결 키트 그대로.
+
 ## 2026-12-15 — V3 2게임 브라우저 통과 및 3게임 렌더링 확장 (GPT)
 - 49438592677 실패: 800×480 Hockey results 내부 2인 열이 15px로 축소. [수정 c6497cf](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c6497cf353780d72258bf76a6786cf8b997729af) match 1fr column/justify stretch/pair width 100%, overflow 숨김 없음. [CI 49440661719](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49440661719) 37/37 Node, 24/24 합성 브라우저 화면 PASS.
 - [확장 후보 3c329a3](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/3c329a37b25c28343102ed71e963b2697757792a) 동일 격리 브랜치에 stairs 층수·서버 확정 순위, fish-bread 공동 매출/완료 주문/놓친 손님/콤보, dance 공동 점수/콤보/놓친 박자 추가. 협동 게임 개인 점수·승패 생성 금지. 기존 native adapter supports와 서버/P5/APK/동결 보드 불변. 세 게임의 dual trial 개설은 여전히 차단, 표시 코드와 합성 fixture만 확장. [CI 49440810746](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49440810746) Node 37/37 PASS, 5게임×3해상도×4상태=60/60 합성 브라우저 PASS. 실제 WebView2·실경기·QR·운영 배포 미검증.
