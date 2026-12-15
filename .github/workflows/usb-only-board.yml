@@ -128,6 +128,14 @@ jobs:
           $trial=$line[0].Substring(12)
           if(!(Test-Path -LiteralPath "$trial/usb-only-trial.flag") -or !(Test-Path -LiteralPath "$trial/usb-only-native-profile") -or (Test-Path -LiteralPath "$trial/dual-transport-trial.flag") -or (Test-Path -LiteralPath "$trial/hockey-candidate.flag") -or (Test-Path -LiteralPath "$trial/native-launch.ready")){throw 'usb-only prepare invariant'}
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'prepare started listener'}
+          if((Split-Path -Leaf $trial) -cnotmatch '^hoja-webview-lab-[a-f0-9]{32}$'){throw 'prepare root name rejected by native server/launcher'}
+          Write-Host '--- prepared root accepted by owned native server (start, ready, stop) ---'
+          $oldLocal=$env:LOCALAPPDATA;$env:LOCALAPPDATA="$trial\local";$env:HOJA_LAB_ROOT=$trial
+          $srv=Start-Process -FilePath "$trial/bin/HOJA-Native-Server.exe" -ArgumentList '--lab-coin-server' -WorkingDirectory $trial -PassThru -NoNewWindow
+          $sw=[Diagnostics.Stopwatch]::StartNew();while(!(Test-Path -LiteralPath "$trial/native-read-server.ready")){if($srv.HasExited){throw 'native server refused prepared root'};if($sw.Elapsed.TotalSeconds -gt 30){throw 'native server readiness timeout'};Start-Sleep -Milliseconds 200}
+          [IO.File]::WriteAllText("$trial/native-read-server.stop",'stop');if(!$srv.WaitForExit(20000)){$srv.Kill();throw 'native server stop timeout'}
+          $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$null
+          Remove-Item -LiteralPath "$trial/native-read-server.ready","$trial/native-read-server.stop" -Force
           Write-Host '--- refusals: unprovisioned Run, invalid Pair inputs, no ADB server ---'
           & powershell.exe -NoProfile -File "$k/Run-USBOnly-Isolated.ps1" -Stage Run -TrialRoot $trial -CiRefusal 2>&1|Out-String|Write-Host
           if($LASTEXITCODE -eq 0){throw 'unprovisioned run accepted'}

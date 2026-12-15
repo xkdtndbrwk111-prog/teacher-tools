@@ -44,7 +44,7 @@ function CheckPrivate([string]$path){
 $flags=@('field-pilot.flag','field-online.flag','coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag','multigame-candidate.flag','usb-only-trial.flag')
 if($Stage -eq 'Prepare'){
  if($TrialRoot){throw 'Prepare creates a fresh root only'}
- $root=Join-Path $temp ('hoja-usbonly-trial-'+[Guid]::NewGuid().ToString('N'))
+ $root=Join-Path $temp ('hoja-webview-lab-'+[Guid]::NewGuid().ToString('N'))
  PrivateDirectory $root;CheckPrivate $root
  Copy-Item -LiteralPath (Join-Path $base 'bin'),(Join-Path $base 'local') -Destination $root -Recurse
  PrivateDirectory (Join-Path $root 'usb-only-native-profile')
@@ -57,7 +57,7 @@ if($Stage -eq 'Prepare'){
 }
 if(!$TrialRoot){throw 'TrialRoot required'}
 $root=[IO.Path]::GetFullPath($TrialRoot).TrimEnd('\')
-if([IO.Path]::GetDirectoryName($root) -ine $temp -or [IO.Path]::GetFileName($root) -cnotmatch '^hoja-usbonly-trial-[a-f0-9]{32}$'){throw 'Not a prepared USB-only trial root'}
+if([IO.Path]::GetDirectoryName($root) -ine $temp -or [IO.Path]::GetFileName($root) -cnotmatch '^hoja-webview-lab-[a-f0-9]{32}$' -or !(Test-Path -LiteralPath (Join-Path $root 'usb-only-trial.flag') -PathType Leaf)){throw 'Not a prepared USB-only trial root'}
 CheckPrivate $root
 if((Get-Content -LiteralPath (Join-Path $root 'usbonly-kit.identity') -Raw) -cne $manifestHash){throw 'Kit identity mismatch'}
 foreach($f in $meta.files){MatchFile (Plain (Join-Path $root $f.path)) $f}
