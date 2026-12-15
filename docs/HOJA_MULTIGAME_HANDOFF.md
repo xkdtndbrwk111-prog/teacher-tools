@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 5게임 실제 브라우저 개설 시험 통과 (GPT)
+- [CI 49443546044](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49443546044) Node 47/47, 공통 화면 직접 조작 6/6(퍼즐/하키/계단/붕어빵2·4/댄스), V3 60/60 PASS. 실제 브라우저+adapter+합성 native 응답. Windows 첫 C# 시험 CS1504(상대 소스 경로), Go 두 구성 PASS. [절대 경로 수정 16a2fe5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/16a2fe569ff4a88793fd1ecd99e86c10344b4486), [CI 49443665050](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49443665050) 진행 중. 실 WebView2/USB/실기기/패키징/운영 배포 미실시.
+- [연속 경기 49442958656](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442958656) 4/4 PASS. 기존 동결 키트 보호.
+
 ## 2026-12-15 — 공통 5게임 개설 연결 후보 (GPT)
 - [native broker CI 49442863500](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442863500) Windows/Linux 일반 및 extrarostertrial 4/4 PASS. 실기기/실제 pipe는 아님.
 - [공통 UI 1360c4c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1360c4cf9002baaba94379029b7dc23f0e07bedd) 별도 candidate/five-game-workspace-20261215. 실제 dual release-pilot adapter/room-workspace/C# native-webview-pipe/Go broker identity 연결. 명부 최대/짝수/협동 정원/고정 시간 정확 검증, 명부 선택 명시·두 번 읽기·이름/번호만 전달. C# NATIVE_EXTRA_ROSTER_TRIAL+dualTrial, Go extrarostertrial+dual mode; 기본 OFF. [CI 49443546044](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49443546044) 진행 중, Node/6개 browser setup/60개 V3/Windows Go 및 C# 실제 allowlist 컴파일 시험. P5 연속 실제 시간 시험 49442958656은 계단·댄스 PASS, 붕어빵 2/4 진행 중. 실제 통합 WebView2/USB·30명 부하·패키징·운영 배포 미실시. 동결 키트 유지.
