@@ -72,7 +72,7 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
     if displayOK&&m.eligibleLocked(r.Server){if rows,remaining,ok:=ownLiveStudents(display,r,status);ok{v.LiveStudents=rows;v.RemainingMS=remaining;if r.Game==hockeyGameID{v.HockeyMatches=display.HockeyMatches};if isCoopGame(r.Game){v.SharedMetrics,_=coopMetrics(r.Game,display.Metrics)}}}
    }
   }
-  if r.BoardRoom.Roster!=nil&&v.Available&&((v.Phase=="results"&&v.Final!=nil)||(fresh&&r.Binding!=nil&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest)){v.Roster=r.BoardRoom.Roster}
+  v.Roster=verifiedBoardRoster(v,r,fresh,status)
   if v.Phase=="results"&&v.Final!=nil{_,h,ok:=resultReviewEvidence(m.data,r);v.ReviewAvailable=ok;if ok{receipt,found:=m.data.BoardResultReviews[r.ID];v.ResultReviewed=found&&receipt.ReviewDigest==h}}
   room=v
  }
@@ -86,4 +86,15 @@ func ownLiveStudents(g gameDisplay,r Room,status boardHostStatus)([]displayStude
  if r.BoardRoom==nil||r.BoardRoom.Scope!="private"||r.BoardRoom.Mode!="individual"||len(r.BoardRoom.Classes)!=1||len(g.Classes)!=1||!validGameDisplay(g,r)||g.Phase!=status.Phase||(g.Phase!="waiting"&&g.Phase!="playing"){return nil,nil,false}
  cl:=g.Classes[0];if cl.Capacity!=r.Seats||cl.Joined!=status.Joined||cl.Connected!=status.Connected{return nil,nil,false}
  return append([]displayStudent{},cl.Students...),g.RemainingMS,true
+}
+
+ // A completed host may be observed before durable result ACK. That interval
+ // is deliberately result-pending, not an authenticated live/final projection.
+ // Do not attach roster to a pending or unavailable projection.
+func verifiedBoardRoster(v *boardCurrentRoom,r Room,fresh bool,status boardHostStatus)*boardRosterSnapshot{
+ if v==nil||!v.Available||r.BoardRoom==nil||r.BoardRoom.Roster==nil{return nil}
+ if v.Phase=="results"{if v.Final!=nil{return r.BoardRoom.Roster};return nil}
+ switch v.Phase{case "waiting","countdown","playing":default:return nil}
+ if fresh&&r.Binding!=nil&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest{return r.BoardRoom.Roster}
+ return nil
 }
