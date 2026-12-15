@@ -37,9 +37,9 @@ if len(sys.argv)==5:
         shutil.copyfile(root/name,out/name)
     manifest["dualTrial"]=True
     manifest["extraRosterTrial"]=True
-    manifest["p5Candidate"]="d84635ca55ad3daea7fb98671a16e8b9aefecbda"
+    manifest["p5Candidate"]="43593129ce7440b2f067f00da83fd1c4e235938e"
     manifest["gameCandidate"]="35294bc9c67f105c9ac86b256eb08e42ce9e49f2"
-    manifest["androidCandidate"]="509e522e4ea7ea06f2801ef4725389e43cdaa46c"
+    manifest["androidCandidate"]="f0699e0a253ac401fecfbfb4ab9fdc4e24d68ed0"
     manifest["androidPackage"]="kr.hoja.classroom.fivegame"
     manifest["trialSeatsPerGame"]=2
     manifest["provisionSchema"]="HOJA-PROVISION-2"
