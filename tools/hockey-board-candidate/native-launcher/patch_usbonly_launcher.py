@@ -58,5 +58,11 @@ s = edit(read(out / "native-launch.hockey.cs"), [
     ('''        if(!dualTrial&&File.Exists(Path.Combine(root,"hockey-candidate.flag"))){''',
      '''        if(!dualTrial&&!trialConflict&&File.Exists(Path.Combine(root,"hockey-candidate.flag"))){'''),
 ], "launcher")
+# Separate host-only flag: legacy and dual bootstrap behaviour is unchanged.
+s = edit(s, [
+    ('''                if(dualTrial)await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top&&location.origin==='http://127.0.0.1:17439'&&location.pathname==='/')Object.defineProperty(window,'__hojaDualTransportTrial',{value:true,writable:false,configurable:false});");''',
+     '''                if(usbOnlyTrial)await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top&&location.origin==='http://127.0.0.1:17439'&&location.pathname==='/')Object.defineProperty(window,'__hojaUSBOnlyTrial',{value:true,writable:false,configurable:false});");
+                if(dualTrial)await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top&&location.origin==='http://127.0.0.1:17439'&&location.pathname==='/')Object.defineProperty(window,'__hojaDualTransportTrial',{value:true,writable:false,configurable:false});");'''),
+], "usb-only bootstrap flag")
 (out / "native-launch.usbonly.cs").write_text(s, encoding="utf-8")
 print("USB_ONLY_LAUNCHER_SOURCES_READY explicit flag, separate profile, no cloud host operations")
