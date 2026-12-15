@@ -1,0 +1,24 @@
+name: Game Center board policy candidate
+on:
+  push:
+    branches: ['candidate/game-center-board-policy-20261216']
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          test "$(git hash-object runtime-src/system/dashboard.html)" = 3c9d702891313920c5fb1fb6e26b97b30a04d2d4
+          node --test tools/game-center-policy-candidate/project.test.cjs tools/minigame-bridge/lesson-end.test.cjs
+      - run: go test -race -v ./...
+        working-directory: tools/game-center-student-auth-candidate
