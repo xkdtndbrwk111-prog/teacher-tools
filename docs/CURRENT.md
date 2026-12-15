@@ -244,5 +244,8 @@
 - 사용자 전달 Claude 결과(원본 실기 로그 독립 미확인): A 가상 school.json 기존 root 신규 생성 후 정상 진입, B 사전 연결된 보드에서 USB 분리/복귀 및 ACTIVE PASS, C Home/설정 이동 후 ACTIVE 유지, D PC <=0.25초/Shadow 약3.5초 DETACHED·모의 OFF, E 모의 시험만 중지 후 P5 및 두 게임, USB 요청 61건 이상 유지, F 사용자 실제 ADB OFF 및 adb 기기 0, 보드/서버/감시/폰 child 모두 종료, 기존 합성 root/DPAPI/설정 및 ADB owner 유지 보고. 최초 경로 약4초, 재연결 1.37초 및 <=0.25초. 실제 새 RSA/22인/실제 Supabase/실제 자동 setting Port 미검증.
 - 판정 조건부 Shadow PASS: 최초 오프라인 보드 startup retry 누락, D 이후 재arm 실패(원인 미확정; frozen PoolUsbShadow의 scope/USB observation/core.arm 예외 공통 메시지), 수동 8초 제한 UI 부담. 28866 Wi-Fi TCP open 보고는 source 확인 결과 같은 숫자의 별도 hockey control endpoint(ip:28866) 존재; P5 USB는 127.0.0.1:28866만 bind 및 remote loopback 확인. LAN open 자체는 P5 USB 노출 증거 아님. 실제 listener owner/주소와 control 인증 검증 필요, 장기적으로 포트 중복 제거 후보 검토(동결 계약 무단 변경 금지). 정상 RSA/보안 설정 유지. 후속 우선순위: cold-start retry 및 진단, rearm 구체 오류/정리, 실제 journal/Port 별도 후보. 자동 설정 기능 제품 승인 HOLD.
 
+### Windows USB-only 최초 오프라인 연결 개선 착수 — 2026-12-16
+- GPT 단독 candidate/usb-only-coldstart-20261216, fae9fbb 기반. 기존 동결 현장 root 및 APK 유지. 최초 broker에서 검증된 ordinary USB unavailable만 대기 상태로 분리, 동일 승인 owner/profile 잠금 유지, identity 재시도만, trust failure terminal hold. 기존 active fence 및 receipt/relay/게임 기능 변경 금지. 별도 CI/실기 후보.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
