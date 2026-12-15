@@ -1,0 +1,6 @@
+# Isolated cross-language integration
+P5 base: 149441c581b637a8ecf092bdcd993b1c953e2a62. Three Java files are exact test-only copies from Android ee76b4927a036de1595983dda493a221a6423bb7. Their Git blob hashes are checked by CI. These copies are not a new source of truth and must not be edited here. EvidenceE2EDriver.java is a test-only driver.
+
+A Go test starts the actual P5 admin handler at fixed loopback 127.0.0.1:28780 and actual fenced board handler on a test TLS listener, then runs a separate Java process using the actual local HTTP client and evidence receiver. Credentials, device/USB signals and clock are synthetic; request latency is measured. It tests pre-auth denial, invalid board token, LAN denial, correct USB fence, duplicate proof, expiry and OFF request, cloud fence denial, new USB epoch rejection and cleanup. Cloud fence is changed in-process; no external Supabase connection. It does not exercise the physical USB listener/ADB forward, Android service/permission, actual device identity or game play. No production APK or credentials.
+
+Run only in an isolated CI runner with port 28780 free: HOJA_USB_JAVA_E2E=1 go test -race -v -run '^TestUSBJavaEvidenceE2E$' -count=1 .
