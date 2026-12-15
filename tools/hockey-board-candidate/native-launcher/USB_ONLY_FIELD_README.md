@@ -12,10 +12,17 @@
 
 ## 절차
 1. Actions artifact 다운로드·해시 확인 후 개인 폴더에 압축 해제. Windows PowerShell 5.1.
-2. `.\Run-USBOnly-Isolated.ps1 -Stage Prepare` → 출력된 TRIAL ROOT 기록. 프로세스 시작 없음.
-3. 폰(usbadmin3)에서 합성 서버 시작, 관리 화면의 'USB 연결 정보'로 IP·인증서 SHA256을 독립 확인. 연결 코드 발급.
-4. `.\Run-USBOnly-Isolated.ps1 -Stage Pair -TrialRoot <root> -Endpoint <IP>:28864 -Pin <sha256> -BoardId <기존 보드ID> -ClassId <학급ID>` 실행 후 코드 입력.
+2. `.\Run-USBOnly-Isolated.ps1 -Stage Prepare` → 출력된 TRIAL ROOT 기록. 프로세스 시작 없음. 이 단계에서만 새 격리 root에 호자 시험학교(가상) 6학년 1반 설정을 생성한다. 기존 학교 설정이나 이미 페어링한 root에는 쓰지 않는다.
+3. 폰(usbownerlab 또는 동결 비교용 usbadmin3)에서 합성 서버 시작, 관리 화면의 'USB 연결 정보'로 IP·인증서 SHA256을 독립 확인. 연결 코드 발급.
+4. `.\Run-USBOnly-Isolated.ps1 -Stage Pair -TrialRoot <root> -Endpoint <IP>:28864 -Pin <sha256> -BoardId <합성 보드ID> -ClassId field-class` 실행 후 코드 입력.
+   최초 합성 학급은 PC에서 무작위 24바이트를 소문자 hex 48자리로 변환해 새 보드 ID를 정한다. 기존 연결 학급은 이미 승인된 동일 ID를 유지한다. 운영 보드 ID는 사용하지 않는다.
    `USB_ONLY_PAIR_REQUESTED boardId=…`가 나오면 폰에 표시된 보드 ID 전체를 비교하고 승인. `COMMITTED`/`VERIFIED` 확인.
 5. `.\Run-USBOnly-Isolated.ps1 -Stage Run -TrialRoot <root>` → 호자보드에서 게임 선택·합성 명부·개설·QR·학생 접속·시작·전광판·결과 확인.
 6. 보드 정상 종료 후 같은 root로 Run 재실행 시 DPAPI 자격 증명으로 복원(재페어링 불필요). adb 서버를 재시작하면 PID 고정 때문에 새 root에서 재페어링.
-7. 시험 후 폰 서버 정상 종료, 시험 root 삭제. 실제 학생 데이터·운영 데이터 사용 금지.
+7. 시험 후 폰 서버 정상 종료, 실제 USB 디버깅 OFF 및 분리. 시험 root는 증거 검토 및 별도 삭제 승인까지 보존. 실제 학생 데이터·운영 데이터 사용 금지.
+
+## 오프라인 가상 학교
+- 학교 설정은 최초 선택 모달만 해결한다. NEIS 급식·학사일정·기본 시간표 데이터는 제공하지 않으며 가짜 실데이터를 표시하지 않는다.
+- 교육청 `Z00`, 학교 코드 `0000000`은 시험용 표식이다. `neis-live.flag`, `neis-fixture.flag`를 추가하지 않는다. 기존 보안 정책, 학교 데이터 및 운영판을 변경하지 않는다.
+- 현재 실기에서 이미 사용 중인 root/DPAPI 프로필을 이 새 키트로 교체하거나 복사하지 않는다. 기존 시험 재개는 기존 버전으로 진행하고, 학교 선택이 계속 차단되면 별도 승인된 격리 root의 개선 시험으로 전환한다.
+- Windows에서 파일 실행이 보안 정책으로 차단되면 원인 확인 및 승인된 서명/배포 절차를 검토한다. Smart App Control 등 보안 기능을 끄거나 차단 정책을 우회하지 않는다.
