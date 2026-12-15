@@ -21,3 +21,16 @@ func TestExtraRosterSparseOutcome(t *testing.T){
  }
  wrong:=json.RawMessage(strings.Replace(string(race),`"number":25`,`"number":26`,1));if _,ok:=parseStairsOutcome(wrong,2,nums...);ok{t.Fatal("foreign race seat")}
 }
+
+func TestExtraRosterSparseLiveDisplay(t *testing.T){
+ ms:=1000
+ for _,g:=range []string{stairsGame,fishGame,danceGame}{
+  r:=Room{Game:g,Seats:2,ID:strings.Repeat("a",48),ServerBoot:strings.Repeat("b",48),Binding:&GameBinding{GameSessionID:strings.Repeat("c",48)},BoardRoom:&BoardRoom{Roster:&boardRosterSnapshot{"class-a",[]boardRosterSeat{{3,"가상"},{25,"가상"}}}}}
+  state:="racing";score:=5;var metrics map[string]*int
+  if isCoopGame(g){state="cooperating";score=0;metrics=map[string]*int{};for _,k:=range coopMetricKeys(g){v:=2;metrics[k]=&v}}
+  d:=gameDisplay{Schema:2,GameID:g,ReservationID:r.ID,SessionID:r.Binding.GameSessionID,HostBoot:r.ServerBoot,Phase:"playing",Round:1,RemainingMS:&ms,Metrics:metrics,Classes:[]displayClass{{Slot:1,Capacity:2,Joined:2,Connected:1,Score:2*score,Students:[]displayStudent{{Number:3,Status:state,Score:score,Connected:true},{Number:25,Status:state,Score:score}}}}}
+  if !validGameDisplay(d,r){t.Fatal("linked sparse display",g)}
+  d.Classes[0].Students[1].Number=26;if validGameDisplay(d,r){t.Fatal("foreign live seat",g)}
+  d.Classes[0].Students[1].Number=25;r.BoardRoom=nil;if validGameDisplay(d,r){t.Fatal("unlinked sparse live seat",g)}
+ }
+}
