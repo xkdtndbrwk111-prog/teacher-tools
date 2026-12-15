@@ -147,6 +147,8 @@ jobs:
           Remove-Item -LiteralPath $trial -Recurse -Force
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'listener survived'}
           Get-FileHash "$k/*.exe","$k/field-inventory.json" -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Write-Host
+          # Expected refusals above leave a non-zero native exit code; all checks passed.
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: usb-only-isolated-field-kit-NOT-RELEASE
