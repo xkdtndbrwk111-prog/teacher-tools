@@ -6,6 +6,8 @@
 
 - PO 확정 설계 승격: 미니게임 main [상세 설계 34eff22](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/34eff2208f9bd118969439ff168e85e93c5b36f8) · [AGENTS 68fba24](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/68fba249a9175d19467c420b4c9c2287f9fa8914) · [CURRENT 7128104](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/712810452a217237a57250e8370838a492b9448a). 초기 정책: 개인전 승인·차감 후 단절 시 현재 경기 완료, 멀티 호스트 장애 자동 환불 우선, 실행권에 종료 시각 포함 및 오프라인 셧다운, 거래/종료 영수증 영속과 유한 기한 정산, 서버풀 상태 복제/인계 후순위. 설계 문서만 변경; 운영 코드·실험 핀·APK 불변, 실제 구현·시험·배포 미실시.
 
+- GPT 게임센터 독립 1차: [합성 모델 및 실험실 72e3efb](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/72e3efb588ed42291ba3ffdbd9c84bd803bfecb2/game-center-candidate), [퍼즐버블 키보드 65bfa81](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/65bfa81f702f9dd392f4814d194e8db477464c80), [CURRENT 0ecfc99](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0ecfc99bc966b0ca428eb456da7709f5e0bcb801). JS 순수 함수 13/13 및 7/7 PASS, 저장 6파일 재조회 확인. Node/CI/브라우저/실제 게임 호스트 미실시. 가상 원장·snapshot이며 실제 인증·QR·결제·방 공유 없음, 정책/시간/유예 시험값 미확정. 기존 게임 정본·운영판·APK/USB/P5·동결 시험 핀 불변. 다음 브라우저 및 실제 호스트 연결 검증, UI 연결, 부분 차감 보상/정책 변경 시험, 에어하키 입력 시험.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
