@@ -251,5 +251,9 @@
 ### Windows USB-only 최초 연결 대기 후보 구현 — 2026-12-16
 - GPT 직접, candidate/usb-only-coldstart-20261216, code/test pin 08f9a56699912b6242f132a1829811ff7ad8d4a6, README 0fdd7d91d10ef34ae8f617f260054e41ff02c130. Native broker 기존 DPAPI/ADB owner/profile lock 보존한 채 첫 identity에만 USB 관찰, usbUnavailable일 때 정확한 usbWaiting 응답, 검증 실패/owner 변경/activation 오류 terminal hold. 정상 시 기존 manager/epoch activation/coordinator 설치 후 실제 identity. 초기 대기 중 다른 명령 차단, 기존 active loss/recovery/fence/receipt/relay 계약 유지. WebView host 전용 __hojaUSBOnlyTrial flag 및 typed waiting일 때만 1초 간격 단일 identity 재시도, 상태 표시, pagehide 정리. Generic 오류 및 다른 mode 재시도 없음. 신규 Go 단위, Node bootstrap 5개, 실제 frozen P5 process+injected local link cold start 통합 시험 추가. CI [49579759402](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49579759402) 진행 중, 이전 코드 CI 49579632564 진행 중. 실제 Windows/S25 및 artifact 미확정. 기존 현장 키트/root/APK와 운영판 불변. 새 후보 통과 전 재설치/재페어링 불필요.
 
+- Windows cold-start CI 49579759402 2/2 SUCCESS, broker job 152667590520 로그 actual pinned P5 offline→identity/single fence PASS, Node 18/18 PASS; Windows artifact 16898424169 (17,973,769 bytes, reported SHA256 178f65b0e58b92a1e4053392b0d31d35f49faf27c9241291c86402ab7b8defef). 실기 미실시, 기존 root 덮어쓰기 금지.
+### Shadow 재시작 개선 착수 — 2026-12-16
+- GPT 단독 Android candidate/usb-shadow-restart-20261216, frozen 938774e6 기반. 수동 확인 모의 시험만, 분리 sticky 관찰 지연을 제한적으로 대기하고 구체 실패 상태 분리, 이전 P5 증거 정리 실패 시 같은 generation 재시작 차단. 실제 원인 미확정, 실제 설정/권한/기존 APK 변경 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
