@@ -8,6 +8,8 @@
 
 - GPT 게임센터 독립 1차: [합성 모델 및 실험실 72e3efb](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/72e3efb588ed42291ba3ffdbd9c84bd803bfecb2/game-center-candidate), [퍼즐버블 키보드 65bfa81](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/65bfa81f702f9dd392f4814d194e8db477464c80), [CURRENT 0ecfc99](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0ecfc99bc966b0ca428eb456da7709f5e0bcb801). JS 순수 함수 13/13 및 7/7 PASS, 저장 6파일 재조회 확인. Node/CI/브라우저/실제 게임 호스트 미실시. 가상 원장·snapshot이며 실제 인증·QR·결제·방 공유 없음, 정책/시간/유예 시험값 미확정. 기존 게임 정본·운영판·APK/USB/P5·동결 시험 핀 불변. 다음 브라우저 및 실제 호스트 연결 검증, UI 연결, 부분 차감 보상/정책 변경 시험, 에어하키 입력 시험.
 
+- 게임센터 V0.3 PO UI 수정: [후보 b8b6cf5](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/b8b6cf5287fe3e9479f1c6058dab48918b9d4fd9), [격리 Pages 소스 b1d8071](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/b1d80710e31f6e580faac73a09e53f730eff40c1), [설계 b03b3ee](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/b03b3ee58d3f493c0654e8ca9478b0779dd6488d), [CURRENT bdaf7f5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/bdaf7f548aa90ab2891add209a2258d729c6cd36). 원본 울음 호자/나한상 및 큰 이용 불가 안내, 학생 기술 정보/조작 선택 제거, 자동 감지 및 색상 입력 태그, 6개 카테고리와 빈 탭 숨김, 모드 미구현 숨김/입력 미지원 비활성. 합성 DOM 7/7 및 JS 문법 PASS. 실기기/브라우저/실제 서버·원장 검증 없음. Pages run 49568563074 최초 확인 waiting, 운영판/기존 후보/APK/USB 불변.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
