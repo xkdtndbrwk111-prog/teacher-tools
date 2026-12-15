@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 호스트 연속 경기 PASS 및 native broker/E2E 후속 (GPT)
+- [CI 49442634230](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49442634230) tagged host ae4e131 4/4 두 경기 가속 lifecycle PASS, 일반 빌드 4/4 차단 PASS. 미ACK·재사용 비활성·퇴역 예약 거부; 구 명부·QR·토큰 분리, 결과 2개 ACK 유지.
+- [broker 3bd2d56](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/3bd2d567bc1a152a65ad1c69aa2d6d170bbe5f7a) 별도 candidate/extra-roster-native-broker-20261215. journal/client/safeState 기본 OFF 태그, 결번·동명이인·타학급/번호 거부 및 retry 불변. [CI 49442863500](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442863500) 진행 중. C# allowlist·UI 개설 미연결.
+- [sequential c97ce3d](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c97ce3da22fb7ab8fc0365f8847c3bb490dc9052) 실제 P5/host 각 2경기, 첫 결과 복원 후 새 명부/별도 결과/ACK/동일 host boot. [CI 49442958656](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442958656) in_progress. 모든 후보는 격리·운영/동결 소스 불변.
+
 ## 2026-12-15 — 추가 게임 실제 P5 결합 통과 / 연속 경기 후보 (GPT)
 - [CI 49442173168](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442173168) 4/4 SUCCESS: 계단2 40s, 붕어빵2/4 120s, 댄스2 63s. 실제 별도 프로세스·signed TLS·HTTP/WS input·재접속·명부·영속 ACK·P5 재시작 복원. 물리 기기/운영 호자보드/USB 시험 아님.
 - [host ae4e131](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/ae4e131692ad07ec48a200c3572651b85fb6491c) 별도 후보에서 extrarostertrial+reusable의 추가 게임 ACK-gated rearm 확장. 미ACK·비활성·퇴역 예약 거부, 새 세션/입장권/명부, 이전 결과 보존. [CI 49442634230](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49442634230) 4조합 2경기 가속 시험 진행 중. 실제 P5 연속 경기/보드 native broker/기기 미검증, 동결 소스 및 운영판 유지.
