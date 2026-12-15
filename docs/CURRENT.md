@@ -119,5 +119,9 @@
 
 - GPT가 위 CI artifact에서 observe APK만 추출한 편의 패키지 [HOJA-USB-Lab-observe-only.zip](ChatGPT sandbox file) 생성. ZIP SHA-256 `419f92eb1b6b37f6263534cf7baa49da8b46b121a9d13479bdeb9c08aca22387`, 내부 APK SHA-256 `f3ac38a4c3631934995593c95cca4d315d144f062865c8c0475f0507d8be9d81`. 이 패키지는 toggle APK를 포함하지 않음. S25 설치/실기는 아직 미실시.
 
+### S25 자택 USB Lab 관찰 실기 — 2026-12-15 사용자 전달 보고
+- 검증된 observe APK `kr.hoja.usblab.observe` 0.1-lab (f3ac38a4…8be9d81) MTP 복사·수동 설치, ADB/Git/Java 미사용. 모든 로그 ADB OFF, 시험 권한 false. PC 연결/분리 2회 완전 기록 PASS: 연결 USB_STATE data=true 후 USB 전원 true 87/100ms, 분리 BATTERY false 후 USB_STATE false 2930/2912ms. ADB OFF에서도 S25 PC 연결 및 분리 관찰 가능 확인(사용자 전달 Claude 보고, 원본 로그 독립 검증 아님).
+- 3회차 data=true 후 138ms 내 false, 화면 최종 data/configured/power=true이나 이후 로그 잘려 있어 완전 회차 HOLD. 접촉 흔들림 추정일 뿐 확정 아님. 일반 충전기 비교 NOT RUN, PC 신원/RSA 판별 불가. 기존 1.5초 dual-false debounce라면 완전 분리부터 OFF 요청까지 약 4.4초 예상(실제 toggle 미실시). USB 전원 단독 false를 곧바로 분리로 확정하지 않음. 3회차 재실시 및 벽 충전기 비교 우선, 이후 사용자 별도 승인/정책 확인 하에 toggle 권한 및 ON/OFF 검증. Z Flip5/운영 앱/학교 시험판 미변경. 특수 권한 미부여, toggle 미설치.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
