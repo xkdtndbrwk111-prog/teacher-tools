@@ -47,6 +47,16 @@ if($Stage -eq 'Prepare'){
  $root=Join-Path $temp ('hoja-webview-lab-'+[Guid]::NewGuid().ToString('N'))
  PrivateDirectory $root;CheckPrivate $root
  Copy-Item -LiteralPath (Join-Path $base 'bin'),(Join-Path $base 'local') -Destination $root -Recurse
+ # Fresh synthetic school only, never on Run/Pair or an installed profile.
+ # Z00/0000000 are dummy values, not a real NEIS institution. No provider flag
+ # or network permission is enabled. Use CreateNew so nothing is overwritten.
+ $schoolPath=Join-Path $root 'local/TeacherToolsLocal/school.json'
+ CheckPrivate (Split-Path -Parent $schoolPath)
+ $schoolJson='{"office":"Z00","code":"0000000","name":"\uD638\uC790 \uC2DC\uD5D8\uD559\uAD50 (\uAC00\uC0C1)","kind":"\uCD08\uB4F1\uD559\uAD50","address":"\uD569\uC131 \uC2DC\uD5D8\uC6A9","grade":"6","cls":"1","sheet":""}'
+ $bytes=[Text.Encoding]::UTF8.GetBytes($schoolJson)
+ $fs=[IO.File]::Open($schoolPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
+ CheckPrivate $schoolPath
  PrivateDirectory (Join-Path $root 'usb-only-native-profile')
  foreach($name in $flags){[IO.File]::WriteAllText((Join-Path $root $name),'isolated-usb-only-trial')}
  [IO.File]::WriteAllText((Join-Path $root 'usbonly-kit.identity'),$manifestHash)
