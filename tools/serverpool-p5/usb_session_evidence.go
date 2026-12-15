@@ -99,10 +99,22 @@ func (m *Main) clearUSBEvidence(q usbEvidenceScope) bool {
 // credentials, student data, relay calls or arbitrary actions in these routes.
 func (m *Main) serveUSBEvidenceAdmin(w http.ResponseWriter,r *http.Request) bool {
     switch r.URL.Path {
-    case "/v1/usb-session/arm","/v1/usb-session/read","/v1/usb-session/clear":
+    case "/v1/usb-session/scope","/v1/usb-session/arm","/v1/usb-session/read","/v1/usb-session/clear":
     default:return false
     }
     if !m.usbEvidenceEnabled {http.NotFound(w,r);return true}
+    if r.URL.Path=="/v1/usb-session/scope" {
+        if r.Method!="GET" || r.URL.RawQuery!="" {http.Error(w,"invalid request",400);return true}
+        m.mu.RLock(); defer m.mu.RUnlock()
+        // Single synthetic classroom only. Binding must already exist after
+        // the original explicit administrator pairing/claim procedure.
+        if m.storageFault || len(m.data.Boards)!=1 {http.Error(w,"USB scope unavailable",409);return true}
+        for _,b:=range m.data.Boards {
+            if b.ClassID!="field-class" {http.Error(w,"USB scope unavailable",409);return true}
+            boardJSON(w,map[string]string{"boardId":b.BoardID,"classId":b.ClassID,"p5Boot":m.boardBoot});return true
+        }
+        http.Error(w,"USB scope unavailable",409);return true
+    }
     if r.Method!="POST" || r.URL.RawQuery!="" {http.Error(w,"invalid request",400);return true}
     var q usbEvidenceScope
     if !boardDecode(w,r,[]string{"attempt","boardId","classId","p5Boot"},&q) {
