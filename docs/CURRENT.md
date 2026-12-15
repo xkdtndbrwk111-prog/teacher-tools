@@ -184,5 +184,8 @@
 
 - 통합 시험 최종 확인: [CI 49538860789](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49538860789), code pin 38712ec555e363177a3df86b1551a7ff9be4c8f2, job 152522348935 SUCCESS. 원본 Java blob hash 3/3, TestUSBJavaEvidenceE2E expiry/fence-change 2/2 PASS, 전체 통합 시험 4.71초(컴파일 포함), 기존 go test -race ./... 및 go vet ./... PASS. 로그에서 READ 409 대기, 200 true ACTIVE, duplicate 200 false, 409 만료/relay fence, 모의 OFF_PENDING 1 및 CLEAR 200 모두 확인. 별도 README head 205f0a8의 CI 49538889550은 마지막 조회 시 진행 중; 실행 코드 변경 없음. 실제 Android PoolService/설정 Port/물리 USB/외부 Supabase 미검증. 다음은 실제 서버폰의 private owner lifecycle 결합 후보. 운영 앱·동결 시험 핀·권한 불변.
 
+### Android 서버폰 소유자 수명주기 연동 후보 착수 — 2026-12-15
+- GPT 단독. Android `candidate/usb-owner-integration-20261215` (동결 7039e2f 기반), P5 `candidate/p5-usb-owner-scope-20261215` (149441c 기반). 기존 단일 승인 학급 보드 및 현재 P5 boot의 로컬 조회, 기존 P5 child 소유권/세대에 묶인 debug-only shadow supervisor, 사용자 명시 1회 모의 시험, 설정 쓰기/권한 부여 없이 실제 인증 흐름 확인 목표. 기존 운영판/동결 시험 APK/학생 게임/relay 계약 유지. 실제 ADB 자동 제어 및 배포 HOLD.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
