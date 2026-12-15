@@ -28,6 +28,8 @@
 
 - 2026-12-16 재경기/교사 전환 최초 CI 49660727848 FAIL (첫 카드 활성화 timeout), [시험 경로/로그 보완 9d867e0](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/9d867e06f09080bfab4949f552aa025e82446d9f) / [재시험 49662795779](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49662795779) SUCCESS (실제 3호스트·2브라우저, 유료 2회→무료 교사 1회·3 ACK·복귀 PASS). 별도 영속 정산 저널 후보 [3f751e2](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/3f751e2c851cf7b57aaa6adde2f7c54b69f56a17), single-writer fixture 파일 원장 atomic/fsync, 별도 프로세스 reopen·중복 차감/환불·늦은 결과·부분 보상·손상 차단 시험 [CI 49663082271](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49663082271) SUCCESS (별도 프로세스 재열기·중복/늦은 정산·부분 보상·손상 차단 PASS). 실제 원장/authority/인증/복수 writer/브라우저 내구성 미구현, 실제 운영/APK/P5/동결 핀 불변. [CURRENT 1d29726](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1d29726ca8314f4714f3cf6ad1eee5ae7709a3dd).
 
+- 실제 경기+영속 정산 통합 [ba59d12](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/ba59d126a36467d9b790ccb631494e6fdbaeb2f4), 재경기 [49662795779](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49662795779) 및 독립 저널 [49663082271](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49663082271) SUCCESS 기반. 3호스트/2브라우저, 유료 2회/무료 교사 1회, 매 원장 호출 별도 Node reopen·중복 차감·6개 첫 정산 응답 pending 모사·동일 영수증·3 ACK·각 40코인/거래 6개 검증. [CI 49666065670](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49666065670) 최초 진행 중. [CURRENT 178153f](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/178153f539afa4536d99af046968fd74deeee9b2). 실제 인증/P5/TTCoins, coordinator/브라우저 재시작·멀티 writer·전원 장애·실기 미연결, 기존 운영/APK/P5/USB 및 통과 핀 불변.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
