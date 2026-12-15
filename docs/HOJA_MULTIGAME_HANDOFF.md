@@ -1,6 +1,14 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 5게임 최종 CI 전부 PASS
+
+### 최종 CI 확인 — 2026-12-15 KST
+- 최종 핀 유지. [native E2E 49451416332](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451416332) 실제 시간 6/6 PASS: Bubble→stairs→fish→dance→hockey→stairs, input/reconnect/result ACK, 동일 host/P5 boot 및 단일 deviceGroup 예약. [P5 49451371738](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451371738) 2/2 PASS. Android 전용 49451645139 및 일반 49451645141 PASS, Windows 49451696656 2/2 PASS, verifier 49451741716 PASS.
+- [Windows ZIP 16838406131](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451696656/artifacts/16838406131), 17924088 bytes, Actions digest sha256:5ef581e2a49d166a272527a26b007b81cfd89eb29fdff0758673be85b9c53a4b.
+- [Android ZIP 16839386093](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49451645139/artifacts/16839386093), 26000158 bytes, Actions digest sha256:331f8d6fe51d1d9cceb714ee84eae75aa3a61e4e7b5f1ea03f06b6052721e71f.
+- 위 digest는 Actions metadata 확인만; 실제 ZIP 독립 검증 및 local apksigner, Claude 검토, 기기/학교 승인 미실시. 소프트웨어 CI 게이트 완료. 신규 5게임 실기기 GO는 위 검증 및 기존 동결 USB 우선 게이트 후. 운영판 변경 없음.
+
 ## 2026-12-15 KST — 5게임 실기기 전 통합 검증 (격리 후보, HOLD)
 
 - 유휴 최적화 적용 실제 P5+5호스트 6경기(계단 반복) 및 비교 3/3 PASS [49447930332](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49447930332). Linux 측정값은 Android 성능 아님. ARM64 교차빌드 PASS [49448732561](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49448732561) (이전 P5 핀, 단독 참고).

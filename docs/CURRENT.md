@@ -51,5 +51,12 @@
 - 현재 매칭 핀: P5 c87828cd084c0b1bbbca5874c5ef7ed90b1b2e21 / game 35294bc9c67f105c9ac86b256eb08e42ce9e49f2 / Android bf5a9c1ba8ea1a8cf27930c090990ab21806a685 / Windows 9202e323543804712c8362f9f505fc714398625d / offline verifier 13c91d139e8fc6a1a21e1aead1c1050b19386360. Android 전용 진행 중 [49451645139](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49451645139), 일반 진행 중 [49451645141](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49451645141); Windows 진행 중 [49451696656](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451696656); verifier fixture PASS [49451741716](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451741716). 이전 APK/Windows ZIP은 superseded; 새 최종 ZIP 실제 다운로드·상호 해시 및 서명 독립 검사 아직 안 함.
 - 상세 현장 차단/순서/정지 조건: [실기기 전 체크](HOJA_FIVE_GAME_PRE_FIELD_20261215.md). Claude 독립 Android 검토·Codex 현장 담당. GPT 별도 후보 소스만 변경; 별도 물리 시험 승인 필요.
 
+
+### 최종 CI 확인 — 2026-12-15 KST
+- 최종 핀 유지. [native E2E 49451416332](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451416332) 실제 시간 6/6 PASS: Bubble→stairs→fish→dance→hockey→stairs, input/reconnect/result ACK, 동일 host/P5 boot 및 단일 deviceGroup 예약. [P5 49451371738](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451371738) 2/2 PASS. Android 전용 49451645139 및 일반 49451645141 PASS, Windows 49451696656 2/2 PASS, verifier 49451741716 PASS.
+- [Windows ZIP 16838406131](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49451696656/artifacts/16838406131), 17924088 bytes, Actions digest sha256:5ef581e2a49d166a272527a26b007b81cfd89eb29fdff0758673be85b9c53a4b.
+- [Android ZIP 16839386093](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49451645139/artifacts/16839386093), 26000158 bytes, Actions digest sha256:331f8d6fe51d1d9cceb714ee84eae75aa3a61e4e7b5f1ea03f06b6052721e71f.
+- 위 digest는 Actions metadata 확인만; 실제 ZIP 독립 검증 및 local apksigner, Claude 검토, 기기/학교 승인 미실시. 소프트웨어 CI 게이트 완료. 신규 5게임 실기기 GO는 위 검증 및 기존 동결 USB 우선 게이트 후. 운영판 변경 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
