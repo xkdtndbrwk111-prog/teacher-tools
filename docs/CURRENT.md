@@ -255,5 +255,8 @@
 ### Shadow 재시작 개선 착수 — 2026-12-16
 - GPT 단독 Android candidate/usb-shadow-restart-20261216, frozen 938774e6 기반. 수동 확인 모의 시험만, 분리 sticky 관찰 지연을 제한적으로 대기하고 구체 실패 상태 분리, 이전 P5 증거 정리 실패 시 같은 generation 재시작 차단. 실제 원인 미확정, 실제 설정/권한/기존 APK 변경 없음.
 
+### Shadow 재시작 개선 구현 — 2026-12-16
+- GPT Android candidate/usb-shadow-restart-20261216, pin 994fe0c22237ec97ddc0d973b0b198d31964df91. ShadowArmGate 분리/ADB 기능 보고 해제/신호 안정 1초 및 최대 10초 대기(수동 OFF 확인 계약 유지, OS OFF 증명 아님). scope 조회 뒤 재검사; 단계별 실패 표시, 사용자 stop 처리, 이전 정확 P5 CLEAR 응답 미확인 시 같은 owner generation 재시작 차단. 실제 D단계 실패 원인은 여전히 미확정. 신규 독립 debug package kr.hoja.classroom.usbshadowrestart, 기존 Shadow APK/현장 root 불변. 16개 gate assertions 및 고정 core/owner release gate, APK CI 구성. 실제 자동 setting/권한/OS recovery journal 연동 없음. CI 결과 미확정, 실기/설치/배포 보류.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
