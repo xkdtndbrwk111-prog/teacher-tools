@@ -14,6 +14,8 @@
 
 - 게임센터 입력 재시험 [07d8808 / CI 49571262775](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49571262775) SUCCESS: CSP waitForFunction 실패를 pollPage로 수정(보안 불변), 실제 Go/Chromium Bubble keyboard ACK, Hockey hover 및 양쪽 좌석/방향 touch 회귀 통과. [V0.4 공통 레지스트리 f413e02](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/f413e028237f43c8181a11864fa3c0b2c7eeb1cd) 7게임/6카테고리 원본·native·browser evidence·운영 grant 0 분리, 원본 카드 자동 생성. [CI 49571812833](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49571812833) SUCCESS registry 12, trial 13, 재현 build check. [CURRENT 0671982](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/06719821230db7acdd5f90fb1add817daf624aed). 실제 ChromeOS/iPad 미실시, V0.4 Pages 미게시, 운영/실기 핀 불변. 다음 계단/춤 키보드와 UI 브라우저 검증.
 
+- 추가 입력 후보 [4a7dfdc](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/4a7dfdc14d83c1fd43816c577034344e83654cf5): stairs/dance 기존 개인전 키 배치·공통 action/submit, 중복/다른 차례/비활성/입력 포커스 게이트, listener 정리 및 bakery pointer 회귀. 순수 키맵 15/15 직접 실행 PASS; 실제 Go/Chromium E2E [CI 49572758179](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49572758179) 진행 중, 결과 미확정. [CURRENT 46d0cc2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/46d0cc28ff47a37d8a1b5133bdd113613e248d07). 운영판/APK/P5/동결 실기 핀/registry V0.4 불변; 실제 시험 완료 후 입력 증거 승격.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
