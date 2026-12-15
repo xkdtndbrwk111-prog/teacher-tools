@@ -22,6 +22,7 @@ jobs:
           else
             npx playwright install chromium
           fi
+      - run: node tools/multigame76/five-game-setup-browser-test.mjs
       - run: node tools/multigame76/scoreboard-v3-browser-test.mjs
   native:
     runs-on: windows-2025
