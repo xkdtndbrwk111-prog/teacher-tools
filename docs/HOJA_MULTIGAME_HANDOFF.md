@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — V3 공통 전광판 실제 workspace 연결 후보 (GPT)
+- [후보 f54138c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/f54138c3e73acd2c9d01989e3d8f16912a2d3a9d) / candidate/scoreboard-v3-workspace-20261215, 동결 보드 673fc4f에서 분기. 격리 dual trial의 우리 반 개인전 퍼즐버블/에어하키에 상단 2행/3 metric·가변 카드 그리드·하단 조작 공통 프레임 연결. 다른 게임과 demo/운영 경로는 기존 구현 유지. 기존 native adapter, 명령/receipt, 인증된 QR, 결과 fence, P5/Android/game 및 원래 현장 시험 키트 불변. 최소 모드는 상세 명부·점수·QR 삭제 후 동일 틀 사용. 실제 배포 없음.
+- [CI 49438316655](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49438316655): 기존 Node 회귀 통과 확인, 3 해상도×2 게임×4 상태 합성 브라우저 화면 시험 준비/실행 중. 실기기·실제 WebView2·실제 서버·전체 V3 해상도/인원 조합·QR 실연동 미검증. 후보에서만 수정. 추가 시험 결과 확인 후 갱신.
+
 ## 2026-12-15 — 선택 메모리 USB 진단 강화 (GPT, 별도 후보)
 - [소스 0f1d50a](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0f1d50a07d1c6755eef6a772caa84655a8d80457) / candidate/usb-memory-hardening-20261215, parent a0e19c8. 30회 조회 후 마지막 2초는 확인 없이 종료하던 문제를 0~60초 31회 실제 조회로 수정. 숨김 입력을 보장하지 못하는 getpass fallback은 코드 입력 전에 중단. 인증 거부·잘못된 코드/학급/보드·승인 취소·claim 응답 유실·boot 변경·활성 fence·조회 거부/단절에 대한 순수 상태 회귀 시험 추가. 승인·격리 합성 학급·서버 binding 정리 계획 필수.
 - [CI 49437471651](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49437471651) 3/3 SUCCESS. Linux 실제 고정 P5 handler 및 Windows/Linux 합성 TLS 재검증과 순수 상태 시험 통과. 신규 60초 실기기/원래 ACL 문제/실제 Android UI 미검증. 기존 V1/동결 APK·보드/P5/game 및 Codex/Claude 브랜치 변경 없음. 기존 시험 순서 유지.
