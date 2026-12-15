@@ -1,0 +1,67 @@
+name: Five-game Android ARM64 engine payload (NOT APK / NOT RELEASE)
+on:
+  push:
+    branches: [candidate/five-game-arm64-payload-20261215]
+permissions:
+  contents: read
+jobs:
+  android-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d84635ca55ad3daea7fb98671a16e8b9aefecbda
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 35294bc9c67f105c9ac86b256eb08e42ce9e49f2
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - name: Cross-compile pinned Android ARM64 PIE executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/five-game-arm64"
+          mkdir -p "$d"
+          (cd p5-source/tools/serverpool-p5 && go mod verify && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags "hockeyclass extrarostertrial" -trimpath -buildmode=pie -o "$d/libhoja_p5.so" .)
+          (cd game-source/multiplayer/go-engine-probe && go mod tidy && go mod verify && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -tags extrarostertrial -trimpath -buildmode=pie -o "$d/libhoja_game.so" .)
+          git -C p5-source rev-parse HEAD > "$d/P5_SOURCE_COMMIT"
+          git -C game-source rev-parse HEAD > "$d/GAME_SOURCE_COMMIT"
+          test "$(cat "$d/P5_SOURCE_COMMIT")" = "d84635ca55ad3daea7fb98671a16e8b9aefecbda"
+          test "$(cat "$d/GAME_SOURCE_COMMIT")" = "35294bc9c67f105c9ac86b256eb08e42ce9e49f2"
+          for n in p5 game; do
+            readelf -h "$d/libhoja_${n}.so" > "$d/${n}-elf.txt"
+            grep -E 'Class:.*ELF64' "$d/${n}-elf.txt"
+            grep -E 'Type:.*DYN' "$d/${n}-elf.txt"
+            grep -E 'Machine:.*AArch64' "$d/${n}-elf.txt"
+            go version -m "$d/libhoja_${n}.so" > "$d/${n}-go-build.txt"
+            grep -F 'GOOS=android' "$d/${n}-go-build.txt"
+            grep -F 'GOARCH=arm64' "$d/${n}-go-build.txt"
+            grep -F 'CGO_ENABLED=0' "$d/${n}-go-build.txt"
+            grep -F 'extrarostertrial' "$d/${n}-go-build.txt"
+          done
+          printf '%s\n' 'NOT APK; NOT RELEASE. Synthetic build evidence only. No device or signer changes.' 'Idle optimization remains default off; enable only after completed regression and device approval.' 'Android lifecycle, provisioning, capacity and packaging are separate Claude scope.' > "$d/README.txt"
+          (cd "$d" && sha256sum libhoja_*.so *COMMIT *.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: five-game-arm64-native-payload-NOT-APK
+          path: ${{ runner.temp }}/five-game-arm64/
+          if-no-files-found: error
+          retention-days: 14
