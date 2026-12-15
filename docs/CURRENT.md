@@ -172,5 +172,10 @@
 ### P5 USB 인증 증거 어댑터 후보 — 2026-12-15
 - GPT 단독, 별도 P5 후보 `candidate/p5-usb-session-evidence-20261215` (동결 fcd8034 기반). 기존 USB 전용 TLS/fence handler 및 admin bearer 게이트를 확인 후, 모의 Android 코어용 USB 인증 증거 발급을 분리 구현. 기존 동결 P5/Android lab/운영판 불변. 현재 commit 149441c, 전용 CI 49536986991 진행 중. 실제 Android local admin client/서비스 연동 및 실기 미실시. 제품 자동 디버깅 활성화 HOLD.
 
+### Android P5 인증 수신부 후보 — 2026-12-15
+- P5 pin 149441c [CI 49536986991](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49536986991) 최종 SUCCESS, job 152515773063 로그 확인: TestUSBEvidenceActualFencedHandler 및 TestUSBEvidenceOptInAndScope PASS, 전체 go test -race 및 go vet PASS.
+- GPT 직접 구현 Android branch candidate/usb-session-controller-20261215, 새 P5EvidenceReceiver와 age-adjusted core, LocalP5EvidenceClient (별도 experiments/usb-evidence-client; 기존 무네트워크 APK의 source set 외부). 정확한 attempt/board/class/boot/source 및 schema, epoch/sequence, owner generation, 취소/늦은 응답, 단일 in-flight 검증. P5 age + 전체 RTT + 1ms가 8초 미만이어야 수락, 기존 15초 core lease에서 관측 나이 차감. epoch 변경은 세션 중단. 실제 HTTP client는 기존 127.0.0.1:28780의 arm/read/clear만, no proxy/redirect, 1초 connect/read timeout, 2048B 응답 상한, 기존 로컬 admin credential 형식 및 owner guard 전후 확인. guard 자체는 P5 프로세스 신원 증명이 아님; 실제 소유자/프로비저닝 결합 전 운영 사용 금지.
+- 최초 Android CI 49537878838: 기존 22/22 통과, 새 receiver의 첫 정상 응답 거부 (schema 정규식에서 p5Boot의 숫자 누락).  ee76b49에서 키 형식 보강, 정확한 key allowlist 유지. 최신 CI 49537988770 및 service build 49537988655 결과 미확정. Java receiver 10개 + loopback synthetic HTTP fixture 추가. 실제 Go↔Java E2E/Android PoolService owner generation, 실제 USB settings Port/권한/실기 및 자동 전환 미연결. 기존 운영판/기기/동결 APK 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
