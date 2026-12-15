@@ -296,5 +296,8 @@
 ### 게임센터 학생 등록·인증 격리 후보 — 2026-12-16
 - GPT 백엔드 대화, [Go auth 후보 460b1d3](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/460b1d304ceb1cc9f06038ce1662b17c6baac1b0/tools/game-center-student-auth-candidate), [범위 34e9fda](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/34e9fdac101820ab6ac6d14d0cc5682e0424b7c9/tools/game-center-student-auth-candidate/README.md). 공유 등록 QR→별도 브라우저 claim→명시 확인→학교/학급/안정 ID 바인딩, 256bit credential hash만 파일 저장, temp/fsync/rename/dir sync, 재시작 시 명부 재확인, 교사 해제/일괄 초기화, 동시 중복 등록 차단. [CI 49677023034](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49677023034) job 153016005951 SUCCESS, go test -race 13/13 PASS. 합성 명부/교사 권위/임시 파일; 실제 HTTP/쿠키·TLS·교사 인증·P5/APK·폰 교체·실기·브라우저 중복/CSRF·다중 writer 미검증. QR 자기 선택은 교사 감독 필요, 하드웨어 식별 아님. [프런트 협의용 등록 API V0.1a](HOJA_GAME_CENTER_REGISTRATION_API_V01A.md) bootstrap/list/confirm/오류/응답 유실 fixture; 실제 wire 미확정. 운영·실기·게임센터 후보 불변. 다음: P5 학생용 API 및 방/이벤트/실행권 계약, policy/worker 설계, 실제 연결 USB/APK gate 이후.
 
+### 게임센터 P5 학생 API 격리 후보 착수 — 2026-12-16
+- GPT 백엔드 대화, `candidate/game-center-phone-api-20261216` base 34e9fda (등록 후보 포함). 독립 Go handler/방 상태·권한/실행 승인 port·합성 계약 시험. 실제 P5 고정 핀, APK, 원장, 운영판 및 프런트 브랜치 변경 없음. 실제 listener 미활성.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
