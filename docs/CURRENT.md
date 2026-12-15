@@ -283,5 +283,8 @@
 - GPT(이 대화) Teacher Tools/P5/Android 인터페이스·기존 원장 조사 담당, 다른 게임센터 대화는 학생 UI/engine driver 담당. 학생 Game Center의 유일한 외부 통신 상대는 승인된 서버폰(APK); 내부 P5/게임 역할 및 호자보드/USB/Supabase 비노출.
 - [폰 전용 API 후보 V0.1](HOJA_GAME_CENTER_PHONE_API_V01.md) (15386e9) · [합성 응답 fixtures](HOJA_GAME_CENTER_PHONE_API_V01_FIXTURES.json) (12a9a26). 기존 runtime-src/system/coins.js fb33573, coins-ui.js bb60925, server.ps1, dashboard.html, P5 5faa8c4 board_lan/http/roster 및 게임센터 launch-contract e45a741 실제 소스 확인. 코인 정수/legacy 단위·revision CAS·UUID 중복/취소·학급 reset 보호 유지; 기존 고정 요금/일반 6명 한도와 HOF 번호는 학생용에 직접 재사용 불가. 별도 동일 원장 어댑터/안정 학생 ID 매핑/보드 권위 시간표·루틴 잠금 필요. 폰이 PC 로컬 API를 직접 호출하지 않고 기존 인증 보드 경로에서 좁은 요청/영수증을 교환하는 후보. 최소 relay에 새 명부/코인 payload 허용하지 않음(별도 승인·검증 전 fail closed). API operation/grant/receipt/pending/event 예시 공유; fixture 값은 정책 아님. 실제 HTTP/HTTPS, 학생 인증, P5/원장 어댑터, CI/실기 미구현·미실시. 운영/실기 APK·보드·게임센터 브랜치 불변. 다음: 양쪽 fixture 호환 및 격리 계약 시험, USB/APK 게이트 후 실제 원장 연결.
 
+### 게임센터 TTCoins 거래 어댑터 격리 후보 착수 — 2026-12-16
+- GPT 백엔드 대화 담당. `candidate/game-center-ttcoins-adapter-20261216`, base 8a13293; 기존 coins.js 고정 재사용, 합성 데이터/순수 거래 계획 및 revision 충돌 시험만 구현. 실제 PC 원장, P5, APK, 학생 프런트/운영판 불변. 실제 원장 통합은 USB/APK 게이트 후.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
