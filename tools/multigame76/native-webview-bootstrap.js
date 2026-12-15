@@ -1,20 +1,50 @@
 /* Only the trusted WebView2 host can install this transport. No browser fallback. */
 (function(root){"use strict";
-function connect(web,adapter,onReady){
+function connect(web,adapter,onReady,usbOnly=false){
  if(!web||typeof web.postMessage!=="function"||typeof web.addEventListener!=="function"||!adapter)return null;
  let next=0,closed=false;const pending=new Map();
  const receive=e=>{let m=e.data;if(typeof m==="string"){try{m=JSON.parse(m)}catch{return}}if(!m||m.kind!=="hoja-native-reply"||!Number.isSafeInteger(m.id))return;const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);if(m.ok===true)p.resolve(m.data);else p.reject(Error("native operation unavailable"));};
  web.addEventListener("message",receive);
  const allowed=new Set(["identity","current","open","open-linked","setup","ready","start","invitation","retry","recover","minimal-refresh","minimal-action"]);
  function request(op,args){if(closed||!allowed.has(op)||pending.size>=2)return Promise.reject(Error("native unavailable"));const id=++next;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error("native response unconfirmed"));},45000);pending.set(id,{resolve,reject,timer});try{web.postMessage(JSON.stringify({kind:"hoja-native-request",id,op,args}));}catch(e){clearTimeout(timer);pending.delete(id);reject(e)}});}
- async function initialize(){const identity=await request("identity",{});if(identity?.paired===false)return false;const a=adapter.create(identity,request);onReady(a);return true;}
+ async function initialize(){const identity=await request("identity",{});if(usbOnly&&identity?.usbWaiting===true&&Object.keys(identity).length===1)return null;if(identity?.paired===false)return false;const a=adapter.create(identity,request);onReady(a);return true;}
  function close(){closed=true;web.removeEventListener?.("message",receive);for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("document closed"));}pending.clear();}
  return {initialize,close};
 }
-if(typeof module!=="undefined"){module.exports={connect};return;}
+// Only a broker-classified initial USB absence triggers a retry. Generic
+// errors, unpaired identity, malformed responses and holds do not retry.
+// Never repeat a teacher command or start a second transport owner.
+function bootstrap(link,usbOnly,{schedule=setTimeout,cancel=clearTimeout,state=()=>{}}={}){
+ let busy=false,closed=false,done=false,timer=null;
+ const init=async()=>{
+  if(closed||busy||(usbOnly&&done))return;
+  if(timer!==null){cancel(timer);timer=null;}
+  busy=true;
+  try{
+   const ready=await link.initialize();
+   if(closed)return;
+   if(usbOnly){
+    if(ready===null){state("waiting");timer=schedule(()=>{timer=null;void init();},1000);}
+    else{done=true;state(ready===true?"ready":"hold");}
+   }
+  }catch{if(usbOnly&&!closed){done=true;state("hold");}}
+  finally{busy=false;}
+ };
+ const close=()=>{closed=true;if(timer!==null){cancel(timer);timer=null;}link.close();};
+ return {init,close};
+}
+if(typeof module!=="undefined"){module.exports={connect,bootstrap};return;}
 if(root!==root.top||!root.chrome?.webview||!root.HojaNativeRoomAdapter)return;
-const link=connect(root.chrome.webview,root.HojaNativeRoomAdapter,a=>{root.HojaMultigameTransport=Object.assign({},root.HojaMultigameTransport,{roomWorkspace:a});root.dispatchEvent(new Event("hoja-room-transport-ready"));});
+const usbOnly=root.__hojaUSBOnlyTrial===true;
+const link=connect(root.chrome.webview,root.HojaNativeRoomAdapter,a=>{root.HojaMultigameTransport=Object.assign({},root.HojaMultigameTransport,{roomWorkspace:a});root.dispatchEvent(new Event("hoja-room-transport-ready"));},usbOnly);
 if(!link)return;
-let busy=false;const init=()=>{if(busy)return;busy=true;link.initialize().catch(()=>{}).finally(()=>busy=false);};
-root.addEventListener("hoja-native-paired",init);root.addEventListener("pagehide",()=>link.close(),{once:true});init();
+let notice=null;
+function state(v){
+ if(v==="ready"){notice?.remove();notice=null;return;}
+ if(!notice){notice=document.createElement("div");notice.setAttribute("role","status");notice.style.cssText="position:fixed;bottom:8px;left:8px;z-index:1000;background:#222;color:white;font:14px sans-serif;padding:6px 10px;border-radius:6px;pointer-events:none";document.body.append(notice);}
+ notice.textContent=v==="waiting"?"USB 서버폰 연결 대기 중":"USB 연결 확인 필요 · 보드 다시 시작";
+}
+const startup=bootstrap(link,usbOnly,{state});
+root.addEventListener("hoja-native-paired",startup.init);
+root.addEventListener("pagehide",()=>startup.close(),{once:true});startup.init();
 })(typeof window==="undefined"?globalThis:window);
