@@ -45,8 +45,9 @@ jobs:
           $core=Join-Path $d 'payload/bin/Microsoft.Web.WebView2.Core.dll'
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           Copy-Item $core "$d/Microsoft.Web.WebView2.Core.dll"
+          $sources=@('tools\multigame76\native-webview-pipe.cs','tools\multigame76\native-embedded-broker.cs','tools\multigame76\extra-roster-pipe-test.cs')|ForEach-Object{(Get-Item -LiteralPath $_).FullName}
           foreach($define in @('NATIVE_EMBEDDED_BROKER','NATIVE_EMBEDDED_BROKER,NATIVE_EXTRA_ROSTER_TRIAL')){
-            & $csc /nologo /codepage:65001 "/define:$define" /target:exe "/out:$d/test.exe" "/reference:$core" /reference:System.Web.Extensions.dll tools/multigame76/native-webview-pipe.cs tools/multigame76/native-embedded-broker.cs tools/multigame76/extra-roster-pipe-test.cs
+            & $csc /nologo /codepage:65001 "/define:$define" /target:exe "/out:$d/test.exe" "/reference:$core" /reference:System.Web.Extensions.dll @sources
             if($LASTEXITCODE -ne 0){throw 'compile'}
             & "$d/test.exe"
             if($LASTEXITCODE -ne 0){throw 'allowlist test'}
