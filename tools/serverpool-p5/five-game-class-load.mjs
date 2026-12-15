@@ -85,6 +85,15 @@ function statsFor(players){const a=players.flatMap(p=>p.rtts);return {connection
 function reportSamples(){
  const by={};for(let i=0;i<samples.length;i++){const cur=samples[i],prev=samples[i-1],v=by[cur.phase]??={pss:[],cpu:[]};v.pss.push(cur.rows.reduce((n,x)=>n+x.pssKiB,0)/1024);
  if(prev&&prev.phase===cur.phase){const ticks=cur.rows.reduce((n,x)=>n+x.ticks,0)-prev.rows.reduce((n,x)=>n+x.ticks,0);v.cpu.push(100*ticks/hz/((cur.at-prev.at)/1000));}}
+ const perHost={};
+ for(let i=1;i<samples.length;i++){
+  const cur=samples[i],prev=samples[i-1];if(cur.phase!==prev.phase)continue;
+  const group=perHost[cur.phase]??={};
+  for(const row of cur.rows){const old=prev.rows.find(x=>x.name===row.name);if(!old)continue;
+   const item=group[row.name]??={cpu:[],pss:[]};item.cpu.push(100*(row.ticks-old.ticks)/hz/((cur.at-prev.at)/1000));item.pss.push(row.pssKiB/1024);}
+ }
+ const perHostSummary=Object.fromEntries(Object.entries(perHost).map(([phase,hosts])=>[phase,Object.fromEntries(Object.entries(hosts).map(([name,v])=>[name,{cpuP50:percentile(v.cpu,.5),pssP50MiB:percentile(v.pss,.5)}]))]));
+ console.log('CLASS_LOAD_PER_HOST_LINUX_ONLY '+JSON.stringify(perHostSummary));
  const summary=Object.fromEntries(Object.entries(by).map(([k,v])=>[k,{samples:v.pss.length,pssP50MiB:percentile(v.pss,.5),pssPeakMiB:percentile(v.pss,1),cpuOneCoreP50:percentile(v.cpu,.5),cpuOneCoreP95:percentile(v.cpu,.95)}]));console.log('CLASS_LOAD_LINUX_ONLY '+JSON.stringify(summary));
 }
 try{
@@ -207,6 +216,12 @@ try{
   const results=await must(()=>p5('results'));assert.equal(results.length,seq);
   for(const row of results){assert.equal(row.acked,true);if(saved.has(row.id))assert.equal(row.gameDigest,saved.get(row.id));else saved.set(row.id,row.gameDigest)}
   assert.equal(saved.size,seq);
+  // Separate finished screen open from empty host; no forced server close or state mutation.
+  phase=gameId+'-'+seq+'-finished-connected';await sleep(12000);
+  for(const p of roundPeers)p.ws.terminate();await until(()=>roundPeers.every(p=>p.closed));
+  phase=gameId+'-'+seq+'-finished-disconnected';await sleep(12000);
+  // Confirm durable result still available after students leave, with no reboot.
+  const after=await good('current');assert.equal(after.room?.phase,'results');assert.deepEqual(after.room.final,done.room.final);
   prior.set(gameId,{inv,claims,peers:roundPeers});
   assert.equal(main.exitCode,null);assert.equal(main.signalCode,null);
   assert.equal((await good('current')).p5Boot,activeBoardBoot);

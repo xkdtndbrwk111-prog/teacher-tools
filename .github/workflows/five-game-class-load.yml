@@ -1,7 +1,7 @@
-name: Five-game class capacity native pipe load (LINUX NOT FIELD)
+name: Five-game post-match connected versus disconnected resource diagnosis
 on:
   push:
-    branches: [candidate/five-game-class-load-20261215]
+    branches: [candidate/five-game-postmatch-resources-20261215]
 permissions:
   contents: read
 jobs:
