@@ -15,3 +15,6 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tools/multigame76/room-workspace.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/bubble-board-projection.test.cjs tools/hockey-board-candidate/dual-minimal-ui.test.cjs tools/hockey-board-candidate/hockey-board.test.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.51.1
+      - run: npx playwright install chromium
+      - run: node tools/multigame76/scoreboard-v3-browser-test.mjs
