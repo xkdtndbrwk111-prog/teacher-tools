@@ -1,0 +1,55 @@
+name: Five-game real native broker through injected USB stream (NOT FIELD)
+on:
+  push:
+    branches: [candidate/five-game-native-pipe-e2e-20261215]
+permissions:
+  contents: read
+jobs:
+  real-process:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 35294bc9c67f105c9ac86b256eb08e42ce9e49f2
+          path: game-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c599fff8386269e7da6c94787fd7716212184768
+          path: board-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -tags extrarostertrial -trimpath -o /tmp/hoja-extra-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -tags "hockeyclass extrarostertrial" -trimpath -o /tmp/hoja-extra-p5 .
+        working-directory: tools/serverpool-p5
+      - run: npm install --prefix /tmp/hoja-ws --no-save --ignore-scripts ws@8.18.3
+      - run: |
+          cp tools/serverpool-p5/five-game-native-peer_test.go.txt board-source/tools/hockey-board-candidate/native-broker/internal/nativeboard/five_game_native_peer_test.go
+          cd board-source/tools/hockey-board-candidate/native-broker
+          go test -tags extrarostertrial -c -o /tmp/hoja-native-pipe-test ./internal/nativeboard
+      - run: node tools/serverpool-p5/five-game-native-pipe-e2e.mjs
+        env:
+          HOJA_P5: /tmp/hoja-extra-p5
+          HOJA_GAME: /tmp/hoja-extra-game
+          HOJA_TEST_WS: /tmp/hoja-ws/node_modules/ws
+          HOJA_NATIVE_TEST: /tmp/hoja-native-pipe-test
+          HOJA_IDLE_ENGINE_TRIAL: '1'

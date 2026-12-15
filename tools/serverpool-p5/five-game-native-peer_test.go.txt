@@ -1,0 +1,19 @@
+package nativeboard
+import("context";"encoding/json";"fmt";"os";"path/filepath";"runtime";"testing";"time")
+// CI-only process. Private ephemeral synthetic credentials and injected local stream.
+// Never uses actual ADB, cloud, DPAPI, or a classroom device.
+func TestFiveGameNativePipePeer(t *testing.T){
+ path:=os.Getenv("HOJA_NATIVE_FIXTURE");if path==""{t.Skip("fixture only")}
+ if runtime.GOOS!="linux"||!filepath.IsAbs(path)||!extraRosterTrial{t.Fatal("tagged Linux fixture required")}
+ raw,e:=os.ReadFile(path);if e!=nil{t.Fatal("credential input unavailable")};defer clear(raw)
+ var c Credential;if json.Unmarshal(raw,&c)!=nil||!validCredential(c,false)||c.Token==""{t.Fatal("fixture credential invalid")}
+ cl,e:=newBoardLinkClient(c,&testBoardLink{server:"127.0.0.1:28866"});if e!=nil{t.Fatal("fixture link")};defer cl.Close()
+ ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
+ st,e:=cl.readTransportState(ctx);if e!=nil||st.Fence.Epoch!=0{t.Fatal("initial fence")}
+ id,e:=ID();if e!=nil{t.Fatal("id")};tr,e:=cl.activateUSB(ctx,st.Boot,id,0);if e!=nil{t.Fatal("activation",e)}
+ m,e:=newManager(tr,&memoryJournal{});if e!=nil{t.Fatal("manager")}
+ a,e:=newAutomaticCoordinator(m,func(context.Context)usbHealth{return usbHealth{kind:usbUnverified}},func(context.Context)(*minimalClient,error){return nil,errAutoHold});if e!=nil{t.Fatal("coordinator")}
+ b:=&Broker{manager:m,credential:c,client:cl,dual:a}
+ fmt.Println("NATIVE_PIPE_READY")
+ if e=b.Serve(os.Stdin,os.Stdout);e!=nil{t.Fatal("native pipe failed")}
+}
