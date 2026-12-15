@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 5호스트 결합 PASS / 유휴 연산 절감 후보 (GPT)
+- [49446457181](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49446457181) P5+5호스트 6/6 실제 시간 경기 PASS(2인, 계단 반복). 동일 deviceGroup 배타 예약, WS input/reconnect, ACK, P5/host boot 보존. [49447014361](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49447014361) 12창 PASS: PSS 평균 7.3/30.1/33.1/65.3 MiB, CPU one-core% 0/3.1/3.1/7.8, ready+discover 106~108ms. Linux 2인 정원 합성 환경, Android PSS/발열/22인 용량 증거 아님.
+- [idle host 35294bc](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/35294bc9c67f105c9ac86b256eb08e42ce9e49f2) tagged explicit opt-in only: 미예약 빈 대기/완료된 결과와 zero peers 조건에서 주기 VM 호출만 생략, 동기화/결과 영속 보존. 기존 cadence/timing/ACK/인증/물리 판정 유지, 별도 [host CI 49447881069](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49447881069) 진행 중. [비교 및 6경기 ON CI 49447930332](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49447930332) 진행 중. 실제 절감 수치 미확정, Android/운영판/동결 시험판 변경 없음.
+
 ## 2026-12-15 — 유휴 자원 비교 시험 추가 (GPT)
 - 기존 [5호스트 실제 결합 49446457181](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49446457181) 진행 중; 통과 판정 전.
 - [별도 자원 후보 0b912e4](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0b912e49106c0f5890333876c09854608a8ce65c) / [CI 49447014361](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49447014361) 진행 중. 동일 Linux P5/호스트 빌드, P5-only/1/2/5 host, 각 안정화 후 3×10s 비교, PSS/RSS 및 CPU one-core%와 ready+discover 시간. smaps_rollup PSS로 공유 메모리 중복계상 완화. Android PSS, 실제 온도, 배터리 및 22인 부하 아님. 비하키 host loop 4ms tick 확인(원인 후보, 미측정); 우선 측정 후 안전한 유휴 tick 감소 후보 검토. P5/게임 원장·rearm·실시간 판정 및 기존 동결 키트 불변.
