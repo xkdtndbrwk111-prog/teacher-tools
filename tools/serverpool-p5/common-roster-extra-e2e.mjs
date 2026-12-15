@@ -35,7 +35,7 @@ const snapshot=()=>must(()=>p5('snapshot'));
 async function board(path,body,auth=true,boot=activeBoardBoot){const raw=body===undefined?'':JSON.stringify(body);return new Promise((resolve,reject)=>{const q=https.request('https://'+boardEP+'/board/v1/'+path,{method:body===undefined?'GET':'POST',ca,checkServerIdentity:(host,c)=>{if(createHash('sha256').update(c.raw).digest('hex')!==pin)return Error('pin mismatch');return checkServerIdentity(host,c)},headers:{...(boot?{'X-Hoja-P5-Boot':boot}:{}),...(auth?{Authorization:'Bearer '+boardToken,'X-Hoja-Board-ID':boardID}:{}),...(raw?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(raw)}:{})},timeout:8000},r=>{const chunks=[];r.on('data',d=>chunks.push(d));r.on('end',()=>{let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{}resolve({status:r.statusCode,data})})});q.on('error',reject);q.on('timeout',()=>q.destroy(Error('timeout')));q.end(raw)})}
 const gameOp=(op,payload)=>must(()=>p5('game/'+op,{id,...(payload?{payload}:{})}));
 let main,game;
-async function startGame(){game=await launch(process.env.HOJA_GAME,['serve'],{HOJA_HOCKEY_CLASS_POOL_CANDIDATE:'',HOJA_STUDENT_BIND:studentEP,HOJA_POOL_CONFIG:pool,HOJA_CONTROL_CONFIG:control,HOJA_RESULT_DIR:resultDir,HOJA_HOST_SEATS:String(seats),HOJA_HOST_GAME:gameId,HOJA_EXTRA_POOL_CANDIDATE:'1',HOJA_HOST_DURATION_MS:String(duration),HOJA_REUSABLE_HOST_CANDIDATE:''},'GO_HOST_READY');return until(async()=>{const r=await req(student,'/pool/v1/hello');return r.status===200&&r.data?.boot?r.data.boot:null})}
+async function startGame(){game=await launch(process.env.HOJA_GAME,['serve'],{HOJA_HOCKEY_CLASS_POOL_CANDIDATE:'',HOJA_STUDENT_BIND:studentEP,HOJA_POOL_CONFIG:pool,HOJA_CONTROL_CONFIG:control,HOJA_RESULT_DIR:resultDir,HOJA_HOST_SEATS:String(seats),HOJA_HOST_GAME:gameId,HOJA_EXTRA_POOL_CANDIDATE:'1',HOJA_HOST_DURATION_MS:String(duration),HOJA_REUSABLE_HOST_CANDIDATE:'1'},'GO_HOST_READY');return until(async()=>{const r=await req(student,'/pool/v1/hello');return r.status===200&&r.data?.boot?r.data.boot:null})}
 async function startP5(){main=await launch(process.env.HOJA_P5,['-mode','main','-listen',mainEP,'-config',config,'-state',state,'-board-config',boardConfig],{},'P5_READY')}
 function connect(s){const peer={view:null,acks:new Map(),states:0,closed:false},ws=new WebSocket(student.replace('http:','ws:')+'/match',{origin:student});peer.ws=ws;peers.push(peer);ws.on('open',()=>ws.send(JSON.stringify({type:'hello',version:1,sessionId:s.sessionId,playerToken:s.playerToken})));ws.on('message',d=>{const x=JSON.parse(d);if(x.view)peer.view=x.view;if(x.type==='state')peer.states++;if(x.type==='ack')peer.acks.set(x.requestId,x.accepted)});ws.on('error',()=>peer.closed=true);ws.on('close',()=>peer.closed=true);return peer}
 // Read-only signed status calls exercise actual game-host time window without changing system time.
@@ -44,7 +44,7 @@ async function skew(boot,offset){const issuedAt=Date.now()+offset,expiresAt=issu
  const raw=JSON.stringify({schema:1,serverId:server,hostBoot:boot,commandId,nonce,issuedAt,expiresAt,action,reservationId,payload,payloadSha256,mac});
  return new Promise((resolve,reject)=>{const q=https.request('https://'+controlEP+'/pool/v1/control',{method:'POST',ca,headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(raw)},timeout:4000},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))});q.on('error',reject);q.on('timeout',()=>q.destroy(Error('timeout')));q.end(raw)})}
 try{
- await startGame();await startP5();
+ const originalGameBoot=await startGame();await startP5();
  await must(()=>p5('discover',{id:server,endpoint:studentEP}));
  const code=await must(()=>p5('board/pair/open',{classId:'class-1',classLabel:'가상학급'}));
  const claim=await must(()=>board('pair/request',{code:code.code,boardId:boardID},false));
@@ -98,5 +98,25 @@ try{
  else {assert.equal(final.room.final.reason,'cooperative-complete');assert.ok(final.room.final.sharedMetrics);assert.ok(final.room.final.students.every(p=>p.score===null&&p.rank==null));}
  const durable=JSON.parse(await readFile(join(resultDir,final.room.resultId+'.json'),'utf8'));assert.equal(durable.gameId,gameId);assert.ok(!JSON.stringify(durable).includes('가상학생'));assert.equal(await readFile(join(resultDir,final.room.resultId+'.ack'),'utf8'),durable.digest);
  await stop(main);main=null;await startP5();const restored=await must(()=>board('current'));assert.deepEqual(restored.room.roster,roster);assert.deepEqual(restored.room.final,final.room.final);
- console.log('P5_EXTRA_LINKED_PASS '+gameId+' '+seats+' seats: authenticated board roster, actual WS input/reconnect, signed display, durable result ACK and P5 restore');
+ // Open a distinct second match without restarting either process after restoration.
+ activeBoardBoot=restored.p5Boot;const oldRoom=id,oldResult=final.room.resultId,oldFinal=final.room.final,oldSession=claims[0].sessionId;
+ const secondStudents=[7,12,45,89].slice(0,seats).map(number=>({number,name:'새가상학생'})),secondRoster={classId:'class-1',students:secondStudents};
+ id=(await must(()=>board('rooms/open',{commandId:token(),expectedRevision:restored.expectedRevision,game:gameId,mode:'individual',scope:'private',seats,durationMs:duration,roster:secondRoster}))).roomId;assert.notEqual(id,oldRoom);
+ await must(async()=>board('rooms/setup',await cmd()));
+ const secondInv=await must(()=>board('rooms/invitation',{roomId:id}));assert.notEqual(secondInv.entryToken,inv.entryToken);
+ assert.equal((await req(student,'/api/invitation',null,{entryToken:inv.entryToken})).status,400);
+ assert.equal((await req(student,'/api/self',null,{sessionId:oldSession,playerToken:claims[0].playerToken})).status,400);
+ const secondInvitation=await must(()=>req(student,'/api/invitation',null,{entryToken:secondInv.entryToken}));assert.deepEqual(secondInvitation.numbers.map(({number,name})=>({number,name})),secondStudents);
+ assert.equal((await req(student,'/api/join',null,{entryToken:secondInv.entryToken,number:3,name:'위조'})).status,400);
+ const secondPeers=[];for(const row of secondStudents){const seat=await must(()=>req(student,'/api/join',null,{entryToken:secondInv.entryToken,number:row.number,name:'위조'}));assert.equal(seat.name,row.name);assert.notEqual(seat.sessionId,oldSession);secondPeers.push(connect(seat));}
+ await until(()=>secondPeers.every(p=>p.view&&!p.closed));
+ await must(async()=>board('rooms/ready',await cmd()));await must(async()=>board('rooms/start',await cmd()));
+ await until(()=>secondPeers.every(p=>p.view?.phase==='playing'));
+ const second=await until(async()=>{const v=await must(()=>board('current'));return v.room.phase==='results'?v:null},duration+45000);
+ assert.notEqual(second.room.resultId,oldResult);assert.deepEqual(second.room.roster,secondRoster);assert.deepEqual(second.room.final.students.map(p=>p.number),secondStudents.map(p=>p.number));
+ const oldStored=JSON.parse(await readFile(join(resultDir,oldResult+'.json'),'utf8'));assert.equal(oldStored.digest,durable.digest);
+ const newStored=JSON.parse(await readFile(join(resultDir,second.room.resultId+'.json'),'utf8'));assert.equal(await readFile(join(resultDir,second.room.resultId+'.ack'),'utf8'),newStored.digest);
+ assert.equal((await must(()=>req(student,'/pool/v1/hello'))).boot,originalGameBoot);
+ assert.equal((await must(()=>p5('results'))).length,2);
+ console.log('P5_EXTRA_SEQUENTIAL_PASS '+gameId+' '+seats+' seats: two actual timed rounds, unchanged game boot, separate rosters and durable results');
 }finally{for(const p of peers)p.ws.terminate();for(const p of [...children])await stop(p);await rm(dir,{recursive:true,force:true})}

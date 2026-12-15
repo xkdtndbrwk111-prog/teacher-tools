@@ -1,7 +1,7 @@
-name: P5 extra linked real-process candidate
+name: P5 extra linked sequential real-process candidate
 on:
   push:
-    branches: [candidate/p5-extra-linked-e2e-20261215]
+    branches: [candidate/p5-extra-sequential-e2e-20261215]
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: 6ee4d7697c8afc61d4555c4ca743c7ab1877a317
+          ref: ae4e131692ad07ec48a200c3572651b85fb6491c
           path: game-source
           persist-credentials: false
       - uses: actions/setup-node@v4
