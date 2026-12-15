@@ -161,5 +161,11 @@
 ### USB 서비스 어댑터 후속 착수 — 2026-12-15
 - GPT 단독, 기존 코어 후보 5750eab 기반. 일반 CI 49533589647 및 코어 CI 49533589734 SUCCESS 재확인. 별도 Android service lab에 실제 USB broadcast/notification/사용자 중지/영속 모의 journal/elapsedRealtime 타이머를 연결한다. 실기 설정 변경 없이 lifecycle부터 검증하도록 WRITE_SECURE_SETTINGS/INTERNET 없는 모의 Port 사용, P5 proof 입력 미연결 및 ACTIVE 불가. 기존 실기 키트/운영 앱 불변. 추가 실기 권한 승인 없음.
 
+### USB 포그라운드 서비스 V0.2 격리 후보 — 2026-12-15
+- GPT 단독 구현, Android `candidate/usb-session-controller-20261215`, [8540f54](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/tree/8540f54475fb25e81c36251c695c94a479db9ed4/experiments/usb-service-lab). 별도 앱 kr.hoja.usbservicelab, 0.2-service-lab/vc1, minSdk34 target36. 기존 V0.2 core 재사용; 실제 USB/BATTERY broadcast, private simulation journal, foreground specialUse 알림/중지, UI onStop 독립, 사용자 시작만, START_NOT_STICKY, 5분 제한, elapsedRealtime 500ms tick. 모순/불완전 USB 신호 시 baseline 무효화 및 모의 세션 중단. 앱 화면 종료와 서비스 종료 구분, 알림 비활성/최근 작업 제거/정상 서비스 종료 처리. 프로세스 강제 종료 시 콜백/실제 OFF 보장 없음; 재실행 때 pending journal 확인. 깊은 절전 시 tick 지연 가능, wake lock 없음.
+- 실제 ADB 설정 쓰기와 P5 proof 연결은 의도적으로 제외; simulation Port ON/OFF 로그만 기록, 모의 표식은 실제 설정 OFF 확인 후 정리, ACTIVE 도달 불가. WRITE_SECURE_SETTINGS/INTERNET/BOOT_COMPLETED/WAKE_LOCK 권한 없음. 기기 변경/특수 권한 재부여/실기 시험 및 운영 배포 없음. 기존 동결 APK/서버/보드/P5/relay 변경 없음.
+- 최초 service build 64c67ef [CI 49535892124](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535892124): core 22/22, Android build SUCCESS, APK package/version/권한/서명 gate PASS, artifact 16876694290 업로드 로그 직접 확인. 최신 baseline 보강 8540f54 [CI 49535985341](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535985341): core/source gate PASS, Android build 진행 중(확인 시점). 최종 후보는 최신 빌드 검증 전 실기 설치 보류. 일반 CI 49535985270 미확정.
+- 차기: 권한 없는 service lab 실기(홈/설정/잠금/알림 중지/프로세스 종료 후 모의 journal 회복); 실제 Port 연결 및 검증된 P5 USB auth/lease 어댑터는 후속. Android foreground service 정책 및 사용자 Task Manager stop 시 콜백 미보장: https://developer.android.com/develop/background-work/services/fgs/service-types 및 https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping. 자동 디버깅 제품 기능은 HOLD.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
