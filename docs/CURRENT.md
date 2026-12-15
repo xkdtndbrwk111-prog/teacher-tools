@@ -218,5 +218,9 @@
 ### USB 자동 재연결·비정상 종료 정책 후보 착수 — 2026-12-15
 - GPT 단독, Android 별도 candidate/usb-reconnect-policy-20261215 (ee76b49 기반). 기존 Shadow 실기/동결 소스 유지. one-shot 코어는 그대로 두고, 동일 소유자 세대/동일 P5 scope/확실한 OFF 및 journal 정리 후 제한된 재arm만 허용할 순수 정책 모델 및 JVM 시험. 실제 권한/설정/서비스/배포 변경 없음. 강제종료 시 OFF 보장 불가와 독립 OS 신호 미확보를 출시 차단 조건으로 유지.
 
+### USB 자동 재연결 순수 정책 모델 — 2026-12-15
+- GPT 직접 구현 Android candidate/usb-reconnect-policy-20261215, code/CI pin 7e91ef20f8106d021eb64eeffa7882d722995d1f, README 349d3c25e3049b710a401f8a2aece3e88153b135. 기존 core/receiver/client 3개 blob 동일, 별도 experiments/usb-reconnect-policy. 소유자 세대/scope/명시 동의, 정상 인증 후 DETACHED에만 제한 재arm, 신뢰된 global OFF + clean journal + 분리 샘플 2초(1초 gap 상한), 일회용 permit/실제 UUID binding, 90분 절대 cap/90초 복귀 창/3회 한도(후보 기본값). 실패·권한/owner 변경·재시작은 자동 재arm 중단. 모델은 advisory, 실제 core의 수동 OFF 확인 계약 변경 없음, 재열거 UUID 교체는 별도 검증 전 fail closed.
+- 전용 [CI 49564732588](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49564732588), job 152613703926 SUCCESS, 로그 확인 Java17 -Xlint:all -Werror, core 22/22 + receiver 10/10 + localhost fixture + 신규 reconnect 18/18 PASS. 일반 CI 49564732442 마지막 조회 진행 중. 실제 OFF 신뢰 신호/독립 deadline/복구 journal 및 owner adapter 미연동, 앱 강제 종료 시 즉시 OFF 보장 불가. 전용폰 물리 통제 및 정상 RSA 필수. 신규 APK/실기/운영 권한 변경 없음, 자동 설정 제어와 제품 승인 HOLD.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
