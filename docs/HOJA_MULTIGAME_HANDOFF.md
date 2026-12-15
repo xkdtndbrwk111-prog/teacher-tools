@@ -1,6 +1,13 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 5게임 관리자 경로 수정 CI PASS
+
+### 5게임 관리자 경로 수정 및 매칭 갱신
+- 2게임 usbadmin3 후보 7039e2f의 전용 CI 49456461332와 일반 CI 49456461322 모두 PASS. 별도 [ZIP 16840543511](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456461332/artifacts/16840543511). root alias 재현, canonical root, 경로/링크 차단 및 인증서 DER SHA256/IP SAN JVM 회귀 PASS. 실제 S25 원인 확정·인증 성공은 아직 별도.
+- 5게임 관리자 경로 후보 1569080 첫 컴파일에서 five() helper 누락. [수정 98b0627](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/98b062734b79aaf0bfceba252c584531e7e4663a)에서 기존 BuildConfig.FIVE_GAME_CANDIDATE helper 복구. [전용 CI 49456981199](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456981199) 및 [일반 CI 49456981211](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456981211) 모두 PASS. 동일 경로 및 인증서 JVM 시험, 5호스트 설정/암호화 fixture, 정적 UI gate PASS. [APK ZIP 16842015088](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456981199/artifacts/16842015088), 26001901 bytes, Actions metadata SHA256 7c78a391137d8748aaf55255f2ffba27742fb5a7474ff539ce7e944a827e6bcf. 별도 다운로드 검증 전.
+- P5 c87828c 및 host 35294bc 유지, 기존 실제 6경기 native E2E 증거 유지(관리 Activity 경로 실기 증거 아님). Windows 매칭 갱신 3ee33543987a378c54bb3e3d9b4b10beab50614f, offline verifier 2173a39cf382a0b2f55c9f61ff50bba85d718d8f, 새 CI 확인 및 실제 파일/서명 검증 필요. 이전 5게임 Windows/Android ZIP 및 verifier는 superseded. 기존 동결/운영판/설치 앱 불변. 2게임 실기 USB 인증 우선, 5게임 실기 HOLD.
+
 ## 2026-12-15 — usbadmin2 실기 관리 실패 및 root alias 수정 후보
 
 ### S25 usbadmin2 현장 관리 오류 및 경로 수정 후보
