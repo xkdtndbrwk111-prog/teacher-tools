@@ -20,9 +20,12 @@ type boardResultReviewReceipt struct {
  ResultID string `json:"resultId"`
  ReviewDigest string `json:"reviewDigest"`
 }
+// Review/retirement capability is independent of roster linkage. The three
+// additional games do not yet have a compatible result-review workflow.
+func boardReviewGame(game string)bool{return game==boundGame||game==hockeyGameID}
 func resultReviewEvidence(d persisted,r Room)(boardResultReview,string,bool){
  var zero boardResultReview
- if r.BoardRoom==nil||!r.Complete||r.Active||r.Quarantined||len(r.BoardRoom.Classes)!=1||!rosterGame(r.Game){return zero,"",false}
+ if r.BoardRoom==nil||!r.Complete||r.Active||r.Quarantined||len(r.BoardRoom.Classes)!=1||!boardReviewGame(r.Game){return zero,"",false}
  res,ok:=d.Results[r.ResultID];if !ok||!res.Acked||res.GameDigest!=r.ResultDigest{return zero,"",false}
  final:=ownFinal(r,res);if final==nil{return zero,"",false}
  for _,x:=range d.BoardReceipts{if x.RoomID==r.ID&&x.Pending{return zero,"",false}}

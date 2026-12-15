@@ -54,3 +54,8 @@ func TestBoardResultReviewDurable(t *testing.T){
  d:=cloneState(n.data);x:=d.BoardResultReviews[id];x.ReviewDigest=digest;d.BoardResultReviews[id]=x
  if e=n.persist(d);e!=nil{t.Fatal(e)};if _,e=openMain(path,n.cfg);e==nil{t.Fatal("tampered review reopened")}
 }
+
+func TestBoardReviewCapabilityIndependentOfRoster(t *testing.T){
+ for _,g:=range []string{boundGame,hockeyGameID}{if !boardReviewGame(g){t.Fatal("existing review lost",g)}}
+ for _,g:=range []string{stairsGame,fishGame,danceGame,"unknown"}{if boardReviewGame(g){t.Fatal("unapproved review advertised",g)}}
+}
