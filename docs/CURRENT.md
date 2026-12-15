@@ -233,5 +233,9 @@
 ### USB 복구 기록 저장 후보 검증 — 2026-12-15
 - GPT 직접 구현 Android candidate/usb-recovery-journal-20261215, code/CI pin 56b57396f80a168d2293c2e612118406a7daf9bb, README cc2f6bfd0cddbc7dff93a6cb91938e1a3314c113. Linux/JVM 파일 reference, 기존 core/receiver/client/재연결 정책/Shadow APK 불변. 누락·손상·staged UNKNOWN, 사용자 수동 OFF 확인 전 초기화 금지. PENDING 원자적 저장(file force, atomic move, directory force, readback), attempt 일치 확인 후 명시적 OFF 정리. 동일 JVM/별도 프로세스 소유 lock. [CI 49565885552](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49565885552) job 152617847989 SUCCESS: 기존 core 22, receiver 10, HTTP fixture, reconnect 18 및 journal 9개. 실제 child Runtime.halt 이후 PENDING 보존 및 복수 프로세스 차단 검증. Android 실기/전원 손실/실제 전역 OFF 확인 및 설정 Port 미연동. 강제 종료 자체에서 OFF를 보장하지 않으며, 별도 정상 RSA·전용폰 물리 통제/권한 정책 유지. 앱 설치/운영 권한/배포 변경 없음.
 
+### Shadow 실기 재개 B단계 AUTH_TIMEOUT — 사용자 전달 보고
+- 기존 50867dce root에 검증된 가상 school.json만 추가 후 학교 모달 해소 보고, 기존 합성 페어링/ADB owner 유지. 분할 화면 2회차 ARMED 및 ENABLE_MS 8초 통과, adb device 확인, 이후 AUTH_TIMEOUT (15초), ACTIVE 미진입. 감시 중 forward 없음 보고. P5 1개 및 게임 2개 유지 보고, C/D/E 명시 중지 시험 미실시. 원본 실기 로그 독립 확인 전.
+- 소스 원인 후보 확인: 50867dce tools/multigame76/native-webview-bootstrap.js의 최초 identity는 1회 실행 및 실패 catch, 주기 재시도 없음. native-webview-pipe.cs의 child는 첫 Send에서 lazy start; usb_only_windows.go의 OpenUSBOnlyBroker는 initial USB unavailable에서 종료. 최초 오프라인 실행 후 연결해도 자동 재시작되지 않는 구조. 실제 현장 브로커 초기 실패 로그 미확보로 단정하지 않음. 현재 동결 키트에서 먼저 폰 서버 실행 및 USB 승인 연결 상태로 보드 정상 재실행하여 최초 인증/브로커 확인 후 동일 P5 boot/fence/ADB owner와 보드 프로세스를 유지해 단절→재연결 시험 권고. 실패 시 추가 반복/timeout 확대/임의 forward 금지, 별도 보드 startup retry 후보 검토. 운영 및 동결 pin 변경 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
