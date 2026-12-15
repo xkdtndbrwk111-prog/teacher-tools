@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 최신 인수인계
 갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
 
+## 2026-12-15 — USB-only offline preparation, separate candidate
+- PO prioritizes USB transport then auth, no game/cloud until separate gate. [V1 probe and optional memory-only health diagnostic](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/20ab7517f5e022f268ad1baf56bc721a3202e5fd/tools/usb-probe-simple), [offline triage](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/c6c5d86e138e3edaba4e004e53e28d6264b359e0/tools/usb-probe-simple/AFTERNOON_PREP.md). Android focus-gated popup result loss possible (not field root cause); exact Windows failing 0600 client not yet identified. Optional memory client avoids creating any credential file, requires explicit local approval and fresh isolated class plus authorized server binding cleanup; no automatic retry/activation/cloud. Frozen APK/board/P5 unchanged.
+- [Windows/Linux CI 49428951222](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49428951222) queued at check: actual pinned P5 TLS loopback handler and synthetic approved pairing test (3 health reads, not 60-second device trial). Device not accessible; no claim of CI success or physical USB success. Claude Android and Codex Windows fixes remain separate owner tasks, not launched by GPT. First restore prior device settings, then TCP/TLS and pinned 403. Auth only if prerequisites satisfied.
+
+
 ## 2026-12-15 08:58 KST — S25 현장 시험 중단 및 복구 필요
 - 사용자 요청으로 중단. [중간 보고서](HOJA_S25_FIELD_INTERIM_20261215.md): APK 해시·v2 서명, ADB 설치, 격리 Prepare 및 합성 서버 UI에서 두 게임 사용 가능 확인. 인증된 호자보드↔S25 USB 연결은 미성립; 앱 연결 코드 결과 화면이 보이지 않아 페어링 미완료. F01–F04 BLOCKED, F05–F08 NOT RUN. 실제 경기/전환/부하 측정 없음.
 - 정리 직전 S25가 ADB 목록에서 사라져 시험 서버 종료 및 설정 복구 미확인. **재연결 후 먼저 복구:** 시험 서버 정상 종료, 화면 유지 global 0 / screen_off_timeout 120000ms 복구, 시험 앱 알림 원래 차단으로 복구. 이 시험 포워드 tcp:12921 제거 시도 실패 후 목록은 비었으므로 재연결해 확인. test credential 및 Supabase 계정 생성 없음, 시험 APK·격리 폴더 남음. 운영판 변경/배포 없음.
