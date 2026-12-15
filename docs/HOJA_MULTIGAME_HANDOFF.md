@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 경기 종료 절전 격리 후보
+
+### GPT 경기 종료 연산 제한 후보 — 2026-12-15
+- Claude의 실제 USB-only 2게임 현장 후보/앱/P5/동결 host/보드 파일 미수정. 게임 저장소 별도 후보 [d588803](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/d588803b42a779b4a19249c3ba12fe1022cd9cfd): extrarostertrial + HOJA_FINISHED_HOST_TRIAL=1에서만 비하키 reserved terminal round의 결과가 Go 저장소에 durable 저장된 뒤 4ms periodic VM tick 생략, 첫 final broadcast 유지, 이후 1초 heartbeat. 소켓 강제 종료 없음. hello/ack/control/result/ACK/rearm은 즉시 원래 경로, proof 해제 시 원래 cadence. 미완료·countdown·active·fault 및 기본 설정은 기존 동작. [host CI 49478171246](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49478171246) SUCCESS (default/tagged extra roster test 각4/4, terminal first broadcast/heartbeat/reconnect/opt-off/rearm assertions). [학급 E2E 49478247180](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49478247180) 진행 중 (22/30/4/2/22/30 seats, connected result 12s, non-hockey 5..16 frames, reconnect/final preservation, per-host PSS/CPU); 실제 감소폭 미확정.
+- 별도 하키 확장 [4dfe97e](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/4dfe97e044bde8cf8221772d8f3ab188108f4031): 위 후보 기반, extrarostertrial + HOJA_HOCKEY_FINISHED_TRIAL=1인 enrolled hockey class control의 각 duel에만 활성. durable constituent outcome after store, same mutex and terminal proof; original 120Hz deadlines/error handling preserved, active duels unchanged, finished 1Hz heartbeat. 별도 [host CI 49478493177](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49478493177) 및 [5게임 E2E 49478539892](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49478539892) 진행 중. 기존 frozen game pin 35294bc 유지; APK/launcher repin, deployment, physical run 미실시. 30분 이상 soak 및 지속 입력 확장 후속, 두 통합 후보 통과 후 진행. Linux 결과는 Android 실측 아님.
+
 ## 2026-12-15 — USB-only 방 개설 보고 및 종료 자원 진단
 
 ### 2026-12-15 15:03 KST — USB-only 방 개설 현장 보고 / 경기 종료 자원 진단 PASS
