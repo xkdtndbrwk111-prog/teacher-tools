@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "notice": "Synthetic examples only. No real endpoint, pricing approval, auth, identity or ledger. Exact wire wrapper is provisional.",
+  "getContext": {
+    "ready": {
+      "version": 1,
+      "self": {
+        "number": 7,
+        "displayName": "가상학생"
+      },
+      "coinBalance": 42,
+      "available": true,
+      "reason": null,
+      "policyRevision": "fixture-policy-1",
+      "serverNowMs": 1797384000000,
+      "warningAt": 1797384120000,
+      "stopAt": 1797384150000,
+      "quotes": [
+        {
+          "gameId": "bubble",
+          "mode": "friends",
+          "coins": 2
+        },
+        {
+          "gameId": "hockey",
+          "mode": "friends",
+          "coins": 0
+        }
+      ]
+    },
+    "unavailable": {
+      "version": 1,
+      "self": {
+        "number": 7,
+        "displayName": "가상학생"
+      },
+      "coinBalance": null,
+      "available": false,
+      "reason": "AUTHORITY_UNAVAILABLE",
+      "policyRevision": "fixture-policy-1",
+      "serverNowMs": 1797384000000,
+      "warningAt": null,
+      "stopAt": null,
+      "quotes": []
+    }
+  },
+  "requestStart": {
+    "request": {
+      "version": 1,
+      "requestId": "fixture-request-1",
+      "attemptId": "fixture-attempt-1",
+      "gameId": "bubble",
+      "mode": "friends",
+      "roomId": "fixture-room-1"
+    },
+    "pending": {
+      "state": "pending",
+      "attemptId": "fixture-attempt-1"
+    },
+    "granted": {
+      "state": "granted",
+      "grant": {
+        "grantId": "fixture-grant-1",
+        "matchId": "fixture-match-1",
+        "attemptId": "fixture-attempt-1",
+        "gameId": "bubble",
+        "mode": "friends",
+        "startBy": 1797384010000,
+        "warningAt": 1797384120000,
+        "stopAt": 1797384150000,
+        "payment": "committed"
+      }
+    },
+    "denied": {
+      "state": "denied",
+      "attemptId": "fixture-attempt-1",
+      "reason": "POLICY_LOCKED"
+    }
+  },
+  "getSettlement": {
+    "pending": {
+      "state": "pending",
+      "attemptId": "fixture-attempt-1"
+    },
+    "terminal": {
+      "state": "terminal",
+      "receipt": {
+        "receiptId": "fixture-receipt-1",
+        "matchId": "fixture-match-1",
+        "attemptId": "fixture-attempt-1",
+        "status": "settled"
+      }
+    },
+    "refundAlternative": {
+      "state": "terminal",
+      "receipt": {
+        "receiptId": "fixture-alternative-refund",
+        "matchId": "fixture-match-1",
+        "attemptId": "fixture-attempt-1",
+        "status": "refunded"
+      }
+    },
+    "note": "Refund alternative is separate hypothetical scenario, never a transition from settled."
+  },
+  "teacherOffer": {
+    "type": "teacher-offer",
+    "offerId": "fixture-offer-1",
+    "gameId": "bubble"
+  },
+  "teacherClear": {
+    "type": "teacher-clear",
+    "offerId": "fixture-offer-1"
+  },
+  "zeroFeeGrant": {
+    "grantId": "fixture-zero-grant",
+    "matchId": "fixture-zero-match",
+    "attemptId": "fixture-zero-attempt",
+    "gameId": "hockey",
+    "mode": "friends",
+    "startBy": 1797384010000,
+    "warningAt": 1797384120000,
+    "stopAt": 1797384150000,
+    "payment": "committed"
+  },
+  "teacherGrant": {
+    "grantId": "fixture-teacher-grant",
+    "matchId": "fixture-teacher-match",
+    "attemptId": "fixture-teacher-attempt",
+    "gameId": "bubble",
+    "mode": "teacher",
+    "startBy": 1797384010000,
+    "warningAt": 1797384120000,
+    "stopAt": 1797384150000,
+    "payment": "free"
+  }
+}
