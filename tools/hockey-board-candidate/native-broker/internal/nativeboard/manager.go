@@ -21,7 +21,7 @@ type Intent struct{
 func(i Intent)id()string{if i.Open!=nil{return i.Open.CommandID};if i.Command!=nil{return i.Command.CommandID};return ""}
 func(i Intent)valid()bool{
  if !hexN(i.Boot,48)||!hexN(i.id(),48){return false}
- if i.Action=="open"{q:=i.Open;return i.Command==nil&&q!=nil&&q.ExpectedRevision>0&&validOpenGame(q.Game,q.Seats,q.DurationMS)&&q.Mode=="individual"&&q.Scope=="private"&&(q.Roster==nil||(q.Game=="puzzle-bubble"||q.Game=="air-hockey")&&validRoomRoster(q.Roster,q.Seats))}
+ if i.Action=="open"{q:=i.Open;return i.Command==nil&&q!=nil&&q.ExpectedRevision>0&&validOpenGame(q.Game,q.Seats,q.DurationMS)&&q.Mode=="individual"&&q.Scope=="private"&&(q.Roster==nil||linkedGameAllowed(q.Game)&&validRoomRoster(q.Roster,q.Seats))}
  switch i.Action{case "setup","ready","start":default:return false}
  return i.Open==nil&&i.Command!=nil&&i.Command.ExpectedRevision>0&&hexN(i.Command.RoomID,48)
 }
@@ -112,7 +112,7 @@ func(m *Manager)OpenRoom(ctx context.Context,seats,duration int)(State,error){
  return m.OpenGameRoom(ctx,"puzzle-bubble",seats,duration)
 }
 func(m *Manager)OpenGameRoom(ctx context.Context,game string,seats,duration int)(State,error){return m.openGameRoom(ctx,game,seats,duration,nil)}
-func(m *Manager)OpenLinkedGameRoom(ctx context.Context,game string,seats,duration int,roster *RoomRoster)(State,error){if (game!="puzzle-bubble"&&game!="air-hockey")||roster==nil{return State{},errors.New("linked game not supported")};f,e:=freezeRoomRoster(roster,seats);if e!=nil{return State{},e};return m.openGameRoom(ctx,game,seats,duration,f)}
+func(m *Manager)OpenLinkedGameRoom(ctx context.Context,game string,seats,duration int,roster *RoomRoster)(State,error){if !linkedGameAllowed(game)||roster==nil{return State{},errors.New("linked game not supported")};f,e:=freezeRoomRoster(roster,seats);if e!=nil{return State{},e};return m.openGameRoom(ctx,game,seats,duration,f)}
 func(m *Manager)openGameRoom(ctx context.Context,game string,seats,duration int,roster *RoomRoster)(State,error){
  if !validOpenGame(game,seats,duration){return State{},errors.New("unsupported game")}
  m.mu.Lock();defer m.mu.Unlock()

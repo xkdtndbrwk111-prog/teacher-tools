@@ -15,3 +15,6 @@ func decodeRoomRoster(raw []byte,seats int)(*RoomRoster,error){
  if !strictObject(raw,[]string{"classId","students"},&in){return nil,errors.New("invalid roster schema")}
  r:=&RoomRoster{ClassID:in.ClassID};for _,b:=range in.Students{var p RosterSeat;if !strictObject(b,[]string{"number","name"},&p){return nil,errors.New("invalid seat schema")};r.Students=append(r.Students,p)};return freezeRoomRoster(r,seats)
 }
+
+func linkedGameAllowed(game string)bool{return game=="puzzle-bubble"||game=="air-hockey"||extraRosterTrial&&(game=="infinite-stairs"||isCoop(game))}
+func extraSeatAllowed(r *RoomRoster,n,seats int)bool{if r==nil{return n>=1&&n<=seats};return rosterContains(r,n)}

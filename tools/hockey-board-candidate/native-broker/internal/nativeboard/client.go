@@ -129,7 +129,7 @@ func validOpenGame(game string,seats,duration int)bool{
 func(c *Client)Open(ctx context.Context,q Open)(Receipt,error){
  var v Receipt
  if !hexN(q.CommandID,48)||q.ExpectedRevision==0||!validOpenGame(q.Game,q.Seats,q.DurationMS)||q.Mode!="individual"||q.Scope!="private"{return v,errors.New("unsupported open")}
- if q.Roster!=nil{if (q.Game!="puzzle-bubble"&&q.Game!="air-hockey")||q.Roster.ClassID!=c.credential.ClassID||!validRoomRoster(q.Roster,q.Seats){return v,errors.New("invalid linked roster")}}
+ if q.Roster!=nil{if !linkedGameAllowed(q.Game)||q.Roster.ClassID!=c.credential.ClassID||!validRoomRoster(q.Roster,q.Seats){return v,errors.New("invalid linked roster")}}
  e:=c.call(ctx,"rooms/open",q,true,&v);if e==nil&&(!hexN(v.RoomID,48)||v.CommandID!=q.CommandID||v.Action!=""){e=errors.New("receipt mismatch")};return v,e
 }
 func(c *Client)Command(ctx context.Context,action string,q Command)(Receipt,error){

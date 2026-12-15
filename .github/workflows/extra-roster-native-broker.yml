@@ -1,0 +1,26 @@
+name: Extra roster native broker isolated candidate
+on:
+  push:
+    branches: [candidate/extra-roster-native-broker-20261215]
+permissions:
+  contents: read
+jobs:
+  native-broker:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        tags: ['', extrarostertrial]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -tags "${{ matrix.tags }}" ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+      - run: go vet -tags "${{ matrix.tags }}" ./...
+        working-directory: tools/hockey-board-candidate/native-broker
