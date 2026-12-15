@@ -151,7 +151,7 @@ const active=()=>["playing","recovering"].includes(currentMatch()?.state),waitin
 const format=t=>{let sec=Math.floor(t/1000);return "10:"+String(30+Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0")};
 function message(s,type=""){const f=$("feedback");f.textContent=s;f.className="notice"+(type?" "+type:"")}
 function register(d,c,id){model.setRegistration(c,true);model.select(d,c,id);model.confirm(d);model.confirm(d);model.setRegistration(c,false)}
-function seedRooms(){const s=snap();if(!s.devices[friend])register(friend,"b","b1");if(!s.devices[localFriend])register(localFriend,"a","a2");model.openRoom(friend,"bubble","touch","school",2,"3반 친구들과 버블 대전");model.openRoom(localFriend,"bubble","touch","class",2,"우리 반 버블 친선전")}
+function seedRooms(){const s=snap();if(!s.devices[friend])register(friend,"b","b1");if(!s.devices[localFriend]){const spare=s.students.find(x=>x.classId==="a"&&!Object.values(s.devices).includes(x.id));if(spare)register(localFriend,"a",spare.id);}model.openRoom(friend,"bubble","touch","school",2,"3반 친구들과 버블 대전");if(snap().devices[localFriend])model.openRoom(localFriend,"bubble","touch","class",2,"우리 반 버블 친선전")}
 function reset(registered){model=createTrial(fixture());game="bubble";mode="friends";scope="school";selected=roomId=matchId=null;teacher=teacherReady=false;stage=0;picked=null;hideModal();if(registered){register(device,"a","a1");seedRooms();message("가상 학급 접속 완료! 게임 카드나 방을 선택해 보세요.","good")}else message("미등록 화면입니다. 검토 도구에서 가상 등록 QR을 열어 보세요.");}
 function showModal(title){$("modalTitle").textContent=title;$("modalBody").replaceChildren();$("modal").hidden=false;return $("modalBody")}
 function hideModal(){$("modal").hidden=true}
