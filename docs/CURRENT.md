@@ -117,5 +117,7 @@
 
 - 2026-12-15 GPT가 CI artifact 16859614001을 GitHub connector로 직접 내려받아 독립 검증. ZIP SHA-256 `05ae50953a928c5fa00994d773384c4233829d8a1b726b42e93c44b528594ec5`가 Actions metadata digest와 일치. 내부 APK SHA-256: observe `f3ac38a4c3631934995593c95cca4d315d144f062865c8c0475f0507d8be9d81`, toggle `d9c6e4be1f82428698a69c60af3a0d337f18b977e3beb1d17897507a274aa264`, 모두 SHA256SUMS와 실제 파일 일치. 두 패키지 `kr.hoja.usblab.observe`/`.toggle`, version 0.1-lab, observe는 특수권한/인터넷 권한 없음, toggle만 WRITE_SECURE_SETTINGS, 두 APK 모두 Android Debug 서명. Windows에 Git/Java/ADB/저장소 clone 불필요한 observe-only ZIP [다운로드용](ChatGPT sandbox artifact)도 별도 구성. S25에 수동 설치/MTP 전달 및 실기 시험은 아직 NOT RUN. Observe-only 파일만 먼저 사용, toggle은 별도 승인 전 금지.
 
+- GPT가 위 CI artifact에서 observe APK만 추출한 편의 패키지 [HOJA-USB-Lab-observe-only.zip](ChatGPT sandbox file) 생성. ZIP SHA-256 `419f92eb1b6b37f6263534cf7baa49da8b46b121a9d13479bdeb9c08aca22387`, 내부 APK SHA-256 `f3ac38a4c3631934995593c95cca4d315d144f062865c8c0475f0507d8be9d81`. 이 패키지는 toggle APK를 포함하지 않음. S25 설치/실기는 아직 미실시.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
