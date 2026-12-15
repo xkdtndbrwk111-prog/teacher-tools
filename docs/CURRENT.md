@@ -113,5 +113,7 @@
 
 - USB lab 전용 [첫 CI 49500422520](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49500422520) SDK 단계 `sdkmanager: command not found` FAIL, 앱 컴파일 미실시. 기존 Android CI와 동일 SDK setup 추가 [최신 후보 142d48fb](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/tree/142d48fb890cb3cdcdfb3582965ead0a626c7b97/experiments/usb-debug-lab); 앱 소스 동일, 새 CI 결과/실기 미확정.
 
+- 18:51 KST GPT 재확인: 142d48fb의 [전용 CI 49500574783](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49500574783) 및 [일반 CI 49500574788](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49500574788) 모두 SUCCESS. 전용 CI APK build, package/권한/debug 서명 검사, artifact upload 성공. [격리 ZIP 16859614001](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49500574783/artifacts/16859614001), Actions metadata digest sha256:05ae50953a928c5fa00994d773384c4233829d8a1b726b42e93c44b528594ec5, 24077 bytes, 만료 2026-12-22 17:46 KST. 실제 ZIP/내부 APK 독립 해시 검증 및 S25 설치/실기 NOT RUN. Claude 보고상 Windows 로컬 명령 실행 수단/다운로드 및 teacher-tools 연결 차단; GPT가 공통 문서 기록 담당. 우선 사용자 승인 후 observe만 설치·ADB 수동 OFF 상태의 연결/분리 3회와 충전기 1회. toggle/특수 권한 별도 승인, RSA 창과 onStop 및 USB 재열거 관찰, 자동 차단/정책 우회 금지. 소스/운영판 변경 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
