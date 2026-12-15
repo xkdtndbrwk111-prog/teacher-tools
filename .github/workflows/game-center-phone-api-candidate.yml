@@ -1,0 +1,20 @@
+name: Game Center phone API candidate
+on:
+  push:
+    branches: ['candidate/game-center-phone-api-20261216']
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools/game-center-student-auth-candidate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race -v ./...
