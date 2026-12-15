@@ -158,5 +158,8 @@
 - IDLE→ARMED→ENABLING→WAIT_BOARD→ACTIVE→OFF_PENDING/RECOVERY. 사용자 1회 명시 승인+수동 OFF+권한+분리 상태, ON 전에 복구 표식, ADB 기능 관측 및 기존 P5 검증 어댑터가 전달할 동일 board/class/P5/boot USB 증명, UUID/sequence replay 차단. 물리 신호/USB 구성 상실 즉시 기존 증명 무효, 1.5초 연속 분리 시 OFF 요청. arm 90s/ON 8s/인증 15s/lease 15s/최대 90분은 후보 기본값. 권한 소실/서비스 종료/인증 실패/시간초과 처리, OFF write 수락은 실제 OFF 아님, 사용자 수동 확인 전 표식 유지·자동 재arm 금지. 프로세스 사망/강제 종료 중 자동 OFF 보장 없음. 실제 보드/P5 권한·fence·receipt·전환을 코어가 대신하지 않음.
 - 전용 [CI 49533589734](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49533589734) SUCCESS, job 152503967606 로그 직접 확인: javac --release 17 -Xlint:all -Werror 및 22/22 모의 시나리오 PASS (S25 재열거 trace, 충전기 모의, 분리, 재인증, 인증 mismatch/replay, 시간초과, 권한/쓰기 실패, 서비스 종료, 재시작 복구). 일반 CI 49533589647 마지막 확인 시 진행 중. 새 실기 시험/새 APK/특수 권한 없음. 차기: Android foreground service 및 실제 journal/예약 타이머/알림/수동 복구 어댑터, 기존 P5의 USB 인증 증명 전달부를 격리 연결. 강제 종료 시 OFF 보장/자동 재연결 정책 미해결이므로 제품 활성화 HOLD. 실기 에이전트 추가 호출 없이 GPT 직접 작업.
 
+### USB 서비스 어댑터 후속 착수 — 2026-12-15
+- GPT 단독, 기존 코어 후보 5750eab 기반. 일반 CI 49533589647 및 코어 CI 49533589734 SUCCESS 재확인. 별도 Android service lab에 실제 USB broadcast/notification/사용자 중지/영속 모의 journal/elapsedRealtime 타이머를 연결한다. 실기 설정 변경 없이 lifecycle부터 검증하도록 WRITE_SECURE_SETTINGS/INTERNET 없는 모의 Port 사용, P5 proof 입력 미연결 및 ACTIVE 불가. 기존 실기 키트/운영 앱 불변. 추가 실기 권한 승인 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
