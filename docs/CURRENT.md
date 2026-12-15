@@ -201,5 +201,9 @@
 - 사용자 전달 일반 Claude 보고 기준(원본 기기/PC 로그 독립 확인 전): 신규 usbownerlab 합성 서버 시작, 퍼즐버블/에어하키 사용 가능. Windows USB-only 격리 키트 50867dce, field-class 및 새 합성 board ID 정상 승인, PAIR_REQUESTED→COMMITTED→VERIFIED 보고. Run 창 제목 isolated data / NOT production, 학교 선택/NEIS 오류 창에서 중단(실제 보드의 current 인증 및 화면/경기 미확인). 연결 코드/토큰 기록하지 않음. Claude 사용량 한도 도달로 후속 미실시. Shadow ACTIVE, 앱 화면 이탈, 단절/만료, shadow 단독 중지 및 P5/게임 유지, 실제 최종 디버깅 OFF 모두 미실시. 재시험은 기존 합성 pairing 유지, 재발급 불필요. 장시간 중단 시 보드 정상 종료→Shadow 정상 종료→실제 USB 디버깅 OFF 및 분리, 다음 시작 시 현재 IP/pin/owner 확인. ADB 서버 동일성 또는 재승인 실패 시 우회하지 않음.
 - PC 기존 두 보드 폴더 및 바로가기 영구 삭제, S25 7개 앱 삭제(잔존 poolpilot22/usbadmin3/toggle/usbownerlab), Windows Smart App Control 사용자 직접 OFF(보고 상태 0). PC 삭제에 따른 원래 데이터 보존 여부 미확인, 보안 설정 변경은 본 후보 승인/성공 근거가 아님. 추가 삭제·보안 약화 금지; 보안 상태/정상 정책 검토 전 추가 실행 보류 권고. 본 보고는 제품 승인 또는 실기 최종 PASS 아님.
 
+### USB-only 오프라인 학교 초기 설정 개선 — 2026-12-15
+- GPT 단독, 별도 candidate/usb-only-offline-school-20261215 (기존 동결 50867dce 기반). commit ced3912c2db4951794c7e29a9315c6cb339bf286. 동봉된 실제 school.js 확인: 학교 미설정 시 최초 선택 dialog는 닫기/취소 불가. 고정 launcher source의 NativeReadServer.School 및 ValidSchool 확인. 새 Prepare root의 local/TeacherToolsLocal/school.json에만 가상 학교(호자 시험학교 (가상), Z00/0000000, 6학년 1반, sheet 비어 있음)를 CreateNew 방식으로 초기화. Run/Pair/기존 운영·실기 root에는 변경 없음; neis-live/fixture opt-in 없음, 실제 급식·시간표/학교 정보 생성 없음.
+- 로컬 Node VM에서 기존 ZIP의 원본 school.js를 직접 실행: 학교 없음 -> 모달 1회, 새 합성 설정 응답 -> 모달 0회, startup fetch는 /api/school만, 표기 호자 시험학교 (가상) · 6학년 1반 확인 PASS. 브라우저 모의 DOM 시험이며 실제 WebView2 시험과 구분. 신규 Windows CI [49556804998](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49556804998) 진행 중, fresh root + 실제 native /api/school 응답 확인 및 기존 pairing 거부/회귀 검증 추가. APK, 운영판, 현재 승인된 시험 root/DPAPI, Windows 보안 설정 변경 없음. 이전 시험 중단 지점에서 기존 페어링 보존하고 재개; 새 키트로 현재 root를 자동 교체하지 않는다. 신규 키트 빌드 및 실제 UI 확인 전 정식 채택 보류.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
