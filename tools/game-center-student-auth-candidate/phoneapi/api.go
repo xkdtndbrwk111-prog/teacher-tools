@@ -39,7 +39,7 @@ type Authority interface{
 // Session verifies credential, Origin/CSRF and current roster in eventual transport.
 // Here it is injected; no cookies or TLS infrastructure are claimed.
 type Session func(*http.Request)(auth.Principal,Self,error)
-type Room struct{RoomID string `json:"roomId"`;GameID string `json:"gameId"`;Capacity int `json:"capacity"`;Revision int `json:"revision"`;State string `json:"state"`;Members []Member `json:"members"`;Owner bool `json:"owner"`}
+type Room struct{RoomID string `json:"roomId"`;GameID string `json:"gameId"`;Capacity int `json:"capacity"`;MemberCount int `json:"memberCount"`;Revision int `json:"revision"`;State string `json:"state"`;Members []Member `json:"members"`;Owner bool `json:"owner"`}
 type Member struct{Number int `json:"number"`;DisplayName string `json:"displayName"`;Ready bool `json:"ready"`;Self bool `json:"self"`}
 type internalMember struct{P auth.Principal;Self Self;Ready bool}
 type room struct{ID,Game string;Capacity,Revision int;Owner auth.Principal;State string;Members []internalMember}
@@ -54,7 +54,7 @@ func hasQuote(c Context,g,m string)bool{for _,q:=range c.Quotes{if q.GameID==g&&
 func (s *Server)context(p auth.Principal,self Self)(Context,error){
  c,e:=s.authority.Context(p);if e!=nil{return Context{},e}
  c.Version=1;c.Self=self;c.ServerNowMs=s.now().UnixMilli()
- if !id(c.PolicyRevision){return Context{},errors.New("policy")}
+ if !id(c.PolicyRevision)||len(c.Quotes)>100{return Context{},errors.New("policy")}
  if !c.Available||c.CoinBalance==nil||c.WarningAt==nil||c.StopAt==nil||*c.WarningAt<=c.ServerNowMs||*c.StopAt-*c.WarningAt!=30000{
   v:="POLICY_LOCKED";c.Available=false;c.Reason=&v;c.CoinBalance=nil;c.WarningAt=nil;c.StopAt=nil;c.Quotes=[]Quote{}
  }else{
@@ -79,7 +79,7 @@ func num(m map[string]json.RawMessage,k string)int{var v int;if json.Unmarshal(m
 func boolean(m map[string]json.RawMessage,k string)(bool,bool){var v bool;raw:=m[k];if string(raw)!="true"&&string(raw)!="false"{return false,false};e:=json.Unmarshal(raw,&v);return v,e==nil}
 func memberIndex(r *room,p auth.Principal)int{for i,m:=range r.Members{if m.P==p{return i}};return -1}
 func view(r *room,p auth.Principal)Room{
- v:=Room{RoomID:r.ID,GameID:r.Game,Capacity:r.Capacity,Revision:r.Revision,State:r.State,Owner:r.Owner==p,Members:[]Member{}}
+ v:=Room{RoomID:r.ID,GameID:r.Game,Capacity:r.Capacity,MemberCount:len(r.Members),Revision:r.Revision,State:r.State,Owner:r.Owner==p,Members:[]Member{}}
  for _,m:=range r.Members{v.Members=append(v.Members,Member{m.Self.Number,m.Self.DisplayName,m.Ready,m.P==p})};return v
 }
 func (s *Server)roomList(p auth.Principal,game,scope string) ([]Room,error){
@@ -134,7 +134,7 @@ func (s *Server)ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff")
  if r.Method!="POST"||r.URL.RawQuery!=""||!strings.HasPrefix(r.URL.Path,"/candidate/v1/"){errOut(w,404,"NOT_FOUND");return}
  if s.session==nil||s.authority==nil||s.now==nil{errOut(w,503,"AUTHORITY_UNAVAILABLE");return}
- p,self,e:=s.session(r);if e!=nil||!id(p.Scope.School)||!id(p.Scope.Class)||!id(p.StudentID)||self.Number<1||self.Number>150||self.DisplayName==""{errOut(w,401,"UNREGISTERED");return}
+ p,self,e:=s.session(r);if e!=nil||!id(p.Scope.School)||!id(p.Scope.Class)||!id(p.StudentID)||self.Number<1||self.Number>150||self.DisplayName==""||len([]rune(self.DisplayName))>100{errOut(w,401,"UNREGISTERED");return}
  op:=strings.TrimPrefix(r.URL.Path,"/candidate/v1/")
  var keys,req []string
  switch op{
@@ -154,7 +154,7 @@ func (s *Server)ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "getContext":c,e:=s.context(p,self);if e!=nil{errOut(w,503,"AUTHORITY_UNAVAILABLE");return};write(w,200,c);return
  case "listRooms":if !id(str(m,"gameId")){errOut(w,400,"BAD_REQUEST");return};v,e:=s.roomList(p,str(m,"gameId"),str(m,"scope"));if e!=nil{errOut(w,409,"SCOPE_UNAVAILABLE");return};write(w,200,map[string]any{"version":1,"rooms":v});return
  case "createRoom","joinRoom","ready","leaveRoom":
-  if op=="createRoom"{c,e:=s.context(p,self);if e!=nil||!c.Available||!hasQuote(c,str(m,"gameId"),"friends"){errOut(w,409,"POLICY_LOCKED");return}}
+  if op!="leaveRoom"{c,e:=s.context(p,self);game:=str(m,"gameId");if op!="createRoom"{s.mu.Lock();if v:=s.rooms[str(m,"roomId")];v!=nil&&v.Owner.Scope==p.Scope{game=v.Game};s.mu.Unlock()};if e!=nil||!c.Available||!hasQuote(c,game,"friends"){errOut(w,409,"POLICY_LOCKED");return}}
   v,e:=s.mutate(p,self,op,m);if e!=nil{errOut(w,409,"ROOM_CONFLICT");return};write(w,200,map[string]any{"version":1,"room":v});return
  }
  attempt:=str(m,"attemptId");if !id(attempt){errOut(w,400,"BAD_REQUEST");return}
