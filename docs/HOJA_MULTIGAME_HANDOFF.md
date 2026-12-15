@@ -12,6 +12,8 @@
 
 - 게임센터 입력 통합 후보 [c3e1506](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/c3e150691c5bed54dbc36698b882dbfa9f97d94c): 기존 Bubble keyboard 후보 65bfa81의 웹 허용 목록 누락 수정, Hockey mouse hover/no click 및 release 수명주기 추가. 기존 touch capture 유지. 실제 Go host/Chromium 키보드 입력 고유 ACK, 마우스 좌표/반대 좌석 판정 이동 및 release, 기존 touch 회귀 CI [49570280464](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49570280464) 시작, 결과 미확정. [CURRENT 9b1bbc2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/9b1bbc2503744d19fffd1177cf8327d55d8e937c). 5개 변경 파일 재조회, 운영판/기존 APK/USB/P5/실기 핀/게임센터 V0.3 변경 없음. 실제 기기 검증 및 지원 태그 승격 별도.
 
+- 게임센터 입력 재시험 [07d8808 / CI 49571262775](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49571262775) SUCCESS: CSP waitForFunction 실패를 pollPage로 수정(보안 불변), 실제 Go/Chromium Bubble keyboard ACK, Hockey hover 및 양쪽 좌석/방향 touch 회귀 통과. [V0.4 공통 레지스트리 f413e02](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/f413e028237f43c8181a11864fa3c0b2c7eeb1cd) 7게임/6카테고리 원본·native·browser evidence·운영 grant 0 분리, 원본 카드 자동 생성. [CI 49571812833](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49571812833) SUCCESS registry 12, trial 13, 재현 build check. [CURRENT 0671982](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/06719821230db7acdd5f90fb1add817daf624aed). 실제 ChromeOS/iPad 미실시, V0.4 Pages 미게시, 운영/실기 핀 불변. 다음 계단/춤 키보드와 UI 브라우저 검증.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
