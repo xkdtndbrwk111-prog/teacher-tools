@@ -1,0 +1,155 @@
+name: USB-only isolated board candidate (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/usb-only-board-20261215']
+permissions:
+  contents: read
+jobs:
+  broker-and-p5:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: fcd803467e164d2397caa89c2c8634755e67171c
+          path: p5-frozen
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build frozen field P5 (same source pin as usbadmin3)
+        run: go build -trimpath -o "$RUNNER_TEMP/hoja-p5-frozen" .
+        working-directory: p5-frozen/tools/serverpool-p5
+      - name: USB-only against actual P5 process (pair, re-pair, rejections, loss, fence, restart)
+        run: HOJA_SYNTHETIC_P5_BIN="$RUNNER_TEMP/hoja-p5-frozen" go test -race -count=1 -run '^TestPinnedP5ProcessUSBOnly$' -v ./internal/nativeboard
+        working-directory: tools/hockey-board-candidate/native-broker
+      - name: Dual transport regression against the same P5 process
+        run: HOJA_SYNTHETIC_P5_BIN="$RUNNER_TEMP/hoja-p5-frozen" go test -race -count=1 -run '^TestPinnedP5ProcessUSB$' -v ./internal/nativeboard
+        working-directory: tools/hockey-board-candidate/native-broker
+      - name: Full broker suite (dual, coordinator, minimal relay, USB-only units)
+        run: go test -race -count=1 ./... && go vet ./... && GOOS=windows go vet ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+      - run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs
+  usb-only-launcher:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '94de67d93da9a783f8cd250651eab05e8af3b775'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Windows broker tests (DPAPI commit/restore, ADB owner, dual)
+        run: go test -count=1 ./... ; if($LASTEXITCODE -ne 0){throw 'windows go test'}
+        working-directory: tools/hockey-board-candidate/native-broker
+      - name: Build USB-only launcher overlay and kit, never an installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'hoja-usbonly-overlay'
+          $zip=Join-Path $env:GITHUB_WORKSPACE 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){throw 'baseline drift'}
+          Expand-Archive -LiteralPath $zip -DestinationPath "$d/base"
+          $base=Join-Path $d 'base/payload'
+          $bin=Join-Path $base 'bin'
+          $out=Join-Path $d 'overlay'
+          $src=Join-Path $env:GITHUB_WORKSPACE 'launcher-source/tools/webview-lab'
+          $m76=Join-Path $env:GITHUB_WORKSPACE 'tools/multigame76'
+          $hk=Join-Path $env:GITHUB_WORKSPACE 'tools/hockey-board-candidate/native-launcher'
+          New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html","$d/cs" -Force|Out-Null
+          python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
+          if($LASTEXITCODE -ne 0){throw '76 launcher source drift'}
+          python "$hk/patch_hockey_launcher.py" "$d/native-launch.candidate.cs" "$d/cs"
+          if($LASTEXITCODE -ne 0){throw 'hockey launcher patch'}
+          python "$hk/patch_usbonly_launcher.py" "$d/cs" "$m76/native-webview-pipe.cs"
+          if($LASTEXITCODE -ne 0){throw 'usb-only launcher patch'}
+          python "$hk/build-hockey-pilot.py" $zip "$d/html"
+          if($LASTEXITCODE -ne 0){throw 'dashboard build'}
+          Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
+          Push-Location p5-source/tools/serverpool-p5
+          try{go build -trimpath -o "$d/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'bubble broker build'}}finally{Pop-Location}
+          Push-Location tools/hockey-board-candidate/native-broker
+          try{go build -trimpath -o "$d/hoja-board-hockey-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'hockey broker build'}}finally{Pop-Location}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER,NATIVE_HOCKEY_CANDIDATE'
+          $sources=@(
+            (Join-Path $src 'host.cs'),
+            (Join-Path $d 'cs/native-launch.usbonly.cs'),
+            (Join-Path $src 'native-share-input.cs'),
+            (Join-Path $src 'field-provider-policy.cs'),
+            (Join-Path $d 'cs/usbonly-webview-pipe.cs'),
+            (Join-Path $m76 'native-pair-dialog.cs'),
+            (Join-Path $m76 'native-embedded-broker.cs'),
+            (Join-Path $d 'cs/hockey-webview-pipe.cs'),
+            (Join-Path $d 'cs/hockey-pair-dialog.cs'),
+            (Join-Path $d 'cs/hockey-embedded-broker.cs')
+          ) | ForEach-Object { (Get-Item -LiteralPath $_).FullName }
+          $output=Join-Path (Join-Path $out 'bin') 'HOJA-Native-Launch-Lab.exe'
+          $ico=(Get-Item -LiteralPath (Join-Path $base 'local/TeacherToolsLocal/hoja.ico')).FullName
+          $core=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
+          $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
+          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+          if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
+          python "$hk/hockey_overlay_inventory.py" $base $out "teacher-tools@$($env:GITHUB_SHA)/tools/hockey-board-candidate/native-broker"
+          if($LASTEXITCODE -ne 0){throw 'inventory'}
+          Write-Host '--- unchanged hockey/Bubble default-off and on smokes against this launcher ---'
+          & (Join-Path $hk 'hockey-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
+          & (Join-Path $hk 'hockey-overlay-smoke.ps1') -Base $base -Overlay $out
+          & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
+          & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out
+          python "$hk/package_hockey_field.py" $base $out "$d/field-kit"
+          if($LASTEXITCODE -ne 0){throw 'field kit package'}
+          python "$hk/package_usbonly_field.py" "$d/field-kit" "$d/hoja-board-hockey-candidate.exe"
+          if($LASTEXITCODE -ne 0){throw 'usb-only kit package'}
+          $k="$d/field-kit"
+          Write-Host '--- USB-only Prepare invariants ---'
+          $prep=@(& powershell.exe -NoProfile -File "$k/Run-USBOnly-Isolated.ps1" -Stage Prepare)
+          if($LASTEXITCODE -ne 0){throw 'usb-only prepare failed'}
+          $prep|Write-Host
+          $line=@($prep|Where-Object {$_ -like 'TRIAL ROOT: *'});if($line.Count -ne 1){throw 'trial root missing'}
+          $trial=$line[0].Substring(12)
+          if(!(Test-Path -LiteralPath "$trial/usb-only-trial.flag") -or !(Test-Path -LiteralPath "$trial/usb-only-native-profile") -or (Test-Path -LiteralPath "$trial/dual-transport-trial.flag") -or (Test-Path -LiteralPath "$trial/hockey-candidate.flag") -or (Test-Path -LiteralPath "$trial/native-launch.ready")){throw 'usb-only prepare invariant'}
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'prepare started listener'}
+          Write-Host '--- refusals: unprovisioned Run, invalid Pair inputs, no ADB server ---'
+          & powershell.exe -NoProfile -File "$k/Run-USBOnly-Isolated.ps1" -Stage Run -TrialRoot $trial -CiRefusal 2>&1|Out-String|Write-Host
+          if($LASTEXITCODE -eq 0){throw 'unprovisioned run accepted'}
+          & powershell.exe -NoProfile -File "$k/Run-USBOnly-Isolated.ps1" -Stage Pair -TrialRoot $trial -Endpoint '8.8.8.8:28864' -Pin ('a'*64) -BoardId ('b'*48) -ClassId 'field-class' 2>&1|Out-String|Write-Host
+          if($LASTEXITCODE -eq 0){throw 'public endpoint accepted'}
+          '' | & powershell.exe -NoProfile -File "$k/Run-USBOnly-Isolated.ps1" -Stage Pair -TrialRoot $trial -Endpoint '192.168.0.20:28864' -Pin ('a'*64) -BoardId ('b'*48) -ClassId 'field-class' 2>&1|Out-String|Write-Host
+          if($LASTEXITCODE -eq 0){throw 'pair without approved ADB server accepted'}
+          foreach($n in 'board.dat','usb.dat','intent.dat'){if(Test-Path -LiteralPath "$trial/usb-only-native-profile/$n"){throw 'refusal wrote credential'}}
+          Write-Host '--- broker refuses usb-only on empty/dual profile names, no cloud flags ---'
+          $exe="$k/hoja-board-usbonly.exe"
+          New-Item -ItemType File "$d/empty.txt" -Force|Out-Null
+          $p=Start-Process -FilePath $exe -ArgumentList "--usb-only-trial --profile `"$trial\usb-only-native-profile`"" -NoNewWindow -PassThru -Wait -RedirectStandardError "$d/err1.txt" -RedirectStandardInput "$d/empty.txt"
+          if($p.ExitCode -eq 0 -or (Get-Content "$d/err1.txt" -Raw).Trim() -cne 'NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN'){throw 'unprovisioned usb-only broker opened'}
+          $p=Start-Process -FilePath $exe -ArgumentList "--usb-only-trial --dual-trial --profile `"$trial\usb-only-native-profile`"" -NoNewWindow -PassThru -Wait -RedirectStandardError "$d/err2.txt" -RedirectStandardInput "$d/empty.txt"
+          if($p.ExitCode -eq 0 -or (Get-Content "$d/err2.txt" -Raw).Trim() -cne 'NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT'){throw 'conflicting modes accepted'}
+          $h=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant();if($h -cne (Get-FileHash "$d/hoja-board-hockey-candidate.exe" -Algorithm SHA256).Hash.ToLowerInvariant()){throw 'kit broker differs from embedded broker'}
+          Remove-Item -LiteralPath $trial -Recurse -Force
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'listener survived'}
+          Get-FileHash "$k/*.exe","$k/field-inventory.json" -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Write-Host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: usb-only-isolated-field-kit-NOT-RELEASE
+          path: ${{ runner.temp }}/hoja-usbonly-overlay/field-kit/
+          if-no-files-found: error
+          retention-days: 14

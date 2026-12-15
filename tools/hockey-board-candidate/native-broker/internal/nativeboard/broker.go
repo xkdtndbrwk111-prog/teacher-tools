@@ -23,6 +23,7 @@ type Broker struct {
  pending *PairRequest
  credential Credential
  dual *automaticCoordinator
+ usbOnly *usbOnlyCoordinator
  stopDual func()
 }
 func OpenBroker(profile string)(*Broker,error){
