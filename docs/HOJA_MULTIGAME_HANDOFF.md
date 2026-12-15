@@ -1,6 +1,13 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 단일폰 인증 USB 60초 현장 PASS
+
+### S25 단일폰 인증 USB 현장 PASS — 2026-12-15
+- [Codex #178](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7722803024): usbadmin3 설치/관리 UI 독립 pin 및 IP 확인, TCP/TLS1.3, pin/SAN/유효기간, 미인증 403, 교사 승인 페어링, 인증 /me, transport/state 31/31 HTTP200, 첫/마지막 60.0초, 동일 boot, 빈 fence. 실제 학교 S25 인증 USB 읽기 검증 PASS. Native 보드/fence 활성화, 게임, cloud failover 미실시.
+- Codex 시험 보조 프로세스 stdin EOF 종료로 메모리 token 소실. P5 frozen board_pairing.go는 TokenHash만 영속, 성공 claim 후 pairing=nil, 원문 복구 API 없음. 기존 binding/설정 보존; 시험 서버/forward 종료, 화면/알림 복구. 토큰 추출/인증 우회 금지. 새 사용자 승인 전 페어링 회전 금지. 같은 boardID/class의 정상 승인 재페어링은 boardPairingSafe 조건 충족 시만 가능, 기존 token 폐기. 앱 초기화 필요 없음. 다음 시험 전 EOF 수명 및 정상 보호된 Windows credential provisioning 준비, 실제 relay는 승인된 별도 합성 session 필요; 더미 금지.
+- 5게임 최신 매칭 Windows [CI 49457882142](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49457882142) 2/2 PASS, [ZIP 16842220770](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49457882142/artifacts/16842220770), Actions digest SHA256 54abd4a6cfb6915644cafde55eb53a35f02e2b06dd757320bb7d0d5970cd6512. Android 98b0627 / verifier 2173a39 / Windows 3ee3354 매칭. 최종 실제 ZIP 교차 검증·실기기 시험 미실시, 5게임 HOLD. 운영판 불변.
+
 ## 2026-12-15 — 5게임 관리자 경로 수정 CI PASS
 
 ### 5게임 관리자 경로 수정 및 매칭 갱신
