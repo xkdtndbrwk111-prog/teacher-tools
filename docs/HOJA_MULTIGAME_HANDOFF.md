@@ -16,6 +16,8 @@
 
 - 추가 입력 후보 [4a7dfdc](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/4a7dfdc14d83c1fd43816c577034344e83654cf5): stairs/dance 기존 개인전 키 배치·공통 action/submit, 중복/다른 차례/비활성/입력 포커스 게이트, listener 정리 및 bakery pointer 회귀. 순수 키맵 15/15 직접 실행 PASS; 실제 Go/Chromium E2E [CI 49572758179](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49572758179) 진행 중, 결과 미확정. [CURRENT 46d0cc2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/46d0cc28ff47a37d8a1b5133bdd113613e248d07). 운영판/APK/P5/동결 실기 핀/registry V0.4 불변; 실제 시험 완료 후 입력 증거 승격.
 
+- 공통 실행 1차 [a6d3eb4](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/a6d3eb486b567e214a6e80cb53b70ebf28b1c187) — launch-contract/driver 및 [계약 문서](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/a6d3eb486b567e214a6e80cb53b70ebf28b1c187/game-center-candidate/LAUNCH_CONTRACT.md), [CI 49574121652](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49574121652) SUCCESS 22+7 가상 시험. 채널/권한 경계, 실행 만료, 정산, 복구 저널, 재시작 reconcile; 실제 인증/영속 저장/엔진/원장/P5/UI 미연결. 추가 입력 재시험 [49573427870](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49573427870) SUCCESS: option visible 시험 조건만 수정, 계단·춤 키보드 실제 Go/Chromium ACK 및 붕어빵 클릭 회귀. 레지스트리 [9e0f249](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/9e0f249f0534e0daa6da757a06ff29560cf849cd) 증거 갱신, 운영 grant 0, 최종 재검증 [49574309394](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49574309394) 진행 중. [CURRENT 4fe72bb](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/4fe72bb52e62541d5194f93c75be00f6668fd810). 실제 게임센터 실행 adapter/UI 연결 다음 단계, 운영판 및 동결 핀 불변.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
