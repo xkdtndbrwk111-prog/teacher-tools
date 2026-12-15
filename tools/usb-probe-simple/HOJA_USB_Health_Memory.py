@@ -12,6 +12,7 @@ import socket
 import ssl
 import sys
 import time
+import warnings
 
 class Stop(Exception):
     pass
@@ -71,7 +72,18 @@ class Client:
         require(isinstance(obj,dict), 'invalid JSON reply')
         return status,obj
 
-def session(c, read_code, confirm, emit, samples=30, interval=2, clock=time.monotonic, sleep=time.sleep):
+def read_code_hidden():
+    # getpass can fall back to echoed input when a terminal cannot disable echo.
+    # Turn that warning into an error BEFORE it can prompt or read the code.
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', getpass.GetPassWarning)
+        try:
+            return getpass.getpass('8-digit code (hidden): ')
+        except getpass.GetPassWarning:
+            raise Stop('secure hidden input unavailable') from None
+
+
+def session(c, read_code, confirm, emit, samples=31, interval=2, clock=time.monotonic, sleep=time.sleep):
     st,_ = c.call('GET','/board/v1/me')
     require(st==403,'unauthenticated rejection expected')
     emit('Pinned HTTPS / unauthenticated rejection PASS')
@@ -94,6 +106,8 @@ def session(c, read_code, confirm, emit, samples=30, interval=2, clock=time.mono
     start=clock()
     first=None
     for n in range(samples):
+        # Sample at both endpoints; a final sleep is not a verified health read.
+        sleep(max(0,start+n*interval-clock()))
         t=clock()
         st,state=c.call('GET','/board/v1/transport/state',board=board,token=token)
         f=state.get('fence')
@@ -104,8 +118,7 @@ def session(c, read_code, confirm, emit, samples=30, interval=2, clock=time.mono
         if first is None: first=boot
         require(boot==first,'P5 boot changed')
         emit(f'HEALTH {n+1}/{samples} HTTP 200 {(clock()-t)*1000:.1f} ms')
-        sleep(max(0,start+(n+1)*interval-clock()))
-    emit('USB AUTHENTICATED HEALTH PASS; no activation, game or cloud tested.')
+    emit(f'USB AUTHENTICATED HEALTH PASS; {samples} reads over {clock()-start:.1f} s; no activation, game or cloud tested.')
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -122,7 +135,7 @@ def main():
         require(sys.stdin.isatty() and sys.stderr.isatty(),'interactive console required')
         require(input('Fresh isolated synthetic class; approved cleanup plan ready? Type YES: ')=='YES','cancelled')
         c=Client(a.port,str(ip),pin)
-        session(c,lambda:getpass.getpass('8-digit code (hidden): '),
+        session(c,read_code_hidden,
                 lambda:input('Approved on phone? Type YES to claim ONCE: ')=='YES',print)
         return 0
     except Stop as e:

@@ -1,7 +1,7 @@
 name: USB-only frozen P5 and portable client diagnostics
 on:
   push:
-    branches: [candidate/usb-probe-simple-20261215]
+    branches: [candidate/usb-probe-simple-20261215, candidate/usb-memory-hardening-20261215]
     paths:
       - 'tools/usb-probe-simple/**'
       - '.github/workflows/usb-only-frozen-p5.yml'
@@ -53,6 +53,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Run diagnostic state and safe input tests (no network)
+        run: python -m unittest discover -s tools/usb-probe-simple -p test_memory_health.py -v
       - name: Run portable client against synthetic TLS contract (not P5)
         shell: pwsh
         run: |
