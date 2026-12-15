@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 추가 게임 실제 P5 결합 통과 / 연속 경기 후보 (GPT)
+- [CI 49442173168](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442173168) 4/4 SUCCESS: 계단2 40s, 붕어빵2/4 120s, 댄스2 63s. 실제 별도 프로세스·signed TLS·HTTP/WS input·재접속·명부·영속 ACK·P5 재시작 복원. 물리 기기/운영 호자보드/USB 시험 아님.
+- [host ae4e131](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/ae4e131692ad07ec48a200c3572651b85fb6491c) 별도 후보에서 extrarostertrial+reusable의 추가 게임 ACK-gated rearm 확장. 미ACK·비활성·퇴역 예약 거부, 새 세션/입장권/명부, 이전 결과 보존. [CI 49442634230](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49442634230) 4조합 2경기 가속 시험 진행 중. 실제 P5 연속 경기/보드 native broker/기기 미검증, 동결 소스 및 운영판 유지.
+
 ## 2026-12-15 — 추가 3게임 호스트 공통 명부 후보와 실프로세스 시험 (GPT)
 - [게임 호스트 6ee4d76](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/6ee4d7697c8afc61d4555c4ca743c7ab1877a317) 별도 candidate/extra-linked-host-20261215 (frozen 6e34cc8 기반). extrarostertrial에서만 linkedRoster capability 및 추가 게임 linked setup 허용; 원본 AdmissionRoster와 학생 UI 재사용. [CI 49442013894](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49442013894) 일반 빌드 4/4 명부 거부, 시험 빌드 4/4 성공(실제 Go/JS 호스트, TLS 서명, HTTP/WS, 결번, 동명이인, 재접속, 테스트 시계 가속, 실제 엔진 결과 영속/ACK). 일반 빌드/동결 APK·운영판 불변.
 - [P5+host 실프로세스 후보 0f6e95f](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/0f6e95f26f57dc4bc5bba3bd9b6aa1ce9709e760), candidate/p5-extra-linked-e2e-20261215. 기존 Bubble real-process 시험 기반, P5 d84635c와 host 6ee4d76 고정. 4개 독립 CI job에서 실제 게임 시간/입력/재접속/영속 결과 및 P5 재시작 복원 검증. [CI 49442173168](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442173168) 진행 중. 반복 경기 rearm 및 실제 native broker/교사 개설 연동 별도. 실기기·배포 아님.
