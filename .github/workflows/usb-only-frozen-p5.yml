@@ -1,4 +1,4 @@
-name: USB-only frozen P5 diagnostics
+name: USB-only frozen P5 and portable client diagnostics
 on:
   push:
     branches: [candidate/usb-probe-simple-20261215]
@@ -8,12 +8,8 @@ on:
 permissions:
   contents: read
 jobs:
-  usb-only:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  frozen-p5-linux:
+    runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -31,11 +27,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run frozen actual P5 loopback TLS test
+      - name: Run frozen actual P5 loopback TLS test (Linux)
+        shell: bash
+        run: |
+          export HOJA_PROBE_DIR="$PWD/tools/usb-probe-simple"
+          export HOJA_PYTHON=python
+          cp tools/usb-probe-simple/usb_probe_integration_test.go frozen-p5/tools/serverpool-p5/
+          cd frozen-p5/tools/serverpool-p5
+          go test -v -count=1 -run '^TestOfflineUSBProbeAndMemoryHealth$' .
+  portable-client:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run portable client against synthetic TLS contract (not P5)
         shell: pwsh
         run: |
           $env:HOJA_PROBE_DIR = (Resolve-Path tools/usb-probe-simple).Path.Replace('\','/')
           $env:HOJA_PYTHON = 'python'
-          Copy-Item tools/usb-probe-simple/usb_probe_integration_test.go frozen-p5/tools/serverpool-p5/usb_probe_integration_test.go
-          Set-Location frozen-p5/tools/serverpool-p5
-          go test -v -count=1 -run '^TestOfflineUSBProbeAndMemoryHealth$' .
+          go test -v -count=1 tools/usb-probe-simple/usb_client_portable_test.go
