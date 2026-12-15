@@ -4,6 +4,8 @@
 ## 2026-12-15 — 학생용 게임센터 후속 후보
 - GPT 별도 [게임센터 후보 63c88ee](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/63c88ee6ed407c3f1d7996b5897b4288cb4f5dc6/game-center-candidate): 합성 UI 및 연결 목표 문서, 혼자 하기/배틀넷형 방 개설·참가/우리 반·우리 학교 범위. 학교 내 서버풀 재사용, 소속 학급별 원장·이용료·환불 독립 및 가장 엄격한 경고·종료 시간 적용. 기존 coins.js protocol 4/10초 환불 및 lesson-end.js 재사용 검토. 실제 네트워크·결제·실행권·게임 연결 없음, 브라우저/실기기 시험 미실시. 현재 USB/APK 자동 연결·해제 시험 이후 원장 연동 구현. 기존 운영 소스 및 시험 핀 불변. [CURRENT 기록](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/088dc9fb9d30700aab8c5d0b7fcc4feb0a4a5bcc).
 
+- PO 확정 설계 승격: 미니게임 main [상세 설계 34eff22](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/34eff2208f9bd118969439ff168e85e93c5b36f8) · [AGENTS 68fba24](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/68fba249a9175d19467c420b4c9c2287f9fa8914) · [CURRENT 7128104](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/712810452a217237a57250e8370838a492b9448a). 초기 정책: 개인전 승인·차감 후 단절 시 현재 경기 완료, 멀티 호스트 장애 자동 환불 우선, 실행권에 종료 시각 포함 및 오프라인 셧다운, 거래/종료 영수증 영속과 유한 기한 정산, 서버풀 상태 복제/인계 후순위. 설계 문서만 변경; 운영 코드·실험 핀·APK 불변, 실제 구현·시험·배포 미실시.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
