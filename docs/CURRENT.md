@@ -276,5 +276,8 @@
 - Android pin e3f18f36722195c0cec2740ce185d47c7bbcc52f, [CI 49663164487](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49663164487) job 152967005615 SUCCESS. 로그 확인: gate 16, Shadow durable port, injected actual-port policy PASS; original release 및 shadow USB_AUTO_LAB=false/WSS 부재, opt-in kr.hoja.classroom.usbautolab USB_AUTO_LAB=true/WSS 존재, BOOT 미포함. Artifact 16935929114, 다운로드 ZIP SHA256 5ef8c10bf769ea70cd9d7506a94ce1aeab9eaa9c60ba382123577491dd11a2d2, CRC 정상, 내부 SHA256SUMS 6/6 일치. APK SHA256 81a6a54b4377316439464b12ece11b327cdcac0cfbf7c5ca412ea7d9f18a4893, P5 5faa8c4, game 6e34cc8.
 - Windows cold-start CI 49579759402 artifact 16898424169 실제 다운로드 SHA256 178f65b0e58b92a1e4053392b0d31d35f49faf27c9241291c86402ab7b8defef, CRC 정상, inventory 36/36 일치. 신규 독립 합성 profile 필요(새 APK private data/새 키트 identity, 기존 root 덮어쓰기 금지). 단일 S25/승인 PC 물리 통제, 별도 사용자 설치·특수 권한 명시 승인 후 실기. 기존 RSA 유지, 먼저 수동 OFF 및 분리 확인→첫 recovery-only→재승인→cold-start auto ON/ACTIVE→분리 OFF 요청 및 설정 화면 실제 OFF 확인→서버 유지/복구 기록/정상 정리 검증. 실제 OFF/강제 종료 즉시 OFF 보장과 연속 자동 재arm, 실제 Supabase는 별도 HOLD. 새 APK 설치/권한 부여/현장 기기 변경은 이 작업에서 미실시. 운영판 정식 배포 미승인.
 
+### USB 자동 제어 독립 장애 회귀 검증 착수 — 2026-12-16
+- GPT(USB 작업 대화): 출장 중 실기 보류. Android `candidate/usb-auto-fault-gate-20261216` (고정 e3f18f3 기반)에서 JVM 주입 설정/파일 저널의 오류·단절·권한 상실·재시작 차단 시험만 추가. 기존 APK, Windows kit, 자동 제어/운영 코드와 게임센터 담당 후보를 변경하지 않음. 실제 기기 권한/설정 변경 없음. CI 및 실기 결과 구분.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
