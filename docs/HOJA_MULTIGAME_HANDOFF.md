@@ -1,5 +1,9 @@
-# HOJA 멀티게임 — 최신 인수인계
-갱신: 2026-12-14. 필수 규칙은 루트 [AGENTS.md](../AGENTS.md)가 기준이다. 이 문서는 현재 작업 상태만 기록하며, 후속 작업 때 갱신한다.
+# HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
+현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
+
+## 2026-12-15 — 에이전트 문서 체계 정비 및 Windows 시험 구분
+- PO 승인으로 공통 역할·권한과 CURRENT를 정리. 기존 인수인계 파일/상세 규격 경로 유지, 과거 기록 보존. Android/미니게임 AGENTS는 공통 정본 참조. 문서 변경이며 운영 구현·배포 변경 아님.
+- Windows CI 49428951222는 frozen P5의 Unix 전용 syscall.Getrusage/RUSAGE_SELF/Utime/Stime 컴파일 오류로 FAIL; Linux 실제 P5 PASS. [수정 후보 a0e19c8](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/a0e19c8f60a034249601aa2e7ff64ea12e5764a2)에서 Linux 실제 P5 시험과 Windows/Linux 클라이언트 모의 TLS 시험 분리. 새 CI 결과 미확인. 실제 USB·Android 팝업·기존 인증 파일 ACL 미검증.
 
 ## 2026-12-15 — USB-only offline preparation, separate candidate
 - PO prioritizes USB transport then auth, no game/cloud until separate gate. [V1 probe and optional memory-only health diagnostic](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/20ab7517f5e022f268ad1baf56bc721a3202e5fd/tools/usb-probe-simple), [offline triage](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/c6c5d86e138e3edaba4e004e53e28d6264b359e0/tools/usb-probe-simple/AFTERNOON_PREP.md). Android focus-gated popup result loss possible (not field root cause); exact Windows failing 0600 client not yet identified. Optional memory client avoids creating any credential file, requires explicit local approval and fresh isolated class plus authorized server binding cleanup; no automatic retry/activation/cloud. Frozen APK/board/P5 unchanged.
