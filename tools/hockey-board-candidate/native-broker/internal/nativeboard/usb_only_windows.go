@@ -60,20 +60,33 @@ func OpenUSBOnlyBroker(profile string)(*Broker,error){
  owner,e:=newPinnedWindowsOwner(ctx,p.ADBPID,p.ADBPort,p.ADBPath,p.ADBPin);if e!=nil{return nil,errUSBOnlyProfile}
  runner,e:=newADBSocketRunner(p.ADBPort,owner.check);if e!=nil{owner.close();return nil,errUSBOnlyProfile}
  o:=&approvedUSBObserver{credential:c,serial:p.Serial,serverPort:p.ADBPort,run:runner.run,check:owner.check}
- ok:=false
- defer func(){if !ok{cleanup,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop();o.close(cleanup);owner.close()}}()
- health:=o.observe(ctx)
- if health.kind!=usbAvailable{return nil,errUSBOnlyProfile}
- j,e:=NewJournal(filepath.Join(profile,"intent.dat"),c);if e!=nil{return nil,errUSBOnlyProfile}
- m,e:=openUSBOnlyManager(ctx,health,j)
- if e!=nil{return nil,e}
- a,e:=newUSBOnlyCoordinator(m,o.observe);if e!=nil{return nil,e}
- life,stop:=context.WithCancel(context.Background());done:=make(chan struct{})
- go func(){defer close(done);a.Run(life)}()
- b:=&Broker{path:filepath.Join(profile,"board.dat"),journalPath:filepath.Join(profile,"intent.dat"),client:health.client,credential:c,manager:m,usbOnly:a}
+ // Keep the approved owner alive even when the phone is absent initially.
+ // The first identity request (and only that request) may activate the
+ // existing manager. Hold is terminal until explicit board restart.
+ b:=&Broker{path:filepath.Join(profile,"board.dat"),journalPath:filepath.Join(profile,"intent.dat"),credential:c}
+ var stop context.CancelFunc
+ var done chan struct{}
  b.stopDual=func(){
-  stop();<-done
+  if stop!=nil{stop();<-done}
   cleanup,cc:=context.WithTimeout(context.Background(),3*time.Second);defer cc();o.close(cleanup);owner.close()
  }
- ok=true;return b,nil
+ b.usbStartup=&usbOnlyStartup{
+  observe:func(ctx context.Context)usbHealth{
+   // An exited/replaced ADB owner is not a cable absence at startup.
+   if owner.check(ctx,p.ADBPort)!=nil{return usbHealth{kind:usbUnverified}}
+   return o.observe(ctx)
+  },
+  activate:func(ctx context.Context,health usbHealth)error{
+   if health.client==nil||health.client.credential!=c{return errUSBOnlyProfile}
+   j,e:=NewJournal(filepath.Join(profile,"intent.dat"),c);if e!=nil{return errUSBOnlyProfile}
+   m,e:=openUSBOnlyManager(ctx,health,j);if e!=nil{return e}
+   a,e:=newUSBOnlyCoordinator(m,o.observe);if e!=nil{return e}
+   var life context.Context
+   life,stop=context.WithCancel(context.Background());done=make(chan struct{})
+   b.client=health.client;b.manager=m;b.usbOnly=a
+   go func(){defer close(done);a.Run(life)}()
+   return nil
+  },
+ }
+ return b,nil
 }
