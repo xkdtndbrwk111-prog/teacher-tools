@@ -1,7 +1,7 @@
-name: USB-only isolated board candidate (NOT RELEASE)
+name: USB-only offline school fixture (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/usb-only-board-20261215']
+    branches: ['candidate/usb-only-offline-school-20261215']
 permissions:
   contents: read
 jobs:
@@ -129,10 +129,17 @@ jobs:
           if(!(Test-Path -LiteralPath "$trial/usb-only-trial.flag") -or !(Test-Path -LiteralPath "$trial/usb-only-native-profile") -or (Test-Path -LiteralPath "$trial/dual-transport-trial.flag") -or (Test-Path -LiteralPath "$trial/hockey-candidate.flag") -or (Test-Path -LiteralPath "$trial/native-launch.ready")){throw 'usb-only prepare invariant'}
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'prepare started listener'}
           if((Split-Path -Leaf $trial) -cnotmatch '^hoja-webview-lab-[a-f0-9]{32}$'){throw 'prepare root name rejected by native server/launcher'}
+          $schoolPath=Join-Path $trial 'local/TeacherToolsLocal/school.json'
+          $school=Get-Content -LiteralPath $schoolPath -Raw -Encoding UTF8|ConvertFrom-Json
+          if($school.office -cne 'Z00' -or $school.code -cne '0000000' -or $school.grade -cne '6' -or $school.cls -cne '1' -or $school.sheet -ne '' -or $school.name -notmatch '\\('){throw 'synthetic school missing'}
+          foreach($flag in 'neis-live.flag','neis-fixture.flag'){if(Test-Path -LiteralPath (Join-Path $trial $flag)){throw 'unexpected provider opt-in'}}
           Write-Host '--- prepared root accepted by owned native server (start, ready, stop) ---'
           $oldLocal=$env:LOCALAPPDATA;$env:LOCALAPPDATA="$trial\local";$env:HOJA_LAB_ROOT=$trial
           $srv=Start-Process -FilePath "$trial/bin/HOJA-Native-Server.exe" -ArgumentList '--lab-coin-server' -WorkingDirectory $trial -PassThru -NoNewWindow
           $sw=[Diagnostics.Stopwatch]::StartNew();while(!(Test-Path -LiteralPath "$trial/native-read-server.ready")){if($srv.HasExited){throw 'native server refused prepared root'};if($sw.Elapsed.TotalSeconds -gt 30){throw 'native server readiness timeout'};Start-Sleep -Milliseconds 200}
+          $scope=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/school' -TimeoutSec 5
+          if($scope.school.name -cne $school.name -or $scope.school.code -cne '0000000' -or $scope.school.office -cne 'Z00' -or $scope.school.grade -cne '6' -or $scope.school.cls -cne '1'){throw 'native school API mismatch'}
+          Write-Host 'PASS native school API returns synthetic school before first board launch'
           [IO.File]::WriteAllText("$trial/native-read-server.stop",'stop');if(!$srv.WaitForExit(20000)){$srv.Kill();throw 'native server stop timeout'}
           $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$null
           Remove-Item -LiteralPath "$trial/native-read-server.ready","$trial/native-read-server.stop" -Force
@@ -159,7 +166,7 @@ jobs:
           exit 0
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-only-isolated-field-kit-NOT-RELEASE
+          name: usb-only-offline-school-field-kit-NOT-RELEASE
           path: ${{ runner.temp }}/hoja-usbonly-overlay/field-kit/
           if-no-files-found: error
           retention-days: 14
