@@ -51,6 +51,11 @@ func minimalPipe(v minimalView)safeMinimalState{action:="";if v.CanCommand&&!v.U
 // teacher mutations or invitation/result operations. Only a sanitized status
 // and minimal projection are returned in cloud mode. No automatic replay.
 func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
+ if b.usbStartup!=nil{
+  v,ready,e:=b.usbStartup.step(ctx,q);if e!=nil||!ready{return v,e}
+  b.usbStartup=nil
+  if b.usbOnly==nil{return nil,errAutoHold}
+ }
  if b.usbOnly!=nil{return b.runUSBOnly(ctx,q)}
  if b.dual==nil{return b.runLegacy(ctx,q)}
  a:=b.dual;a.mu.Lock();defer a.mu.Unlock()
