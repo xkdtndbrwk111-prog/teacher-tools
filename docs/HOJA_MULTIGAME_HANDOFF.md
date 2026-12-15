@@ -1,6 +1,14 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — USB-only 방 개설 보고 및 종료 자원 진단
+
+### 2026-12-15 15:03 KST — USB-only 방 개설 현장 보고 / 경기 종료 자원 진단 PASS
+- 사용자 전달 Claude 현장 보고: 동일 합성 board/class의 정상 재페어링 및 DPAPI 저장 후 USB auth, 보드 재실행 후 복원, P5/호스트 재시작 없이 실제 Windows WebView 호자보드에서 Supabase 설정 없는 USB-only 퍼즐버블 방 개설·QR 표시까지 성공. 학생 iPad 2대 입장·실제 경기·결과 저장은 아직 미실시. 사용자 보고 근거이며 별도 현장 로그는 Claude가 #178에 기록 필요. 기존 운영판·데이터 보존. 화면 보안 캡처 제한 및 학교 실행 정책 존중, 실행 정책 우회 반복 금지(승인된 실행 방법 사용).
+- Claude 런처 root prefix 수정 [50867dce](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/50867dce9f94ccea5064c3f4369b380183ed17d9), [CI 49472172396](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49472172396) 2/2 SUCCESS 직접 확인. 현재 현장 키트는 앞선 ZIP에 로컬 수정 적용한 것으로 보고; 새 CI 산출물 독립 검증과 구분. NEIS 없는 최초 실행에서 합성 학교 설정을 격리 root에만 기록; 향후 격리 Prepare에서 정식 합성 fixture 자동화 및 전체 Run smoke 권장. 실제 학교 설정 변경 금지.
+- GPT [종료 자원 진단 CI 49470689013](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49470689013) 1/1 SUCCESS, 동일 고정 P5/host/native fixture, 6/6 실제 시간 경기/ACK/boot 보존. 종료 후 연결 유지 12초 vs 종료 12초 호스트별 CPU one-core p50: Bubble22 50.5→1%, Stairs30 135.1→1% (반복 138→1%), Fish4 6.5→1%, Dance2 3.5→1%, Hockey22 60→12%. 최종 모든 소켓 종료 시 서버 6개 합계 CPU p50 16.5%, PSS 105.4MiB (초기 4%,67.4MiB). 유휴 CPU 누적 원인으로 종료 WS 유지 영향 실측 확인. Hockey 잔여 12% 및 allocator retention 별도 진단 필요, 메모리 누수 확정 아님. 실제 S25 CPU/발열 근거 아님.
+- 다음 GPT: non-hockey durable finished terminal 상태에서 불필요한 VM tick/broadcast 억제, 결과 화면/재접속/ACK/rearm/보안 및 전송 계약 유지하는 별도 후보 검토. Hockey loop 별도 조사. 강제 학생 연결 종료를 운영 해법으로 채택하지 않음. Claude 현재 현장 시험 핀 및 운영판 미변경.
+
 ## 2026-12-15 — USB-only CI 및 5게임 학급 부하 6/6 PASS
 
 ### 병렬 검증 결과 — USB-only CI / 학급 부하 CI
