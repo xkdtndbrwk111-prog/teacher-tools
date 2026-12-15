@@ -1,7 +1,7 @@
-name: Five-game post-match connected versus disconnected resource diagnosis
+name: Five-game finished host throttle class load (LINUX NOT FIELD)
 on:
   push:
-    branches: [candidate/five-game-postmatch-resources-20261215]
+    branches: [candidate/five-game-finished-throttle-20261215]
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: 35294bc9c67f105c9ac86b256eb08e42ce9e49f2
+          ref: d588803b42a779b4a19249c3ba12fe1022cd9cfd
           path: game-source
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -59,3 +59,4 @@ jobs:
           HOJA_TEST_WS: /tmp/hoja-ws/node_modules/ws
           HOJA_NATIVE_TEST: /tmp/hoja-native-pipe-test
           HOJA_IDLE_ENGINE_TRIAL: '1'
+          HOJA_FINISHED_HOST_TRIAL: '1'

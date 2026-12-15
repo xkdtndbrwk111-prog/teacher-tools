@@ -217,7 +217,20 @@ try{
   for(const row of results){assert.equal(row.acked,true);if(saved.has(row.id))assert.equal(row.gameDigest,saved.get(row.id));else saved.set(row.id,row.gameDigest)}
   assert.equal(saved.size,seq);
   // Separate finished screen open from empty host; no forced server close or state mutation.
+  // Wait for every authenticated student to receive the final view before measuring.
+  await until(()=>roundPeers.every(p=>!p.closed&&p.view?.phase==='finished'),15000);
+  const terminalBefore=roundPeers.map(p=>p.frames);
   phase=gameId+'-'+seq+'-finished-connected';await sleep(12000);
+  const terminalFrames=roundPeers.map((p,i)=>p.frames-terminalBefore[i]);
+  assert.ok(roundPeers.every(p=>!p.closed&&p.view?.phase==='finished'),'final student view lost');
+  if(gameId!=='air-hockey')assert.ok(terminalFrames.every(n=>n>=5&&n<=16),'finished heartbeat rate outside expected bounds');
+  console.log('FINISHED_HEARTBEAT '+JSON.stringify({game:gameId,round:seq,minFrames:Math.min(...terminalFrames),maxFrames:Math.max(...terminalFrames)}));
+  // Authenticate again in the finished state, including full final welcome.
+  const before=roundPeers[0];before.ws.terminate();await until(()=>before.closed);
+  roundPeers[0]=connect(h,claims[0]);
+  await until(()=>!roundPeers[0].closed&&roundPeers[0].view?.phase==='finished',15000);
+  const afterReconnect=await good('current');assert.deepEqual(afterReconnect.room.final,done.room.final);
+
   for(const p of roundPeers)p.ws.terminate();await until(()=>roundPeers.every(p=>p.closed));
   phase=gameId+'-'+seq+'-finished-disconnected';await sleep(12000);
   // Confirm durable result still available after students leave, with no reboot.
