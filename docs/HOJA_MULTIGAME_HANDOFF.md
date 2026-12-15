@@ -1069,3 +1069,9 @@
 - 공개방 검색의 정확한 학교/네트워크/인증 범위, 개설 교사 장애 시 권한 승계, 참가 교사의 준비 및 시작 조건, 타임아웃 승패, 봇 난이도.
 - 현재 HTML은 검토용이며 정식 운영 버전이 아니다. 가상 명부 및 일부 검토 전용 버튼을 실제 기능으로 오인하지 말 것.
 - 동시 작업 채팅이 있을 수 있음. 반드시 최신 SHA/브랜치 및 작업 경로 확인 후 변경. 이전 대화 요약만으로 실제 완료 여부를 판단하지 말 것.
+
+
+### 2026-12-15 자택 Windows — USB 디버깅 자동 ON/OFF 격리 연구 후보
+- PO 요청: 퇴근 후 자택 Windows에서 시험할 수 있도록 준비. GPT가 Android 별도 [후보 0feadcb3](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/tree/0feadcb365349fcdf4a8cf340ce904337c7af8da/experiments/usb-debug-lab) 작성. [시험 지시/README](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/blob/0feadcb365349fcdf4a8cf340ce904337c7af8da/experiments/usb-debug-lab/README.md). 기존 앱/운영판/학교 시험 키트/P5/게임/연결 계약 미변경.
+- 독립 observe/toggle APK Gradle 프로젝트, 관찰판에는 특수 권한 없음. toggle은 WRITE_SECURE_SETTINGS 선언, 별도 사용자 권한 승인 전 변경 없음. 화면 내 1회 승인, 초기 ADB OFF, 신선한 USB 데이터+전원 관찰, 최대 90초, 분리/중지/화면 종료 OFF 시도. OS RSA 유지, PC 신원 사전 식별 불가, 강제 종료/OS 차단 시 자동 OFF 보장 불가. 충전만으로 자동 ON 금지, 정책 우회·무선 디버깅·운영 권한 확대 금지. 실제 설치/권한 부여/설정 변경은 별도 승인. 자택 S25 우선 및 Flip5 선택 비교.
+- 별도 빌드 workflow 소스 추가, APK/CI/실기 아직 미확정. [일반 CI 49500422344](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49500422344) 진행 중 확인. 다음: 전용 CI 확인, observe 실기부터, 권한 시험은 별도 명시 승인 후. 담당: GPT 후보, Claude/Codex 자택 Windows 실기 요청서 준비(실제 착수 아님).
