@@ -142,9 +142,22 @@ func TestPinnedP5ProcessUSBOnly(t *testing.T){
   a,e:=newUSBOnlyCoordinator(m,observe(restored));if e!=nil{t.Fatal(e)}
   return &Broker{credential:restored,manager:m,client:h.client,usbOnly:a},a,j
  }
- b,a,j:=openBroker()
+ // First board launch with the cable absent, then actual authenticated P5
+ // over the injected local link. No physical ADB/Windows hardware here.
+ b:=&Broker{credential:restored};j:=&memoryJournal{}
+ var a *usbOnlyCoordinator
+ b.usbStartup=&usbOnlyStartup{observe:observe(restored),activate:func(ctx context.Context,h usbHealth)error{
+  m,e:=openUSBOnlyManager(ctx,h,j);if e!=nil{return e}
+  a,e=newUSBOnlyCoordinator(m,observe(restored));if e!=nil{return e}
+  b.manager=m;b.client=h.client;b.usbOnly=a;return nil
+ }}
  call:=func(b *Broker,op,args string)(any,error){return b.run(ctx,pipeRequest{1,op,json.RawMessage(args)})}
- if v,e:=call(b,"identity","{}");e!=nil||v.(Identity).ClassID!=class{t.Fatal("identity",v,e)}
+ link.offline.Store(true)
+ for i:=0;i<3;i++{v,e:=call(b,"identity","{}");if e!=nil||v.(map[string]bool)["usbWaiting"]!=true{t.Fatal("cold waiting",v,e)}}
+ if _,e:=call(b,"current","{}");e==nil||b.manager!=nil||j.i!=nil{t.Fatal("cold-start command/read gate")}
+ link.offline.Store(false)
+ if v,e:=call(b,"identity","{}");e!=nil||v.(Identity).ClassID!=class||a==nil||b.usbStartup!=nil{t.Fatal("cold-start identity",v,e)}
+ t.Log("PASS cold USB startup wait then actual P5 identity and single fence")
  if v,e:=call(b,"current","{}");e!=nil||v.(SafeState).Kind!="native-board-state-v1"{t.Fatal("current",v,e)}
  // 8. Uncertain/failed mutation: intent retained, no automatic resend, new
  //    commands blocked until the teacher's explicit recover.
