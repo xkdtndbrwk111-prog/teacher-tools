@@ -263,5 +263,9 @@
 - 재시작 후보 994fe0c CI 49660639400 job 152957973871 SUCCESS, 로그 직접 확인 gate 16 assertions PASS, release USB_OWNER_LAB=false, 독립 debug package 및 금지 권한 검사 PASS. 실기 미실시.
 - GPT 별도 Android candidate/usb-shadow-journal-20261216, base 994fe0c, pin 2254151bf58b86444be0883ba59499b403bf0d73. 검증된 RecoveryJournal blob fd82d585 그대로 debug source set 복사, Android getNoBackupFilesDir private canonical child에 연결. ShadowJournalPort는 실제 PENDING 동기 저장 및 UUID readback 후 모의 ON만, 모의 OFF/종료 후 기록 유지. 명시 수동 OFF 확인 및 분리 baseline 후 PENDING/UNKNOWN 복구는 단독 동작, 다음 명시 시작 필요. journal lock lifetime/close, 이전 P5 CLEAR 불확실 재시작 차단 유지. 실제 Settings write/권한/부팅 자동 동작 없음. 기존 APK/페어링/운영판 유지. 신규 별도 package kr.hoja.classroom.usbshadowjournal. 전용 JVM CI 49661454267 job 152960876951 SUCCESS (gate 16 assertions 및 실제 파일+core simulated port). APK CI 49661454068 최신 결과 별도 확인 필요. Android 실기 파일시스템 동기화, 실제 OFF 증명, 강제 종료 및 실제 설정 제어 미검증. 실제 자동 제어/제품 출시 HOLD.
 
+- Android journal APK CI 49661454068 job 152960876388 SUCCESS 확인.
+### 실제 USB 설정 Port 별도 후보 착수 — 2026-12-16
+- GPT 단독 Android candidate/usb-auto-port-20261216, base 2254151. 별도 opt-in debug package만 실제 Settings.Global.ADB_ENABLED 쓰기 후보, 사용자 1회 명시 동의·전용폰·기존 RSA·durable PENDING 필수. 운영 앱/기존 시험판 불변. 자동 재arm/OS OFF 독립 증명은 미확보로 HOLD, 신규 권한 부여/설치/실기 미승인 상태.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
