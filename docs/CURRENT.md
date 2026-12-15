@@ -179,5 +179,8 @@
 
 - 후속 확인: Android ee76b4927a036de1595983dda493a221a6423bb7 [CI 49537988770](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49537988770) SUCCESS. job 152519298481 로그 직접 확인: Java17 -Xlint:all -Werror, 기존 22/22 + 신규 receiver 10/10 + 실제 localhost synthetic HTTP fixture PASS (redirect 차단/응답 크기 제한/owner guard 포함). 일반 CI 49537988558 및 service APK CI 49537988655는 마지막 확인 시 진행 중. 현재 Java 수신부와 Go 인증 서버는 각자 검증됐고 실제 상호 E2E는 아직 아님. 다음 GPT 직접 작업은 합성 실제 P5와 Java 클라이언트의 교차 언어 통합 시험 및 owner lifecycle 연동 후보.
 
+### Go P5 ↔ Java USB 증거 통합 시험 착수 — 2026-12-15
+- GPT 단독, 별도 `candidate/p5-usb-java-e2e-20261215` 기반 P5 149441c, Android ee76b49 정확한 3개 Java 소스 시험용 사본(원본 Git blob hash CI 확인). 실제 Go admin 127.0.0.1:28780와 기존 fenced USB TLS handler, 별도 JVM의 실제 HTTP client/receiver/core 통합, 합성 USB/clock/자격만 사용. 미인증/잘못된 token/LAN, 정상 USB, replay, 만료→OFF 요청, cloud fence, 새 USB epoch 거부, clear 및 무경기/receipt mutation 검증. 실제 Supabase·ADB·Android 권한·실기 아님. workflow 49538860789 진행 중. Android ee76b49 service APK CI 49537988655 SUCCESS 재확인. 운영판/동결 핀 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
