@@ -18,7 +18,7 @@
 ## 현재 담당 / 작업
 | 책임자 | 범위 | 상태·근거 |
 |---|---|---|
-| GPT | 공통 설계·호자보드, USB 진단 후보 | [candidate/usb-probe-simple-20261215](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/a0e19c8f60a034249601aa2e7ff64ea12e5764a2/tools/usb-probe-simple); 기존 V1 유지, 선택 메모리 인증 도구; 실제 P5 Linux 3회 읽기 PASS. 최초 Windows CI는 P5 Unix syscall 컴파일 실패. Linux P5와 Windows 클라이언트 모의 TLS 시험 분리 수정, 새 CI 확인 필요. |
+| GPT | 공통 설계·호자보드, USB 진단 후보 | [candidate/usb-probe-simple-20261215](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/a0e19c8f60a034249601aa2e7ff64ea12e5764a2/tools/usb-probe-simple); 기존 V1 유지, 선택 메모리 인증 도구; 실제 P5 Linux 3회 읽기 PASS. 최초 Windows CI는 P5 Unix syscall 컴파일 실패. Linux 실제 P5와 Windows/Linux 클라이언트 모의 TLS 시험을 분리해 수정, [CI 49432515028](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49432515028) 3/3 PASS. |
 | Codex | Windows/실기기 및 원래 인증 파일 문제 | 오전 인증 미성립·기기 정리 미확인. 오후 재연결 후 설정 복구 및 USB V1 우선. 정확한 실패 클라이언트/버전 확인 후 Windows ACL 처리 검증. |
 | Claude Code | Android/서버폰 | 연결 코드 팝업 focus 경합 후보 분석/수정 지시 등록. 원인 재현 및 새 APK 미완료; 착수 확인 안 됨. 기존 동결 APK 유지. |
 | Gemini / Astra | 독립 검토/승인 지원 | 현 작업에 대한 신규 검토·승인 기록 없음. |
@@ -28,7 +28,7 @@
 - 실기기 S25 ADB 인식·시험 APK 설치·격리 Prepare·두 게임 사용 가능 UI 확인. USB 인증, 실제 경기, 22인, 자동 전환·복귀는 미검증. iPad 원격 페어링은 정책 차단, 수동 참가 미검증. Z플립 부재.
 - 우선 복구: 시험 서버 종료 확인, 화면 유지 global 0 / screen_off_timeout 120000ms, 시험 앱 알림 원래 차단, 정확한 tcp:12921 잔존 forward 확인. 이전 시험은 종료 명령 직전 기기 연결 소실로 미복구. Supabase 시험 계정/credential 없음.
 - V3 공통 전광판 [승인 디자인](HOJA_COMMON_SCOREBOARD_V3.md), 실제 보드 연동 및 배포 미완료. 동결 보드 변경 금지.
-- Windows CI 실패는 Android/Linux 대상 P5의 syscall.Getrusage/RUSAGE_SELF/Utime/Stime 미지원에 따른 빌드 실패, USB 자체 실패 아님. 기존 Windows 인증 파일 오류와 별개. 수정한 CI의 Windows 시험은 모의 서버에 대한 클라이언트 검증이며 실제 P5/USB/학교망 증거가 아니다.
+- Windows CI 실패는 Android/Linux 대상 P5의 syscall.Getrusage/RUSAGE_SELF/Utime/Stime 미지원에 따른 빌드 실패, USB 자체 실패 아님. 기존 Windows 인증 파일 오류와 별개. 수정한 CI 3/3 PASS(실제 P5 Linux 1/1, 모의 TLS 클라이언트 Windows/Linux 2/2). Windows 시험은 모의 서버에 대한 클라이언트 검증이며 실제 P5/USB/학교망 증거가 아니다.
 
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.

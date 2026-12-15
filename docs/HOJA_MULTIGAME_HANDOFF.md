@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 에이전트 문서 정비 완료 및 USB 후보 CI 확인
+- 공통 정본과 CURRENT/변경 이력 분리: Teacher Tools `f5af892ba8c1e97a4867408d29faf90925f1318a`, Android `89008ab17f0142517b8a402148aacdcad6cc594b`, Minigames `c6a385ec34e272d86369df9d16e77a2d499756fd`. 세 저장소 main AGENTS의 CURRENT 참조 확인. 기존 규격과 기록 경로 유지. 운영 소스/배포 변경 아님.
+- USB 시험 후보 `a0e19c8f60a034249601aa2e7ff64ea12e5764a2` [CI 49432515028](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49432515028) 3/3 SUCCESS: Linux 실제 고정 P5 loopback TLS, Linux/Windows 모의 TLS 클라이언트. 이전 Windows 실패는 Unix syscall을 Windows에서 컴파일한 시험 설계 오류. 기존 P5/보드/APK 수정 없음.
+- 실제 S25/Windows USB 연결, 60초 상태 조회, 원래 Android 팝업/Windows 자격 파일 문제 및 오후 현장 복구는 미확인. 시험 순서는 CURRENT 참조. Codex/Claude의 실제 추가 작업은 아직 확인되지 않음.
+
 ## 2026-12-15 — 에이전트 문서 체계 정비 및 Windows 시험 구분
 - PO 승인으로 공통 역할·권한과 CURRENT를 정리. 기존 인수인계 파일/상세 규격 경로 유지, 과거 기록 보존. Android/미니게임 AGENTS는 공통 정본 참조. 문서 변경이며 운영 구현·배포 변경 아님.
 - Windows CI 49428951222는 frozen P5의 Unix 전용 syscall.Getrusage/RUSAGE_SELF/Utime/Stime 컴파일 오류로 FAIL; Linux 실제 P5 PASS. [수정 후보 a0e19c8](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/a0e19c8f60a034249601aa2e7ff64ea12e5764a2)에서 Linux 실제 P5 시험과 Windows/Linux 클라이언트 모의 TLS 시험 분리. 새 CI 결과 미확인. 실제 USB·Android 팝업·기존 인증 파일 ACL 미검증.
