@@ -299,5 +299,8 @@
 ### 게임센터 P5 학생 API 격리 후보 — 2026-12-16
 - GPT 백엔드 대화, [Go phoneapi 후보 db74d76](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/db74d76a9f9424e35b93f66729dc6d1d180079ff/tools/game-center-student-auth-candidate/phoneapi), 등록 후보 직접 사용 + 주입 권위 port, httptest only. 엄격 JSON/학생 세션·범위/방 revision/replay·인원·준비·참가 정책·실행/정산 응답 검사. [1차 CI 49678029685](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49678029685) race 시험 22/22 PASS(등록 13 + API 9); [보완 CI 49678092674](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49678092674) 별도 확인 필요. [방/attempt API V0.1b](HOJA_GAME_CENTER_ROOM_API_V01B.md) 프런트 협업용. 실제 P5/Android/TTCoins·durable coordinator·host route/admission·event·교차학급·HTTPS 미연결. 방은 메모리 fixture, 실제 원자 예약/결제 장벽 아님; 운영 및 실기 핀 불변. 다음: 호자보드 정책 전달과 권위 coordinator/worker 연결 후보; USB/APK gate 이후 실제 원장 연결.
 
+### 게임센터 호자보드 정책 전달 후보 착수 — 2026-12-16
+- GPT 백엔드 대화, `candidate/game-center-board-policy-20261216` base db74d76. 기존 dashboard 시간표 함수 직접 재사용·정책 lease/epoch/revision·모드별 요금/허용·기존 grant deadline 단축 검증. 합성 입력/별도 모듈, 실제 board/P5/APK/relay/운영 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
