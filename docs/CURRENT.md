@@ -167,5 +167,7 @@
 - 최초 service build 64c67ef [CI 49535892124](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535892124): core 22/22, Android build SUCCESS, APK package/version/권한/서명 gate PASS, artifact 16876694290 업로드 로그 직접 확인. 최신 baseline 보강 8540f54 [CI 49535985341](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535985341): core/source gate PASS, Android build 진행 중(확인 시점). 최종 후보는 최신 빌드 검증 전 실기 설치 보류. 일반 CI 49535985270 미확정.
 - 차기: 권한 없는 service lab 실기(홈/설정/잠금/알림 중지/프로세스 종료 후 모의 journal 회복); 실제 Port 연결 및 검증된 P5 USB auth/lease 어댑터는 후속. Android foreground service 정책 및 사용자 Task Manager stop 시 콜백 미보장: https://developer.android.com/develop/background-work/services/fgs/service-types 및 https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping. 자동 디버깅 제품 기능은 HOLD.
 
+- 후속 검증 완료: 8540f54 전용 CI [49535985341](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535985341) SUCCESS. Android APK build 및 package/version/permissions/signature gate 모두 PASS. [artifact 16877663145](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535985341/artifacts/16877663145) 다운로드, 실제 ZIP SHA256 `01dc13b254bf6942994eccd1f753374e67c33dbb7e7ec7db50657f8469d345e6` 일치, 내부 APK SHA256SUMS 대조 성공. 실제 APK 크기 49,113바이트, CI permission report FOREGROUND_SERVICE/FOREGROUND_SERVICE_SPECIAL_USE/POST_NOTIFICATIONS 3개만. 별도 설치 승인 및 실기 전, 운영판 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
