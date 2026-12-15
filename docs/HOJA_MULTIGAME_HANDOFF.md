@@ -1,6 +1,13 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — usbadmin2 실기 관리 실패 및 root alias 수정 후보
+
+### S25 usbadmin2 현장 관리 오류 및 경로 수정 후보
+- [Codex 현장 #178](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7722456451): 별도 설치 승인 후 usbadmin2 APK 설치, 기존 앱 유지, 새 합성 설정, 실제 TCP/TLS 1.3 PASS. 관리 UI 진입 PASS, 관리자 상태 및 독립 IP/pin 조회 둘 다 오류. 일반 합성 상태는 두 게임 사용 가능. HTTP/페어링/60초/경기 미실시, 정리 완료, 앱/설정 보존.
+- 소스 확인: provision/PoolService/정상 합성 상태는 Android filesDir의 canonical root 사용, PoolAdminPanel.file은 alias absolute==canonical 요구. 공통 실패의 유력 원인이나 실제 S25 예외 코드 미확보로 확정 아님. 두 게임 [새 후보 7039e2f](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/7039e2ffb675046c15f9466c1feae97071d87880), 별도 package kr.hoja.classroom.usbadmin3. OS가 제공한 filesDir만 canonical화; pool-config와 개별 파일 symlink/경로 이탈 거부, pilot/main/board/cert 고정 allowlist, role/scope/ready 유지. 독립 pin 조회는 main admin token과 분리, logical bind/cert 경로/유효기간/IP SAN 확인. A01~A12 고정 코드만 노출, 예외 메시지/파일 내용/secret 로그 금지. Linux JVM root alias 재현·negative symlink/size/path·독립 cert DER SHA256/SAN 회귀를 CI에 추가. [2게임 CI 49456461332](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456461332), [일반 CI 49456461322](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456461322) 진행 중; 기존 P5/host source pins 유지.
+- 5게임 동일 수정 [1569080](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/1569080c8086ff6122eee8b4dba26a5302ec81fe), [전용 CI 49456496118](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456496118), [일반 CI 49456496069](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456496069) 진행 중. 5게임 기존 ZIP은 실행 보류, Windows 및 verifier pin 갱신 별도. 두 게임 우선. CI·실제 ZIP/서명·독립 검토·새 설치 승인 필요; usbadmin2 및 frozen 앱 보존, 동시 서버 금지. 다음 실제 오류 코드를 보고 판단, pin 우회 금지.
+
 ## 2026-12-15 — S25 TCP/TLS 실기 PASS 및 관리 화면 진입 수정
 
 ### 12:23 KST — S25 USB 전송 PASS, 관리 UI 진입 누락 확인
