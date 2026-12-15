@@ -1,0 +1,52 @@
+name: Five game workspace isolated candidate
+on:
+  push:
+    branches: [candidate/five-game-workspace-20261215]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/multigame76/room-workspace.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/extra-roster-projection.test.cjs tools/multigame76/five-game-open.test.cjs tools/multigame76/shared-roster.test.cjs tools/multigame76/native-webview-bootstrap.test.cjs tools/multigame76/bubble-board-projection.test.cjs tools/hockey-board-candidate/dual-minimal-ui.test.cjs tools/hockey-board-candidate/hockey-board.test.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.51.1
+      - run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install chromium
+          fi
+      - run: node tools/multigame76/scoreboard-v3-browser-test.mjs
+  native:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test ./...; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; go test -tags extrarostertrial ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+      - name: Compile actual C sharp pipe and exercise default and isolated allowlist
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'extra-pipe'
+          Expand-Archive -LiteralPath 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip' -DestinationPath $d
+          $core=Join-Path $d 'payload/bin/Microsoft.Web.WebView2.Core.dll'
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          Copy-Item $core "$d/Microsoft.Web.WebView2.Core.dll"
+          foreach($define in @('NATIVE_EMBEDDED_BROKER','NATIVE_EMBEDDED_BROKER,NATIVE_EXTRA_ROSTER_TRIAL')){
+            & $csc /nologo /codepage:65001 "/define:$define" /target:exe "/out:$d/test.exe" "/reference:$core" /reference:System.Web.Extensions.dll tools/multigame76/native-webview-pipe.cs tools/multigame76/native-embedded-broker.cs tools/multigame76/extra-roster-pipe-test.cs
+            if($LASTEXITCODE -ne 0){throw 'compile'}
+            & "$d/test.exe"
+            if($LASTEXITCODE -ne 0){throw 'allowlist test'}
+          }

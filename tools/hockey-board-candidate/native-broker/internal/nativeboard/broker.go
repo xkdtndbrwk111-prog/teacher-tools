@@ -171,7 +171,7 @@ func safeState(s State,c Credential)(SafeState,error){
 func(b *Broker)runLegacy(ctx context.Context,q pipeRequest)(any,error){
  if q.Op=="pair-request"{var a pairArgs;if !strictObject(q.Args,[]string{"endpoint","pin","code"},&a){return nil,errors.New("invalid arguments")};return b.requestPair(ctx,a)}
  if q.Op=="pair-claim"{var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")};return b.claimPair(ctx)}
- if q.Op=="identity"{var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")};if b.manager==nil{return map[string]bool{"paired":false},nil};id,e:=b.client.Me(ctx);if e!=nil{return nil,e};return id,nil}
+ if q.Op=="identity"{var a struct{};if !strictObject(q.Args,nil,&a){return nil,errors.New("invalid arguments")};if b.manager==nil{return map[string]bool{"paired":false},nil};id,e:=b.client.Me(ctx);if e!=nil{return nil,e};if extraRosterTrial&&b.dual!=nil{return struct{Identity;ExtraRosterTrial bool `json:"extraRosterTrial"`}{id,true},nil};return id,nil}
  if b.manager==nil{return nil,errors.New("board unpaired")}
  var s State;var e error
  switch q.Op{

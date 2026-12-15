@@ -24,6 +24,18 @@ internal sealed class HojaNativePipe : IDisposable {
  static bool Keys(Dictionary<string,object> d,params string[] keys){if(d==null||d.Count!=keys.Length)return false;foreach(string key in keys)if(!d.ContainsKey(key))return false;return true;}
  static bool Hex(object o,int n){string s=o as string;if(s==null||s.Length!=n)return false;foreach(char c in s)if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;return true;}
  static bool Int(object o,int min,int max){return o is int&&(int)o>=min&&(int)o<=max;}
+ static bool ExtraGameConfig(Dictionary<string,object> a){
+  if(a==null||!a.ContainsKey("game")||!a.ContainsKey("seats")||!a.ContainsKey("durationMs"))return false;
+  return (Object.Equals(a["game"],"infinite-stairs")&&Int(a["seats"],2,30)&&Int(a["durationMs"],40000,40000))||(Object.Equals(a["game"],"fish-bread")&&(Int(a["seats"],2,2)||Int(a["seats"],4,4))&&Int(a["durationMs"],120000,120000))||(Object.Equals(a["game"],"dance")&&Int(a["seats"],2,2)&&Int(a["durationMs"],63000,63000));
+ }
+ bool ExtraAllowed(string op,Dictionary<string,object> a){
+#if NATIVE_EXTRA_ROSTER_TRIAL
+  if(!dualTrial||!ExtraGameConfig(a))return false;
+  if(op=="open")return Keys(a,"game","seats","durationMs");
+  if(op=="open-linked")return LinkedRoster(a,(string)a["game"],30);
+#endif
+  return false;
+ }
  static bool LinkedRoster(Dictionary<string,object> a,string game,int maxSeats){
   if(!Keys(a,"game","seats","durationMs","roster")||!Object.Equals(a["game"],game)||!Int(a["seats"],2,maxSeats)||!Int(a["durationMs"],10000,300000))return false;
   if(game=="air-hockey"&&((int)a["seats"]%2!=0||(int)a["durationMs"]!=90000))return false;
@@ -38,9 +50,9 @@ internal sealed class HojaNativePipe : IDisposable {
    case "identity":case "current":case "retry":case "recover":return Keys(a);
    case "minimal-refresh":return dualTrial&&Keys(a);
    case "minimal-action":return dualTrial&&Keys(a,"roomId","action")&&Hex(a["roomId"],48)&&(Object.Equals(a["action"],"setup")||Object.Equals(a["action"],"ready")||Object.Equals(a["action"],"start"));
-   case "open-linked":return LinkedRoster(a,"puzzle-bubble",dualTrial?22:20)||(dualTrial&&LinkedRoster(a,"air-hockey",22));
+   case "open-linked":return LinkedRoster(a,"puzzle-bubble",dualTrial?22:20)||(dualTrial&&LinkedRoster(a,"air-hockey",22))||ExtraAllowed(op,a);
 #if NATIVE_EMBEDDED_BROKER
-   case "open":return (((Keys(a,"seats","durationMs"))||(dualTrial&&Keys(a,"game","seats","durationMs")&&Object.Equals(a["game"],"puzzle-bubble")))&&Int(a["seats"],2,dualTrial?22:20)&&Int(a["durationMs"],10000,300000))||(dualTrial&&Keys(a,"game","seats","durationMs")&&Object.Equals(a["game"],"air-hockey")&&Int(a["seats"],2,22)&&(int)a["seats"]%2==0&&Int(a["durationMs"],90000,90000));
+   case "open":return ExtraAllowed(op,a)||(((Keys(a,"seats","durationMs"))||(dualTrial&&Keys(a,"game","seats","durationMs")&&Object.Equals(a["game"],"puzzle-bubble")))&&Int(a["seats"],2,dualTrial?22:20)&&Int(a["durationMs"],10000,300000))||(dualTrial&&Keys(a,"game","seats","durationMs")&&Object.Equals(a["game"],"air-hockey")&&Int(a["seats"],2,22)&&(int)a["seats"]%2==0&&Int(a["durationMs"],90000,90000));
 #else
    case "open":return (Keys(a,"seats","durationMs")&&Int(a["seats"],2,150)&&Int(a["durationMs"],10000,300000))||(Keys(a,"game","seats","durationMs")&&((Object.Equals(a["game"],"infinite-stairs")&&Int(a["seats"],2,30)&&Int(a["durationMs"],40000,40000))||(Object.Equals(a["game"],"fish-bread")&&(Int(a["seats"],2,2)||Int(a["seats"],4,4))&&Int(a["durationMs"],120000,120000))||(Object.Equals(a["game"],"dance")&&Int(a["seats"],2,2)&&Int(a["durationMs"],63000,63000))));
 #endif
