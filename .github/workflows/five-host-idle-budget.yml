@@ -1,0 +1,49 @@
+name: Five host comparative idle budget (Linux only)
+on:
+  push:
+    branches: [candidate/host-idle-budget-20261215]
+permissions:
+  contents: read
+jobs:
+  real-process:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: ae4e131692ad07ec48a200c3572651b85fb6491c
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -tags extrarostertrial -trimpath -o /tmp/hoja-extra-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -tags "hockeyclass extrarostertrial" -trimpath -o /tmp/hoja-extra-p5 .
+        working-directory: tools/serverpool-p5
+      - run: node tools/serverpool-p5/five-host-idle-budget.mjs
+        env:
+          HOJA_P5: /tmp/hoja-extra-p5
+          HOJA_GAME: /tmp/hoja-extra-game
+          HOJA_RESOURCE_REPORT: /tmp/hoja-idle-budget.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-idle-budget-NOT-ANDROID
+          path: /tmp/hoja-idle-budget.json
+          if-no-files-found: error
+          retention-days: 14
