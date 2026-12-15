@@ -46,6 +46,7 @@ jobs:
           cp tools/serverpool-p5/five-game-native-peer_test.go.txt board-source/tools/hockey-board-candidate/native-broker/internal/nativeboard/five_game_native_peer_test.go
           cd board-source/tools/hockey-board-candidate/native-broker
           go test -tags extrarostertrial -c -o /tmp/hoja-native-pipe-test ./internal/nativeboard
+      - run: node --check tools/serverpool-p5/five-game-native-pipe-e2e.mjs
       - run: node tools/serverpool-p5/five-game-native-pipe-e2e.mjs
         env:
           HOJA_P5: /tmp/hoja-extra-p5
