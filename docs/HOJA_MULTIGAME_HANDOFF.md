@@ -1,6 +1,14 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — S25 TCP/TLS 실기 PASS 및 관리 화면 진입 수정
+
+### 12:23 KST — S25 USB 전송 PASS, 관리 UI 진입 누락 확인
+- [Codex 현장 보고 #178](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7722231007): 동결 APK 실제 S25 TCP 및 TLS1.3(47ms) PASS, 독립 IP/pin 미확보로 HTTP403/페어링/60초/경기 NOT RUN. 이번 forward/서버 종료 및 화면/알림 복구 확인. 관찰 TLS pin을 신뢰 기준으로 삼지 않음.
+- 동결 6b7d171 debug manifest: launcher UsbStandbyActivity→SyntheticSetupActivity는 준비/상태/종료만, PilotActivity/PoolAdminPanel 관리 기능으로 연결 없음. PilotActivity/SyntheticSetupActivity 비exported. 이전 9bfd02d UI 수정도 접근 경로 자체는 해결하지 못했음. 숨은 Activity 강제 실행·권한 우회·private config/key 추출 지시 금지.
+- GPT 별도 2게임 [관리 접근 후보 ba0ef94](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/ba0ef94c749ff79a90e79a677a9583f538a034bd), package kr.hoja.classroom.usbadmin2, 기존 동결 P5/host 핀 유지, 기존 앱 덮어쓰기/삭제 없이 별도 설치 가능하도록 격리. SyntheticSetupActivity에 기존 PoolAdminPanel 연결, ready/role/foreground/generation/expiry 조건 및 lifecycle refresh/pause 유지. '단일폰 시험 준비·시작'→'교실 서버 준비·시작'→'교실 서버 관리'→'USB 연결 정보 (코드 발급 없음)'에서 로컬 pilot/board/cert 독립 정보 확인 후 정상 인증. [전용 CI 49454883231](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454883231), [일반 CI 49454883244](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454883244) 진행 중, 설치/실기기 미실시. CI+해시+서명 검증, Claude 검토, 별도 설치 승인 전 실행 금지.
+- 동일 진입 수정 [5게임 후보 76fbb33](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/76fbb33d56e18a678dda025fadd1640fcbea33a8), [전용 CI 49454907069](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454907069), [일반 CI 49454907124](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454907124) 진행 중. 기존 5게임 APK/Windows matching pin은 현장 HOLD; 수정 후 재매칭 필요. 기존 동결/운영판 불변. 기존 2게임 USB 인증 우선.
+
 ## 2026-12-15 — 5게임 최종 CI 전부 PASS
 
 ### 최종 CI 확인 — 2026-12-15 KST

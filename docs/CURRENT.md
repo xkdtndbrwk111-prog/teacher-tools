@@ -58,5 +58,12 @@
 - [Android ZIP 16839386093](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49451645139/artifacts/16839386093), 26000158 bytes, Actions digest sha256:331f8d6fe51d1d9cceb714ee84eae75aa3a61e4e7b5f1ea03f06b6052721e71f.
 - 위 digest는 Actions metadata 확인만; 실제 ZIP 독립 검증 및 local apksigner, Claude 검토, 기기/학교 승인 미실시. 소프트웨어 CI 게이트 완료. 신규 5게임 실기기 GO는 위 검증 및 기존 동결 USB 우선 게이트 후. 운영판 변경 없음.
 
+
+### 12:23 KST — S25 USB 전송 PASS, 관리 UI 진입 누락 확인
+- [Codex 현장 보고 #178](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7722231007): 동결 APK 실제 S25 TCP 및 TLS1.3(47ms) PASS, 독립 IP/pin 미확보로 HTTP403/페어링/60초/경기 NOT RUN. 이번 forward/서버 종료 및 화면/알림 복구 확인. 관찰 TLS pin을 신뢰 기준으로 삼지 않음.
+- 동결 6b7d171 debug manifest: launcher UsbStandbyActivity→SyntheticSetupActivity는 준비/상태/종료만, PilotActivity/PoolAdminPanel 관리 기능으로 연결 없음. PilotActivity/SyntheticSetupActivity 비exported. 이전 9bfd02d UI 수정도 접근 경로 자체는 해결하지 못했음. 숨은 Activity 강제 실행·권한 우회·private config/key 추출 지시 금지.
+- GPT 별도 2게임 [관리 접근 후보 ba0ef94](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/ba0ef94c749ff79a90e79a677a9583f538a034bd), package kr.hoja.classroom.usbadmin2, 기존 동결 P5/host 핀 유지, 기존 앱 덮어쓰기/삭제 없이 별도 설치 가능하도록 격리. SyntheticSetupActivity에 기존 PoolAdminPanel 연결, ready/role/foreground/generation/expiry 조건 및 lifecycle refresh/pause 유지. '단일폰 시험 준비·시작'→'교실 서버 준비·시작'→'교실 서버 관리'→'USB 연결 정보 (코드 발급 없음)'에서 로컬 pilot/board/cert 독립 정보 확인 후 정상 인증. [전용 CI 49454883231](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454883231), [일반 CI 49454883244](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454883244) 진행 중, 설치/실기기 미실시. CI+해시+서명 검증, Claude 검토, 별도 설치 승인 전 실행 금지.
+- 동일 진입 수정 [5게임 후보 76fbb33](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/76fbb33d56e18a678dda025fadd1640fcbea33a8), [전용 CI 49454907069](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454907069), [일반 CI 49454907124](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49454907124) 진행 중. 기존 5게임 APK/Windows matching pin은 현장 HOLD; 수정 후 재매칭 필요. 기존 동결/운영판 불변. 기존 2게임 USB 인증 우선.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
