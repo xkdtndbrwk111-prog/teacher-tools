@@ -169,5 +169,8 @@
 
 - 후속 검증 완료: 8540f54 전용 CI [49535985341](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535985341) SUCCESS. Android APK build 및 package/version/permissions/signature gate 모두 PASS. [artifact 16877663145](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49535985341/artifacts/16877663145) 다운로드, 실제 ZIP SHA256 `01dc13b254bf6942994eccd1f753374e67c33dbb7e7ec7db50657f8469d345e6` 일치, 내부 APK SHA256SUMS 대조 성공. 실제 APK 크기 49,113바이트, CI permission report FOREGROUND_SERVICE/FOREGROUND_SERVICE_SPECIAL_USE/POST_NOTIFICATIONS 3개만. 별도 설치 승인 및 실기 전, 운영판 불변.
 
+### P5 USB 인증 증거 어댑터 후보 — 2026-12-15
+- GPT 단독, 별도 P5 후보 `candidate/p5-usb-session-evidence-20261215` (동결 fcd8034 기반). 기존 USB 전용 TLS/fence handler 및 admin bearer 게이트를 확인 후, 모의 Android 코어용 USB 인증 증거 발급을 분리 구현. 기존 동결 P5/Android lab/운영판 불변. 현재 commit 149441c, 전용 CI 49536986991 진행 중. 실제 Android local admin client/서비스 연동 및 실기 미실시. 제품 자동 디버깅 활성화 HOLD.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
