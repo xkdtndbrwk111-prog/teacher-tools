@@ -18,6 +18,7 @@ func(s *boardService)fencedUSBHandler()http.Handler{
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff")
   if !s.cfg.DualTransport||!s.cfg.USBLoopback||r.TLS==nil||r.Host!=s.cfg.Bind||r.URL.RawQuery!=""||r.Header.Get("Origin")!=""{http.Error(w,"forbidden",403);return}
   for k:=range r.Header{l:=strings.ToLower(k);if l=="forwarded"||strings.HasPrefix(l,"x-forwarded-"){http.Error(w,"forbidden",403);return}}
+  ticket:=s.m.captureUSBEvidence()
   // Pairing/identity bootstrap is USB-only; existing explicit local approval.
   switch r.Method+" "+r.URL.Path{
   case "POST /board/v1/pair/request","POST /board/v1/pair/claim","GET /board/v1/me":
@@ -28,6 +29,7 @@ func(s *boardService)fencedUSBHandler()http.Handler{
   case "GET /board/v1/transport/state":
    f,e:=s.m.boardTransportState(id,token);if e!=nil{http.Error(w,"forbidden",403);return}
    s.m.usbStandby.touchUSB()
+   s.m.recordUSBEvidence(ticket,id,token,f.Epoch)
    boardJSON(w,map[string]any{"p5Boot":s.m.boardBoot,"fence":f});return
   case "POST /board/v1/transport/activate":
    var q struct{Boot string `json:"p5Boot"`;RequestID string `json:"requestId"`;Expected *uint64 `json:"expectedEpoch"`}
@@ -43,6 +45,7 @@ func(s *boardService)fencedUSBHandler()http.Handler{
    e=s.m.withBoardTransport(id,token,boot[0],"usb",epoch,func()error{
     if e:=r.Context().Err();e!=nil{return e}
     s.m.usbStandby.touchUSB()
+    if r.Method=="GET"&&r.URL.Path=="/board/v1/current"{s.m.recordUSBEvidence(ticket,id,token,epoch)}
     legacy.ServeHTTP(w,r);return nil
    })
    if e!=nil{http.Error(w,"transport fence denied",409)}
