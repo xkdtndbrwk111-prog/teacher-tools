@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 유휴 CPU 절감 입증 / Android ARM64 엔진 준비 (GPT)
+- [host CI 49447881069](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49447881069) 일반/태그 각 4/4 PASS. [49447930332](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49447930332) off/on resource 2/2 PASS; 5호스트 CPU one-core mean 9.8→3.4%, ~65% 감소; PSS 65.5→69.3 MiB. 서로 다른 Linux runner, 2인 정원, Android 발열/배터리/22인 아님. 최적화 ON 6경기 진행 중.
+- [ARM64 payload 1f32a7b](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1f32a7be2be3a4551cf56038d4036f73acb2d1f7), [CI 49448732561](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49448732561) 진행 중. P5 d84635c/host 35294bc pin, Android arm64 PIE, ELF/buildinfo/checksum 검증. 별도 엔진 파일만, APK/서명/기기 없음. Idle 기본 OFF; ON 실경기 검증 전 적용 금지. Claude Android lifecycle/provisioning 별도. 기존 학교 시험판/운영판 불변.
+
 ## 2026-12-15 — 5호스트 결합 PASS / 유휴 연산 절감 후보 (GPT)
 - [49446457181](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49446457181) P5+5호스트 6/6 실제 시간 경기 PASS(2인, 계단 반복). 동일 deviceGroup 배타 예약, WS input/reconnect, ACK, P5/host boot 보존. [49447014361](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49447014361) 12창 PASS: PSS 평균 7.3/30.1/33.1/65.3 MiB, CPU one-core% 0/3.1/3.1/7.8, ready+discover 106~108ms. Linux 2인 정원 합성 환경, Android PSS/발열/22인 용량 증거 아님.
 - [idle host 35294bc](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/35294bc9c67f105c9ac86b256eb08e42ce9e49f2) tagged explicit opt-in only: 미예약 빈 대기/완료된 결과와 zero peers 조건에서 주기 VM 호출만 생략, 동기화/결과 영속 보존. 기존 cadence/timing/ACK/인증/물리 판정 유지, 별도 [host CI 49447881069](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49447881069) 진행 중. [비교 및 6경기 ON CI 49447930332](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49447930332) 진행 중. 실제 절감 수치 미확정, Android/운영판/동결 시험판 변경 없음.
