@@ -182,5 +182,7 @@
 ### Go P5 ↔ Java USB 증거 통합 시험 착수 — 2026-12-15
 - GPT 단독, 별도 `candidate/p5-usb-java-e2e-20261215` 기반 P5 149441c, Android ee76b49 정확한 3개 Java 소스 시험용 사본(원본 Git blob hash CI 확인). 실제 Go admin 127.0.0.1:28780와 기존 fenced USB TLS handler, 별도 JVM의 실제 HTTP client/receiver/core 통합, 합성 USB/clock/자격만 사용. 미인증/잘못된 token/LAN, 정상 USB, replay, 만료→OFF 요청, cloud fence, 새 USB epoch 거부, clear 및 무경기/receipt mutation 검증. 실제 Supabase·ADB·Android 권한·실기 아님. workflow 49538860789 진행 중. Android ee76b49 service APK CI 49537988655 SUCCESS 재확인. 운영판/동결 핀 불변.
 
+- 통합 시험 최종 확인: [CI 49538860789](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49538860789), code pin 38712ec555e363177a3df86b1551a7ff9be4c8f2, job 152522348935 SUCCESS. 원본 Java blob hash 3/3, TestUSBJavaEvidenceE2E expiry/fence-change 2/2 PASS, 전체 통합 시험 4.71초(컴파일 포함), 기존 go test -race ./... 및 go vet ./... PASS. 로그에서 READ 409 대기, 200 true ACTIVE, duplicate 200 false, 409 만료/relay fence, 모의 OFF_PENDING 1 및 CLEAR 200 모두 확인. 별도 README head 205f0a8의 CI 49538889550은 마지막 조회 시 진행 중; 실행 코드 변경 없음. 실제 Android PoolService/설정 Port/물리 USB/외부 Supabase 미검증. 다음은 실제 서버폰의 private owner lifecycle 결합 후보. 운영 앱·동결 시험 핀·권한 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
