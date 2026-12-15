@@ -28,7 +28,7 @@ try{
    await page.evaluate(async p=>{window.setPhase(p);await window.controller.refresh();},phase);
    await page.locator('.rw-v3').waitFor();
    await page.waitForTimeout(60);
-   const info=await page.evaluate(()=>{const shell=document.querySelector('.rw-v3'),hud=shell.querySelector('.rw-v3-hud'),footer=shell.querySelector('.rw-v3-footer'),rect=e=>{const r=e.getBoundingClientRect();return [r.top,r.height];};return {bounds:[rect(hud),rect(footer)],tiles:shell.querySelectorAll('.rw-v3-tile').length,matches:shell.querySelectorAll('.rw-v3-match').length,text:shell.innerText,overflow:[...shell.querySelectorAll('.rw-v3-grid,.rw-v3-tile,.rw-v3-match,.rw-v3-footer')].filter(e=>e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+2).map(e=>e.className)};});
+   const info=await page.evaluate(()=>{const shell=document.querySelector('.rw-v3'),hud=shell.querySelector('.rw-v3-hud'),footer=shell.querySelector('.rw-v3-footer'),rect=e=>{const r=e.getBoundingClientRect();return [r.top,r.height];};return {bounds:[rect(hud),rect(footer)],tiles:shell.querySelectorAll('.rw-v3-tile').length,matches:shell.querySelectorAll('.rw-v3-match').length,text:shell.innerText,overflow:[...shell.querySelectorAll('.rw-v3-grid,.rw-v3-tile,.rw-v3-match,.rw-v3-footer')].filter(e=>e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+2).map(e=>({cls:e.className,w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,text:e.innerText}))};});
    if(bounds)assert.deepEqual(info.bounds,bounds,game+' '+phase+' fixed geometry');else bounds=info.bounds;
    assert.equal(info.tiles,phase==='minimal'?0:22);
    assert.equal(info.matches,phase==='minimal'||game==='puzzle-bubble'?0:11);
