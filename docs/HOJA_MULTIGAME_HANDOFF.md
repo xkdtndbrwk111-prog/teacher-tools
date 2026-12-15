@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — USB pairing UI build and archive integrity verified
+- Android 9bfd02d general/specialized CI 2/2 SUCCESS, AdminResultGate 7 cases PASS. Actual candidate ZIP downloaded and hash/CRC/internal hashes checked; both native binaries identical to frozen report. [Evidence and installation caveat](HOJA_USB_PAIR_UI_BUILD_20261215.md).
+- Same isolated package kr.hoja.classroom.privrelay2, different debug signer (ca3de0b1… vs 41edfe87…). No ordinary update over existing test app. No uninstall, installation, settings or production changes. Original APK first; new candidate independent review and separate approval only. Actual USB and Android UI still unverified.
+
 ## 2026-12-15 — 독립 USB 연결 정보/페어링 UI 수정 후보
 - [별도 Android UI 후보](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/9bfd02ddbd05cad6e01d9d959cb615c585ceed4a) 기반은 동결 Android 6b7d171, 브랜치 candidate/usb-pair-ui-diagnostic-20261215. Claude 브랜치 및 운영 main의 앱 소스 미변경. GPT 작성 후보, Claude 독립 검토 필요.
 - PoolAdminPanel: 연결 코드 발급 전 IP/pin 확인, 코드 발급 없이 신뢰된 로컬 설정에서 USB 연결 정보 조회 메뉴, foreground focus 회복 시 한 번 결과 표시, pause/만료/server generation 변경/ready false 시 결과 삭제. 기존 정상 승인과 재확인 유지. Pure Java gate 7 cases 추가. 실제 오전 장애 원인 재현 미완료.
