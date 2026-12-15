@@ -1,0 +1,37 @@
+name: P5 Java USB evidence integration
+on:
+  push:
+    branches: ['candidate/p5-usb-java-e2e-20261215']
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify pinned Android sources
+        working-directory: tools/serverpool-p5/testdata/usb-java-e2e
+        run: |
+          set -euo pipefail
+          test "$(git hash-object UsbSessionController.java)" = 881ab0376082127284282ea9198bdd168dd3bbcd
+          test "$(git hash-object P5EvidenceReceiver.java)" = 955bac6c6c58138e9b73d9ab94afdbfc7d34e9e0
+          test "$(git hash-object LocalP5EvidenceClient.java)" = 79cd411fe5a0ef6ce5a49c2dcb4b1c37d5b78ed7
+      - name: Go Java integration
+        working-directory: tools/serverpool-p5
+        env:
+          HOJA_USB_JAVA_E2E: '1'
+        run: go test -race -v -run '^TestUSBJavaEvidenceE2E$' -count=1 .
+      - name: Existing regression
+        working-directory: tools/serverpool-p5
+        run: go test -race ./... && go vet ./...
