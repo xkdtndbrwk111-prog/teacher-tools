@@ -1,7 +1,7 @@
-name: Five-game dual launcher isolated build (NOT RELEASE)
+name: Matched five-game dual launcher isolated build (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/five-game-isolated-kit-20261215']
+    branches: ['candidate/five-game-matched-kit-20261215']
 permissions:
   contents: read
 jobs:
@@ -113,7 +113,7 @@ jobs:
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
       - uses: actions/upload-artifact@v4
         with:
-          name: five-game-dual-isolated-field-kit-NOT-RELEASE
+          name: five-game-matched-field-kit-NOT-RELEASE
           path: ${{ runner.temp }}/hoja-hockey-overlay/field-kit/
           if-no-files-found: error
           retention-days: 14

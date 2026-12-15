@@ -38,7 +38,11 @@ if len(sys.argv)==5:
     manifest["dualTrial"]=True
     manifest["extraRosterTrial"]=True
     manifest["p5Candidate"]="d84635ca55ad3daea7fb98671a16e8b9aefecbda"
-    manifest["gameCandidate"]="ae4e131692ad07ec48a200c3572651b85fb6491c"
+    manifest["gameCandidate"]="35294bc9c67f105c9ac86b256eb08e42ce9e49f2"
+    manifest["androidCandidate"]="31719564f2cbad225257a7040e17f82712f67a44"
+    manifest["androidPackage"]="kr.hoja.classroom.fivegame"
+    manifest["trialSeatsPerGame"]=2
+    manifest["provisionSchema"]="HOJA-PROVISION-2"
     shutil.copyfile(root/"FIVE_GAME_TRIAL_README.md",out/"FIVE_GAME_TRIAL_README.md")
     manifest["dualFiles"]=[dict(path=n,bytes=(out/n).stat().st_size,sha256=hashlib.sha256((out/n).read_bytes()).hexdigest()) for n in ("hoja-board-dual-provision.exe","provision_pair_local.py")]
     (out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
