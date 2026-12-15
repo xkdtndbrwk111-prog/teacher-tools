@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 독립 USB 연결 정보/페어링 UI 수정 후보
+- [별도 Android UI 후보](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/9bfd02ddbd05cad6e01d9d959cb615c585ceed4a) 기반은 동결 Android 6b7d171, 브랜치 candidate/usb-pair-ui-diagnostic-20261215. Claude 브랜치 및 운영 main의 앱 소스 미변경. GPT 작성 후보, Claude 독립 검토 필요.
+- PoolAdminPanel: 연결 코드 발급 전 IP/pin 확인, 코드 발급 없이 신뢰된 로컬 설정에서 USB 연결 정보 조회 메뉴, foreground focus 회복 시 한 번 결과 표시, pause/만료/server generation 변경/ready false 시 결과 삭제. 기존 정상 승인과 재확인 유지. Pure Java gate 7 cases 추가. 실제 오전 장애 원인 재현 미완료.
+- CI 49435137687 및 49435137539 진행 중 확인. 빌드/시험 완료 주장 안 함. 동일 시험 패키지/다른 debug signer 가능성 때문에 기존 APK 교체·설치 금지(별도 승인 및 데이터 보존 확인). 오후에는 원래 동결 APK로 TCP/TLS 먼저, 해당 UI 후보는 검토 후 별도 시험.
+
 ## 2026-12-15 — 에이전트 문서 정비 완료 및 USB 후보 CI 확인
 - 공통 정본과 CURRENT/변경 이력 분리: Teacher Tools `f5af892ba8c1e97a4867408d29faf90925f1318a`, Android `89008ab17f0142517b8a402148aacdcad6cc594b`, Minigames `c6a385ec34e272d86369df9d16e77a2d499756fd`. 세 저장소 main AGENTS의 CURRENT 참조 확인. 기존 규격과 기록 경로 유지. 운영 소스/배포 변경 아님.
 - USB 시험 후보 `a0e19c8f60a034249601aa2e7ff64ea12e5764a2` [CI 49432515028](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49432515028) 3/3 SUCCESS: Linux 실제 고정 P5 loopback TLS, Linux/Windows 모의 TLS 클라이언트. 이전 Windows 실패는 Unix syscall을 Windows에서 컴파일한 시험 설계 오류. 기존 P5/보드/APK 수정 없음.

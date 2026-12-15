@@ -20,7 +20,7 @@
 |---|---|---|
 | GPT | 공통 설계·호자보드, USB 진단 후보 | [candidate/usb-probe-simple-20261215](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/a0e19c8f60a034249601aa2e7ff64ea12e5764a2/tools/usb-probe-simple); 기존 V1 유지, 선택 메모리 인증 도구; 실제 P5 Linux 3회 읽기 PASS. 최초 Windows CI는 P5 Unix syscall 컴파일 실패. Linux 실제 P5와 Windows/Linux 클라이언트 모의 TLS 시험을 분리해 수정, [CI 49432515028](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49432515028) 3/3 PASS. |
 | Codex | Windows/실기기 및 원래 인증 파일 문제 | 오전 인증 미성립·기기 정리 미확인. 오후 재연결 후 설정 복구 및 USB V1 우선. 정확한 실패 클라이언트/버전 확인 후 Windows ACL 처리 검증. |
-| Claude Code | Android/서버폰 | 연결 코드 팝업 focus 경합 후보 분석/수정 지시 등록. 원인 재현 및 새 APK 미완료; 착수 확인 안 됨. 기존 동결 APK 유지. |
+| Claude Code | Android/서버폰 | 연결 코드 팝업 focus 경합 원인 후보. GPT가 별도 브랜치에 [별도 Android UI 후보](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/9bfd02ddbd05cad6e01d9d959cb615c585ceed4a) 작성(Claude 기존 브랜치 불변), 코드 없는 USB IP/지문 조회·결과 표시 지연/만료 처리, Claude 독립 검토 필요. [일반 CI](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49435137687) · [특화 APK CI](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49435137539) 진행 중 확인; 실제 UI 재현·APK 설치 미검증. 기존 동결 APK 유지. |
 | Gemini / Astra | 독립 검토/승인 지원 | 현 작업에 대한 신규 검토·승인 기록 없음. |
 [오후 시험 절차](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/c6c5d86e138e3edaba4e004e53e28d6264b359e0/tools/usb-probe-simple/AFTERNOON_PREP.md) · [기존 CI 49428951222](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49428951222) · [이슈 #178](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178).
 
