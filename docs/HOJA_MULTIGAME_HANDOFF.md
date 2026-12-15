@@ -1,6 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 학생용 게임센터 후속 후보
+- GPT 별도 [게임센터 후보 63c88ee](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/63c88ee6ed407c3f1d7996b5897b4288cb4f5dc6/game-center-candidate): 합성 UI 및 연결 목표 문서, 혼자 하기/배틀넷형 방 개설·참가/우리 반·우리 학교 범위. 학교 내 서버풀 재사용, 소속 학급별 원장·이용료·환불 독립 및 가장 엄격한 경고·종료 시간 적용. 기존 coins.js protocol 4/10초 환불 및 lesson-end.js 재사용 검토. 실제 네트워크·결제·실행권·게임 연결 없음, 브라우저/실기기 시험 미실시. 현재 USB/APK 자동 연결·해제 시험 이후 원장 연동 구현. 기존 운영 소스 및 시험 핀 불변. [CURRENT 기록](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/088dc9fb9d30700aab8c5d0b7fcc4feb0a4a5bcc).
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
