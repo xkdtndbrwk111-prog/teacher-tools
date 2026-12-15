@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — Windows 5게임 격리 키트 생성 / 동일 기기 5호스트 시험 (GPT)
+- [CI 49445720892](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49445720892) 2/2 PASS. [새 Windows ZIP 16835438398](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49445720892/artifacts/16835438398) (17923793 bytes, Actions digest 0e7cc08f29a9375f7b926f8867894035697c6c19d3856b7f0e3e7bb905d231be, metadata만 확인). 실제 native launcher default-off/unpaired 및 창/바탕화면 smoke, 격리 Prepare. 새 Android 5게임 APK 없음; 기존 시험 APK 교체/설치/사용 금지. 실제 인증 USB 및 5게임 WebView2 결합 미검증.
+- [동일 기기 5호스트 후보 5c5d372](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/5c5d372ce7e31289fbda8507da52148543761bed), [CI 49446457181](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49446457181) 진행 중. 동일 deviceGroup의 실제 P5+5 Go 호스트를 함께 기동, 단일 경기 예약·6회 순차 전환·명부/결과 ACK/boot 검증 및 Linux RSS 기록. Android 자원/발열/실기기 증거 아님. [Android 인계](HOJA_FIVE_GAME_ANDROID_HANDOFF_20261215.md) 유지; 신규 5게임 Android 구현 확인 없음.
+
 ## 2026-12-15 — 연속 경기 및 C# PASS / 별도 Windows 키트 빌드 (GPT)
 - 실제 P5 연속 경기 [49442958656](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442958656) 4/4 PASS (8경기). [49443665050](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49443665050) Windows Go/C# allowlist 및 웹 2/2 PASS. 이전 컴파일 경로 오류 해결. 물리 USB/WebView2 전체 연결 아님.
 - [별도 kit c599fff](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c599fff8386269e7da6c94787fd7716212184768) build-only 후보, [CI 49445720892](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49445720892) 진행 중. 기존 baseline/hash/dual profile 및 default-off smoke 사용. 새 tagged broker/manifest, APK 미포함. 기존 운영/동결 키트 유지.
