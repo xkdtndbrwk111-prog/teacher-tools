@@ -223,7 +223,7 @@ try{
   phase=gameId+'-'+seq+'-finished-connected';await sleep(12000);
   const terminalFrames=roundPeers.map((p,i)=>p.frames-terminalBefore[i]);
   assert.ok(roundPeers.every(p=>!p.closed&&p.view?.phase==='finished'),'final student view lost');
-  if(gameId!=='air-hockey')assert.ok(terminalFrames.every(n=>n>=5&&n<=16),'finished heartbeat rate outside expected bounds');
+  assert.ok(terminalFrames.every(n=>n>=5&&n<=16),'finished heartbeat rate outside expected bounds');
   console.log('FINISHED_HEARTBEAT '+JSON.stringify({game:gameId,round:seq,minFrames:Math.min(...terminalFrames),maxFrames:Math.max(...terminalFrames)}));
   // Authenticate again in the finished state, including full final welcome.
   const before=roundPeers[0];before.ws.terminate();await until(()=>before.closed);

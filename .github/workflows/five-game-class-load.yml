@@ -1,7 +1,7 @@
-name: Five-game finished host throttle class load (LINUX NOT FIELD)
+name: Five-game all finished host throttle class load (LINUX NOT FIELD)
 on:
   push:
-    branches: [candidate/five-game-finished-throttle-20261215]
+    branches: [candidate/five-game-all-terminal-throttle-20261215]
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: xkdtndbrwk111-prog/hoja-minigames
-          ref: d588803b42a779b4a19249c3ba12fe1022cd9cfd
+          ref: 4dfe97e044bde8cf8221772d8f3ab188108f4031
           path: game-source
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -60,3 +60,4 @@ jobs:
           HOJA_NATIVE_TEST: /tmp/hoja-native-pipe-test
           HOJA_IDLE_ENGINE_TRIAL: '1'
           HOJA_FINISHED_HOST_TRIAL: '1'
+          HOJA_HOCKEY_FINISHED_TRIAL: '1'
