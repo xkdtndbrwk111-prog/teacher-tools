@@ -1,0 +1,58 @@
+name: P5 extra linked real-process candidate
+on:
+  push:
+    branches: [candidate/p5-extra-linked-e2e-20261215]
+permissions:
+  contents: read
+jobs:
+  real-process:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - game: infinite-stairs
+            seats: 2
+          - game: fish-bread
+            seats: 2
+          - game: fish-bread
+            seats: 4
+          - game: dance
+            seats: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 6ee4d7697c8afc61d4555c4ca743c7ab1877a317
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -tags extrarostertrial -trimpath -o /tmp/hoja-extra-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -tags "hockeyclass extrarostertrial" -trimpath -o /tmp/hoja-extra-p5 .
+        working-directory: tools/serverpool-p5
+      - run: npm install --prefix /tmp/hoja-ws --no-save --ignore-scripts ws@8.18.3
+      - run: node tools/serverpool-p5/common-roster-extra-e2e.mjs
+        env:
+          HOJA_P5: /tmp/hoja-extra-p5
+          HOJA_GAME: /tmp/hoja-extra-game
+          HOJA_TEST_WS: /tmp/hoja-ws/node_modules/ws
+          HOJA_TEST_GAME: ${{ matrix.game }}
+          HOJA_TEST_SEATS: ${{ matrix.seats }}
