@@ -211,5 +211,7 @@
 
 - 재검증 49558846735: broker-and-p5 SUCCESS, Windows job 152592670177에서 기존 ACL 보강 후 Prepare 정상 완료(TRIAL ROOT 및 BROKER SHA 출력 확인). 이후 CI assertion의 잘못 이스케이프된 정규식 때문에 실패(Invalid pattern), 제품 코드 및 Prepare 실패 아님. commit fae9fbb344f45c8bc5537aa034bd032795e762f1에서 정규식 대신 가상 학교명 정확 비교로 수정. 새 Windows CI 및 native /api/school 결과 미확정, 신규 키트 미배포.
 
+- 최종 오프라인 학교 후보 fae9fbb [CI 49561757936](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49561757936) 2/2 SUCCESS. Windows job 152603079330 로그 직접 확인: Prepare 소유권/가상 학교 값 검증, 실제 native /api/school 응답 일치, 미페어링 Run/공인 endpoint/ADB 미준비 거부 및 기존 smoke PASS. artifact 16892630206 실제 ZIP 다운로드/검증: SHA256 54f47d6717923ddfa7e65826629d4d9a7126057e8c502bfb7ef9b6ce5dd314e0 (17,969,231 bytes), ZIP CRC 및 manifest payload/broker/scripts 36/36 SHA 일치. 신규 Prepare 전용 후보이며 기존 합성 DPAPI profile/키트 identity에 덮어쓰기 금지. 기존 실기 root 학교 모달 해결/동일 board ID 보존 절차는 별도 승인 후 검토; 신규 실기 및 정식 배포 미실시.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
