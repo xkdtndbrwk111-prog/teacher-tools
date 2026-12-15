@@ -124,6 +124,8 @@ type Main struct {
 	admissionUntil time.Time
 	localGameRunning *atomic.Bool
 	usbStandby *relayStandby
+	usbEvidenceEnabled bool
+	usbEvidence usbSessionEvidence
 	now func() time.Time
 }
 const revisionBlockSize uint64 = 1024
