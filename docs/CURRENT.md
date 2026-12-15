@@ -268,5 +268,8 @@
 ### 실제 USB 설정 Port 별도 후보 착수 — 2026-12-16
 - GPT 단독 Android candidate/usb-auto-port-20261216, base 2254151. 별도 opt-in debug package만 실제 Settings.Global.ADB_ENABLED 쓰기 후보, 사용자 1회 명시 동의·전용폰·기존 RSA·durable PENDING 필수. 운영 앱/기존 시험판 불변. 자동 재arm/OS OFF 독립 증명은 미확보로 HOLD, 신규 권한 부여/설치/실기 미승인 상태.
 
+### 실제 USB ON/OFF Port 통합 후보 — 2026-12-16
+- GPT 직접 Android candidate/usb-auto-port-20261216, pin e3f18f36722195c0cec2740ce185d47c7bbcc52f, 기존 journal APK CI 49661454068 SUCCESS. AutoJournalPort: 실제 PENDING 저장/readback 후 ON, 기존 core P5 인증 및 lease, 소유 종료/단절 시 자기 시도의 best-effort OFF, 실패/권한 상실/강제종료에서도 기록 자동 삭제 금지. Android Settings.Global.ADB_ENABLED 쓰기는 별도 opt-in debug flag USB_AUTO_LAB, 명시 권한 검사 및 전용폰/승인 PC/수동 OFF 확인/1회 동의 안내. 일반 shadow/release permission 없음, 특별 manifest/package kr.hoja.classroom.usbautolab만 후보. 기존 RSA/보안 정책 유지, 자동 권한 부여/boot auto/rearm 없음. 실제 설정 readback이나 OFF 확인을 주장하지 않음. 강제종료 시 즉시 OFF 보장 불가. JVM CI 49663107692 job 152966805199 SUCCESS, 로그 확인 gate 16 + durable shadow port + injected actual-port setting 테스트 PASS. APK CI 49663164487 진행 중(일반 shadow/release 권한 분리 및 opt-in lab 검증 예정). 실기 설치/권한 부여/자동 ON/OFF 미실시; 정식 배포 HOLD. 동결 기존 APK/보드/페어링 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
