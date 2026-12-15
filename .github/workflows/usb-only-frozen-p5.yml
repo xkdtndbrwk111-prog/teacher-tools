@@ -1,0 +1,41 @@
+name: USB-only frozen P5 diagnostics
+on:
+  push:
+    branches: [candidate/usb-probe-simple-20261215]
+    paths:
+      - 'tools/usb-probe-simple/**'
+      - '.github/workflows/usb-only-frozen-p5.yml'
+permissions:
+  contents: read
+jobs:
+  usb-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: fcd803467e164d2397caa89c2c8634755e67171c
+          path: frozen-p5
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run frozen actual P5 loopback TLS test
+        shell: pwsh
+        run: |
+          $env:HOJA_PROBE_DIR = (Resolve-Path tools/usb-probe-simple).Path.Replace('\','/')
+          $env:HOJA_PYTHON = 'python'
+          Copy-Item tools/usb-probe-simple/usb_probe_integration_test.go frozen-p5/tools/serverpool-p5/usb_probe_integration_test.go
+          Set-Location frozen-p5/tools/serverpool-p5
+          go test -v -count=1 -run '^TestOfflineUSBProbeAndMemoryHealth$' .
