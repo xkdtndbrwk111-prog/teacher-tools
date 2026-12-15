@@ -39,7 +39,7 @@ if len(sys.argv)==5:
     manifest["extraRosterTrial"]=True
     manifest["p5Candidate"]="d84635ca55ad3daea7fb98671a16e8b9aefecbda"
     manifest["gameCandidate"]="35294bc9c67f105c9ac86b256eb08e42ce9e49f2"
-    manifest["androidCandidate"]="31719564f2cbad225257a7040e17f82712f67a44"
+    manifest["androidCandidate"]="509e522e4ea7ea06f2801ef4725389e43cdaa46c"
     manifest["androidPackage"]="kr.hoja.classroom.fivegame"
     manifest["trialSeatsPerGame"]=2
     manifest["provisionSchema"]="HOJA-PROVISION-2"
