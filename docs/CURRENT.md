@@ -8,7 +8,7 @@
 
 - GPT 병렬 후속 후보 — [학생용 게임센터](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/63c88ee6ed407c3f1d7996b5897b4288cb4f5dc6/game-center-candidate): 기존 사이트/게임 정본 불변, 합성 UI(혼자 하기, 배틀넷형 우리 반/우리 학교 방 목록·개설·참가, 교사 개설 우선 및 종료 경고), 연결/원장/기기 등록·학교 서버풀 계약 후보. 학급별 원장·이용료·환불 독립, 참가 학급 중 가장 엄격한 시간 적용. 실제 실행/결제/공유/브라우저·실기기 시험 및 배포 미실시. USB/APK 자동 연결·해제 게이트 후 원장 계약 구현; 현 시험 핀·운영판 불변. PO 확정 기준: [미니게임 AGENTS](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/main/AGENTS.md) · [게임센터 상세 설계](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/main/docs/HOJA_GAME_CENTER.md) (문서 커밋 34eff22 / 68fba24). 개인전 단절 후 현재 경기 완료·오프라인 셧다운, 멀티 서버 장애 자동 환불 우선(인계 후순위), 종료 신호 미확인 유한 정산 기한 적용; 실제 구현/시험 미실시.
 
-- GPT 게임센터 독립 개발 착수 (PO 2026-12-15): 기존 game-center-candidate 브랜치의 합성 정책/등록·방·정산·시간 모듈 및 별도 입력 어댑터 후보만 작업. 실제 USB/APK/P5/보드·원장·운영 게임은 변경하지 않음. 기존 UI 고정 핀 보존; 결과 및 시험 근거는 작업 종료 시 갱신.
+- GPT 게임센터 독립 개발 1차 (PO 2026-12-15): [합성 모델·실험실 72e3efb](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/72e3efb588ed42291ba3ffdbd9c84bd803bfecb2/game-center-candidate) 등록/방/학급별 코인/시간/장애 환불 모델 + trial.html 검토 UI, [퍼즐버블 키보드 65bfa81](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/65bfa81f702f9dd392f4814d194e8db477464c80) 기존 wire fire/swap/skill 유지·조준/입력 해제/리스너 제거, 별도 35294bc 기반. 순수 JS 함수 시험 각 13/13·7/7 PASS(함수 직접 실행 후 동일 소스 저장, Node/CI/브라우저·실서버 미실시). 기존 UI 고정 핀, 운영·USB/APK/P5/실제 원장 불변. 가상 원장 단일 메모리, 재시작은 합성 snapshot, 2초 복구 유예 및 시간 종료 차감 유지 가상값(운영 정책 미확정); 실제 인증·서버 QR/결제/방 공유/게임 엔진 연결 없음. 다음: 브라우저 검증·키보드 실제 host E2E, 게임센터 UI에 모델 흐름 연결, 정책 변경·정산 기한·부분 차감 보상 검증, 에어하키 트랙패드/마우스 시험. 실제 원장 연동은 USB/APK 게이트 이후.
 
 ## 현재 목표 및 우선순위
 1. 학교 승인 환경에서 S25 한 대 USB 단독 통신 입증. 기존 시험 종료/설정 복구 → TCP/TLS → 독립 pin 확인 HTTPS 403 → 별도 정상 승인 인증 → 60초 상태 조회. 게임·Supabase는 별도 게이트 후.
