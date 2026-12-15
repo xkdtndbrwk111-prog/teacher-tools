@@ -9,9 +9,9 @@ import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
-P5="43593129ce7440b2f067f00da83fd1c4e235938e"
+P5="c87828cd084c0b1bbbca5874c5ef7ed90b1b2e21"
 GAME="35294bc9c67f105c9ac86b256eb08e42ce9e49f2"
-ANDROID="f0699e0a253ac401fecfbfb4ab9fdc4e24d68ed0"
+ANDROID="bf5a9c1ba8ea1a8cf27930c090990ab21806a685"
 PACKAGE="kr.hoja.classroom.fivegame"
 APK="HOJA-FiveGame-TEST-NOT-RELEASE.apk"
 HEX=re.compile(r"[0-9a-f]{64}\Z")
