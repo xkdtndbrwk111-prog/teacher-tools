@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — Claude USB-only 인수 / GPT 독립 학급 부하 후보
+
+## 병렬 담당 — 2026-12-15 13:29 KST 이후 (최신 사용자 위임)
+- Claude Code: 기존 Codex의 USB-only native 실행 경로/보호된 토큰 프로비저닝/승인된 합성 boardId,classId 확인 및 S25 2게임 실경기 인수. 기존 USB 인증 31/31 60초 PASS 유지. 실제 착수/완료는 Claude 보고로 확인. 사용자 전달 지시서 범위 유지. Codex 사용량 소진 직전으로 추가 작업 배정하지 않음.
+- GPT: 별도 [candidate/five-game-class-load-20261215](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/0e874b1e97fde1682f35db1b97325e78b5a8c6c6)에서 5게임 학급 규모 Linux 부하 검증, 실기 측정 규격 준비. USB-only broker/launcher/Android/인증 코드와 동결 후보는 수정하지 않음. [CI 49463795221](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49463795221) 진행 중. 이전 실제 6경기 2인 E2E에서 파생, P5 c87828c / host 35294bc / native fixture c599fff 고정. 게임별 정원 Bubble22/Hockey22/Stairs30/Fish4/Dance2; 6경기 순차(계단 반복), 동시 입장, 20% 내림(최소1) 동시 복귀, 동일 boot/단일 deviceGroup/다른 학급 거부/결과 ACK/이전 세션 거부. Linux PSS/one-core CPU 2초 간격 및 WS frames/bytes, join/reconnect 소요, Bubble/Hockey 추가 입력 ACK RTT 계측. 실제 시험 결과 미확정, APK 2석 설정 변경 없음. [학급 규모 검증 규격](HOJA_CLASS_LOAD_PLAN_20261215.md).
+
 ## 2026-12-15 — 단일폰 인증 USB 60초 현장 PASS
 
 ### S25 단일폰 인증 USB 현장 PASS — 2026-12-15

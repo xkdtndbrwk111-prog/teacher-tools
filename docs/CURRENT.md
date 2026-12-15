@@ -1,6 +1,11 @@
 # HOJA CURRENT — 현재 작업 상태
 갱신: 2026-12-15 KST. 규칙은 [공통 AGENTS](../AGENTS.md), 구조는 [통합 지도](HOJA_INTEGRATION_MAP.md), 과거 기록은 [HISTORY(기존 인수인계 경로)](HOJA_MULTIGAME_HANDOFF.md). 이 파일은 현재 사실·담당·시험 핀만 유지한다. 사용자가 승인한 제품 규칙을 변경하지 않는다.
 
+
+## 병렬 담당 — 2026-12-15 13:29 KST 이후 (최신 사용자 위임)
+- Claude Code: 기존 Codex의 USB-only native 실행 경로/보호된 토큰 프로비저닝/승인된 합성 boardId,classId 확인 및 S25 2게임 실경기 인수. 기존 USB 인증 31/31 60초 PASS 유지. 실제 착수/완료는 Claude 보고로 확인. 사용자 전달 지시서 범위 유지. Codex 사용량 소진 직전으로 추가 작업 배정하지 않음.
+- GPT: 별도 [candidate/five-game-class-load-20261215](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/0e874b1e97fde1682f35db1b97325e78b5a8c6c6)에서 5게임 학급 규모 Linux 부하 검증, 실기 측정 규격 준비. USB-only broker/launcher/Android/인증 코드와 동결 후보는 수정하지 않음. [CI 49463795221](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49463795221) 진행 중. 이전 실제 6경기 2인 E2E에서 파생, P5 c87828c / host 35294bc / native fixture c599fff 고정. 게임별 정원 Bubble22/Hockey22/Stairs30/Fish4/Dance2; 6경기 순차(계단 반복), 동시 입장, 20% 내림(최소1) 동시 복귀, 동일 boot/단일 deviceGroup/다른 학급 거부/결과 ACK/이전 세션 거부. Linux PSS/one-core CPU 2초 간격 및 WS frames/bytes, join/reconnect 소요, Bubble/Hockey 추가 입력 ACK RTT 계측. 실제 시험 결과 미확정, APK 2석 설정 변경 없음. [학급 규모 검증 규격](HOJA_CLASS_LOAD_PLAN_20261215.md).
+
 ## 현재 목표 및 우선순위
 1. 학교 승인 환경에서 S25 한 대 USB 단독 통신 입증. 기존 시험 종료/설정 복구 → TCP/TLS → 독립 pin 확인 HTTPS 403 → 별도 정상 승인 인증 → 60초 상태 조회. 게임·Supabase는 별도 게이트 후.
 2. USB 성공 후 실제 보드 연동, 두 게임 각각 2인 및 22인, 자동 cloud 전환/복귀·장애·결과/ACK. 한 폰 기본, 두 폰 확장은 후속. 정식 배포 별도 승인.
