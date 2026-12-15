@@ -24,6 +24,7 @@ type Broker struct {
  credential Credential
  dual *automaticCoordinator
  usbOnly *usbOnlyCoordinator
+ usbStartup *usbOnlyStartup
  stopDual func()
 }
 func OpenBroker(profile string)(*Broker,error){
