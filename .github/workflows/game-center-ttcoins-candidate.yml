@@ -1,0 +1,18 @@
+name: Game Center TTCoins candidate
+on:
+  push:
+    branches: ['candidate/game-center-ttcoins-adapter-20261216']
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          test "$(git hash-object runtime-src/system/coins.js)" = fb33573cc91c780aa3a82a89d307459ca36bf803
+          node --test tools/game-center-ledger-candidate/adapter.test.cjs
