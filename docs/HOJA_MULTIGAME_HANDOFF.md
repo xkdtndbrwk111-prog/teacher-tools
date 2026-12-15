@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-15 — 연속 경기 및 C# PASS / 별도 Windows 키트 빌드 (GPT)
+- 실제 P5 연속 경기 [49442958656](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442958656) 4/4 PASS (8경기). [49443665050](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49443665050) Windows Go/C# allowlist 및 웹 2/2 PASS. 이전 컴파일 경로 오류 해결. 물리 USB/WebView2 전체 연결 아님.
+- [별도 kit c599fff](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c599fff8386269e7da6c94787fd7716212184768) build-only 후보, [CI 49445720892](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49445720892) 진행 중. 기존 baseline/hash/dual profile 및 default-off smoke 사용. 새 tagged broker/manifest, APK 미포함. 기존 운영/동결 키트 유지.
+- Android frozen 6b7d171에서 PoolService/PoolProvision/PoolAdminPanel 두 호스트 하드코딩 확인. [담당 인계](HOJA_FIVE_GAME_ANDROID_HANDOFF_20261215.md) 작성: 버전형 프로비저닝, 별도 endpoint/secret, 동일 deviceGroup, 단일 경기, 성능 측정, APK/기기 승인 별도. Claude 착수 확인 없음.
+
 ## 2026-12-15 — 5게임 실제 브라우저 개설 시험 통과 (GPT)
 - [CI 49443546044](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49443546044) Node 47/47, 공통 화면 직접 조작 6/6(퍼즐/하키/계단/붕어빵2·4/댄스), V3 60/60 PASS. 실제 브라우저+adapter+합성 native 응답. Windows 첫 C# 시험 CS1504(상대 소스 경로), Go 두 구성 PASS. [절대 경로 수정 16a2fe5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/16a2fe569ff4a88793fd1ecd99e86c10344b4486), [CI 49443665050](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49443665050) 진행 중. 실 WebView2/USB/실기기/패키징/운영 배포 미실시.
 - [연속 경기 49442958656](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49442958656) 4/4 PASS. 기존 동결 키트 보호.
