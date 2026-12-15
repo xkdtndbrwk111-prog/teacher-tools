@@ -36,5 +36,9 @@ if len(sys.argv)==5:
     for name in ("Run-Dual-Isolated.ps1","DUAL_FIELD_README.md"):
         shutil.copyfile(root/name,out/name)
     manifest["dualTrial"]=True
+    manifest["extraRosterTrial"]=True
+    manifest["p5Candidate"]="d84635ca55ad3daea7fb98671a16e8b9aefecbda"
+    manifest["gameCandidate"]="ae4e131692ad07ec48a200c3572651b85fb6491c"
+    shutil.copyfile(root/"FIVE_GAME_TRIAL_README.md",out/"FIVE_GAME_TRIAL_README.md")
     manifest["dualFiles"]=[dict(path=n,bytes=(out/n).stat().st_size,sha256=hashlib.sha256((out/n).read_bytes()).hexdigest()) for n in ("hoja-board-dual-provision.exe","provision_pair_local.py")]
     (out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
