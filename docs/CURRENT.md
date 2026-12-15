@@ -293,5 +293,8 @@
 ### 게임센터 TTCoins 거래 어댑터 격리 후보 — 2026-12-16
 - GPT 백엔드 대화, [candidate d1b8881](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/d1b88814fed52434f0b7046e6b53343722909048/tools/game-center-ledger-candidate), base 8a13293, [범위 문서 cb50d59](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/cb50d59815b21a884b814073e052a03cabcc0ead/tools/game-center-ledger-candidate/README.md). 기존 coins.js fb33573 불변·encode/decode/stateOf 재사용; 별도 gc-v1 charge/debit/credit/terminal 이벤트 후보, 0코인 기록, UUID intent/receipt, 양 revision CAS 주입, 불확실 commit readback/pending, terminal 불변/학급 reset HOLD. 기존 legacy 환불 API와 분리. [CI 49676371107](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49676371107) job 153013732787 시험 step SUCCESS, 로그 18/18 PASS: 22인 일괄, 기존 잔액/단위, 중복/충돌, 0코인, 부족 시 전원 무차감, 정상/환불 경합, 취소 fence, 응답 유실, 코인/명부 revision 경쟁, reset, 미인증/정책 차단, 손상, legacy 격리. 합성 in-memory CAS와 기존 직렬화만 검증; 실 파일/실제 원장·인증·P5/Android·교차 학급 보상·UI/백업/rollback 호환 미검증. 시험 가격/바닥/30명 상한 정책 아님. 운영 및 실기 핀/게임센터 브랜치 불변. 다음: 학생 인증/정책 계약 격리 후보 및 보드-side worker 구조, 실제 원장 연결 USB/APK 게이트 후.
 
+### 게임센터 학생 등록·인증 격리 후보 착수 — 2026-12-16
+- GPT 백엔드 대화, `candidate/game-center-student-auth-20261216` base 08f4a1d. 합성 명부/교사 권한/브라우저 등록 상태의 독립 Go 후보, 실제 HTTP·P5·APK·원장·운영 연결 없음. 프런트 PhoneClient 후보와 다른 브랜치. 기존 핀 유지.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
