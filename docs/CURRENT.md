@@ -209,5 +209,7 @@
 
 - 후속 CI 49556804998: broker-and-p5 SUCCESS, Windows launcher job 152585457814 FAILURE. 기존 window/wallpaper smoke 모두 PASS, 새 Prepare의 CheckPrivate에서 `Trial owner mismatch` 발생(어느 경로인지는 로그상 미확정), artifact 없음. GPT 수정 후보 489c9a65b476a78d1c862fcdd25b1b9df82cbf20: 새 격리 root 아래 복사된 local/TeacherToolsLocal 및 신규 school.json만 현 사용자 SID의 제한 ACL로 설정 후 기존 CheckPrivate 재검증. 기존 보안 검사 완화/운영 폴더 및 기존 페어링 수정 없음. 수정 CI 결과 미확정, 새 키트 사용 보류.
 
+- 재검증 49558846735: broker-and-p5 SUCCESS, Windows job 152592670177에서 기존 ACL 보강 후 Prepare 정상 완료(TRIAL ROOT 및 BROKER SHA 출력 확인). 이후 CI assertion의 잘못 이스케이프된 정규식 때문에 실패(Invalid pattern), 제품 코드 및 Prepare 실패 아님. commit fae9fbb344f45c8bc5537aa034bd032795e762f1에서 정규식 대신 가상 학교명 정확 비교로 수정. 새 Windows CI 및 native /api/school 결과 미확정, 신규 키트 미배포.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
