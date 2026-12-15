@@ -1,0 +1,17 @@
+name: V3 isolated workspace regression
+on:
+  push:
+    branches: [candidate/scoreboard-v3-workspace-20261215]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/multigame76/room-workspace.test.cjs tools/multigame76/native-room-adapter.test.cjs tools/multigame76/bubble-board-projection.test.cjs tools/hockey-board-candidate/dual-minimal-ui.test.cjs tools/hockey-board-candidate/hockey-board.test.cjs
