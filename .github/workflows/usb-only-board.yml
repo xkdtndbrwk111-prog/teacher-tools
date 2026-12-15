@@ -1,7 +1,7 @@
-name: USB-only offline school fixture (NOT RELEASE)
+name: USB-only cold start retry (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/usb-only-offline-school-20261215']
+    branches: ['candidate/usb-only-coldstart-20261216']
 permissions:
   contents: read
 jobs:
@@ -35,7 +35,7 @@ jobs:
       - name: Full broker suite (dual, coordinator, minimal relay, USB-only units)
         run: go test -race -count=1 ./... && go vet ./... && GOOS=windows go vet ./...
         working-directory: tools/hockey-board-candidate/native-broker
-      - run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs
+      - run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs tools/multigame76/native-usb-coldstart.test.cjs
   usb-only-launcher:
     runs-on: windows-2025
     timeout-minutes: 20
@@ -166,7 +166,7 @@ jobs:
           exit 0
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-only-offline-school-field-kit-NOT-RELEASE
+          name: usb-only-coldstart-field-kit-NOT-RELEASE
           path: ${{ runner.temp }}/hoja-usbonly-overlay/field-kit/
           if-no-files-found: error
           retention-days: 14
