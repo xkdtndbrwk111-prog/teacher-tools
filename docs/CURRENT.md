@@ -225,5 +225,8 @@
 ### USB 복구 journal 후보 착수 — 2026-12-15
 - GPT 단독, Android 별도 candidate/usb-recovery-journal-20261215 (349d3c25 기반). 기존 APK/코어/재연결 정책 불변. JVM 전용 실제 파일 journal: 전용 소유자 lock, 누락/손상 UNKNOWN, ON 전 PENDING 동기 저장, 정상/비정상 종료 후 수동 OFF 확인 전 재arm 금지. Android 실제 설정/권한 및 앱 배포 미변경.
 
+### USB 복구 기록 저장 후보 검증 — 2026-12-15
+- GPT 직접 구현 Android candidate/usb-recovery-journal-20261215, code/CI pin 56b57396f80a168d2293c2e612118406a7daf9bb, README cc2f6bfd0cddbc7dff93a6cb91938e1a3314c113. Linux/JVM 파일 reference, 기존 core/receiver/client/재연결 정책/Shadow APK 불변. 누락·손상·staged UNKNOWN, 사용자 수동 OFF 확인 전 초기화 금지. PENDING 원자적 저장(file force, atomic move, directory force, readback), attempt 일치 확인 후 명시적 OFF 정리. 동일 JVM/별도 프로세스 소유 lock. [CI 49565885552](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49565885552) job 152617847989 SUCCESS: 기존 core 22, receiver 10, HTTP fixture, reconnect 18 및 journal 9개. 실제 child Runtime.halt 이후 PENDING 보존 및 복수 프로세스 차단 검증. Android 실기/전원 손실/실제 전역 OFF 확인 및 설정 Port 미연동. 강제 종료 자체에서 OFF를 보장하지 않으며, 별도 정상 RSA·전용폰 물리 통제/권한 정책 유지. 앱 설치/운영 권한/배포 변경 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
