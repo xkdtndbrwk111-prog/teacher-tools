@@ -1,0 +1,15 @@
+name: Offline five-game archive verifier unit tests
+on:
+  push:
+    branches: [candidate/five-game-offline-preflight-20261215]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v
+        working-directory: tools/five-game-field-preflight/
