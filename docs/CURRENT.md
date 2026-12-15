@@ -279,5 +279,8 @@
 ### USB 자동 제어 독립 장애 회귀 검증 — 2026-12-16
 - GPT(USB 작업 대화, 출장으로 실기 보류): [Android 시험 전용 bbaee99](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/bbaee99784b4241f367287a00e7267ca93bd65b4), 고정 e3f18f3 기반. AutoJournalFaultTest 및 별도 브랜치 JVM workflow만 변경. [CI 49673251073](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49673251073) job 153002715866 SUCCESS, 로그에서 9/9 확인(ON/OFF 거절, ACTIVE 권한 상실, enable/auth timeout, 단절·stale proof·재arm 차단, lease expiry, journal 재열기, staging 손상). JVM 주입 설정·실제 임시 파일 시험이며 OS 강제 종료/실제 설정 변경 증거 아님. [실기 실행표](HOJA_USB_AUTO_FIELD_RUN_CARD_20261216.md) 고정 APK/Windows 키트, 첫 recovery-only/재승인, 실제 ON/OFF와 요청 구분, 실패 즉시 수동 OFF 및 서버 유지·정리 기준. 기존 APK/Windows/P5/게임센터 후보·운영판 불변. 일반 CI 별도 미확인, 실제 S25/특수 권한/연속 자동 재arm/Supabase/정식 배포 HOLD. 다음: 출장 종료 후 별도 승인된 실기 A–G, 그전까지 신규 APK 후보 증식 보류.
 
+### 게임센터 백엔드 협업 착수 — 2026-12-16 (PO 지시)
+- 학생 게임센터의 유일한 외부 통신 상대는 승인된 서버폰(APK). 내부 P5/게임 호스트, 호자보드, USB/Supabase 경로는 학생 프런트에 비노출. GPT(이 대화) Teacher Tools/P5/Android 인터페이스·기존 원장 조사 담당, 게임센터 대화는 학생 UI/engine driver 담당. 운영/실기 핀 불변. 실제 원장 연동은 USB/APK 게이트 이후; 그전 후보 계약·fixture·검증만. 프런트 기존 브랜치 수정 금지.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
