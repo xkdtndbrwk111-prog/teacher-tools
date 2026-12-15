@@ -187,5 +187,10 @@
 ### Android 서버폰 소유자 수명주기 연동 후보 착수 — 2026-12-15
 - GPT 단독. Android `candidate/usb-owner-integration-20261215` (동결 7039e2f 기반), P5 `candidate/p5-usb-owner-scope-20261215` (149441c 기반). 기존 단일 승인 학급 보드 및 현재 P5 boot의 로컬 조회, 기존 P5 child 소유권/세대에 묶인 debug-only shadow supervisor, 사용자 명시 1회 모의 시험, 설정 쓰기/권한 부여 없이 실제 인증 흐름 확인 목표. 기존 운영판/동결 시험 APK/학생 게임/relay 계약 유지. 실제 ADB 자동 제어 및 배포 HOLD.
 
+### 서버폰 PoolService ↔ USB 인증 모듈 shadow 통합 후보 — 2026-12-15
+- GPT 직접 구현. P5 별도 [5faa8c4](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/5faa8c4d6129e89ef485247324e4200f997dfb8d), 기존 admin bearer gate의 scope GET 조회 추가(기존 단일 승인 field-class binding 및 현재 boot만, token/hash 미반환, opt-in, 복수/미승인/저장 장애 거부). [CI 49539885848](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49539885848) SUCCESS, job 152525948543 로그 직접 확인: owner scope 및 기존 evidence 3/3, 전체 go test -race/vet PASS.
+- Android 별도 [938774e](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/tree/938774e6cf4ead021606691a1f6dd3bc3ec698ac), 동결 7039e2f 기반, 검증된 Java 3파일 정확한 복사본 debug source set, PoolService 실제 소유 P5 child/ready/세대/로컬 인증서 지문 결합, SyntheticSetupActivity와 PilotActivity의 명시 1회 모의 시작/중지 UI, 별도 worker의 sticky USB 관찰 및 실제 P5 scope/arm/read/clear, 최대 5분. 실제 설정 Port와 복구 journal은 모의; privileged write 없음, owner 종료 시 증거 정리 best effort(서버 종료 후 메모리 증거 제거), 정확한 deadline/실제 강제 종료 복구는 미해결. 제품 자동 제어 아님.
+- 빌드 flag hojaUsbOwnerLab=true만 별도 kr.hoja.classroom.usbownerlab(합성/probe relay 전용), Android 14+ shadow, release 기본 false/no-op, 실제 WRITE_SECURE_SETTINGS/BOOT_COMPLETED 추가 없음. 고정 game 6e34cc8 유지. [Android CI 49540242869](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49540242869) 실행 중(마지막 조회, native/APK build 미확정), 코드 핀 f4c89ce의 CI 49540196833도 미확정. 설치/특수 권한/실기 및 기존 운영 배포 없음. 신규 후보 설명 docs/USB_OWNER_SHADOW_CANDIDATE.md. 후속은 CI 완료 검증 및 승인된 shadow 실기, 실제 Port/지속 자동 재연결 및 Supabase 실기 설계.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
