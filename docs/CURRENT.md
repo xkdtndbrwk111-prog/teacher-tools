@@ -143,5 +143,8 @@
 - Android 시험 브랜치 head 245487d4924c34c1acf36f976e022078aa9699ef 확인. 일반 CI [49520916098](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49520916098), 전용 CI [49520916103](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49520916103) 모두 SUCCESS. artifact 16868508927 직접 다운로드, ZIP SHA256 c7761ed9d4d8790afa461168d7a4f63a90bc5560e1b84b704b7b5e3df5fa6a8d 및 내부 APK 실제 SHA256SUMS 일치. Toggle SHA256 095fd44c116de11f1a95a7d9ca9ff6ba75c1f1f1580592e3ed9beccffb4de67b, CI badging/permission/signature report: kr.hoja.usblab.toggle, 0.1.1-lab/vc2, WRITE_SECURE_SETTINGS 선언, 인터넷 없음, Android debug 서명. 별도 Toggle APK 추출 완료. 소스 변경 없음.
 - 다음: 사용자 명시 승인 후 전용 S25/자택 PC에서만 Toggle 격리 시험(별도 설치/공식 platform-tools 준비 및 특수 권한 승인 필요), 최초 1회 arm → 연결 → 실제 Windows 인식/RSA 유지 → 분리 후 설정 OFF 확인. 시작/종료 수동 OFF 확인, 정책 우회 금지. 첫 회 성공 시 반복 5회/충전기/중지·시간제한 확인. 현재 설치 및 권한 부여 NOT RUN, 운영 통합 HOLD. GPT 코드/CI, 현장 에이전트 실기만.
 
+### S25 Toggle 격리 실기 사용자 승인 — 2026-12-15
+- 사용자 명시 승인: 자택 S25 한 대에 한하여 검증된 Toggle 0.1.1 (245487d, SHA256 095fd44c116de11f1a95a7d9ca9ff6ba75c1f1f1580592e3ed9beccffb4de67b) 설치, WRITE_SECURE_SETTINGS 시험 권한 1회 부여, 정상 사용자 RSA 승인 및 Windows ADB 인식 확인, 자동 ON/OFF 1회 시험. 첫 회 성공 시 동일 조건으로 5회 반복 허용. 실패 시 즉시 수동 OFF 후 원인 보고. 연결→ON, ON→Windows 인식, 분리→OFF 시간 기록; 실제 OFF는 개발자 옵션에서 확인. 종료 시 시험 권한 회수 및 USB 디버깅 OFF 확인 승인. 기존 앱/운영 데이터/학교판 불변, 보안 정책 및 RSA 우회 금지. 추가 코딩은 GPT. 사용자 전달 준비 보고: Toggle APK 해시 검증, 공식 platform-tools 37.0.3 준비; 설치/권한 부여/실기 아직 미실시. 실제 현장 실행은 연결된 Windows 에이전트 담당, GPT는 승인 기록만 수행. 운영 통합 미승인.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
