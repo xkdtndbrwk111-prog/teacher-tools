@@ -77,6 +77,9 @@ func TestStudentPreparationPaymentBinding(t *testing.T){
  m,_,_,_,room:=setupPreparation(t);expires:=m.now().UnixMilli()+60000
  if e:=m.prepareStudentAdmission(room,4,"policy1",expires,true);e!=nil{t.Fatal(e)}
  p:=fixtureStudentPayment(m,room,"match1");p.RosterDigest=m.data.Rooms[room].StudentGate.Admission.RosterDigest
+ if m.confirmStudentPayment(room,p,true)==nil{t.Fatal("no consent or charge intent")}
+ for _,x:=range []string{"1","2"}{if e:=m.recordStudentConsent(room,prepPrincipal("s"+x),"a"+x,"consent"+x,4,true);e!=nil{t.Fatal(e)}}
+ intent,dispatch,e:=m.beginStudentCharge(room,4,"policy1",p.Fee,p.StopAt-30000,p.StopAt,p.StartBy,true);if e!=nil||!dispatch{t.Fatal("intent",e)};p.TxID=intent.TxID
  bad:=p;bad.PolicyRevision="policy2";if m.confirmStudentPayment(room,bad,true)==nil{t.Fatal("wrong policy")}
  bad=p;bad.StartBy=expires+1;bad.StopAt=bad.StartBy+30000;if m.confirmStudentPayment(room,bad,true)==nil{t.Fatal("outside preparation window")}
  if e:=m.confirmStudentPayment(room,p,true);e!=nil{t.Fatal(e)}
