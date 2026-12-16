@@ -108,9 +108,32 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
  if hockey||scoped{payload,_:=json.Marshal(map[string]any{"student":"http://"+student,"joins":joins});peer:=exec.Command("node","real-hockey-peers.cjs");peer.Stdin=bytes.NewReader(payload);peer.Stderr=io.Discard;stdout,e:=peer.StdoutPipe();if e!=nil{t.Fatal(e)};if e=peer.Start();e!=nil{t.Fatal(e)};defer func(){_ = peer.Process.Kill();_ = peer.Wait()}();ready:=make(chan bool,1);go func(){s:=bufio.NewScanner(stdout);ready<-s.Scan()&&s.Text()=="READY";for s.Scan(){}}();select{case ok:=<-ready:if !ok{t.Fatal("WS not ready")};case <-time.After(15*time.Second):t.Fatal("WS timeout")}}
  body:=json.RawMessage(fmt.Sprintf(`{"delayMs":%d}`,delay))
  if _,e=m.controlPrepare(room,body);e==nil{t.Fatal("unpaid real start")}
- l:=ledgerFixture{t.TempDir()};var ok map[string]any;l.call(t,"init",map[string]any{"n":seats,"fee":3,"matchId":"match1","gameId":game},&ok)
- pay:=l.proof(t,"charge",nil);importLedgerPayment(t,m,room,pay);l.balance(t,2,37,37,2,0)
- raw,e:=m.controlPrepare(room,body);if e!=nil{t.Fatal("real prepare",e,string(raw))}
+ l:=ledgerFixture{t.TempDir()};var ok map[string]any;var pay ledgerProof
+ if scoped{
+  now:=m.now().UnixMilli()
+  if e=m.prepareStudentAdmission(room,4,"policy1",now+60000,true);e!=nil{t.Fatal(e)}
+  // Fixture only: actual registered seat test above is independent of consent.
+  // Production consent must come from the live authenticated lobby authority.
+  for _,x:=range []string{"1","2"}{if e=m.recordStudentConsent(room,prepPrincipal("s"+x),"a"+x,"consent"+x,4,true);e!=nil{t.Fatal(e)}}
+  plan:=studentStartPlan{Fee:3,WarningAt:now+120000,StopAt:now+150000,StartBy:now+30000,DelayMS:delay}
+  dispatches,reads:=0,0
+  starter:=&studentMatchStarter{m:m,fresh:func(Room,studentStartPlan)bool{return true},charge:func(_ Room,tx studentChargeIntent,dispatch bool)(studentBoardCharge,error){
+   if dispatch{dispatches++;l.call(t,"init",map[string]any{"n":seats,"fee":3,"matchId":"match1","gameId":game,"txId":tx.TxID},&ok);pay=l.proof(t,"charge",nil);return studentBoardCharge{},errStudentStartPending}
+   reads++;pay=l.proof(t,"charge",map[string]any{"readOnly":true})
+   return studentBoardCharge{State:pay.State,MatchID:pay.MatchID,TxID:pay.TxID,ReceiptID:pay.ReceiptID,RosterDigest:pay.RosterDigest,PolicyRevision:pay.PolicyRevision,Participants:pay.Participants,Fee:pay.Fee},nil
+  }}
+  if v,e:=starter.advance(room,plan);e==nil||v!="pending"||dispatches!=1||m.data.Rooms[room].Active{t.Fatal("lost charge reply did not block start",v,e,dispatches)}
+  l.balance(t,2,37,37,2,0)
+  m,e=openMain(state,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",student);e!=nil{t.Fatal(e)};starter.m=m
+  if v,e:=starter.advance(room,plan);e!=nil||v!="started"||dispatches!=1||reads!=1{t.Fatal("recovered start",v,e,dispatches,reads)}
+  if v,e:=starter.advance(room,plan);e!=nil||v!="started"||dispatches!=1||reads!=1{t.Fatal("duplicate start",v,e)}
+  t.Log("SCOPED_CHARGE_START_PASS: signed all-seat host status, persisted transaction, lost debit response, reopen/read-only, actual prepare")
+ }else{
+  l.call(t,"init",map[string]any{"n":seats,"fee":3,"matchId":"match1","gameId":game},&ok)
+  pay=l.proof(t,"charge",nil);importLedgerPayment(t,m,room,pay)
+  raw,e:=m.controlPrepare(room,body);if e!=nil{t.Fatal("real prepare",e,string(raw))}
+ }
+ l.balance(t,2,37,37,2,0)
  if !m.data.Rooms[room].Active{t.Fatal("real start not recorded")}
  // Reopen P5 state while actual host continues; do not resend prepare.
  m,e=openMain(state,cfg);if e!=nil{t.Fatal(e)}
