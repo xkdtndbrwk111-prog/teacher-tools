@@ -1,0 +1,22 @@
+name: Game Center authority integration candidate
+on:
+  push:
+    branches: ['candidate/game-center-authority-integration-20261216']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: node --test tools/game-center-ledger-candidate/adapter.test.cjs tools/game-center-policy-candidate/project.test.cjs tools/minigame-bridge/lesson-end.test.cjs
+      - run: go test -race -v ./...
+        working-directory: tools/game-center-student-auth-candidate
