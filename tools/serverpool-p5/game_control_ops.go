@@ -14,6 +14,7 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 	digest:=controlDigest(payload)
 	m.mu.Lock()
 	if m.storageFault{m.mu.Unlock();return nil,errors.New("storage fault; restart required")}
+	if !studentMutationAllowed(m.data,server,room,action,payload){m.mu.Unlock();return nil,errors.New("student settlement required before result ACK")}
 	if (action=="setup"||action=="prepare")&&!m.deviceGroupAvailableLocked(m.data,server){m.mu.Unlock();return nil,errors.New("shared device unavailable before game mutation")}
 	sess,ok:=m.sessions[server];if !ok||!m.liveLocked(server){m.mu.Unlock();return nil,errors.New("game host offline")}
 	var receipt ControlReceipt;found:=false
@@ -139,12 +140,13 @@ func (m *Main) releaseQuarantine(roomID string)error{
 		r,ok:=d.Rooms[roomID];if !ok{return false,errors.New("room not found")}
 		if !r.Quarantined{return false,nil}
 		res,ok:=d.Results[r.ResultID]
-		if !r.Complete||!ok||res.Room!=roomID||!res.Acked||res.GameDigest==""||res.GameDigest!=r.ResultDigest{return false,errors.New("quarantine requires durable acknowledged result")}
+		if !r.Complete||!ok||res.Room!=roomID||!res.Acked||res.GameDigest==""||res.GameDigest!=r.ResultDigest||!studentACKAllowed(*d,r,res.ID,res.GameDigest){return false,errors.New("quarantine requires durable acknowledged result and settlement")}
 		r.Quarantined=false;r.QuarantineReason="";r.Active=false;d.Rooms[roomID]=r;reconcileSettledBoardReceipts(d,r);return true,nil
 	})
 }
 func (m *Main) ackRecoveredResult(server,roomID,resultID string)error{
-	m.mu.RLock();res,ok:=m.data.Results[resultID];room,roomOK:=m.data.Rooms[roomID];m.mu.RUnlock()
+	m.mu.RLock();res,ok:=m.data.Results[resultID];room,roomOK:=m.data.Rooms[roomID];allowed:=studentACKAllowed(m.data,room,resultID,res.GameDigest);m.mu.RUnlock()
+	if !allowed{return errors.New("student settlement required before result ACK")}
 	if !ok||!roomOK||res.Room!=roomID||room.Server!=server||res.GameDigest==""{return errors.New("stored result unavailable")}
 	if res.Acked{return m.releaseQuarantine(roomID)}
 	body,e:=json.Marshal(map[string]string{"resultId":resultID,"digest":res.GameDigest});if e!=nil{return e}
@@ -152,7 +154,7 @@ func (m *Main) ackRecoveredResult(server,roomID,resultID string)error{
 	if !parseControlAccepted(out){return errors.New("game host did not confirm result ACK")}
 	if e=m.change(func(d *persisted)(bool,error){
 		r,ok:=d.Rooms[roomID];if !ok||r.Server!=server||r.ResultID!=resultID{return false,errors.New("result room changed")}
-		x,ok:=d.Results[resultID];if !ok||x.Room!=roomID||x.GameDigest!=res.GameDigest{return false,errors.New("stored result changed")}
+		x,ok:=d.Results[resultID];if !ok||x.Room!=roomID||x.GameDigest!=res.GameDigest||!studentACKAllowed(*d,r,resultID,x.GameDigest){return false,errors.New("stored result or settlement changed")}
 		if x.Acked&&!r.Quarantined{return false,nil}
 		x.Acked=true;d.Results[resultID]=x;r.Complete=true;r.Active=false;r.Quarantined=true;r.QuarantineReason="result-acknowledged-awaiting-release";d.Rooms[roomID]=r;return true,nil
 	});e!=nil{return e}
