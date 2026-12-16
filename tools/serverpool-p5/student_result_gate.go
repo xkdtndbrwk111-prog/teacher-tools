@@ -15,6 +15,7 @@ type studentResultGate struct {
  Preparation *studentPreparation `json:"preparation,omitempty"`
  ChargeIntent *studentChargeIntent `json:"chargeIntent,omitempty"`
  Payment *studentPayment `json:"payment,omitempty"`
+ Abort *studentAbort `json:"abort,omitempty"`
  SettlementIntent *studentSettlementIntent `json:"settlementIntent,omitempty"`
  Settlement *studentSettlement `json:"settlement,omitempty"`
 }
@@ -46,6 +47,7 @@ func validStudentGates(d persisted)bool{
   if g.Payment!=nil&&!validStudentPayment(r,*g.Payment){return false}
   if (r.Active||r.Complete)&&g.Payment==nil{return false}
   if r.Active&&!r.Complete&&!studentStartAllowed(d,r){return false}
+  if g.Abort!=nil&&!validStudentAbort(r,*g.Abort){return false}
   if g.SettlementIntent!=nil&&!validStudentSettlementIntent(r,*g.SettlementIntent){return false}
   if g.Settlement!=nil{if !studentACKAllowed(d,r,r.ResultID,r.ResultDigest){return false}}
   for _,x:=range d.Results{if x.Room==r.ID&&x.Acked&&!studentACKAllowed(d,r,x.ID,x.GameDigest){return false}}
@@ -70,7 +72,7 @@ func(m *Main) confirmStudentSettlement(roomID string,s studentSettlement,verifie
   r,ok:=d.Rooms[roomID];x,found:=d.Results[s.ResultID]
   if !ok||!found||r.StudentGate==nil||r.StudentGate.Payment==nil||!validStudentSettlement(r,x,s){return false,errors.New("settlement mismatch")}
   if r.StudentGate.Settlement!=nil{if *r.StudentGate.Settlement==s{return false,nil};return false,errors.New("settlement conflict")}
-  for _,v:=range d.Rooms{if v.ID!=roomID&&v.StudentGate!=nil&&v.StudentGate.Settlement!=nil&&v.StudentGate.Settlement.ReceiptID==s.ReceiptID{return false,errors.New("settlement receipt reused")}}
+  for _,v:=range d.Rooms{if v.ID!=roomID&&v.StudentGate!=nil&&(v.StudentGate.Settlement!=nil&&v.StudentGate.Settlement.ReceiptID==s.ReceiptID||v.StudentGate.Abort!=nil&&v.StudentGate.Abort.ReceiptID==s.ReceiptID){return false,errors.New("settlement receipt reused")}}
   g:=*r.StudentGate;g.Settlement=&s;r.StudentGate=&g;d.Rooms[roomID]=r;return true,nil
  })
 }
