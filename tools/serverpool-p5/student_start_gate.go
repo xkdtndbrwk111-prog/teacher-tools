@@ -25,7 +25,7 @@ type studentPayment struct {
  StopAt int64 `json:"stopAt"`
 }
 func validStudentPayment(r Room,p studentPayment)bool{
- return r.StudentGate!=nil&&r.Binding!=nil&&p.MatchID==r.StudentGate.MatchID&&(r.StudentGate.Admission==nil||r.StudentGate.Admission.RosterDigest==p.RosterDigest)&&validID(p.ReceiptID)&&validID(p.TxID)&&p.State=="committed"&&
+ return r.StudentGate!=nil&&r.Binding!=nil&&preparationMatchesPayment(r,p)&&p.MatchID==r.StudentGate.MatchID&&(r.StudentGate.Admission==nil||r.StudentGate.Admission.RosterDigest==p.RosterDigest)&&validID(p.ReceiptID)&&validID(p.TxID)&&p.State=="committed"&&
  hex64(p.RosterDigest)&&validID(p.PolicyRevision)&&p.Participants==r.Seats&&p.Participants>=2&&p.Participants<=22&&p.Fee>=0&&
  p.HostBoot==r.ServerBoot&&p.HostEpoch==r.ServerEpoch&&hex48(p.GameSessionID)&&p.GameSessionID==r.Binding.GameSessionID&&
  hex64(p.SetupDigest)&&p.SetupDigest==r.Binding.SetupDigest&&p.StartBy>0&&p.StopAt>p.StartBy
@@ -48,6 +48,7 @@ func(m *Main) confirmStudentPayment(roomID string,p studentPayment,verified bool
  return m.change(func(d *persisted)(bool,error){
   r,ok:=d.Rooms[roomID];if !ok||!validStudentPayment(r,p){return false,errors.New("payment mismatch")}
   if r.StudentGate.Payment!=nil{if *r.StudentGate.Payment==p{return false,nil};return false,errors.New("payment conflict")}
+  if r.StudentGate.Preparation!=nil&&!m.preparationLiveLocked(r){return false,errPreparation}
   if r.Active||r.Complete||r.Quarantined||!m.liveLocked(r.Server)||m.sessions[r.Server].Epoch!=r.ServerEpoch||m.now().UnixMilli()>=p.StartBy{return false,errors.New("payment stale")}
   for _,v:=range d.Rooms{if v.StudentGate!=nil&&v.StudentGate.Payment!=nil&&(v.StudentGate.Payment.TxID==p.TxID||v.StudentGate.Payment.ReceiptID==p.ReceiptID){return false,errors.New("payment reused")}}
   g:=*r.StudentGate;g.Payment=&p;r.StudentGate=&g;d.Rooms[roomID]=r;return true,nil
