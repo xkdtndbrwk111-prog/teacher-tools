@@ -1328,3 +1328,6 @@
 ### 2026-12-16 APK/USB 자동 전환 안정성
 - P5 base 5faa8c4, standby restart candidate cb746f1, CI 49705145092 SUCCESS. 이전 boot cloud fence receiver 기동 제외, 5회 handoff 및 5회 반복. 기존 기록 및 epoch 보존. 실제 hosted Supabase 미검증.
 - GPT 인프라: native [2c5ec5e](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/2c5ec5ee6282ad92b5e1cc2e718e876f15086677) base 08f9a56. USB 복귀 전 동일 인증된 boot/fence 연속 2회 관찰(기존 2초 주기), 단절시 관찰 초기화, 기존 기록에 없는 fence 즉시 HOLD. 짧은 재단절 후 복귀 1회·중계 요청 추가 0 검증 후보. [CI 49705896361](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49705896361) 진행 중, PASS 미확정. Linux race 및 Windows cross-compile 후보, 실제 Windows/hosted Supabase 미시험. Mac 14/14 및 기존 APK/Windows/P5 동결 유지. 다음: CI 확인, 실제 Windows cold-start 및 승인된 전용 relay 환경 검증.
+
+### 2026-12-16 Windows return candidate retest
+- GPT 인프라: native [46eb062](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/46eb0626fdb6e78e2ccfddddaadd2816cbae44e6) base 08f9a56. 동일 인증 boot/fence 연속 2회 USB 복귀, 단절시 초기화, unknown fence HOLD. 최초 CI 49705896361 FAIL(시험 idle current의 room 누락), fixture 수정 후 [CI 49706385182](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49706385182) SUCCESS: 전체 race, 5회 반복, Windows cross-compile. 실제 Windows/hosted Supabase 미시험. 동결 핀 불변. [다음 실기 관문](HOJA_USB_RELAY_NEXT_FIELD_GATES_20261216.md).
