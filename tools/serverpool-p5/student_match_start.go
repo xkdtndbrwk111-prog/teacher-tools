@@ -54,7 +54,7 @@ func sameStartPlan(c studentChargeIntent,p studentStartPlan)bool{return c.Fee==p
 func(s *studentMatchStarter) advance(id string,plan studentStartPlan)(string,error){
  s.mu.Lock();defer s.mu.Unlock()
  if s.m==nil||s.fresh==nil||s.charge==nil||plan.Fee<0||plan.DelayMS<0||plan.DelayMS>10000{return "pending",errStudentStartPending}
- m:=s.m;r,ok:=m.studentStartSnapshot(id);if !ok||!allStudentConsents(r){return "pending",errStudentStartPending}
+ m:=s.m;r,ok:=m.studentStartSnapshot(id);if !ok||studentAborted(r)||!allStudentConsents(r){return "pending",errStudentStartPending}
  g:=r.StudentGate
  if g.ChargeIntent!=nil&&!sameStartPlan(*g.ChargeIntent,plan){return "pending",errStudentStartPending}
  if r.Active||r.Complete{
