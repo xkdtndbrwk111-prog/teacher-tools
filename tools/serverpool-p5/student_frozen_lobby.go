@@ -50,3 +50,11 @@ func(f frozenStudentLobby) consent(roomID string,p auth.Principal,q api.Start,ve
  for _,x:=range members{if !seen[x.Principal]{return errPreparation}}
  return m.recordStudentConsent(roomID,p,q.AttemptID,q.RequestID,prep.RoomRevision,true)
 }
+
+func(f frozenStudentLobby) begin(roomID string,fee int,warning,stop,startBy int64,verify func(Room)bool)(studentChargeIntent,bool,error){
+ if f.m==nil||verify==nil{return studentChargeIntent{},false,errPreparation}
+ m:=f.m;m.mu.RLock();r,ok:=m.data.Rooms[roomID];m.mu.RUnlock()
+ if !ok||r.StudentGate==nil||r.StudentGate.Preparation==nil||!f.fresh(r)||!verify(r){return studentChargeIntent{},false,errPreparation}
+ p:=r.StudentGate.Preparation
+ return m.beginStudentCharge(roomID,p.RoomRevision,p.PolicyRevision,fee,warning,stop,startBy,true)
+}
