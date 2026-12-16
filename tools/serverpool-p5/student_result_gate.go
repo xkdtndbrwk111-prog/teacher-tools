@@ -15,6 +15,7 @@ type studentResultGate struct {
  TeacherStart *teacherStartApproval `json:"teacherStart,omitempty"`
  TeacherResult *teacherFreeReceipt `json:"teacherResult,omitempty"`
  TeacherAbort *teacherAbortReceipt `json:"teacherAbort,omitempty"`
+ TeacherRequalification *studentHostRequalification `json:"teacherRequalification,omitempty"`
  Admission *scopedAdmission `json:"admission,omitempty"`
  Preparation *studentPreparation `json:"preparation,omitempty"`
  ChargeIntent *studentChargeIntent `json:"chargeIntent,omitempty"`
@@ -51,6 +52,7 @@ func validStudentGates(d persisted)bool{
   if g.TeacherStart!=nil&&!validTeacherStart(r,*g.TeacherStart){return false}
   if g.TeacherResult!=nil{if !studentACKAllowed(d,r,r.ResultID,r.ResultDigest){return false}}
   if g.TeacherAbort!=nil&&!validTeacherAbort(d,r,*g.TeacherAbort){return false}
+  if g.TeacherRequalification!=nil&&!validTeacherRequalification(d,r,*g.TeacherRequalification){return false}
   if g.Preparation!=nil&&!validStudentPreparation(r,*g.Preparation){return false}
   if g.ChargeIntent!=nil&&!validStudentChargeIntent(r,*g.ChargeIntent){return false}
   if g.Payment!=nil&&!validStudentPayment(r,*g.Payment){return false}

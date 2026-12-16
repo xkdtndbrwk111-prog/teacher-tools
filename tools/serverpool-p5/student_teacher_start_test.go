@@ -1,6 +1,7 @@
 package main
 
 import(
+ "bytes"
  "encoding/json"
  "strings"
  "sync/atomic"
@@ -75,6 +76,27 @@ func TestStudentPreparationTeacherStart(t *testing.T){
     m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};a.m=m
     if e=m.confirmTeacherAbort(room,proof,func(Room,teacherAbortProof)bool{return false});e!=nil||*m.data.Rooms[room].StudentGate.TeacherAbort!=saved{t.Fatal("fault recovery",e)}
     if z:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID);z.Receipt==nil||z.Receipt.Status!="not-charged"||z.Receipt.ReceiptID!=saved.ReceiptID{t.Fatal("fault receipt",z)}
+    replacement,ident2:=fixtureServer(t,bytes.Repeat([]byte{42},32));defer replacement.Close();ident2.Boot=strings.Repeat("b",48)
+    nextAddr:=strings.TrimPrefix(replacement.URL,"http://")
+    if e=m.discover("s1",nextAddr);e!=nil{t.Fatal(e)}
+    s:=m.sessions["s1"]
+    p:=studentHostRequalification{EvidenceID:"teacher-rearm",EvidenceDigest:strings.Repeat("e",64),AbortEvidenceDigest:proof.EvidenceDigest,ReceiptID:saved.ReceiptID,RoomID:room,Server:"s1",MatchID:v.MatchID,OldBoot:proof.HostBoot,OldEpoch:proof.HostEpoch,NewBoot:s.Boot,NewEpoch:s.Epoch}
+    check:=func(_ Room,s Session,x studentHostRequalification)bool{return x==p&&s.Boot==p.NewBoot&&s.Epoch==p.NewEpoch}
+    bad:=p;bad.TxID="paid";if e=m.recordTeacherHostRequalification(room,bad,check);e==nil{t.Fatal("paid requalification")}
+    if e=m.recordTeacherHostRequalification(room,p,func(Room,Session,studentHostRequalification)bool{return false});e==nil{t.Fatal("unverified replacement")}
+    if e=m.recordTeacherHostRequalification(room,p,check);e!=nil{t.Fatal(e)}
+    if m.eligibleLocked("s1"){t.Fatal("proof alone released")}
+    activation:=studentHostActivation{EvidenceID:"teacher-activate",EvidenceDigest:strings.Repeat("f",64),RequalificationDigest:p.EvidenceDigest}
+    approve:=func(_ Room,s Session,x studentHostActivation)bool{return x==activation&&s.Boot==p.NewBoot&&s.Epoch==p.NewEpoch}
+    if e=m.activateTeacherHost(room,activation,func(Room,Session,studentHostActivation)bool{return false});e==nil{t.Fatal("unverified activation")}
+    if e=m.activateTeacherHost(room,activation,approve);e!=nil{t.Fatal(e)}
+    m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};a.m=m
+    if m.eligibleLocked("s1"){t.Fatal("offline successor eligible")}
+    if e=m.discover("s1",nextAddr);e!=nil||!m.eligibleLocked("s1"){t.Fatal("replacement blocked",e)}
+    old:=m.data.Rooms[room];if !old.Quarantined||*old.StudentGate.TeacherAbort!=saved{t.Fatal("old record changed")}
+    if e=m.discover("s1",addr);e!=nil||m.eligibleLocked("s1"){t.Fatal("old host replay",e)}
+    if e=m.discover("s1",nextAddr);e!=nil{t.Fatal(e)}
+    if e=m.reserveStudent(Room{ID:strings.Repeat("9",48),Server:"s1",Game:boundGame,Seats:2},"next-match",true);e!=nil{t.Fatal("new match blocked",e)}
     return
    }
    if e=m.confirmTeacherFreeResult(room);e==nil{t.Fatal("free receipt without result")}
