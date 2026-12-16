@@ -66,3 +66,11 @@ func studentMutationAllowed(d persisted,server,room,action string,payload json.R
  var v struct{ResultID string `json:"resultId"`;Digest string `json:"digest"`}
  return r.Server==server&&uniqueControlJSON(payload)==nil&&json.Unmarshal(payload,&v)==nil&&studentACKAllowed(d,r,v.ResultID,v.Digest)
 }
+
+// Version 3 is reserved for state with student markers. Legacy P5 rejects it.
+// A marked state must never silently downgrade to v2 on any write.
+func studentStateVersion(d persisted)int{
+ if d.Version==3{return 3}
+ for _,r:=range d.Rooms{if r.StudentGate!=nil{return 3}}
+ return 2
+}
