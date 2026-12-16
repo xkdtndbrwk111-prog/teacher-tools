@@ -1442,3 +1442,7 @@
 ### 2026-12-16 — follow-up to Mac 5/5 relay PASS
 - GPT APK/USB 후속 후보 [89fe3ad](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/89fe3ad56df28950c7ab3364c55a439e9f6e2653) (base 3edfcec, 기존 5/5 실기 통과판 보존): 기존 APK ZIP에서 PT_LOAD 정렬 직접 검사(P5 4KB, game/server 64KB). NDK r27 P5 max/common-page-size 16384 적용, APK 전체 ELF 및 zipalign CI gate 추가. 상태 조회는 시험판 한정 현재 소유 P5 생존/세대 확인 및 인증된 로컬 읽기로 Wi-Fi ready와 분리, pair/ARM/설정 gate 불변. 5분 후 표시 문제의 실제 원인 미확정. 신규 package usbautorelay16klab; P5/game 소스핀 불변. CI 및 16KB 기기/실기 미검증. 다음 H 경기 중 전환 및 G05 접수 후 응답 유실 정확히 재현, 기존 승인·정리 조건 유지.
 - 16KB guidance: https://developer.android.com/guide/practices/page-sizes ; field report HOJA_USB_RELAY_MAC_RETEST_RESULT_20261216.md. Existing trial accounts/expired membership/TTL left unchanged. No install or live hosted modifications. Source candidate only, no release.
+
+
+### 2026-12-16 — H/G05 follow-up readiness
+- GPT APK/USB H/G05 준비: Mac stand-in 별도 [92fb98c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/92fb98c673670ebe2468e1c288d7b36bde710f51) (base 7ed03d4, 기존 전환 코어 불변), `action-drop-committed`는 정확한 봉인 요청의 인증된 committed 응답만 1회 누락, 사전 state 조회 보존, 회귀 selector/arm64 cross-build [CI 49737165082](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49737165082) 진행 중. [H/G05 실기 실행표](HOJA_USB_RELAY_LIVE_GAME_RUN_20261216.md) 작성. 16KB 후보 CI 확인 후 별도 승인 실기 필요; 실제 경기/응답 유실 미시험, 운영 데이터/동결 버전 불변.
