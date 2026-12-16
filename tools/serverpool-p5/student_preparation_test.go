@@ -1,0 +1,82 @@
+package main
+
+import (
+ "encoding/json"
+ "strings"
+ "testing"
+ "time"
+ auth "hoja.local/game-center-student-auth-candidate"
+)
+func setupPreparation(t *testing.T)(*Main,string,Config,string,string){
+ t.Helper()
+ m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
+  return testControlReply{"rejected",json.RawMessage(`{}`),false}
+ })
+ room:=strings.Repeat("3",48)
+ if e:=m.reserveStudent(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},"match1",true);e!=nil{t.Fatal(e)}
+ a:=scopedAdmission{School:"school1",Class:"class1",Members:[]scopedStudent{
+  {StudentID:"s1",AttemptID:"a1",Number:3,Name:"가상",RequestID:strings.Repeat("a",48)},
+  {StudentID:"s2",AttemptID:"a2",Number:25,Name:"가상",RequestID:strings.Repeat("b",48)},
+ }}
+ a.RosterDigest=scopedDigest(a.Members)
+ if e:=m.configureScopedAdmission(room,a,true);e!=nil{t.Fatal(e)}
+ prior,session,digest:=strings.Repeat("4",48),strings.Repeat("5",48),strings.Repeat("6",64)
+ if e:=m.bindIntent(room,"s1",ident.Boot,prior,digest);e!=nil{t.Fatal(e)}
+ if e:=m.bindGame(room,"s1",ident.Boot,session,digest);e!=nil{t.Fatal(e)}
+ return m,path,cfg,addr,room
+}
+func prepPrincipal(id string)auth.Principal{return auth.Principal{Scope:auth.Scope{School:"school1",Class:"class1"},StudentID:id}}
+func TestStudentPreparationDurableAndScoped(t *testing.T){
+ m,path,cfg,addr,room:=setupPreparation(t);expires:=m.now().UnixMilli()+60000
+ if m.prepareStudentAdmission(room,4,"policy1",expires,false)==nil{t.Fatal("unverified prepare")}
+ if e:=m.prepareStudentAdmission(room,4,"policy1",expires,true);e!=nil{t.Fatal(e)}
+ a:=preparationAuthority{m,func(auth.Principal,Room)bool{return true}}
+ x,e:=a.lookup(prepPrincipal("s1"),"a1");if e!=nil||!hex48(x.AdmissionID)||x.MatchID!="match1"{t.Fatal("lookup",e)}
+ y,e:=a.lookup(prepPrincipal("s2"),"a2");if e!=nil||y.AdmissionID==x.AdmissionID{t.Fatal("distinct admission",e)}
+ if _,e=a.AdmissionFor(prepPrincipal("s2"),"a1",x.AdmissionID);e==nil{t.Fatal("other student")}
+ z:=prepPrincipal("s1");z.Scope.School="other"
+ if _,e=a.AdmissionFor(z,"a1",x.AdmissionID);e==nil{t.Fatal("other school")}
+ if _,e=a.AdmissionFor(prepPrincipal("s1"),"a1",y.AdmissionID);e==nil{t.Fatal("wrong admission")}
+ if e=m.prepareStudentAdmission(room,4,"policy1",expires,true);e!=nil{t.Fatal(e)}
+ if e=m.prepareStudentAdmission(room,5,"policy1",expires,true);e==nil{t.Fatal("revision change")}
+ if e=m.prepareStudentAdmission(room,4,"policy2",expires,true);e==nil{t.Fatal("policy change")}
+ m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};a.m=m
+ if _,e=a.lookup(prepPrincipal("s1"),"a1");e==nil{t.Fatal("host not rediscovered")}
+ if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+ retry,e:=a.AdmissionFor(prepPrincipal("s1"),"a1",x.AdmissionID);if e!=nil||retry!=x{t.Fatal("recovery changed ID",e)}
+ if m.data.Rooms[room].StudentGate.Payment!=nil{t.Fatal("preparation created payment")}
+ if _,e=m.controlPrepare(room,json.RawMessage(`{"delayMs":0}`));e==nil{t.Fatal("unpaid host start")}
+ a.fresh=func(auth.Principal,Room)bool{return false}
+ if _,e=a.lookup(prepPrincipal("s1"),"a1");e==nil{t.Fatal("stale policy")}
+}
+func TestStudentPreparationCancelAndExpiry(t *testing.T){
+ for _,kind:=range []string{"cancel","expire"}{t.Run(kind,func(t *testing.T){
+  m,path,cfg,addr,room:=setupPreparation(t);expires:=m.now().UnixMilli()+60000
+  if e:=m.prepareStudentAdmission(room,4,"policy1",expires,true);e!=nil{t.Fatal(e)}
+  a:=preparationAuthority{m,func(auth.Principal,Room)bool{return true}}
+  x,e:=a.lookup(prepPrincipal("s1"),"a1");if e!=nil{t.Fatal(e)}
+  if kind=="cancel"{
+   // Cancellation during freshness check must not return an old admission.
+   a.fresh=func(auth.Principal,Room)bool{return m.cancelStudentPreparation(room,true)==nil}
+   if _,e=a.lookup(prepPrincipal("s1"),"a1");e==nil{t.Fatal("cancel race")}
+   if e=m.cancelStudentPreparation(room,true);e!=nil{t.Fatal(e)}
+   m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",addr);e!=nil{t.Fatal(e)};a.m=m
+   if e=m.prepareStudentAdmission(room,4,"policy1",expires,true);e==nil{t.Fatal("cancelled preparation recreated")}
+  }else{
+   fake:=time.UnixMilli(expires);m.mu.Lock();m.now=func()time.Time{return fake};s:=m.sessions["s1"];s.Seen=expires;m.sessions["s1"]=s;m.mu.Unlock()
+  }
+  a.fresh=func(auth.Principal,Room)bool{return true}
+  if _,e=a.AdmissionFor(prepPrincipal("s1"),"a1",x.AdmissionID);e==nil{t.Fatal("expired or cancelled")}
+  p:=fixtureStudentPayment(m,room,"match1");p.RosterDigest=m.data.Rooms[room].StudentGate.Admission.RosterDigest
+  if e=m.confirmStudentPayment(room,p,true);e==nil{t.Fatal("payment accepted")}
+ })}
+}
+func TestStudentPreparationPaymentBinding(t *testing.T){
+ m,_,_,_,room:=setupPreparation(t);expires:=m.now().UnixMilli()+60000
+ if e:=m.prepareStudentAdmission(room,4,"policy1",expires,true);e!=nil{t.Fatal(e)}
+ p:=fixtureStudentPayment(m,room,"match1");p.RosterDigest=m.data.Rooms[room].StudentGate.Admission.RosterDigest
+ bad:=p;bad.PolicyRevision="policy2";if m.confirmStudentPayment(room,bad,true)==nil{t.Fatal("wrong policy")}
+ bad=p;bad.StartBy=expires+1;bad.StopAt=bad.StartBy+30000;if m.confirmStudentPayment(room,bad,true)==nil{t.Fatal("outside preparation window")}
+ if e:=m.confirmStudentPayment(room,p,true);e!=nil{t.Fatal(e)}
+ if m.cancelStudentPreparation(room,true)==nil{t.Fatal("paid room silently cancelled")}
+}
