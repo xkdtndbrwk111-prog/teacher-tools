@@ -64,3 +64,14 @@ func TestStudentEndIsHintNotRefund(t *testing.T){s,a,tokens:=fixture(t);x:=token
 func TestSchoolScopeNotEnabledAndStartedAck(t *testing.T){s,_,tokens:=fixture(t);x:=tokens["school1s1"];if c,_:=call(s,x,"listRooms",`{"version":1,"gameId":"bubble","scope":"school"}`);c!=409{t.Fatal(c)}
  if v:=must(t,s,x,"started",`{"version":1,"attemptId":"attempt1","grantId":"grant-1"}`);v["ok"]!=true{t.Fatal(v)}
 }
+
+func TestLeaveResponseAndReplayPrivacy(t *testing.T){
+ s,_,tokens:=fixture(t);x,y:=tokens["school1s1"],tokens["school1s2"];id:=create(t,s,x)["roomId"].(string)
+ join:=roomReq(id,"join",1,nil);must(t,s,y,"joinRoom",join)
+ ready:=roomReq(id,"ready",2,map[string]any{"ready":true});must(t,s,x,"ready",ready)
+ leave:=roomReq(id,"leave",3,nil)
+ for i:=0;i<2;i++{r:=roomOf(must(t,s,y,"leaveRoom",leave));if len(r["members"].([]any))!=0||r["memberCount"]!=float64(1){t.Fatal("leave leaked members",r)}}
+ if c,_:=call(s,y,"joinRoom",join);c!=409{t.Fatal("former member replay",c)}
+ if c,_:=call(s,x,"ready",ready);c!=409{t.Fatal("old peer replay",c)}
+ r:=roomOf(must(t,s,x,"leaveRoom",roomReq(id,"owner-leave",4,nil)));if len(r["members"].([]any))!=0||r["state"]!="closed"{t.Fatal(r)}
+}
