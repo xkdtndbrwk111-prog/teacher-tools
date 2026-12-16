@@ -37,6 +37,7 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 		if e=m.persistAuxLocked(d);e!=nil{m.mu.Unlock();return nil,e}
 	}
 	if (action=="setup"||action=="prepare")&&!m.admissionAllowedLocked(){m.mu.Unlock();return nil,errors.New("admission paused")}
+	if action=="prepare"{if sr,exists:=m.data.Rooms[room];exists&&sr.StudentGate!=nil&&!studentPreparePayload(sr,server,payload,m.now().UnixMilli()){m.mu.Unlock();return nil,errors.New("student start window expired before dispatch")}}
 	m.mu.Unlock()
 	response,e:=m.callGameControl(server,room,action,payload,receipt.CommandID,sess)
 	if e!=nil{return nil,e} // leave the durable intent pending; retry same command ID
@@ -125,6 +126,7 @@ func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest
 	return m.change(func(d *persisted)(bool,error){
 		r,ok:=d.Rooms[roomID]
 		if !ok||r.Server!=server||!isBoundGame(r.Game)||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server)||m.sessions[server].Boot!=expected.Boot||m.sessions[server].Epoch!=expected.Epoch||m.sessions[server].Endpoint!=expected.Endpoint{return false,errors.New("recovery room unavailable or host identity changed")}
+		if r.StudentGate!=nil&&r.StudentGate.Payment==nil{return false,errors.New("student payment unavailable")}
 		if !r.Quarantined&&r.ServerEpoch!=m.sessions[server].Epoch{return false,errors.New("recovery requires quarantined host epoch")}
 		if !validGameResult(r,resultID,payload){return false,errors.New("invalid original game result")}
 		got,ok:=storedGameDigest(r,resultID,payload);if !ok||got!=gameDigest{return false,errors.New("original game digest mismatch")}
