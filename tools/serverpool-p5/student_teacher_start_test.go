@@ -1,0 +1,59 @@
+package main
+
+import(
+ "encoding/json"
+ "strings"
+ "sync/atomic"
+ "testing"
+ auth "hoja.local/game-center-student-auth-candidate"
+ "hoja.local/game-center-student-auth-candidate/policy"
+)
+func TestStudentPreparationTeacherStart(t *testing.T){
+ for _,lost:=range []bool{false,true}{name:="normal";if lost{name="lost-prepare"};t.Run(name,func(t *testing.T){
+  var connected,prepares atomic.Int32;connected.Store(1)
+  room:=strings.Repeat("3",48);session,digest:=strings.Repeat("5",48),strings.Repeat("6",64)
+  m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
+   if q.Action=="status"{raw,_:=json.Marshal(map[string]any{"hostBoot":strings.Repeat("a",48),"sessionId":session,"reservation":map[string]string{"reservationId":room,"setupDigest":digest},"phase":"waiting","round":1,"startAt":nil,"admissionOpen":true,"joined":2,"connected":connected.Load()});return testControlReply{"ok",raw,false}}
+   if q.Action=="prepare"{prepares.Add(1);return testControlReply{"ok",json.RawMessage(`{"round":1,"phase":"playing","startAt":null}`),lost}}
+   return testControlReply{"rejected",json.RawMessage("{}"),false}
+  })
+  reg,_,_:=registeredAdmissionFixture(t,m,room,"bubble",7,12)
+  ps:=policy.New(func()int64{return m.now().UnixMilli()});f:=policy.Fence{Scope:auth.Scope{School:"school1",Class:"class1"},BoardID:"board1",PhoneBoot:"phone1",Epoch:1}
+  if e:=ps.Bind(f,true);e!=nil{t.Fatal(e)}
+  n:=m.now().UnixMilli();v:=policy.TeacherOffer{Fence:f,Sequence:1,OfferID:"offer1",MatchID:"teacher1",GameID:"bubble",RosterRevision:strings.Repeat("a",64),Members:[]string{"s1","s2"},IssuedAt:n,ValidUntil:n+25000,StartBy:n+60000,StopAt:n+120000}
+  if e:=ps.PublishTeacherOffer(v,true);e!=nil{t.Fatal(e)}
+  a:=studentTeacherInvitationAuthority{studentProjectionAuthority:studentProjectionAuthority{m:m},registration:reg,policy:ps}
+  if e:=a.reserveTeacherOffer(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},f,v.OfferID);e!=nil{t.Fatal(e)}
+  if e:=m.bindIntent(room,"s1",ident.Boot,strings.Repeat("4",48),digest);e!=nil{t.Fatal(e)}
+  if e:=m.bindGame(room,"s1",ident.Boot,session,digest);e!=nil{t.Fatal(e)}
+  if e:=a.prepareTeacherOffer(room);e!=nil{t.Fatal(e)}
+  pa:=preparationAuthority{m,func(_ auth.Principal,r Room)bool{return a.teacherFresh(r)}}
+  g1,e:=a.TeacherPreparation(prepPrincipal("s1"),v.OfferID);if e!=nil{t.Fatal(e)}
+  r:=m.data.Rooms[room]
+  p:=teacherStartApproval{CommandID:strings.Repeat("7",48),EvidenceDigest:strings.Repeat("8",64),OfferDigest:r.StudentGate.Teacher.OfferDigest,HostBoot:r.ServerBoot,HostEpoch:r.ServerEpoch,SessionID:session,SetupDigest:digest,IssuedAt:n,DispatchUntil:n+15000}
+  verify:=func(_ Room,q teacherStartApproval)bool{return q==p}
+  if _,e=a.startTeacherOffer(room,p,verify);e==nil{t.Fatal("before seat evidence")}
+  // Contract-only signed mapping fixture, no bearer retained.
+  for _,id:=range []string{"s1","s2"}{
+   q:=prepPrincipal(id);g,e:=a.TeacherPreparation(q,v.OfferID);if e!=nil{t.Fatal(e)}
+   ev,e:=reg.RegistrationEvidence(q);if e!=nil{t.Fatal(e)}
+   if e=pa.recordAdmissionSession(q,g,scopedSeatReply{SessionID:session,Number:ev.Self.Number,Name:ev.Self.Name});e!=nil{t.Fatal(e)}
+  }
+  if _,e=a.startTeacherOffer(room,p,verify);e==nil||prepares.Load()!=0{t.Fatal("not all connected")}
+  connected.Store(2)
+  if _,e=a.startTeacherOffer(room,p,nil);e==nil{t.Fatal("missing teacher verification")}
+  if _,e=m.controlPrepare(room,json.RawMessage(`{"delayMs":0}`));e==nil{t.Fatal("legacy direct start")}
+  if x:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID);x.State!="pending"{t.Fatal("early grant")}
+  out,e:=a.startTeacherOffer(room,p,verify)
+  if lost{if e==nil||out!="pending"{t.Fatal("unknown host accepted",out,e)}}else if e!=nil||out!="started"{t.Fatal(out,e)}
+  if prepares.Load()!=1{t.Fatal("prepare count",prepares.Load())}
+  m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};a.m=m
+  if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+  out,e=a.startTeacherOffer(room,p,verify)
+  if lost{if e==nil||out!="pending"{t.Fatal("unknown replay",out,e)}}else if e!=nil||out!="started"{t.Fatal(out,e)}
+  if prepares.Load()!=1{t.Fatal("replayed host prepare")}
+  r=m.data.Rooms[room];if r.StudentGate.Payment!=nil||r.StudentGate.ChargeIntent!=nil{t.Fatal("paid state")}
+  x:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID)
+  if lost{if x.State!="pending"{t.Fatal("grant on unknown")}}else{if x.Grant==nil||x.Grant.Payment!="free"||x.Grant.Mode!="teacher"{t.Fatal(x)};if a.HostBarrier(prepPrincipal("s1"),g1.AttemptID,x.Grant.GrantID,session).State!="ready"{t.Fatal("no exact barrier")};if m.projectStudentAttempt(prepPrincipal("s2"),g1.AttemptID).State!="pending"{t.Fatal("foreign grant")}}
+ })}
+}

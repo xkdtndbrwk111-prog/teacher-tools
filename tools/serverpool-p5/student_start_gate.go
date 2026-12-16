@@ -56,6 +56,7 @@ func(m *Main) confirmStudentPayment(roomID string,p studentPayment,verified bool
 }
 func studentPreparePayload(r Room,server string,raw json.RawMessage,now int64)bool{
  if r.StudentGate==nil{return true}
+ if r.StudentGate.Teacher!=nil{return teacherPreparePayload(r,server,raw,now)}
  p:=r.StudentGate.Payment
  if studentAborted(r)||p==nil||!validStudentPayment(r,*p)||r.Server!=server||r.Complete||r.Quarantined||r.Active||now>=p.StartBy{return false}
  var fields map[string]json.RawMessage
@@ -68,7 +69,7 @@ func studentPreparePayload(r Room,server string,raw json.RawMessage,now int64)bo
 // the real started match; reconciliation is not a new host mutation.
 func studentStartAllowed(d persisted,r Room)bool{
  if r.StudentGate==nil{return true}
- if r.StudentGate.Payment==nil||!validStudentPayment(r,*r.StudentGate.Payment){return false}
+ if r.StudentGate.Teacher!=nil{if r.StudentGate.TeacherStart==nil||!validTeacherStart(r,*r.StudentGate.TeacherStart){return false}}else if r.StudentGate.Payment==nil||!validStudentPayment(r,*r.StudentGate.Payment){return false}
  for _,x:=range d.ControlReceipts{if x.Room==r.ID&&x.Server==r.Server&&x.HostBoot==r.ServerBoot&&x.Action=="prepare"&&x.Status=="ok"&&studentPrepareAccepted(r,x.Payload){return true}}
  return false
 }

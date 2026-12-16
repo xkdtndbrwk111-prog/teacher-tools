@@ -112,7 +112,7 @@ func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage
   m.mu.RLock();prior:=false
   for _,x:=range m.data.ControlReceipts{if x.Room==roomID&&x.Action=="prepare"{prior=true;break}}
   m.mu.RUnlock()
-  if !prior&&(r.StudentGate.Payment==nil||!m.studentHostReady(r)){return nil,errors.New("student host readiness unavailable")}
+  if !prior&&((r.StudentGate.Payment==nil&&r.StudentGate.TeacherStart==nil)||!m.studentHostReady(r)){return nil,errors.New("student host readiness unavailable")}
  }
 	body,e:=json.Marshal(v);if e!=nil{return nil,e}
 	out,e:=m.gameMutation(r.Server,roomID,"prepare",body);if e!=nil{return nil,e}
@@ -137,7 +137,7 @@ func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest
 	return m.change(func(d *persisted)(bool,error){
 		r,ok:=d.Rooms[roomID]
 		if !ok||r.Server!=server||!isBoundGame(r.Game)||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server)||m.sessions[server].Boot!=expected.Boot||m.sessions[server].Epoch!=expected.Epoch||m.sessions[server].Endpoint!=expected.Endpoint{return false,errors.New("recovery room unavailable or host identity changed")}
-		if studentAborted(r)||r.StudentGate!=nil&&r.StudentGate.Payment==nil{return false,errors.New("student result unavailable")}
+		if studentAborted(r)||r.StudentGate!=nil&&r.StudentGate.Payment==nil&&(r.StudentGate.TeacherStart==nil||!studentStartAllowed(*d,r)){return false,errors.New("student result unavailable")}
 		if !r.Quarantined&&r.ServerEpoch!=m.sessions[server].Epoch{return false,errors.New("recovery requires quarantined host epoch")}
 		if !validGameResult(r,resultID,payload){return false,errors.New("invalid original game result")}
 		got,ok:=storedGameDigest(r,resultID,payload);if !ok||got!=gameDigest{return false,errors.New("original game digest mismatch")}

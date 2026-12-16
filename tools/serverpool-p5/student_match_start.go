@@ -27,7 +27,7 @@ var errStudentStartPending=errors.New("student start pending")
 // for the existing scoped host whose seats cannot be claimed by other users.
 // No renderer credential or roster is returned to students.
 func(m *Main) studentHostReady(r Room)bool{
- if r.StudentGate==nil||r.StudentGate.Admission==nil||r.Binding==nil||!allStudentConsents(r){return false}
+ if r.StudentGate==nil||r.StudentGate.Admission==nil||r.Binding==nil||(r.StudentGate.Teacher==nil&&!allStudentConsents(r)||r.StudentGate.Teacher!=nil&&!teacherSeatsAdmitted(r)){return false}
  raw,e:=m.controlStatus(r.ID);if e!=nil||uniqueControlJSON(raw)!=nil{return false}
  var v struct{
   HostBoot,SessionID,Phase string
@@ -54,7 +54,7 @@ func sameStartPlan(c studentChargeIntent,p studentStartPlan)bool{return c.Fee==p
 func(s *studentMatchStarter) advance(id string,plan studentStartPlan)(string,error){
  s.mu.Lock();defer s.mu.Unlock()
  if s.m==nil||s.fresh==nil||s.charge==nil||plan.Fee<0||plan.DelayMS<0||plan.DelayMS>10000{return "pending",errStudentStartPending}
- m:=s.m;r,ok:=m.studentStartSnapshot(id);if !ok||studentAborted(r)||!allStudentConsents(r){return "pending",errStudentStartPending}
+ m:=s.m;r,ok:=m.studentStartSnapshot(id);if !ok||studentAborted(r)||r.StudentGate.Teacher!=nil||!allStudentConsents(r){return "pending",errStudentStartPending}
  g:=r.StudentGate
  if g.ChargeIntent!=nil&&!sameStartPlan(*g.ChargeIntent,plan){return "pending",errStudentStartPending}
  if r.Active||r.Complete{

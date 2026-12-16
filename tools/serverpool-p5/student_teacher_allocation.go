@@ -27,7 +27,7 @@ func teacherDigest(v policy.TeacherOffer)string{
 }
 func validTeacherAllocation(r Room)bool{
  g:=r.StudentGate
- if g==nil||g.Teacher==nil||g.Admission==nil||g.ChargeIntent!=nil||g.Payment!=nil||g.Abort!=nil||g.SettlementIntent!=nil||g.Settlement!=nil||r.Active||r.Complete||r.BoardRoom!=nil||r.ResultID!=""{return false}
+ if g==nil||g.Teacher==nil||g.Admission==nil||g.ChargeIntent!=nil||g.Payment!=nil||g.Abort!=nil||g.SettlementIntent!=nil||g.Settlement!=nil||r.BoardRoom!=nil||(r.Active||r.Complete||r.ResultID!="")&&g.TeacherStart==nil{return false}
  b,a:=g.Teacher,g.Admission
  if !validID(b.OfferID)||!hex64(b.OfferDigest)||!validID(b.Fence.BoardID)||!validID(b.Fence.PhoneBoot)||b.Fence.Epoch==0||b.Fence.Scope.School!=a.School||b.Fence.Scope.Class!=a.Class||
  !validScoped(r,*a)||a.LobbyRoomID!=b.OfferID||a.LobbyRevision!=1||a.LobbyOwner!=""||len(a.LobbyOrder)!=0||a.RegistrationRevision==""||b.StartBy<=0||b.StopAt<=b.StartBy||b.StopAt-b.StartBy>3600000{return false}
@@ -40,7 +40,7 @@ func validTeacherAllocation(r Room)bool{
  return true
 }
 func(a studentTeacherInvitationAuthority)teacherFresh(r Room)bool{
- if a.registration==nil||a.policy==nil||!validTeacherAllocation(r){return false}
+ if a.registration==nil||a.policy==nil||r.Active||r.Complete||!validTeacherAllocation(r){return false}
  g:=r.StudentGate;b,ad:=g.Teacher,g.Admission
  v,e:=a.policy.TeacherOfferSnapshot(b.Fence,b.OfferID);if e!=nil||teacherDigest(v)!=b.OfferDigest{return false}
  for _,x:=range ad.Members{

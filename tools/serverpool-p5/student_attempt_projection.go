@@ -63,6 +63,7 @@ func(m *Main)projectStudentAttemptLocked(p auth.Principal,attempt string)api.Att
   if ok&&x.Acked&&!r.Quarantined&&!r.Active&&studentACKAllowed(m.data,r,x.ID,x.GameDigest){return terminal(g.Settlement.ReceiptID,g.Settlement.Status)}
   return pending
  }
+ if g.Teacher!=nil{return m.projectTeacherGrantLocked(r,seat)}
  if g.Preparation.Cancelled||r.Complete||r.Quarantined||!r.Active||g.Payment==nil||g.ChargeIntent==nil||!validStudentPayment(r,*g.Payment)||!studentStartAllowed(m.data,r)||!m.liveLocked(r.Server){return pending}
  sess:=m.sessions[r.Server];if sess.Boot!=r.ServerBoot||sess.Epoch!=r.ServerEpoch{return pending}
  game:=frozenGameID(r.Game);if game==""{return pending}
