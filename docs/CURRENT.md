@@ -1,6 +1,11 @@
 # HOJA CURRENT — 현재 작업 상태
 갱신: 2026-12-16 KST · PO 최신 역할 분리 반영.
 
+## 2026-12-17 — 교사 일반 PowerShell ADB 장치 확인
+- 사용자 제공 일반 로그인 PowerShell 출력: 일반 교사 계정, UserProfile과 USERPROFILE 일치, ApplicationData 정상, 기존 `.android` 존재. 동일 adb.exe `devices -l`에서 daemon started successfully 및 Samsung SM_S931N `device` 1대 확인. 기기 고유 일련번호는 이 기록에 포함하지 않음.
+- Codex는 별도 SandboxOffline 계정, 동일 프로필 경로를 가리켜도 ACL 조회 거부 및 이전 기동 실패. 실행 계정·권한 차이가 유력하나 SHGetFolderPathW의 근본 원인은 미확정. 일반 PowerShell 결과는 사용자가 제공한 단일 시점 확인이며 지속 안정성 별도 확인 필요. agent 측 ADB 재시도·키/ACL 변경 없음.
+- 학교 실기 HOLD: 안정적 장치 상태, 학교 네트워크 허가, 실제 APK 서명, 일치하는 키트 및 시험 권한 확인 후 진행. APK 설치, 페어링, 게임 및 전환·저장 검증 NOT TESTED.
+
 ## 2026-12-17 — ADB 사용자 프로필 비교 진단 진행 중
 - 학교 프로필 복구 진단서에 따라 Codex 실행 토큰은 별도 `CodexSandboxOffline` 계정임을 확인. .NET 사용자 프로필 및 환경 변수는 일반 사용자 프로필 경로를 가리키고 기존 `.android` 존재. 해당 프로필 ACL 조회는 unauthorized operation으로 거부. 경로 존재·PowerShell 폴더 조회 성공만으로 ADB의 SHGetFolderPathW 성공을 의미하지 않음.
 - 설치 ADB 37.0.3 SHA256 `BAE5CE98846B19CAA74A34900850CAA8B21D01976932B2AD83BAEB5DE5651AEE`. 확인 시 기존 ADB 프로세스/5037 listener 출력 없음. 교사 일반 로그인 PowerShell의 identity·경로·권한 및 장치 상태는 아직 미확인. 분리된 계정/권한 차이는 유력한 가설이나 근본 원인 확정 아님.
