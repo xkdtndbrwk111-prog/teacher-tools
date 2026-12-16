@@ -28,3 +28,14 @@ func(s *Server) FreezeFriends(roomID,match,game string,revision int,expected []F
 func(s *Server) CheckFrozenFriends(roomID,match,game string,revision int,expected []FrozenMember)error{
  s.mu.Lock();defer s.mu.Unlock();return s.frozenFriendsLocked(roomID,match,game,revision,expected,true)
 }
+
+// Trusted terminal cleanup. Keep a tombstone for idempotency and reject
+// historical membership replay. No student-facing close route.
+func(s *Server) CloseFrozenFriends(roomID,match string)error{
+ s.mu.Lock();defer s.mu.Unlock()
+ r:=s.rooms[roomID]
+ if r==nil||!id(match)||r.FrozenMatch!=match{return errors.New("room unavailable")}
+ if r.State=="closed"{return nil}
+ if r.State!="open"{return errors.New("room unavailable")}
+ r.State="closed";r.Members=nil;r.Revision++;return nil
+}
