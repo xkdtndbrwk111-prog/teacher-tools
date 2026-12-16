@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — 5게임 통합 패키지 검증 완료 및 다인원 재시험
+- [49770123300](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770123300) SUCCESS, [artifact 16984417135](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770123300/artifacts/16984417135), 19,543,081 bytes, artifact SHA256 753ff529d2609e0e4dbaef33ab38c0496e17d6e7e0dce093461c5bcddbdb9b41. Unified candidate frontend 2cdf9c0/P5 7db4af5/host 7957ee8; lab Linux only, no deployment.
+- [49770010272](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770010272) FAIL 2/2 before browser launch: teacher preparation test deadline 150s violated the existing 120s maximum in prepareStudentAdmission. [0bc583a](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/0bc583aa3b79ce1d7c2b522d7f0e3cb71109a94a) adjusts fixture deadline to 110s, existing server security and expiry policy unchanged; [49772858896](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49772858896) retry running. No 4/22 browser result claimed yet.
+- [e126cb8](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/e126cb8d463c42868f199be463667f87407e02ce) runs all nine extra actual host fault/successor cases with unified host 7957ee8, rearm OFF to preserve fault baseline. [49772896653](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49772896653) running. Earlier successful fault pin d9f39e5 remains unchanged.
+- Production HOLD pending actual classroom devices, actual board/ledger and approved production composition/signing/rollback. No actual data, APK/USB/Supabase or operation changes.
+
 ## 2026-12-16 — 5게임 공통 버전 및 실제 연속 경기 확정
 - [49769091253](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49769091253) SUCCESS legacy 12/12, [49769091262](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49769091262) SUCCESS extra 9/9; common frontend 2cdf9c0, P5 7db4af5, host 7957ee8.
 - [49768994396](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49768994396) SUCCESS all three extra actual two-round teacher browser cases (six real games), same process PID/boot, distinct new sessions, exact durable prior result/free receipt preserved, no coin operation. Browser contexts recreated between rounds; no claim of persistent page reuse.
