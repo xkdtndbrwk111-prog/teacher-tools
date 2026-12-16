@@ -10,6 +10,7 @@ import (
  "time"
  auth "hoja.local/game-center-student-auth-candidate"
  api "hoja.local/game-center-student-auth-candidate/phoneapi"
+ "hoja.local/game-center-student-auth-candidate/policy"
 )
 
 // Candidate composition only. Do not mount on any production listener.
@@ -40,9 +41,24 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
   const prefix="/candidate/v1/"
   if !strings.HasPrefix(r.URL.Path,prefix)||r.URL.RawPath!=""||r.URL.RawQuery!=""{deny(404,"NOT_FOUND");return}
   op:=strings.TrimPrefix(r.URL.Path,prefix)
-  if op!="admission"&&op!="getAdmissionPreparation"&&op!="getRoomPreparation"&&op!="getHostBarrier"&&op!="getHostOutcome"&&!allowed[op]{deny(404,"NOT_FOUND");return}
+  if op!="admission"&&op!="getAdmissionPreparation"&&op!="getRoomPreparation"&&op!="getHostBarrier"&&op!="getHostOutcome"&&op!="getTeacherOffer"&&!allowed[op]{deny(404,"NOT_FOUND");return}
   if _,status:=studentPhoneToken(r,origin);status!=0{deny(status,"AUTHORITY_UNAVAILABLE");return}
   if op=="admission"{admission.ServeHTTP(w,r);return}
+  if op=="getTeacherOffer"{
+   reader,ok:=a.(interface{TeacherInvitation(auth.Principal)(policy.TeacherInvitation,error)})
+   if !ok{deny(404,"NOT_FOUND");return}
+   token,_:=studentPhoneToken(r,origin);p,self,e:=s.Authenticate(token);if e!=nil{admissionDenied(w,401);return}
+   mt,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||mt!="application/json"{admissionDenied(w,400);return}
+   raw,e:=io.ReadAll(http.MaxBytesReader(w,r.Body,4096));var keys map[string]json.RawMessage;var q struct{Version int `json:"version"`}
+   if e!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&keys)!=nil||len(keys)!=1||keys["version"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1{admissionDenied(w,400);return}
+   v,err:=reader.TeacherInvitation(p)
+   after,afterSelf,e:=s.Authenticate(token);if e!=nil||after!=p||afterSelf!=self{admissionDenied(w,401);return}
+   n:=now().UnixMilli()
+   if err!=nil||!validID(v.OfferID)||!validID(v.MatchID)||(v.GameID!="bubble"&&v.GameID!="hockey")||v.StartBy<=n||v.StopAt<=v.StartBy||v.StopAt-v.StartBy>3600000{
+    _=json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"none","serverNowMs":n});return
+   }
+   _=json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"offered","serverNowMs":n,"offerId":v.OfferID,"matchId":v.MatchID,"gameId":v.GameID,"startBy":v.StartBy,"stopAt":v.StopAt});return
+  }
   if op=="getHostBarrier"{
    reader,ok:=a.(interface{HostBarrier(auth.Principal,string,string,string)studentHostBarrier})
    if !ok{deny(404,"NOT_FOUND");return}
