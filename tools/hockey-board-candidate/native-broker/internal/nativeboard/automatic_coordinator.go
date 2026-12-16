@@ -28,6 +28,8 @@ type automaticCoordinator struct{
  cloud cloudFactory
  mode string
  cachedMinimal *minimalView
+ returnObserved transportState
+ returnSeen bool
 }
 const usbHealthInterval=2*time.Second
 const usbHealthTimeout=1500*time.Millisecond
@@ -88,6 +90,11 @@ func(a *automaticCoordinator)step(ctx context.Context)(coordinatorView,error){
    a.mode="usb";return coordinatorView{Mode:"usb"},nil
   }
   if o.client.credential!=h.client.cred||o.state.Boot!=h.client.boot{return a.hold(),errAutoHold}
+  // Only the exact previously recorded fences are eligible. A fresh physical
+  // enumeration is not sufficient, and a brief return must not churn epochs.
+  if !h.knownFence(o.state.Fence)&&!h.proposedReturn(o.state.Fence)&&o.state.Fence!=h.restored{return a.hold(),errAutoHold}
+  if !a.returnSeen||a.returnObserved!=o.state{a.returnObserved=o.state;a.returnSeen=true;return coordinatorView{Mode:a.mode},nil}
+  a.returnSeen=false
   a.mode="returning"
   s,e:=a.m.returnFromMinimal(ctx,o.client)
   if e!=nil{return coordinatorView{Mode:a.mode},e}
@@ -96,6 +103,7 @@ func(a *automaticCoordinator)step(ctx context.Context)(coordinatorView,error){
  }
  // An approved ordinary loss is the only cloud trigger. A failed readiness
  // or activation is not replayed on every tick; wait for USB recovery.
+ a.returnSeen=false
  if isCloud{return coordinatorView{Mode:a.mode},nil}
  a.mode="switching"
  c,e:=a.cloud(ctx);if e!=nil||c==nil{return a.hold(),errAutoHold}
