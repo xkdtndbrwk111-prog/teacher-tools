@@ -150,10 +150,25 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
  stored:=m.data.Results[rid]
  if stored.Acked||!m.data.Rooms[room].Quarantined||m.eligibleLocked("s1"){t.Fatal("unsettled real result released")}
  if hockey{var envelope struct{RecordJSON string `json:"recordJson"`};if json.Unmarshal(stored.Payload,&envelope)!=nil{t.Fatal("hockey envelope")};v,ok:=parseHockeyClassRecord([]byte(envelope.RecordJSON),m.data.Rooms[room].Binding.GameSessionID,seats);if !ok||v.Pending!=0||len(v.Matches)!=1{t.Fatal("hockey result not final",v)}}
- end:=l.proof(t,"settle",map[string]any{"outcome":"normal"})
- if end.State!="settled"||end.TxID!=pay.TxID||end.MatchID!=pay.MatchID{t.Fatal("settlement mismatch")}
- if e=m.confirmStudentSettlement(room,studentSettlement{MatchID:end.MatchID,ResultID:rid,ResultDigest:digest,ReceiptID:end.ReceiptID,Status:end.State},true);e!=nil{t.Fatal(e)}
- if e=m.ackRecoveredResult("s1",room,rid);e!=nil{t.Fatal("actual ACK",e)}
+ if scoped{
+  calls:=0
+  settler:=&studentMatchSettler{m:m,settle:func(_ Room,i studentSettlementIntent)(studentBoardCharge,error){
+   calls++;if i.TxID!=pay.TxID||i.MatchID!=pay.MatchID||i.ResultID!=rid||i.ResultDigest!=digest{t.Fatal("settlement intent mismatch")}
+   end:=l.proof(t,"settle",map[string]any{"outcome":i.Outcome})
+   if calls==1{return studentBoardCharge{},errStudentSettlementPending}
+   return studentBoardCharge{State:end.State,MatchID:end.MatchID,TxID:end.TxID,ReceiptID:end.ReceiptID,RosterDigest:end.RosterDigest,PolicyRevision:end.PolicyRevision,Participants:end.Participants,Fee:end.Fee},nil
+  }}
+  if v,e:=settler.advance(room);e==nil||v!="pending"||m.data.Results[rid].Acked{t.Fatal("lost settlement reply released host",v,e)}
+  m,e=openMain(state,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",student);e!=nil{t.Fatal(e)};settler.m=m
+  if v,e:=settler.advance(room);e!=nil||v!="settled"||calls!=2{t.Fatal("recovered settlement",v,e,calls)}
+  if v,e:=settler.advance(room);e!=nil||v!="settled"||calls!=2{t.Fatal("duplicate settlement",v,e,calls)}
+  t.Log("SCOPED_SETTLEMENT_PASS: exact durable result/transaction, lost settlement reply, reopen, one terminal receipt, ACK/release")
+ }else{
+  end:=l.proof(t,"settle",map[string]any{"outcome":"normal"})
+  if end.State!="settled"||end.TxID!=pay.TxID||end.MatchID!=pay.MatchID{t.Fatal("settlement mismatch")}
+  if e=m.confirmStudentSettlement(room,studentSettlement{MatchID:end.MatchID,ResultID:rid,ResultDigest:digest,ReceiptID:end.ReceiptID,Status:end.State},true);e!=nil{t.Fatal(e)}
+  if e=m.ackRecoveredResult("s1",room,rid);e!=nil{t.Fatal("actual ACK",e)}
+ }
  if !m.data.Results[rid].Acked||!m.eligibleLocked("s1"){t.Fatal("actual result not released")}
  if e=m.ackRecoveredResult("s1",room,rid);e!=nil{t.Fatal("idempotent ACK",e)}
  l.balance(t,2,37,37,2,0)
