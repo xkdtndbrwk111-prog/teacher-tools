@@ -14,7 +14,8 @@ async function main(){
   if(fs.existsSync(file)||fs.existsSync(intentFile))throw Error('already initialized');
   if(!Number.isSafeInteger(inq.n)||inq.n<2||inq.n>22||!Number.isSafeInteger(inq.fee)||inq.fee<0)throw Error('bad fixture');
   const students=Array.from({length:inq.n},(_,i)=>({id:'s'+(i+1),name:'가상'+(i+1),number:i+1}));
-  const q={txId:crypto.randomUUID(),matchId:inq.matchId,cls,gameId:inq.gameId==='air-hockey'?'air-hockey':'puzzle-bubble',mode:'friends',rosterRevision:rev,policyRevision:'policy1',ids:students.map(s=>s.id)};
+  if(inq.txId!==undefined&&!C.validCharge(inq.txId))throw Error('bad fixture tx');
+  const q={txId:inq.txId??crypto.randomUUID(),matchId:inq.matchId,cls,gameId:inq.gameId==='air-hockey'?'air-hockey':'puzzle-bubble',mode:'friends',rosterRevision:rev,policyRevision:'policy1',ids:students.map(s=>s.id)};
   save(file,encode([{at,cls,type:'setting',enabled:true},...students.map((s,i)=>({at,cls,type:'grant',id:s.id,name:s.name,amount:inq.poor&&i===students.length-1?-6:40}))]));
   save(intentFile,JSON.stringify({q,students,fee:inq.fee}));return {ok:true};
  }
@@ -26,7 +27,7 @@ async function main(){
  if(inq.op==='balance'){const e=A.parseStrict(read().raw);return {balances:students.map(s=>C.balanceOf(C.stateOf(e,cls),s.id)),debits:e.filter(x=>x.type==='gc-v1-debit').length,credits:e.filter(x=>x.type==='gc-v1-credit').length}}
  if(inq.op==='charge'){
   // A lost request is ambiguous: never issue a second debit. Reopen/query only.
-  if(fs.existsSync(marker)){const s=read();v=A.plan({...s,events:A.parseStrict(s.raw)},q,'charge',{...authority,allowed:false});if(v.events.length)v={state:'pending'}}
+  if(inq.readOnly===true||fs.existsSync(marker)){const s=read();v=A.plan({...s,events:A.parseStrict(s.raw)},q,'charge',{...authority,allowed:false});if(v.events.length)v={state:'pending'}}
   else{save(marker,'1');if(inq.drop)return {state:'pending'};v=await A.transact(store,q,'charge',authority)}
  }else if(inq.op==='settle')v=await A.transact(store,q,'settle',authority);else throw Error('bad operation');
  return {state:v.state,receiptId:v.receiptId||'',txId:v.txId||'',matchId:v.matchId||'',rosterDigest:hash(JSON.stringify(q.ids)),policyRevision:q.policyRevision,participants:students.length,fee};
