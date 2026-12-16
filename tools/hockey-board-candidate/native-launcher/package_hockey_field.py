@@ -36,6 +36,6 @@ if len(sys.argv)==5:
     for name in ("Run-Dual-Isolated.ps1","DUAL_FIELD_README.md","WINDOWS_FIELD_RUN.md"):
         shutil.copyfile(root/name,out/name)
     manifest["dualTrial"]=True
-    manifest["matchedCandidate"] = dict(androidCommit="89fe3ad56df28950c7ab3364c55a439e9f6e2653", androidPackage="kr.hoja.classroom.usbautorelay16klab", p5Commit="1667e5c61692c2a95660c470569e022ab84eff0f", gameCommit="6e34cc8b7b66d7ccac8f2731b22993daf4123386", androidRun=49736812606, androidArtifact=16971177589, androidApkSha256="75891f979dcca9b13fac262d563ce079d6bde67e825fc723a90a5587a3364391")
+    manifest["matchedCandidate"] = dict(androidCommit="c9387c4fb08c6b596dcadcdb0fe0eea781674c0a", androidPackage="kr.hoja.classroom.usbrelayschoollab", p5Commit="561c92cee96c26d9f00e019027c33b10ad91cf09", gameCommit="6e34cc8b7b66d7ccac8f2731b22993daf4123386", androidRun=49823909983, androidArtifact=17013212097, androidApkSha256="3bc5e63fa49c9852a00572ba7744cffcba823feb8e945a285a89c7bf33d6cc11")
     manifest["dualFiles"]=[dict(path=n,bytes=(out/n).stat().st_size,sha256=hashlib.sha256((out/n).read_bytes()).hexdigest()) for n in ("hoja-board-dual-provision.exe","provision_pair_local.py")]
     (out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")

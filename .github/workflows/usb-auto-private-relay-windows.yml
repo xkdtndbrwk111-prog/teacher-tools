@@ -1,7 +1,7 @@
-name: Windows matched field-passed Android 16KB candidate (NOT RELEASE)
+name: Windows matched school network candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/windows-16k-matched-field-20261216']
+    branches: ['candidate/windows-school-matched-20261217']
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: '1667e5c61692c2a95660c470569e022ab84eff0f'
+          ref: '561c92cee96c26d9f00e019027c33b10ad91cf09'
           path: matched-p5
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -25,7 +25,7 @@ jobs:
           cache: false
       - run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs
       - name: Build exact Android P5 source for synthetic compatibility
-        run: go build -trimpath -o "$RUNNER_TEMP/matched-p5" .
+        run: go build -tags windowsfieldpair -trimpath -o "$RUNNER_TEMP/matched-p5" .
         working-directory: matched-p5/tools/serverpool-p5
       - name: Pinned P5 process USB and dual transport regressions
         run: HOJA_SYNTHETIC_P5_BIN="$RUNNER_TEMP/matched-p5" go test -race -count=1 -v -run '^TestPinnedP5ProcessUSB(Only)?$' ./internal/nativeboard
@@ -128,7 +128,7 @@ jobs:
           if($school.office -cne 'Z00' -or $school.code -cne '0000000' -or $school.grade -cne '6' -or $school.cls -cne '1' -or $school.sheet -ne ''){throw 'synthetic school missing'}
           foreach($flag in 'neis-live.flag','neis-fixture.flag','usb-only-trial.flag'){if(Test-Path -LiteralPath (Join-Path $trial $flag)){throw 'unexpected flag'}}
           $meta=Get-Content "$d/field-kit/field-inventory.json" -Raw|ConvertFrom-Json
-          if($meta.matchedCandidate.p5Commit -cne '1667e5c61692c2a95660c470569e022ab84eff0f' -or $meta.matchedCandidate.androidCommit -cne '89fe3ad56df28950c7ab3364c55a439e9f6e2653'){throw 'candidate pin mismatch'}
+          if($meta.matchedCandidate.p5Commit -cne '561c92cee96c26d9f00e019027c33b10ad91cf09' -or $meta.matchedCandidate.androidCommit -cne 'c9387c4fb08c6b596dcadcdb0fe0eea781674c0a'){throw 'candidate pin mismatch'}
           $oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT;$srv=$null
           try {
             $env:LOCALAPPDATA="$trial/local";$env:HOJA_LAB_ROOT=$trial
@@ -148,7 +148,7 @@ jobs:
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-16k-matched-field-TEST-NOT-RELEASE
+          name: windows-school-matched-TEST-NOT-RELEASE
           path: ${{ runner.temp }}/hoja-hockey-overlay/field-kit/
           if-no-files-found: error
           retention-days: 14
