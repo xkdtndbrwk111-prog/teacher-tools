@@ -19,7 +19,7 @@ type studentSettlementIntent struct{
 func validStudentSettlementIntent(r Room,i studentSettlementIntent)bool{
  g:=r.StudentGate
  return g!=nil&&g.Preparation!=nil&&g.ChargeIntent!=nil&&g.Payment!=nil&&validStudentPayment(r,*g.Payment)&&
- r.Complete&&!r.Active&&i.TxID==g.Payment.TxID&&i.MatchID==g.MatchID&&i.ResultID==r.ResultID&&hex64(i.ResultDigest)&&i.ResultDigest==r.ResultDigest&&i.Outcome=="normal"
+ r.Complete&&i.TxID==g.Payment.TxID&&i.MatchID==g.MatchID&&i.ResultID==r.ResultID&&hex64(i.ResultDigest)&&i.ResultDigest==r.ResultDigest&&i.Outcome=="normal"
 }
 func studentSettlementMatchesIntent(r Room,s studentSettlement)bool{
  g:=r.StudentGate
