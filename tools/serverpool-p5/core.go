@@ -432,7 +432,7 @@ func (m *Main) result(server,id,rid string,p json.RawMessage,proof ...bindingPro
 	return m.change(func(d *persisted)(bool,error){
 		if !validID(rid)||len(p)==0||len(p)>131072||!json.Valid(p){return false,errors.New("invalid result")}
 		r,ok:=d.Rooms[id]
-		if !ok||r.Server!=server||!checkBinding(r,proof)||(isBoundGame(r.Game)&&!validGameResult(r,rid,p)){return false,errors.New("room or result binding unavailable")}
+		if !ok||studentAborted(r)||r.Server!=server||!checkBinding(r,proof)||(isBoundGame(r.Game)&&!validGameResult(r,rid,p)){return false,errors.New("room or result binding unavailable")}
 		var canonical any;decoder:=json.NewDecoder(bytes.NewReader(p));decoder.UseNumber()
 		if decoder.Decode(&canonical)!=nil{return false,errors.New("invalid result")}
 		b,_:=json.Marshal(canonical);sum:=sha256.Sum256(b);digest:=hex.EncodeToString(sum[:])
