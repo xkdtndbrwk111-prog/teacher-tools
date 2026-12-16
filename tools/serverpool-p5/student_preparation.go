@@ -29,6 +29,7 @@ type preparationSeat struct {
  AttemptID string `json:"attemptId"`
  AdmissionID string `json:"admissionId"`
  ConsentRequestID string `json:"consentRequestId,omitempty"`
+ SessionID string `json:"sessionId,omitempty"`
 }
 var errPreparation=errors.New("student preparation unavailable")
 
@@ -39,7 +40,7 @@ func validStudentPreparation(r Room,p studentPreparation)bool{
  !hex64(p.SetupDigest)||p.SetupDigest!=r.Binding.SetupDigest||p.ExpiresAt<=0||len(p.Seats)!=r.Seats{return false}
  seen:=map[string]bool{};attempts:=map[string]bool{}
  for _,v:=range p.Seats{
-  if !validID(v.AttemptID)||(v.ConsentRequestID!=""&&!validID(v.ConsentRequestID))||!hex48(v.AdmissionID)||seen[v.AdmissionID]||attempts[v.AttemptID]{return false}
+  if !validID(v.AttemptID)||(v.ConsentRequestID!=""&&!validID(v.ConsentRequestID))||!hex48(v.AdmissionID)||(v.SessionID!=""&&(!hex48(v.SessionID)||r.Game==boundGame&&v.SessionID!=p.GameSessionID||r.Game==hockeyGameID&&v.SessionID==p.GameSessionID))||seen[v.AdmissionID]||attempts[v.AttemptID]{return false}
   seen[v.AdmissionID]=true;attempts[v.AttemptID]=true
  }
  for _,x:=range g.Admission.Members{if !attempts[x.AttemptID]{return false}}
@@ -119,4 +120,24 @@ func(a preparationAuthority) lookup(p auth.Principal,attempt string)(admissionGr
 }
 func(a preparationAuthority) AdmissionFor(p auth.Principal,attempt,id string)(admissionGrant,error){
  g,e:=a.lookup(p,attempt);if e!=nil||g.AdmissionID!=id{return admissionGrant{},errPreparation};return g,nil
+}
+
+ // Record only the signed, non-secret seat session mapping. Hockey duel session
+ // differs from the class session. The bearer never enters persisted state.
+func(a preparationAuthority) recordAdmissionSession(p auth.Principal,g admissionGrant,v scopedSeatReply)error{
+ if a.m==nil{return errPreparation}
+ return a.m.change(func(d *persisted)(bool,error){
+  r,ok:=d.Rooms[g.RoomID];if !ok||!a.m.preparationLiveLocked(r)||!scopedSessionMatches(r,v)||r.StudentGate.MatchID!=g.MatchID||r.Game!=g.GameID{return false,errPreparation}
+  x,ok:=scopedMember(r,scopedPrincipal{School:p.Scope.School,Class:p.Scope.Class,StudentID:p.StudentID,AttemptID:g.AttemptID})
+  if !ok||x.Number!=v.Number||x.Name!=v.Name{return false,errPreparation}
+  gate:=*r.StudentGate;prep:=*gate.Preparation
+  if prep.ExpiresAt!=g.ExpiresAt{return false,errPreparation}
+  for i,s:=range prep.Seats{if s.AttemptID==g.AttemptID&&s.AdmissionID==g.AdmissionID{
+   if s.SessionID==v.SessionID{return false,nil}
+   if s.SessionID!=""{return false,errPreparation}
+   prep.Seats=append([]preparationSeat(nil),prep.Seats...);prep.Seats[i].SessionID=v.SessionID
+   gate.Preparation=&prep;r.StudentGate=&gate;d.Rooms[r.ID]=r;return true,nil
+  }}
+  return false,errPreparation
+ })
 }
