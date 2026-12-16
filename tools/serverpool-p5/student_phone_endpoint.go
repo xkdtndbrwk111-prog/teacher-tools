@@ -17,8 +17,12 @@ import (
 // Registration/cookie issuance, room freeze and host start/settlement wiring are
 // separate gates. This composes existing authenticated API and admission handlers.
 func newStudentPhoneEndpoint(s admissionSession, a api.Authority, g admissionAuthority, m *Main, origin string, now func()time.Time)(http.Handler,error){
- if a==nil{return nil,errors.New("student authority required")}
- admission,e:=newAdmissionEndpoint(s,g,m,origin,now);if e!=nil{return nil,e}
+ h,_,e:=newStudentPhoneEndpointParts(s,a,g,m,origin,now);return h,e
+}
+// Internal composition exposes the same lobby to its trusted coordinator, never to HTTP.
+func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admissionAuthority,m *Main,origin string,now func()time.Time)(http.Handler,*api.Server,error){
+ if a==nil{return nil,nil,errors.New("student authority required")}
+ admission,e:=newAdmissionEndpoint(s,g,m,origin,now);if e!=nil{return nil,nil,e}
  session:=func(r *http.Request)(auth.Principal,api.Self,error){
   token,status:=studentPhoneToken(r,origin)
   if status!=0{return auth.Principal{},api.Self{},errors.New("student session unavailable")}
@@ -69,7 +73,7 @@ func newStudentPhoneEndpoint(s admissionSession, a api.Authority, g admissionAut
    return
   }
   phone.ServeHTTP(w,r)
- }),nil
+ }),phone,nil
 }
 
 func studentPhoneToken(r *http.Request,origin string)(string,int){
