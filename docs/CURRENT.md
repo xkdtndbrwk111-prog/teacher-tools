@@ -309,5 +309,8 @@
 ### 게임센터 다인전 authority 결제 barrier 후보 — 2026-12-16
 - GPT 백엔드, [code 07b566a](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/07b566a59a0dfbae3e7472ae6d581dfc4660586e/tools/game-center-multiplayer-candidate), [P5 lifecycle 감사/범위 930f01a](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/930f01ac1b398f029503a337e9bb736af58d3ef8/tools/game-center-multiplayer-candidate/README.md). 단일 학급 2~22인 Node reference barrier, 기존 TTCoins adapter/합성 파일 원장/영속 match journal. 참가자 ready/동의/room revision/host binding 고정, UUID before debit, 일괄 차감, read-only unknown reconcile, 정책 재검증 후 개별 grant, 동일 결과 증거에 대한 terminal settlement before ACK. [CI 49680125872](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49680125872) job 153026882469 최종 SUCCESS, 로그 Node 36/36 + Go race 40/40 = 76/76 PASS(신규 다인전 10/10, 이전 회귀 66/66). 실제 P5 5faa8c4 코드 감사: recoverServerResults 현행 저장 직후 ACK, 학생 유료 경기는 신규 classification/settlement barrier 필요; teacher legacy 유지, 다른 ACK 경로 추가 감사. 실제 Go coordinator/room freeze/host start/ACK/학생 credential/P5 프로세스·APK·원장·교차학급 미연결. 주입 evidence/정책/hostAck, 단일 writer 합성 시험. 운영·실기·프런트 핀 불변. 다음: 격리 P5 student-room 분기와 ACK gate, 실제 game host + 합성 원장 검증; USB/APK 현장 게이트 전 실제 원장 활성화 금지.
 
+### P5 학생 경기 정산 ACK 격리 후보 착수 — 2026-12-16
+- GPT 백엔드, `candidate/p5-student-result-gate-20261216` base 5faa8c4 실제 P5 동결 소스. 학생 경기 표시/영속 정산 증거/결과 ACK gate 검증, 기존 교사 경로·실기 pin 유지. 실제 학생 등록/원장 연결 및 운영 활성화 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
