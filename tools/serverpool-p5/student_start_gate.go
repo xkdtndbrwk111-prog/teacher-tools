@@ -25,7 +25,7 @@ type studentPayment struct {
  StopAt int64 `json:"stopAt"`
 }
 func validStudentPayment(r Room,p studentPayment)bool{
- return r.StudentGate!=nil&&r.Binding!=nil&&p.MatchID==r.StudentGate.MatchID&&validID(p.ReceiptID)&&validID(p.TxID)&&p.State=="committed"&&
+ return r.StudentGate!=nil&&r.Binding!=nil&&p.MatchID==r.StudentGate.MatchID&&(r.StudentGate.Admission==nil||r.StudentGate.Admission.RosterDigest==p.RosterDigest)&&validID(p.ReceiptID)&&validID(p.TxID)&&p.State=="committed"&&
  hex64(p.RosterDigest)&&validID(p.PolicyRevision)&&p.Participants==r.Seats&&p.Participants>=2&&p.Participants<=22&&p.Fee>=0&&
  p.HostBoot==r.ServerBoot&&p.HostEpoch==r.ServerEpoch&&hex48(p.GameSessionID)&&p.GameSessionID==r.Binding.GameSessionID&&
  hex64(p.SetupDigest)&&p.SetupDigest==r.Binding.SetupDigest&&p.StartBy>0&&p.StopAt>p.StartBy
