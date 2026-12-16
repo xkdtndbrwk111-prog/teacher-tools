@@ -42,7 +42,7 @@ type Session func(*http.Request)(auth.Principal,Self,error)
 type Room struct{RoomID string `json:"roomId"`;GameID string `json:"gameId"`;Capacity int `json:"capacity"`;MemberCount int `json:"memberCount"`;Revision int `json:"revision"`;State string `json:"state"`;Members []Member `json:"members"`;Owner bool `json:"owner"`}
 type Member struct{Number int `json:"number"`;DisplayName string `json:"displayName"`;Ready bool `json:"ready"`;Self bool `json:"self"`}
 type internalMember struct{P auth.Principal;Self Self;Ready bool}
-type room struct{ID,Game string;Capacity,Revision int;Owner auth.Principal;State string;Members []internalMember}
+type room struct{ID,Game string;Capacity,Revision int;Owner auth.Principal;State string;Members []internalMember;FrozenMatch string}
 type replay struct{Fingerprint string;Value Room}
 type Server struct{mu sync.Mutex;session Session;authority Authority;now func()time.Time;rooms map[string]*room;replays map[auth.Principal]map[string]replay}
 func New(session Session,authority Authority,now func()time.Time)*Server{return &Server{session:session,authority:authority,now:now,rooms:map[string]*room{},replays:map[auth.Principal]map[string]replay{}}}
@@ -110,6 +110,7 @@ func (s *Server)mutate(p auth.Principal,self Self,op string,m map[string]json.Ra
   rid:=newID();if rid==""{return Room{},errors.New("entropy")};r=&room{ID:rid,Game:g,Capacity:n,Revision:1,Owner:p,State:"open",Members:[]internalMember{{p,self,false}}};s.rooms[rid]=r
  }else{
   r=s.rooms[str(m,"roomId")];if r==nil||r.Owner.Scope!=p.Scope||r.State!="open"||num(m,"expectedRevision")!=r.Revision{return Room{},errors.New("room unavailable")}
+  if r.FrozenMatch!=""{return Room{},errors.New("room frozen")}
   i:=memberIndex(r,p)
   switch op{
   case "joinRoom":if i>=0||len(r.Members)>=r.Capacity{return Room{},errors.New("join")}
