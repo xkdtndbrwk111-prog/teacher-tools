@@ -40,7 +40,7 @@ func callAdmission(h http.Handler,token,body,origin string,secure bool)*httptest
 func admissionBody(i string)string{return `{"version":1,"attemptId":"a`+i+`","admissionId":"ad`+i+`"}`}
 func checkRegisteredAdmission(t *testing.T,m *Main,room,game string,n1,n2 int)[]scopedSeatReply{
  t.Helper();s,a,tokens:=registeredAdmissionFixture(t,m,room,game,n1,n2)
- h,e:=newAdmissionEndpoint(s,a,m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ h,e:=newStudentPhoneEndpoint(s,&unifiedFixtureAuthority{},a,m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
  for _,x:=range []struct{token,body,origin string;secure bool;status int}{
   {"",admissionBody("1"),admissionOrigin,true,401},
   {tokens[0],admissionBody("2"),admissionOrigin,true,403},
