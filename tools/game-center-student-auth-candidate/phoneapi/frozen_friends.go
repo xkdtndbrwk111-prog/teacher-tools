@@ -39,3 +39,18 @@ func(s *Server) CloseFrozenFriends(roomID,match string)error{
  if r.State!="open"{return errors.New("room unavailable")}
  r.State="closed";r.Members=nil;r.Revision++;return nil
 }
+
+// Internal read of a full ready roster. The subsequent FreezeFriends call
+// compares this exact snapshot under the same lock before assignment.
+func(s *Server) ReadyFriends(roomID,game string,revision int)([]FrozenMember,error){
+ s.mu.Lock();defer s.mu.Unlock()
+ r:=s.rooms[roomID]
+ if r==nil{return nil,errors.New("room unavailable")}
+ out:=make([]FrozenMember,0,len(r.Members))
+ for _,v:=range r.Members{out=append(out,FrozenMember{Principal:v.Principal,Self:v.Self})}
+ if e:=s.frozenFriendsLocked(roomID, "snapshot",game,revision,out,false);e!=nil{
+  // Already frozen rooms may be inspected by the coordinator for retries.
+  if r.FrozenMatch==""||s.frozenFriendsLocked(roomID,r.FrozenMatch,game,revision,out,true)!=nil{return nil,errors.New("room unavailable")}
+ }
+ return out,nil
+}

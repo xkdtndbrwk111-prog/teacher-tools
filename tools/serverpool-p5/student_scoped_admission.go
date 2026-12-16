@@ -20,6 +20,8 @@ type scopedStudent struct{
  RequestID string `json:"requestId"`
 }
 type scopedAdmission struct{
+ LobbyRoomID string `json:"lobbyRoomId,omitempty"`
+ LobbyRevision int `json:"lobbyRevision,omitempty"`
  School string `json:"school"`
  Class string `json:"class"`
  Members []scopedStudent `json:"members"`
@@ -40,7 +42,7 @@ func scopedDigest(m []scopedStudent)string{
  raw,_:=json.Marshal(ids);x:=sha256.Sum256(raw);return hex.EncodeToString(x[:])
 }
 func validScoped(r Room,a scopedAdmission)bool{
- if (r.Game!=boundGame&&r.Game!=hockeyGameID)||r.Game==hockeyGameID&&r.Seats%2!=0||!validID(a.School)||!validID(a.Class)||len(a.Members)!=r.Seats||len(a.Members)<2||len(a.Members)>22||a.RosterDigest!=scopedDigest(a.Members){return false}
+ if (a.LobbyRoomID==""&&a.LobbyRevision!=0||a.LobbyRoomID!=""&&(!validID(a.LobbyRoomID)||a.LobbyRevision<1))|| (r.Game!=boundGame&&r.Game!=hockeyGameID)||r.Game==hockeyGameID&&r.Seats%2!=0||!validID(a.School)||!validID(a.Class)||len(a.Members)!=r.Seats||len(a.Members)<2||len(a.Members)>22||a.RosterDigest!=scopedDigest(a.Members){return false}
  ids,attempts,requests,numbers:=map[string]bool{},map[string]bool{},map[string]bool{},map[int]bool{}
  for _,v:=range a.Members{
   if !validID(v.StudentID)||!validID(v.AttemptID)||!hex48(v.RequestID)||v.Number<1||v.Number>150||strings.TrimSpace(v.Name)==""||len([]rune(v.Name))>64||ids[v.StudentID]||attempts[v.AttemptID]||requests[v.RequestID]||numbers[v.Number]{return false}
@@ -55,6 +57,11 @@ func(m *Main) configureScopedAdmission(roomID string,a scopedAdmission,verified 
   r,ok:=d.Rooms[roomID];if !ok||r.StudentGate==nil||!validScoped(r,a){return false,errors.New("invalid scoped roster")}
   if r.StudentGate.Admission!=nil{old,_:=json.Marshal(r.StudentGate.Admission);next,_:=json.Marshal(a);if bytes.Equal(old,next){return false,nil};return false,errors.New("scoped roster conflict")}
   if r.Binding!=nil||r.Active||r.Complete||r.Quarantined||r.StudentGate.Payment!=nil{return false,errors.New("scoped roster locked")}
+  for _,other:=range d.Rooms{if other.ID==roomID||other.StudentGate==nil||other.StudentGate.Admission==nil{continue}
+   prev:=other.StudentGate.Admission
+   if a.LobbyRoomID!=""&&prev.LobbyRoomID==a.LobbyRoomID{return false,errors.New("lobby assigned")}
+   if a.LobbyRoomID==""{continue};for _,x:=range a.Members{for _,y:=range prev.Members{if x.AttemptID==y.AttemptID||x.RequestID==y.RequestID{return false,errors.New("seat assignment reused")}}}
+  }
   g:=*r.StudentGate;g.Admission=&a;r.StudentGate=&g;d.Rooms[roomID]=r;return true,nil
  })
 }

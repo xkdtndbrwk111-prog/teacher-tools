@@ -36,6 +36,7 @@ var errPreparation=errors.New("student preparation unavailable")
 func validStudentPreparation(r Room,p studentPreparation)bool{
  g:=r.StudentGate
  if g==nil||g.Admission==nil||r.Binding==nil||p.RoomRevision<1||(p.LobbyRoomID!=""&&!validID(p.LobbyRoomID))||!validID(p.PolicyRevision)||p.RosterDigest!=g.Admission.RosterDigest||
+ (g.Admission.LobbyRoomID!=""&&(p.LobbyRoomID!=g.Admission.LobbyRoomID||p.RoomRevision!=g.Admission.LobbyRevision))||
  p.HostBoot!=r.ServerBoot||p.HostEpoch!=r.ServerEpoch||!hex48(p.GameSessionID)||p.GameSessionID!=r.Binding.GameSessionID||
  !hex64(p.SetupDigest)||p.SetupDigest!=r.Binding.SetupDigest||p.ExpiresAt<=0||len(p.Seats)!=r.Seats{return false}
  seen:=map[string]bool{};attempts:=map[string]bool{}
@@ -69,7 +70,7 @@ func(m *Main) prepareStudentAdmission(roomID string,revision int,policyRevision 
    if !p.Cancelled&&validStudentPreparation(r,*p)&&p.RoomRevision==revision&&p.PolicyRevision==policyRevision&&p.ExpiresAt==expires{return false,nil}
    return false,errPreparation
   }
-  p:=studentPreparation{RoomRevision:revision,PolicyRevision:policyRevision,RosterDigest:r.StudentGate.Admission.RosterDigest,
+  p:=studentPreparation{RoomRevision:revision,LobbyRoomID:r.StudentGate.Admission.LobbyRoomID,PolicyRevision:policyRevision,RosterDigest:r.StudentGate.Admission.RosterDigest,
    HostBoot:r.ServerBoot,HostEpoch:r.ServerEpoch,GameSessionID:r.Binding.GameSessionID,SetupDigest:r.Binding.SetupDigest,ExpiresAt:expires}
   for _,x:=range r.StudentGate.Admission.Members{
    var raw [24]byte;if _,e:=rand.Read(raw[:]);e!=nil{return false,e}
