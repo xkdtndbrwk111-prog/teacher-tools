@@ -1,0 +1,39 @@
+name: P5 real Bubble TTCoins candidate
+on:
+  push:
+    branches: ['candidate/p5-real-bubble-ttcoins-20261216']
+permissions:
+  contents: read
+jobs:
+  actual-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 6e34cc8b7b66d7ccac8f2731b22993daf4123386
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/hoja-real-bubble .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: node --test tools/game-center-ledger-candidate/adapter.test.cjs
+      - run: HOJA_REAL_GAME=/tmp/hoja-real-bubble go test -race -v ./...
+        working-directory: tools/serverpool-p5
