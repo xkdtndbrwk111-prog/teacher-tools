@@ -11,9 +11,11 @@ import (
 )
 func setupPreparation(t *testing.T)(*Main,string,Config,string,string){
  t.Helper()
- m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
-  return testControlReply{"rejected",json.RawMessage(`{}`),false}
- })
+ return setupPreparationControl(t,func(q controlRequest)testControlReply{return testControlReply{"rejected",json.RawMessage(`{}`),false}})
+}
+func setupPreparationControl(t *testing.T,reply testControlHandler)(*Main,string,Config,string,string){
+ t.Helper()
+ m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,reply)
  room:=strings.Repeat("3",48)
  if e:=m.reserveStudent(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},"match1",true);e!=nil{t.Fatal(e)}
  a:=scopedAdmission{School:"school1",Class:"class1",Members:[]scopedStudent{
