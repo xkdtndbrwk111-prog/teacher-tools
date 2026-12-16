@@ -209,6 +209,7 @@ type record struct {
 	LatencyMs int64  `json:"latencyMs,omitempty"`
 	Path      string `json:"fencePath,omitempty"`
 	Epoch     uint64 `json:"fenceEpoch,omitempty"`
+	BootMatch *bool  `json:"fenceBootMatchesP5,omitempty"` // fence boot == current P5 boot (values not printed)
 	Error     string `json:"error,omitempty"`
 }
 
@@ -223,13 +224,17 @@ func checkOnce(c creds, hc *http.Client, seq int) record {
 		return r
 	}
 	var v struct {
+		Boot  string `json:"p5Boot"`
 		Fence struct {
 			Epoch uint64 `json:"epoch"`
 			Path  string `json:"path"`
+			Boot  string `json:"boot"`
 		} `json:"fence"`
 	}
 	if st == 200 && json.Unmarshal(b, &v) == nil {
 		r.Path, r.Epoch = v.Fence.Path, v.Fence.Epoch
+		m := v.Boot != "" && v.Boot == v.Fence.Boot
+		r.BootMatch = &m
 	} else if st != 200 {
 		r.Error = "http " + http.StatusText(st)
 	}
