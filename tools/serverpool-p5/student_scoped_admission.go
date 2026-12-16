@@ -29,6 +29,7 @@ type scopedPrincipal struct{School,Class,StudentID,AttemptID string}
 type scopedSeatReply struct{
  ID string `json:"id"`
  SessionID string `json:"sessionId"`
+ ClassSessionID string `json:"classSessionId,omitempty"`
  PlayerToken string `json:"playerToken"`
  Number int `json:"number"`
  Name string `json:"name"`
@@ -39,7 +40,7 @@ func scopedDigest(m []scopedStudent)string{
  raw,_:=json.Marshal(ids);x:=sha256.Sum256(raw);return hex.EncodeToString(x[:])
 }
 func validScoped(r Room,a scopedAdmission)bool{
- if r.Game!=boundGame||!validID(a.School)||!validID(a.Class)||len(a.Members)!=r.Seats||len(a.Members)<2||len(a.Members)>22||a.RosterDigest!=scopedDigest(a.Members){return false}
+ if (r.Game!=boundGame&&r.Game!=hockeyGameID)||r.Game==hockeyGameID&&r.Seats%2!=0||!validID(a.School)||!validID(a.Class)||len(a.Members)!=r.Seats||len(a.Members)<2||len(a.Members)>22||a.RosterDigest!=scopedDigest(a.Members){return false}
  ids,attempts,requests,numbers:=map[string]bool{},map[string]bool{},map[string]bool{},map[int]bool{}
  for _,v:=range a.Members{
   if !validID(v.StudentID)||!validID(v.AttemptID)||!hex48(v.RequestID)||v.Number<1||v.Number>150||strings.TrimSpace(v.Name)==""||len([]rune(v.Name))>64||ids[v.StudentID]||attempts[v.AttemptID]||requests[v.RequestID]||numbers[v.Number]{return false}
@@ -81,8 +82,12 @@ func(m *Main) scopedSeat(roomID string,p scopedPrincipal,verified bool)(scopedSe
  out,e:=m.callGameControl(r.Server,roomID,"scopedSeat",body,"",sess)
  if e!=nil||out.Status!="ok"{return zero,errors.New("admission unavailable")}
  var v scopedSeatReply
- if uniqueControlJSON(out.Payload)!=nil||json.Unmarshal(out.Payload,&v)!=nil||!hex48(v.ID)||!hex48(v.PlayerToken)||v.SessionID!=r.Binding.GameSessionID||v.ClassID!="A"||v.Number!=x.Number||v.Name!=x.Name{return zero,errors.New("admission binding mismatch")}
+ if uniqueControlJSON(out.Payload)!=nil||json.Unmarshal(out.Payload,&v)!=nil||!hex48(v.ID)||!hex48(v.PlayerToken)||!scopedSessionMatches(r,v)||v.ClassID!="A"||v.Number!=x.Number||v.Name!=x.Name{return zero,errors.New("admission binding mismatch")}
  m.mu.RLock();defer m.mu.RUnlock();cur:=m.data.Rooms[roomID];again,ok:=scopedMember(cur,p)
- if !ok||again!=x||cur.Binding.GameSessionID!=v.SessionID||!m.liveLocked(cur.Server)||m.sessions[cur.Server].Epoch!=sess.Epoch{return zero,errors.New("admission changed")}
+ if !ok||again!=x||!scopedSessionMatches(cur,v)||!m.liveLocked(cur.Server)||m.sessions[cur.Server].Epoch!=sess.Epoch{return zero,errors.New("admission changed")}
  return v,nil
+}
+
+func scopedSessionMatches(r Room,v scopedSeatReply)bool{
+ if r.Binding==nil{return false};if r.Game==hockeyGameID{return v.ClassSessionID==r.Binding.GameSessionID&&hex48(v.SessionID)&&v.SessionID!=v.ClassSessionID};return v.ClassSessionID==""&&v.SessionID==r.Binding.GameSessionID
 }
