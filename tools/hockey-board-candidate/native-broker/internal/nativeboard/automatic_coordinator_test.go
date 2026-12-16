@@ -58,7 +58,7 @@ func TestAutomaticCoordinatorDebouncesAuthenticatedReturn(t *testing.T){
    var q struct{Boot string `json:"p5Boot"`;RequestID string `json:"requestId"`;Expected uint64 `json:"expectedEpoch"`}
    if json.NewDecoder(r.Body).Decode(&q)!=nil||q.Boot!=boot||q.Expected!=fence.Epoch{http.Error(w,"stale",409);return}
    activations++;fence=transportFence{q.Expected+1,"usb",boot,q.RequestID};write(fence)
-  case "/board/v1/current":write(map[string]any{"kind":"board-current-v1","p5Boot":boot,"revision":1,"expectedRevision":8,"controlReady":true,"rooms":[]any{},"pending":[]any{}})
+  case "/board/v1/current":write(map[string]any{"kind":"board-current-v1","p5Boot":boot,"revision":1,"expectedRevision":8,"controlReady":true,"room":nil,"rooms":[]any{},"pending":[]any{}})
   default:http.Error(w,"unexpected mutation",400)
   }
  }));srv.TLS=&tls.Config{Certificates:[]tls.Certificate{cert}};srv.StartTLS();defer srv.Close()
