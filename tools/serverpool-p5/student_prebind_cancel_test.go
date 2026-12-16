@@ -1,0 +1,29 @@
+package main
+import(
+ "encoding/json"
+ "strings"
+ "testing"
+)
+func TestStudentPreparationPrebindCancel(t *testing.T){
+ m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{t.Fatal("unexpected host mutation");return testControlReply{"rejected",json.RawMessage("{}"),false}})
+ room:=strings.Repeat("3",48);r:=Room{ID:room,Server:"s1",Game:boundGame,Seats:2}
+ if e:=m.reserveStudent(r,"match1",true);e!=nil{t.Fatal(e)}
+ a:=scopedAdmission{School:"school1",Class:"class1",Members:[]scopedStudent{{StudentID:"s1",AttemptID:"a1",Number:3,Name:"가상",RequestID:strings.Repeat("a",48)},{StudentID:"s2",AttemptID:"a2",Number:25,Name:"가상",RequestID:strings.Repeat("b",48)}}};a.RosterDigest=scopedDigest(a.Members)
+ if e:=m.configureScopedAdmission(room,a,true);e!=nil{t.Fatal(e)}
+ p:=studentPrebindCancel{strings.Repeat("d",48),"match1",a.RosterDigest}
+ verify:=func(Room,studentPrebindCancel)bool{return true}
+ if m.cancelBeforeBinding(room,p,nil)==nil||m.cancelBeforeBinding(room,p,func(Room,studentPrebindCancel)bool{return false})==nil{t.Fatal("unverified cancel")}
+ if e:=m.cancelBeforeBinding(room,p,verify);e!=nil{t.Fatal(e)}
+ if e:=m.cancelBeforeBinding(room,p,verify);e!=nil{t.Fatal("idempotent cancel",e)}
+ if !cancelledBeforeBinding(m.data,m.data.Rooms[room])||studentModeConflict(m.data,m.data.Rooms[room],a,true){t.Fatal("cancel did not release cross-mode identity")}
+ if m.reserveStudent(r,"match1",true)==nil||m.configureScopedAdmission(room,a,true)==nil||m.bindIntent(room,"s1",ident.Boot,strings.Repeat("4",48),strings.Repeat("6",64))==nil{t.Fatal("cancelled reservation replay")}
+ if _,e:=m.gameMutation("s1",room,"setup",json.RawMessage("{}"));e==nil{t.Fatal("cancelled control")}
+ m,e:=openMain(path,cfg);if e!=nil{t.Fatal(e)}
+ if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+ if !cancelledBeforeBinding(m.data,m.data.Rooms[room])||!m.eligibleLocked("s1"){t.Fatal("cancel not durable")}
+ next:=r;next.ID=strings.Repeat("7",48)
+ if e=m.reserveStudent(next,"match2",true);e!=nil{t.Fatal("host capacity not released",e)}
+ if e=m.configureScopedAdmission(next.ID,scopedAdmission{School:"school1",Class:"class1",Members:[]scopedStudent{{StudentID:"s1",AttemptID:"b1",Number:3,Name:"가상",RequestID:strings.Repeat("e",48)},{StudentID:"s2",AttemptID:"b2",Number:25,Name:"가상",RequestID:strings.Repeat("f",48)}},RosterDigest:a.RosterDigest},true);e!=nil{t.Fatal(e)}
+ if e=m.bindIntent(next.ID,"s1",ident.Boot,strings.Repeat("4",48),strings.Repeat("6",64));e!=nil{t.Fatal(e)}
+ if m.cancelBeforeBinding(next.ID,studentPrebindCancel{strings.Repeat("9",48),"match2",a.RosterDigest},verify)==nil{t.Fatal("bound room cancelled")}
+}

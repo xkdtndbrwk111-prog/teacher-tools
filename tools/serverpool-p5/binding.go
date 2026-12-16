@@ -32,7 +32,7 @@ func checkBinding(r Room,proof []bindingProof)bool{
 }
 func(m *Main) boundRoom(d *persisted,id,server,boot string)(Room,error){
  r,ok:=d.Rooms[id]
- if !ok||!isBoundGame(r.Game)||r.Server!=server||r.ServerBoot!=boot||r.Complete||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch{return Room{},errors.New("game reservation unavailable")}
+ if !ok||!isBoundGame(r.Game)||r.Server!=server||r.ServerBoot!=boot||r.Complete||prebindCancelled(r)||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch{return Room{},errors.New("game reservation unavailable")}
  return r,nil
 }
 func(m *Main) bindIntent(id,server,boot,prior,digest string)error{

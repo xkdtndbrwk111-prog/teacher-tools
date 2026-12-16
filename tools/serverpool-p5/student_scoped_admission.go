@@ -70,7 +70,7 @@ func(m *Main) configureScopedAdmission(roomID string,a scopedAdmission,verified 
  if a.RegistrationProofs!=nil{p:=map[string]string{};for k,v:=range a.RegistrationProofs{p[k]=v};a.RegistrationProofs=p}
  sort.Slice(a.Members,func(i,j int)bool{return a.Members[i].Number<a.Members[j].Number})
  return m.change(func(d *persisted)(bool,error){
-  r,ok:=d.Rooms[roomID];if !ok||r.StudentGate==nil||!validScoped(r,a){return false,errors.New("invalid scoped roster")}
+  r,ok:=d.Rooms[roomID];if !ok||r.StudentGate==nil||prebindCancelled(r)||!validScoped(r,a){return false,errors.New("invalid scoped roster")}
   if r.StudentGate.Admission!=nil{old,_:=json.Marshal(r.StudentGate.Admission);next,_:=json.Marshal(a);if bytes.Equal(old,next){return false,nil};return false,errors.New("scoped roster conflict")}
   if r.Binding!=nil||r.Active||r.Complete||r.Quarantined||r.StudentGate.Payment!=nil{return false,errors.New("scoped roster locked")}
   for _,other:=range d.Rooms{if other.ID==roomID||other.StudentGate==nil||other.StudentGate.Admission==nil{continue}

@@ -11,6 +11,7 @@ func studentModeConflict(d persisted, old Room, next scopedAdmission, teacher bo
  overlap:=false
  for _,p:=range a.Members{for _,q:=range next.Members{if p.StudentID==q.StudentID{overlap=true}}}
  if !overlap{return false}
+ if cancelledBeforeBinding(d,old){return false}
  if g.Teacher!=nil&&g.TeacherAbort!=nil&&validTeacherAbort(d,old,*g.TeacherAbort){return false}
  if g.Teacher==nil&&g.Abort!=nil&&g.Abort.Status!=""&&validStudentAbort(old,*g.Abort){return false}
  if old.Complete&&!old.Active&&!old.Quarantined{

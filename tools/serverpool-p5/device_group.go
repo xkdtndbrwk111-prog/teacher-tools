@@ -31,7 +31,7 @@ func (m *Main) deviceGroupAvailableLocked(d persisted, id string) bool {
         if sibling == id || e.DeviceGroup != en.DeviceGroup { continue }
         if e.ExternalUsed == nil || *e.ExternalUsed != 0 { return false }
         for _, room := range d.Rooms {
-            if room.Server != sibling { continue }
+            if room.Server != sibling || cancelledBeforeBinding(d,room) { continue }
             if room.Quarantined || !room.Complete { return false }
             if isBoundGame(room.Game) {
                 acked := false

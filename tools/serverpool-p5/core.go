@@ -412,7 +412,7 @@ func (m *Main) roster(server,id string,students []string,score int,seq uint64,pr
 	m.mu.Lock();defer m.mu.Unlock()
 	if m.storageFault{return errors.New("storage fault; restart required")}
 	r,ok:=m.data.Rooms[id]
-	if !ok||r.Server!=server||r.Complete||r.Quarantined||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch||len(students)>r.Seats||seq==0||!checkBinding(r,proof){return errors.New("room unavailable")}
+	if !ok||r.Server!=server||r.Complete||prebindCancelled(r)||r.Quarantined||!m.eligibleLocked(server)||m.sessions[server].Epoch!=r.ServerEpoch||len(students)>r.Seats||seq==0||!checkBinding(r,proof){return errors.New("room unavailable")}
 	seen:=map[string]bool{};for _,s:=range students{if !validID(s)||seen[s]{return errors.New("invalid roster")};seen[s]=true}
 	sort.Strings(students);digest:=rosterDigest(students,score);prior:=r.ScoreSeq
 	if seq<prior||(m.requiresFreshSeq[id]&&seq<=prior){return errors.New("stale sequence; fresh sync required")}

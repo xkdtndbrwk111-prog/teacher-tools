@@ -14,7 +14,7 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 	digest:=controlDigest(payload)
 	m.mu.Lock()
 	if m.storageFault{m.mu.Unlock();return nil,errors.New("storage fault; restart required")}
-	if r,ok:=m.data.Rooms[room];ok&&studentAborted(r){m.mu.Unlock();return nil,errors.New("student outcome fenced")}
+	if r,ok:=m.data.Rooms[room];ok&&(studentAborted(r)||prebindCancelled(r)){m.mu.Unlock();return nil,errors.New("student outcome fenced")}
 	if !studentMutationAllowed(m.data,server,room,action,payload){m.mu.Unlock();return nil,errors.New("student settlement required before result ACK")}
 	if (action=="setup"||action=="prepare")&&!m.deviceGroupAvailableLocked(m.data,server){m.mu.Unlock();return nil,errors.New("shared device unavailable before game mutation")}
 	sess,ok:=m.sessions[server];if !ok||!m.liveLocked(server){m.mu.Unlock();return nil,errors.New("game host offline")}
@@ -55,7 +55,7 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 
 func (m *Main) controlStatus(roomID string)(json.RawMessage,error){
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
-	if !ok||!isBoundGame(r.Game)||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	if !ok||!isBoundGame(r.Game)||prebindCancelled(r)||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
 	resp,e:=m.callGameControl(r.Server,roomID,"status",json.RawMessage(`{}`),"",sess);if e!=nil{return nil,e}
 	if resp.Status!="ok"{return nil,controlError(resp.Status)}
 	var status struct{HostBoot string `json:"hostBoot"`;SessionID string `json:"sessionId"`;Reservation *struct{ReservationID string `json:"reservationId"`;PriorSessionID string `json:"priorSessionId"`;SetupDigest string `json:"setupDigest"`} `json:"reservation"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`;AdmissionOpen bool `json:"admissionOpen"`;Roster []json.RawMessage `json:"roster"`;Joined int `json:"joined"`;Connected int `json:"connected"`}
@@ -73,7 +73,7 @@ func (m *Main) controlSetup(roomID string,raw json.RawMessage)(json.RawMessage,e
 	total:=0;for _,c:=range v.Classes{if c.Capacity<1||c.Capacity>150{return nil,errors.New("invalid class capacity")};total+=c.Capacity}
 	if v.Expected!=nil&&(*v.Expected<1||*v.Expected>total){return nil,errors.New("invalid expected player count")}
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
-	if !ok||!isBoundGame(r.Game)||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
+	if !ok||!isBoundGame(r.Game)||prebindCancelled(r)||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
  if r.StudentGate!=nil&&r.StudentGate.Admission!=nil{if !scopedSetupMatches(r,raw){return nil,errors.New("scoped setup differs from frozen roster")};fields["scoped"]=json.RawMessage(`true`)}
  if r.BoardRoom!=nil&&r.BoardRoom.Roster!=nil{expected:=boardRoomSetup(r);var want,got any;if json.Unmarshal(expected,&want)!=nil||json.Unmarshal(raw,&got)!=nil{return nil,errors.New("linked setup invalid")};a,_:=json.Marshal(want);b,_:=json.Marshal(got);if !bytes.Equal(a,b){return nil,errors.New("setup differs from frozen board roster")}}
  if r.Game!=boundGame{if !validPrivateGameConfig(r.Game,v.Mode,total,v.DurationMS)||len(v.Classes)!=1||(isCoopGame(r.Game)||r.Game==hockeyGameID)&&v.Expected!=nil&&*v.Expected!=total{return nil,errors.New("invalid extra game configuration")};fields["gameId"],_=json.Marshal(r.Game)}

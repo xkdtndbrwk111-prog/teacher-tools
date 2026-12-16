@@ -74,6 +74,7 @@ func validStudentHostActivation(p studentHostRequalification,a studentHostActiva
 // exact independently activated successor may ignore this old reservation.
 // Another boot (including old-boot replay) fails closed; renewal is separate.
 func rearmedStudentRoom(d persisted,r Room,s Session)bool{
+ if cancelledBeforeBinding(d,r){return true}
  if teacherAborted(r){p:=r.StudentGate.TeacherRequalification;return p!=nil&&p.Activation!=nil&&validTeacherRequalification(d,r,*p)&&s.ID==r.Server&&s.Boot==p.NewBoot&&s.Epoch==p.NewEpoch}
  if !studentAborted(r)||!validStudentAbort(r,*r.StudentGate.Abort){return false}
  p:=r.StudentGate.Abort.Requalification

@@ -11,6 +11,7 @@ import (
 // result is matched to a durable settlement receipt.
 type studentResultGate struct {
  MatchID string `json:"matchId"`
+ PrebindCancel *studentPrebindCancel `json:"prebindCancel,omitempty"`
  Teacher *teacherOfferBinding `json:"teacher,omitempty"`
  TeacherStart *teacherStartApproval `json:"teacherStart,omitempty"`
  TeacherResult *teacherFreeReceipt `json:"teacherResult,omitempty"`
@@ -48,6 +49,7 @@ func validStudentGates(d persisted)bool{
   g:=r.StudentGate;if g==nil{continue}
   if !validID(g.MatchID)||seen[g.MatchID]||!isBoundGame(r.Game){return false};seen[g.MatchID]=true
   if g.Admission!=nil&&!validScoped(r,*g.Admission){return false}
+  if g.PrebindCancel!=nil&&!validPrebindCancel(d,r,*g.PrebindCancel){return false}
   if g.Teacher!=nil&&!validTeacherAllocation(r){return false}
   if g.TeacherStart!=nil&&!validTeacherStart(r,*g.TeacherStart){return false}
   if g.TeacherResult!=nil{if !studentACKAllowed(d,r,r.ResultID,r.ResultDigest){return false}}

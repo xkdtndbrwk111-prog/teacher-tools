@@ -17,7 +17,7 @@ func(f frozenStudentLobby) assign(roomID,lobbyID string,revision int,verify func
 func(f frozenStudentLobby) assignWithEvidence(roomID,lobbyID string,revision int,verify func(auth.Principal,int,string)bool,evidence func(auth.Principal)(auth.RegistrationEvidence,error))error{
  if f.m==nil||f.lobby==nil||verify==nil||!validID(lobbyID)||revision<1{return errPreparation}
  m:=f.m;m.mu.RLock();r,ok:=m.data.Rooms[roomID];live:=ok&&m.liveLocked(r.Server)&&m.sessions[r.Server].Epoch==r.ServerEpoch;m.mu.RUnlock()
- if !live||r.StudentGate==nil||r.Active||r.Complete||r.Quarantined{return errPreparation}
+ if !live||r.StudentGate==nil||prebindCancelled(r)||r.Active||r.Complete||r.Quarantined{return errPreparation}
  game:=frozenGameID(r.Game);owner,members,e:=f.lobby.ReadyFriendsSnapshot(lobbyID,game,revision);if e!=nil||len(members)!=r.Seats||len(members)==0{return errPreparation}
  scope:=members[0].Principal.Scope
  a:=scopedAdmission{School:scope.School,Class:scope.Class,LobbyRoomID:lobbyID,LobbyRevision:revision}

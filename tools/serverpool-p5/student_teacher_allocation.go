@@ -39,7 +39,7 @@ func validTeacherAllocation(r Room)bool{
  return true
 }
 func(a studentTeacherInvitationAuthority)teacherFresh(r Room)bool{
- if a.registration==nil||a.policy==nil||r.Active||r.Complete||r.Quarantined||teacherAborted(r)||!validTeacherAllocation(r){return false}
+ if a.registration==nil||a.policy==nil||prebindCancelled(r)||r.Active||r.Complete||r.Quarantined||teacherAborted(r)||!validTeacherAllocation(r){return false}
  g:=r.StudentGate;b,ad:=g.Teacher,g.Admission
  v,e:=a.policy.TeacherOfferSnapshot(b.Fence,b.OfferID);if e!=nil||teacherDigest(v)!=b.OfferDigest{return false}
  for _,x:=range ad.Members{

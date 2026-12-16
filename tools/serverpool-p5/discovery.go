@@ -108,7 +108,7 @@ func (m *Main) discover(id, addr string) error {
 	if changed {
 		d:=cloneState(m.data);d.ServerStates[id]=ServerState{ID:id,Boot:ident.Boot,Endpoint:addr,Epoch:epoch}
 		for rid,r:=range d.Rooms {
-			if r.Server==id&&!r.Complete&&r.ServerEpoch!=epoch {r.Quarantined=true;r.QuarantineReason="server-boot-changed";d.Rooms[rid]=r}
+			if r.Server==id&&!r.Complete&&!cancelledBeforeBinding(d,r)&&r.ServerEpoch!=epoch {r.Quarantined=true;r.QuarantineReason="server-boot-changed";d.Rooms[rid]=r}
 			if r.Server==id&&isBoundGame(r.Game)&&r.Complete {
 				acked:=false;for _,res:=range d.Results{if res.Room==rid&&res.Acked{acked=true;break}}
 				if !acked {r.Quarantined=true;r.QuarantineReason="result-awaiting-ack";d.Rooms[rid]=r}
