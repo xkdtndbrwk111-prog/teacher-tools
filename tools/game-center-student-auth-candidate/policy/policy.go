@@ -21,7 +21,7 @@ type Snapshot struct{
  Fence Fence; Sequence uint64; IssuedAt,ValidUntil int64; RosterRevision string
  Available bool; Reason string; Quotes []api.Quote; WarningAt,StopAt int64
 }
-type entry struct{f Fence; last *Snapshot; revision string}
+type entry struct{f Fence; last *Snapshot; revision string; teacher teacherOfferState}
 type Store struct{mu sync.Mutex; entries map[auth.Scope]entry; clock func()int64; lastNow int64; clockFault bool}
 func New(clock func()int64)*Store{return &Store{entries:map[auth.Scope]entry{},clock:clock,lastNow:-1}}
 func validFence(f Fence)bool{return key.MatchString(f.Scope.School)&&key.MatchString(f.Scope.Class)&&key.MatchString(f.BoardID)&&key.MatchString(f.PhoneBoot)&&f.Epoch>0}
@@ -69,7 +69,7 @@ func(s *Store)Publish(v Snapshot,verified bool)error{
 func(s *Store)Invalidate(f Fence,verified bool)error{
  s.mu.Lock();defer s.mu.Unlock();e,ok:=s.entries[f.Scope];if !verified||!ok||e.f!=f{return ErrDenied}
  // Keep high-water mark, but forbid reuse of the old policy. A new epoch bind is required.
- e.last=nil;e.revision="invalidated";s.entries[f.Scope]=e;return nil
+ e.last=nil;e.revision="invalidated";e.teacher=teacherOfferState{};s.entries[f.Scope]=e;return nil
 }
 func(s *Store)current(p auth.Principal,rosterRevision string)(entry,int64,bool){
  n,ok:=s.now();e,exists:=s.entries[p.Scope]
