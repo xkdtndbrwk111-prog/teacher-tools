@@ -1446,3 +1446,5 @@
 
 ### 2026-12-16 — H/G05 follow-up readiness
 - GPT APK/USB H/G05 준비: Mac stand-in 별도 [92fb98c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/92fb98c673670ebe2468e1c288d7b36bde710f51) (base 7ed03d4, 기존 전환 코어 불변), `action-drop-committed`는 정확한 봉인 요청의 인증된 committed 응답만 1회 누락, 사전 state 조회 보존, 회귀 selector/arm64 cross-build [CI 49737165082](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49737165082) 진행 중. [H/G05 실기 실행표](HOJA_USB_RELAY_LIVE_GAME_RUN_20261216.md) 작성. 16KB 후보 CI 확인 후 별도 승인 실기 필요; 실제 경기/응답 유실 미시험, 운영 데이터/동결 버전 불변.
+
+- Mac fault-injection candidate 92fb98c CI 49737165082 SUCCESS: Go race with macstandin tag and darwin arm64 cross-build PASS. Actual hosted committed reply-loss and game handoff NOT TESTED. Android 16KB candidate CI 49736812606 native payload build PASS; final APK and alignment checks pending.
