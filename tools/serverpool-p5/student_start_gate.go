@@ -68,14 +68,15 @@ func studentPreparePayload(r Room,server string,raw json.RawMessage,now int64)bo
 func studentStartAllowed(d persisted,r Room)bool{
  if r.StudentGate==nil{return true}
  if r.StudentGate.Payment==nil||!validStudentPayment(r,*r.StudentGate.Payment){return false}
- for _,x:=range d.ControlReceipts{if x.Room==r.ID&&x.Server==r.Server&&x.HostBoot==r.ServerBoot&&x.Action=="prepare"&&x.Status=="ok"&&studentPrepareAccepted(x.Payload){return true}}
+ for _,x:=range d.ControlReceipts{if x.Room==r.ID&&x.Server==r.Server&&x.HostBoot==r.ServerBoot&&x.Action=="prepare"&&x.Status=="ok"&&studentPrepareAccepted(r,x.Payload){return true}}
  return false
 }
 
 // The frozen real host returns {round,phase,startAt}, not {accepted:true}.
 // A signed successful control receipt is still required by the caller.
-func studentPrepareAccepted(raw json.RawMessage)bool{
+func studentPrepareAccepted(r Room,raw json.RawMessage)bool{
  if uniqueControlJSON(raw)!=nil{return false}
+ if r.Game==hockeyGameID{var v struct{SessionID string `json:"sessionId"`; Round int `json:"round"`; Started bool `json:"started"`};return r.Binding!=nil&&json.Unmarshal(raw,&v)==nil&&v.SessionID==r.Binding.GameSessionID&&v.Round==1&&v.Started}
  var v struct{Round int `json:"round"`;Phase string `json:"phase"`;StartAt *float64 `json:"startAt"`}
  if json.Unmarshal(raw,&v)!=nil||v.Round!=1{return false}
  return v.Phase=="playing"&&v.StartAt==nil||v.Phase=="waiting"&&v.StartAt!=nil&&*v.StartAt>=0
