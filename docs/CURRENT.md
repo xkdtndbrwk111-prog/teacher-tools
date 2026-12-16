@@ -325,5 +325,8 @@
 ### P5 실제 에어하키·TTCoins 통합 후보 — 2026-12-16
 - GPT 백엔드, [code 71019a2](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/71019a242a25ad8f145c7543c0241b43a49950b3/tools/serverpool-p5), [범위 f3d7f6e](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/f3d7f6ec265f883072073e453b17810ba660cf64/tools/serverpool-p5/REAL_HOCKEY_TTCOINS_CANDIDATE.md), base 82503c4 실제 Bubble CI 49682842168 SUCCESS (10.49s). frozen host 6e34cc8, hockeyclass tag. 실제 hockey prepare {sessionId,round,started} 검증, Bubble 응답 유지. 2인 실제 HTTP/WS, 자연 경기 종료/aggregate final 검증, 합성 TTCoins actual adapter settlement-before-ACK, P5 reopen 시험 작성. [CI 49683646963](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49683646963) 실행 중, Hockey 결과 미확정. 실제 game host 별도 process + P5 Go test process, 시험 signed invitation/verified flag, 학생 scoped admission·실제 board worker·브라우저·Android·실기 미연결. 운영/실기/프런트 핀 불변. 다음: Hockey CI 확인 및 실제 호환 보완, 학생 전용 입장권/board authority. USB/APK gate 전 실제 원장 활성화 금지.
 
+### 게임센터 학생별 입장권 후보 착수 — 2026-12-16
+- GPT 백엔드, hoja-minigames `candidate/student-scoped-admission-20261216` base 6e34cc8. 공통 AdmissionRoster scoped capability/번호 고정, 기존 학급 QR 유지, 독립 후보. 실제 P5/host signed route 연결 및 운영 활성화 없음.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
