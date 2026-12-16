@@ -162,7 +162,8 @@ func (s *relayStandby) cloudFence() bool {
 	s.m.mu.RLock()
 	defer s.m.mu.RUnlock()
 	for _, f := range s.m.data.BoardTransportFences {
-		if f.Path == "supabase" {
+		// A previous process boot is not an authorized live cloud path.
+		if f.Path == "supabase" && f.Boot == s.m.boardBoot {
 			return true
 		}
 	}
