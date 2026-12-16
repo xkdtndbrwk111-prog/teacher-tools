@@ -61,6 +61,10 @@ func(e *admissionEndpoint)ServeHTTP(w http.ResponseWriter,r *http.Request){
  // Recheck revocation and authorization after the signed host round trip.
  after,afterSelf,err:=e.sessions.Authenticate(token);if err!=nil||after!=p||afterSelf!=self{admissionDenied(w,401);return}
  again,err:=e.grants.AdmissionFor(p,q.AttemptID,q.AdmissionID);if err!=nil||again!=g||again.ExpiresAt<=e.now().UnixMilli(){admissionDenied(w,403);return}
+ if recorder,ok:=e.grants.(interface{recordAdmissionSession(auth.Principal,admissionGrant,scopedSeatReply)error});ok{
+  if recorder.recordAdmissionSession(p,g,seat)!=nil{admissionDenied(w,409);return}
+  after,afterSelf,err=e.sessions.Authenticate(token);if err!=nil||after!=p||afterSelf!=self{admissionDenied(w,401);return}
+ }
  // Credential handoff envelope only; no host URL, redirect or raw roster.
  // A real protected game renderer transport remains unimplemented.
  _ = json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"ready","attemptId":q.AttemptID,"admissionId":q.AdmissionID,"matchId":g.MatchID,"sessionId":seat.SessionID,"playerToken":seat.PlayerToken})
