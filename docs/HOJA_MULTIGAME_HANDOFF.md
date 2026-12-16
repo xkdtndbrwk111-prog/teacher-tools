@@ -1426,3 +1426,10 @@
 
 ### 2026-12-16 — Android fixed lab CI qualification
 - Android 3edfcec [CI 49723195134](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49723195134) SUCCESS; pinned NDK cgo build, native linker check, epoch regression and capture scope static check PASS. [artifact 16964143634](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49723195134/artifacts/16964143634) downloaded: ZIP SHA cad20b862bdc039ebbae7c60549ef1bde38aa761b771ca8234e136c6109830d7, CRC OK, 8/8 file digests; APK 8b5dd8c55e09c036608718d820b9b6c8f8be98e2684d763cc5977b008a142c5e, package usbautorelayfixlab, source pins match, unchanged game lib. CI signer report verified by digest, actual signature recheck on Mac pending. [Focused retest](HOJA_USB_RELAY_MAC_RETEST_20261216.md). No device install, no hosted changes; E/F/G/H still not retested. Existing pins preserved.
+
+### 2026-12-16 14:10–15:34 KST — Mac 수정판 USB·Supabase 재시험 (Claude)
+- 대상: Android 3edfcec `kr.hoja.classroom.usbautorelayfixlab` APK 8b5dd8c5…2c5e(ZIP cad20b86, SHA256SUMS 8/8, v2 서명 a6d95af9 독립 확인, 기기 base.apk 일치), P5 1667e5c(cgo getaddrinfo 확인), game 6e34cc8, 보드 도구 claude/usb-relay-mac-standin-20261216 7ed03d4(보드 코어 e60c2a6 불변). JWT TTL 1200 확인, 새 Auth 세션 2회·membership 4행(만료=JWT exp).
+- 결과: APK·캡처·USB 회귀(82초 ACTIVE, 클라우드 0) PASS. E0 P5 실제 join PASS(edge websocket 49건 중 폰 약 8건). E PASS(감지 1.9초, 감지→supabase 8.2초). F PASS(복귀 epoch+1, AUTH_REJECTED 없음, 80초+ ACTIVE, 옛 경로 409). G01 5/5 PASS(감지→supabase 8.2–10.1초, 복귀 후 매회 60초+ ACTIVE). G05 부분·G07·G08/G09 PASS, 중복 0. H NOT TESTED(사용자 결정).
+- 새 관찰: Android 16KB 정렬 경고(libhoja_p5.so LOAD 미정렬, 4KB 기기 영향 없음); 시험판 5분 상한 종료를 보드가 분리로 처리(토큰 만료 시 hold, 유효 시 supabase); 상한 후 수동 디버깅 ON 상태에서 대기 상태 조회가 "서버가 아직 준비되지 않았습니다"(P5 리슨 유지) — 원인 미확인; 재ARM 새 안내 문구 동작 확인(연결·분리 1회 필요).
+- 정리: 보드 정상 종료, Mac 인증·프로필 삭제, 폰 인증 파일 삭제·서버 종료·권한 회수·포워딩 0·adb_enabled 0. membership 6행 만료·삭제 HOLD, 합성 계정 유지, TTL 복원 사용자 몫. 시험 앱 설치 유지. [상세](HOJA_USB_RELAY_MAC_RETEST_RESULT_20261216.md).
+- 다음(GPT APK/USB): H 경기 중 전환(합성 클라이언트 2명), 16KB 정렬 판단, 상한 후 상태 조회 원인, G05 엄밀판.
