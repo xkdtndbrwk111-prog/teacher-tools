@@ -52,7 +52,7 @@ func pending(id string)api.Attempt{return api.Attempt{State:"pending",AttemptID:
 func denied(id,reason string)api.Attempt{return api.Attempt{State:"denied",AttemptID:id,Reason:reason}}
 func(s *Service)result(r Record)api.Attempt{
  if r.State=="terminal"{v:=*r.Receipt;return api.Attempt{State:"terminal",Receipt:&v}}
- if r.State=="granted"&&r.Grant.StartBy>s.clock()&&!r.Started{v:=*r.Grant;return api.Attempt{State:"granted",Grant:&v}}
+ if r.State=="granted"&&r.Outcome==""&&r.EndHint==""&&r.Grant.StartBy>s.clock()&&!r.Started{v:=*r.Grant;return api.Attempt{State:"granted",Grant:&v}}
  return pending(r.Intent.AttemptID)
 }
 func(s *Service)Context(p auth.Principal)(api.Context,error){
@@ -68,7 +68,7 @@ func(s *Service)Start(p auth.Principal,q api.Start)(api.Attempt,error){
  if i,r,ok:=s.find(p,q.AttemptID);ok{
   if r.Intent.RequestID!=q.RequestID||r.Intent.GameID!=q.GameID||q.Mode!="solo"{return denied(q.AttemptID,"ATTEMPT_CONFLICT"),nil}
   if r.State=="terminal"{return denied(q.AttemptID,"ATTEMPT_CLOSED"),nil}
-  if r.State=="pending"{return s.advance(i,r)}
+  if r.State=="pending"{return s.advance(i,r,false)}
   if !s.fresh(r.Intent){return pending(q.AttemptID),nil}
   return s.result(r),nil
  }
@@ -84,14 +84,14 @@ func(s *Service)Start(p auth.Principal,q api.Start)(api.Attempt,error){
  match,e:=randomID();if e!=nil{return pending(q.AttemptID),e};tx,e:=uuid();if e!=nil{return pending(q.AttemptID),e};grant,e:=randomID();if e!=nil{return pending(q.AttemptID),e}
  r:=Record{Intent:Intent{p,q.RequestID,q.AttemptID,q.GameID,match,tx,grant,permit},State:"pending"}
  if e=s.put(-1,r);e!=nil{return pending(q.AttemptID),e}
- return s.advance(len(s.data.Records)-1,r)
+ return s.advance(len(s.data.Records)-1,r,true)
 }
-func(s *Service)advance(n int,r Record)(api.Attempt,error){
+func(s *Service)advance(n int,r Record,allowNew bool)(api.Attempt,error){
  i:=r.Intent
- if r.Outcome!=""{return pending(i.AttemptID),nil}
+ if r.Outcome!=""||r.EndHint!=""{return pending(i.AttemptID),nil}
  // If policy is no longer fresh, port may only read/reconcile the SAME transaction;
  // false must never perform a new debit. No grant unless still fresh after commit.
- ok:=s.fresh(i);v,e:=s.board.Charge(i,ok)
+ ok:=s.fresh(i);v,e:=s.board.Charge(i,ok&&allowNew)
  if e!=nil||v.State!="committed"||v.TxID!=i.TxID||v.MatchID!=i.MatchID||v.ReceiptID==""||!ok||!s.fresh(i){return pending(i.AttemptID),nil}
  now:=s.clock();startBy:=now+10000;if startBy>i.Permit.WarningAt{startBy=i.Permit.WarningAt};if startBy<=now{return pending(i.AttemptID),nil}
  r.State="granted";r.Grant=&api.Grant{GrantID:i.GrantID,MatchID:i.MatchID,AttemptID:i.AttemptID,GameID:i.GameID,Mode:"solo",StartBy:startBy,WarningAt:i.Permit.WarningAt,StopAt:i.Permit.StopAt,Payment:"committed"}
@@ -99,11 +99,11 @@ func(s *Service)advance(n int,r Record)(api.Attempt,error){
 }
 func(s *Service)Lookup(p auth.Principal,id string)(api.Attempt,error){
  s.mu.Lock();defer s.mu.Unlock();if s.fault{return pending(id),ErrUnknown};n,r,ok:=s.find(p,id);if !ok{return pending(id),nil}
- if r.State=="pending"&&r.Outcome==""{return s.advance(n,r)}
+ if r.State=="pending"&&r.Outcome==""{return s.advance(n,r,false)}
  if r.State=="granted"&&!s.fresh(r.Intent){return pending(id),nil};return s.result(r),nil
 }
 func(s *Service)Started(p auth.Principal,id,g string)error{
- s.mu.Lock();defer s.mu.Unlock();n,r,ok:=s.find(p,id);if s.fault||!ok||r.State!="granted"||r.Grant.GrantID!=g{return ErrUnknown}
+ s.mu.Lock();defer s.mu.Unlock();n,r,ok:=s.find(p,id);if s.fault||!ok||r.State!="granted"||r.Outcome!=""||r.EndHint!=""||r.Grant.GrantID!=g{return ErrUnknown}
  if r.Started{return nil};if s.clock()>=r.Grant.StartBy||!s.fresh(r.Intent){return ErrUnknown};r.Started=true;return s.put(n,r)
 }
 func(s *Service)EndHint(p auth.Principal,id,match,reason string)(api.Attempt,error){
