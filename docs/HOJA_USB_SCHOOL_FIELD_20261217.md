@@ -1,0 +1,10 @@
+# School field run — NOT RELEASE
+Gate: Windows matched CI 49922289438 SUCCESS and artifact independently verified before use. Android c9387c4, P5 561c92c, game 6e34cc8. APK artifact 17013212097: https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49823909983/artifacts/17013212097 . Verify APK SHA against artifact SHA256SUMS and Windows inventory; verify actual signer. Windows pairing supplement 17007000790: https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49810274299/artifacts/17007000790 .
+## One school session
+1. Obtain explicit install and test permission; school network authorization. Stop old trial servers normally. Fresh school package kr.hoja.classroom.usbrelayschoollab, new private school IP/cert and isolated Windows root. No home DPAPI transfer, no old data deletion.
+2. Pair once using fixed win-field-20261216a / Windows 시험 학급, verify FIELD_PAIR_VERIFIED and matching boot. Stop on A11-Pxx; no automatic retries.
+3. Follow matched kit WINDOWS_FIELD_RUN.md, provision private trial only, verify synthetic school and USB ACTIVE. Use two synthetic students on same school Wi-Fi; no real roster or coin writes. If school Wi-Fi isolates clients, record and stop rather than bypass policy.
+4. Bubble 120s and hockey 90s: real inputs, physical USB detach, minimal Supabase transition, same room and boot, fresh explicit USB approval after actual OFF, return and result review. Record game continuity, scores, timing, zero steady USB cloud requests. Do not count browser finish as durable result/ACK.
+5. Verify result review, persistence and ACK separately; unavailable evidence NOT TESTED. No 22-seat trial until 2-seat gates pass.
+6. Stop owned processes, remove owned forwards, revoke trial special permission, verify debugging OFF, preserve prior records. No periodic screen capture or personal notifications; only explicitly approved one-time test screen. No membership deletion, no production data changes, no deployment.
+Report PASS/FAIL/HOLD/NOT TESTED in CURRENT and HANDOFF. Real coin ledger integration is a separate approval gate. Windows CI currently running, do not start yet.
