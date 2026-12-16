@@ -35,7 +35,7 @@ func(m *Main) reserveStudent(r Room,matchID string,verified bool)error{
  if !verified||!validID(matchID)||!isBoundGame(r.Game)||r.BoardRoom!=nil||r.Seats<2||r.Seats>22{return errors.New("student reserve authority required")}
  return m.change(func(d *persisted)(bool,error){
   if old,ok:=d.Rooms[r.ID];ok{
-   if old.StudentGate!=nil&&old.StudentGate.MatchID==matchID&&old.Game==r.Game&&old.Server==r.Server&&old.Seats==r.Seats&&!old.Complete{return false,nil}
+   if old.StudentGate!=nil&&old.StudentGate.MatchID==matchID&&old.Game==r.Game&&old.Server==r.Server&&old.Seats==r.Seats&&!old.Complete&&!studentAborted(old)&&!old.Quarantined{return false,nil}
    return false,errors.New("student reservation conflict")
   }
   for _,old:=range d.Rooms{if old.StudentGate!=nil&&old.StudentGate.MatchID==matchID{return false,errors.New("match conflict")}}

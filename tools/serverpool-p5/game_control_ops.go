@@ -184,7 +184,7 @@ func (m *Main) recoverServerResults(server string){
 	m.mu.Lock();if m.recoveryInFlight[server]{m.mu.Unlock();return};m.recoveryInFlight[server]=true;m.mu.Unlock()
 	defer func(){m.mu.Lock();delete(m.recoveryInFlight,server);m.mu.Unlock()}()
 	m.mu.RLock();rooms:=make([]Room,0)
-	for _,r:=range m.data.Rooms{if r.Server==server&&isBoundGame(r.Game)&&r.Binding!=nil&&(r.Active||r.Quarantined||r.Complete){rooms=append(rooms,r)}}
+	for _,r:=range m.data.Rooms{if r.Server==server&&!studentAborted(r)&&isBoundGame(r.Game)&&r.Binding!=nil&&(r.Active||r.Quarantined||r.Complete){rooms=append(rooms,r)}}
 	m.mu.RUnlock()
 	for _,r:=range rooms{
 		rid:=r.ResultID

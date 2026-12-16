@@ -33,6 +33,25 @@ func TestStudentAbortHostRequalification(t *testing.T){
  r=m.data.Rooms[room]
  if r.StudentGate.Abort.Requalification==nil||*r.StudentGate.Abort.Requalification!=p||!r.Quarantined||m.eligibleLocked("s1"){t.Fatal("lost record or unsafe release")}
  if e=m.reserveStudent(Room{ID:strings.Repeat("7",48),Server:"s1",Game:boundGame,Seats:2},"match2",true);e==nil{t.Fatal("proof alone released host")}
+ activation:=studentHostActivation{EvidenceID:"activate-proof",EvidenceDigest:strings.Repeat("e",64),RequalificationDigest:p.EvidenceDigest}
+ approve:=func(r Room,s Session,a studentHostActivation)bool{return a==activation&&s.Boot==p.NewBoot&&s.Epoch==p.NewEpoch}
+ if e=m.activateStudentHost(room,activation,nil);e==nil{t.Fatal("missing activation verifier")}
+ badActivation:=activation;badActivation.RequalificationDigest=strings.Repeat("f",64)
+ if e=m.activateStudentHost(room,badActivation,approve);e==nil{t.Fatal("wrong requalification")}
+ if e=m.activateStudentHost(room,activation,func(Room,Session,studentHostActivation)bool{return false});e==nil{t.Fatal("unverified activation")}
+ if e=m.activateStudentHost(room,activation,approve);e!=nil{t.Fatal("activate",e)}
+ if e=m.activateStudentHost(room,activation,approve);e!=nil{t.Fatal("repeat activation",e)}
+ m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)}
+ if m.eligibleLocked("s1"){t.Fatal("offline replacement eligible")}
+ if e=m.discover("s1",nextAddr);e!=nil{t.Fatal(e)}
+ if !m.eligibleLocked("s1"){t.Fatal("replacement blocked")}
+ old:=m.data.Rooms[room];if !old.Quarantined||old.Complete||old.StudentGate.Abort.ReceiptID!=p.ReceiptID{t.Fatal("historical record changed")}
+ if e=m.reserveStudent(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},"match1",true);e==nil{t.Fatal("old room reused")}
+ nextRoom:=strings.Repeat("7",48)
+ if e=m.reserveStudent(Room{ID:nextRoom,Server:"s1",Game:boundGame,Seats:2},"match2",true);e!=nil{t.Fatal("new reserve",e)}
+ if m.data.Rooms[nextRoom].ServerBoot!=p.NewBoot{t.Fatal("wrong successor")}
+ if e=m.reserveStudent(Room{ID:strings.Repeat("8",48),Server:"s1",Game:boundGame,Seats:2},"match3",true);e==nil{t.Fatal("second reservation accepted")}
  if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
  if e=m.recordStudentHostRequalification(room,p,verify);e==nil||m.eligibleLocked("s1"){t.Fatal("old host replay accepted")}
+ if e=m.activateStudentHost(room,activation,approve);e==nil{t.Fatal("old host activation accepted")}
 }

@@ -306,6 +306,7 @@ func (m *Main) eligibleLocked(id string) bool {
 	epoch:=m.sessions[id].Epoch
 	for _,r:=range m.data.Rooms{
 		if r.Server!=id{continue}
+		if rearmedStudentRoom(m.data,r,m.sessions[id]){continue}
 		if r.Quarantined||(!r.Complete&&r.ServerEpoch!=epoch){return false}
 		if isBoundGame(r.Game)&&r.Complete{
 			acked:=false
@@ -332,7 +333,7 @@ func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 		if !m.deviceGroupAvailableLocked(*d,r.Server){return false,errors.New("shared device unavailable")}
 		used := *c.ExternalUsed
 		for _, x := range d.Rooms {
-			if x.Server == r.Server && !x.Complete {
+			if x.Server == r.Server && !x.Complete && !rearmedStudentRoom(*d,x,m.sessions[r.Server]) {
 				used += x.Seats
 				if isBoundGame(r.Game) && x.ID != r.ID { return false, errors.New("single game host already reserved") }
 				if x.Game != r.Game {
@@ -361,7 +362,7 @@ func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 func (m *Main) start(id string, proof ...bindingProof) error {
 	return m.change(func(d *persisted) (bool, error) {
 		r, ok := d.Rooms[id]
-		if !ok || r.Complete || !m.eligibleLocked(r.Server) || m.sessions[r.Server].Epoch != r.ServerEpoch || !checkBinding(r,proof) || !studentStartAllowed(*d,r) {
+		if !ok || r.Complete || r.Quarantined || studentAborted(r) || !m.eligibleLocked(r.Server) || m.sessions[r.Server].Epoch != r.ServerEpoch || !checkBinding(r,proof) || !studentStartAllowed(*d,r) {
 			return false, errors.New("room unavailable")
 		}
 		c, found := m.cfg.Servers[r.Server]
@@ -372,7 +373,7 @@ func (m *Main) start(id string, proof ...bindingProof) error {
 		if !m.deviceGroupAvailableLocked(*d,r.Server){return false,errors.New("shared device unavailable")}
 		used := *c.ExternalUsed
 		for _, x := range d.Rooms {
-			if x.Server == r.Server && !x.Complete {
+			if x.Server == r.Server && !x.Complete && !rearmedStudentRoom(*d,x,m.sessions[r.Server]) {
 				if x.Game != r.Game {
 					return false, errors.New("mixed game workload unqualified")
 				}
@@ -453,7 +454,7 @@ func (m *Main) snapshot() map[string]any {
 		// Administrative inventory must not serialize room-local student names.
 		if r.BoardRoom!=nil{b:=*r.BoardRoom;b.Roster=nil;r.BoardRoom=&b}
 		r.Score = nil
-		if score, ok := m.scores[r.ID]; ok && m.eligibleLocked(r.Server) {
+		if score, ok := m.scores[r.ID]; ok && !r.Quarantined && m.eligibleLocked(r.Server) {
 			v := score
 			r.Score = &v
 		}
@@ -464,7 +465,7 @@ func (m *Main) snapshot() map[string]any {
 	for id, c := range m.cfg.Servers {
 		used := 0
 		for _, r := range rooms {
-			if r.Server == id && !r.Complete {
+			if r.Server == id && !r.Complete && !rearmedStudentRoom(m.data,r,m.sessions[id]) {
 				used += r.Seats
 			}
 		}
