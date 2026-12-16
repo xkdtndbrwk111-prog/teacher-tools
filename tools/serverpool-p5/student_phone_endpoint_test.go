@@ -35,11 +35,18 @@ func TestUnifiedStudentPhoneBoundary(t *testing.T){
   func(r *http.Request){r.Header.Set("X-Forwarded-Host","phone.test")},
   func(r *http.Request){r.Header.Set("Authorization","not-allowed")},
   func(r *http.Request){r.Header.Set("Sec-Fetch-Site","cross-site")},
- }{for _,op:=range []string{"getContext","admission"}{if w=call(op,`{"version":1}`,tokens[0],edit);w.Code!=403{t.Fatal("boundary",op,w.Code)}}}
+ }{for _,op:=range []string{"getContext","admission","bootstrap"}{if w=call(op,`{"version":1}`,tokens[0],edit);w.Code!=403{t.Fatal("boundary",op,w.Code)}}}
  if a.calls!=2{t.Fatal("unauthorized context reached authority")}
  if w=call("admission",admissionBody("1"),tokens[0],nil);w.Code!=403{t.Fatal("missing admission authority",w.Code)}
- for _,op:=range []string{"admin/snapshot","bootstrap","registrationConfirm","events"}{if w=call(op,`{"version":1}`,tokens[0],nil);w.Code!=404{t.Fatal("unapproved route",op,w.Code)}}
+ for i,token:=range tokens{
+  w=call("bootstrap",`{"version":1}`,token,nil)
+  var v struct{Version int;Registration string;ServerNowMs int64;Self api.Self}
+  if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&v)!=nil||v.Version!=1||v.Registration!="registered"||v.ServerNowMs<=0||v.Self.Number!=[]int{7,12}[i]||w.Header().Get("Cache-Control")!="no-store"{t.Fatal("bootstrap",i,w.Code)}
+ }
+ for _,raw:=range []string{`{"version":1,"studentId":"s2"}`,`{"version":1,"version":1}`,`{"version":2}`,`{}`}{if w=call("bootstrap",raw,tokens[0],nil);w.Code!=400{t.Fatal("invalid bootstrap accepted",w.Code)}}
+ if w=call("bootstrap",`{"version":1}`,"",nil);w.Code!=401{t.Fatal("missing bootstrap session",w.Code)}
+ for _,op:=range []string{"admin/snapshot","registrationConfirm","events"}{if w=call(op,`{"version":1}`,tokens[0],nil);w.Code!=404{t.Fatal("unapproved route",op,w.Code)}}
  if e=s.Revoke(auth.Teacher{Scope:auth.Scope{School:"school1",Class:"class1"},Verified:true},"s1");e!=nil{t.Fatal(e)}
- for _,op:=range []string{"getContext","admission"}{if w=call(op,`{"version":1}`,tokens[0],nil);w.Code!=401{t.Fatal("revocation",op,w.Code)}}
+ for _,op:=range []string{"getContext","admission","bootstrap"}{if w=call(op,`{"version":1}`,tokens[0],nil);w.Code!=401{t.Fatal("revocation",op,w.Code)}}
  if a.calls!=2{t.Fatal("revoked authority")}
 }
