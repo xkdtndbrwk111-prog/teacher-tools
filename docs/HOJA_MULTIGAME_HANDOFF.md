@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — ADB 사용자 프로필 비교 진단 진행 중
+- 학교 프로필 복구 진단서에 따라 Codex 실행 토큰은 별도 `CodexSandboxOffline` 계정임을 확인. .NET 사용자 프로필 및 환경 변수는 일반 사용자 프로필 경로를 가리키고 기존 `.android` 존재. 해당 프로필 ACL 조회는 unauthorized operation으로 거부. 경로 존재·PowerShell 폴더 조회 성공만으로 ADB의 SHGetFolderPathW 성공을 의미하지 않음.
+- 설치 ADB 37.0.3 SHA256 `BAE5CE98846B19CAA74A34900850CAA8B21D01976932B2AD83BAEB5DE5651AEE`. 확인 시 기존 ADB 프로세스/5037 listener 출력 없음. 교사 일반 로그인 PowerShell의 identity·경로·권한 및 장치 상태는 아직 미확인. 분리된 계정/권한 차이는 유력한 가설이나 근본 원인 확정 아님.
+- 진단서에 따라 agent 측 ADB 재시도 중지. 기존 키·ACL·보안 설정 변경 없음. 승인된 일반 사용자 콘솔에서 비교 및 안정적인 `device` 확인 전 실기 HOLD 유지.
+
 ## 2026-12-17 — 케이블·설정 변경 후 재확인 HOLD
 - 사용자가 케이블 교체 및 설정 수정을 알린 뒤 승인된 `adb devices -l` 1회 실행. ADB daemon 시작 실패 (`could not read ok from ADB Server`, `cannot connect to daemon`, 종료 코드 1), 기기 목록 미출력. 이번 재시도에서는 상세 진단을 반복하지 않았으므로 이전 .android 오류가 여전히 원인인지는 미확인.
 - 시험은 중단 유지. 설치·페어링·경기 및 전환/저장 검증 NOT TESTED. 개인 화면 캡처 없음.
