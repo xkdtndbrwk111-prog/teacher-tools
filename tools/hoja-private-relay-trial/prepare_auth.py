@@ -53,7 +53,7 @@ def claims(token, now, expired=False):
         if expired:
             if exp >= now - 60:
                 raise ValueError()
-        elif not (now + 120 < exp <= now + 1200):
+        elif not (now + 120 < exp <= now + 1200 + 60):  # 60 s skew: `now` is taken before sign-in, so a 1200 s TTL lands at now+1200+δ
             raise TrialError("access token must expire in 2–20 minutes; wait or use approved short expiry")
         return sub, sid, exp
     except (ValueError, TypeError, KeyError, AttributeError):
