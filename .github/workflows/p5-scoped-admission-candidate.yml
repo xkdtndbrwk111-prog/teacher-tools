@@ -36,7 +36,6 @@ jobs:
         working-directory: game-source/multiplayer/go-engine-probe
       - run: node --test tools/game-center-ledger-candidate/adapter.test.cjs
       - run: npm install --prefix /tmp/hoja-test-ws --no-save --ignore-scripts ws@8.18.3
-      - run: HOJA_REAL_GAME=/tmp/hoja-real-bubble HOJA_TEST_WS=/tmp/hoja-test-ws/node_modules/ws HOJA_TEST_SCOPED=1 go test -race -tags hockeyclass -v ./... -skip '^TestRealHockeyTTCoins
-        working-directory: tools/serverpool-p5
-
+      - run: |
+          HOJA_REAL_GAME=/tmp/hoja-real-bubble HOJA_TEST_WS=/tmp/hoja-test-ws/node_modules/ws HOJA_TEST_SCOPED=1 go test -race -tags hockeyclass -v ./... -skip '^TestRealHockeyTTCoins$'
         working-directory: tools/serverpool-p5
