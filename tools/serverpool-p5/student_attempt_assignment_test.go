@@ -7,6 +7,8 @@ import(
  "reflect"
  "testing"
  "time"
+ "hoja.local/game-center-student-auth-candidate/policy"
+ api "hoja.local/game-center-student-auth-candidate/phoneapi"
  auth "hoja.local/game-center-student-auth-candidate"
 )
 func TestStudentAttemptAssignment(t *testing.T){
@@ -51,4 +53,56 @@ func TestStudentAttemptAssignment(t *testing.T){
  if !reflect.DeepEqual(a,m.data.Rooms[room].StudentGate.Admission){t.Fatal("restart changed allocation")}
  if e=s.Revoke(auth.Teacher{Scope:prepPrincipal("s1").Scope,Verified:true},"s1");e!=nil{t.Fatal(e)}
  if e=bridge.assign(room,id,4,verify);e==nil{t.Fatal("revoked roster")}
+}
+
+func TestStudentFreshAuthority(t *testing.T){
+ m,_,_,_,_,_,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{return testControlReply{"rejected",json.RawMessage(`{}`),false}})
+ room:=strings.Repeat("3",48)
+ if e:=m.reserveStudent(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},"match1",true);e!=nil{t.Fatal(e)}
+ s,_,tokens:=registeredAdmissionFixture(t,m,room,boundGame,3,25)
+ var bridge frozenStudentLobby
+ pa:=preparationAuthority{m,func(p auth.Principal,r Room)bool{return bridge.fresh(r)}}
+ h,l,e:=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},pa,m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ bridge=frozenStudentLobby{m,l}
+ call:=func(i int,op string,q map[string]any)(int,map[string]any){
+  q["version"]=1;raw,_:=json.Marshal(q);r:=httptest.NewRequest("POST",admissionOrigin+"/candidate/v1/"+op,strings.NewReader(string(raw)));r.Header.Set("Origin",admissionOrigin);r.Header.Set("Content-Type","application/json");r.AddCookie(&http.Cookie{Name:"__Host-hoja-student",Value:tokens[i]})
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r);var v map[string]any;_ = json.Unmarshal(w.Body.Bytes(),&v);return w.Code,v
+ }
+ code,v:=call(0,"createRoom",map[string]any{"requestId":"create","gameId":"bubble","capacity":2});if code!=200{t.Fatal(code,v)}
+ id:=v["room"].(map[string]any)["roomId"].(string)
+ if code,_:=call(1,"joinRoom",map[string]any{"requestId":"join","roomId":id,"expectedRevision":1});code!=200{t.Fatal(code)}
+ for i:=0;i<2;i++{if code,_:=call(i,"ready",map[string]any{"requestId":"ready","roomId":id,"expectedRevision":i+2,"ready":true});code!=200{t.Fatal(code)}}
+ now:=m.now().UnixMilli();clock:=now
+ ps:=policy.New(func()int64{return clock})
+ scope:=auth.Scope{School:"school1",Class:"class1"}
+ fence:=policy.Fence{Scope:scope,BoardID:"board",PhoneBoot:"phone",Epoch:1}
+ if e=ps.Bind(fence,true);e!=nil{t.Fatal(e)}
+ snap:=policy.Snapshot{Fence:fence,Sequence:1,IssuedAt:now,ValidUntil:now+10000,RosterRevision:strings.Repeat("a",64),Available:true,Quotes:[]api.Quote{{GameID:"bubble",Mode:"friends",Coins:3}},WarningAt:now+20000,StopAt:now+50000}
+ if e=ps.Publish(snap,true);e!=nil{t.Fatal(e)}
+ bal:=40
+ ctx:=ps.Context(auth.Principal{Scope:scope,StudentID:"s1"},snap.RosterRevision,&bal)
+ authority:=&studentFreshAuthority{bridge:bridge,registration:s,policy:ps}
+ if e=authority.assign(room,id,4);e!=nil{t.Fatal(e)}
+ if e=authority.assign(room,id,4);e!=nil{t.Fatal("assignment retry",e)}
+ prior,session,digest:=strings.Repeat("4",48),strings.Repeat("5",48),strings.Repeat("6",64)
+ if e=m.bindIntent(room,"s1",ident.Boot,prior,digest);e!=nil{t.Fatal(e)}
+ if e=m.bindGame(room,"s1",ident.Boot,session,digest);e!=nil{t.Fatal(e)}
+ if e=m.prepareStudentAdmission(room,4,ctx.PolicyRevision,now+60000,true);e!=nil{t.Fatal(e)}
+ r:=m.data.Rooms[room]
+ plan:=studentStartPlan{Fee:3,WarningAt:snap.WarningAt,StopAt:snap.StopAt,StartBy:now+15000}
+ if !authority.fresh(r,plan){t.Fatal("fresh authority denied")}
+ bad:=plan;bad.Fee=0;if authority.fresh(r,bad){t.Fatal("changed fee")}
+ bad=plan;bad.StopAt++;if authority.fresh(r,bad){t.Fatal("extended stop")}
+ clock=now+10000;if authority.fresh(r,plan){t.Fatal("expired lease")}
+ clock=now+10001;snap.Sequence=2;snap.IssuedAt=clock;snap.ValidUntil=clock+5000
+ if e=ps.Publish(snap,true);e!=nil{t.Fatal(e)}
+ if !authority.fresh(r,plan){t.Fatal("renewed policy denied")}
+ empty:=&studentFreshAuthority{bridge:bridge,registration:s,policy:ps}
+ if empty.fresh(r,plan)||empty.assign(room,id,4)==nil{t.Fatal("reconstructed seal")}
+ if e=s.Revoke(auth.Teacher{Scope:scope,Verified:true},"s1");e!=nil{t.Fatal(e)}
+ if authority.fresh(r,plan){t.Fatal("revoked seat accepted")}
+ qr,e:=s.OpenRegistration(auth.Teacher{Scope:scope,Verified:true},time.Minute);if e!=nil{t.Fatal(e)}
+ token,rev,choices,e:=s.Begin(qr);if e!=nil||len(choices)!=1{t.Fatal("registration",e)}
+ if _,e=s.Confirm(token,choices[0].SelectionID,rev,true);e!=nil{t.Fatal(e)}
+ if authority.fresh(r,plan)||authority.assign(room,id,4)==nil{t.Fatal("re-enrollment reused old seal")}
 }

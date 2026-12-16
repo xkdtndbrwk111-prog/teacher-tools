@@ -176,3 +176,16 @@ func(s *Service)RevokeAll(t Teacher)error{
  s.close(t.Scope);return nil
 }
 func(s Scope)String()string{return fmt.Sprintf("%s/%s",s.School,s.Class)}
+
+// RegistrationEvidence is internal non-bearer evidence; never serialize to students or log.
+type RegistrationEvidence struct { Self Self; RosterRevision, Generation string }
+func(s *Service) RegistrationEvidence(p Principal)(RegistrationEvidence,error){
+ s.mu.Lock();defer s.mu.Unlock()
+ if s.fault{return RegistrationEvidence{},ErrStorage}
+ r,ok:=s.rosters[p.Scope];if !ok{return RegistrationEvidence{},ErrStale}
+ v,ok:=r.Students[p.StudentID];if !ok||v.Excluded{return RegistrationEvidence{},ErrDenied}
+ for _,b:=range s.data.Bindings{if b.Scope==p.Scope&&b.StudentID==p.StudentID{
+  return RegistrationEvidence{Self:Self{v.Name,v.Number},RosterRevision:r.Revision,Generation:hash("hoja-registration-generation-v1:"+b.Hash)},nil
+ }}
+ return RegistrationEvidence{},ErrDenied
+}
