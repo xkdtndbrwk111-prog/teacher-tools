@@ -11,6 +11,7 @@ import (
 // result is matched to a durable settlement receipt.
 type studentResultGate struct {
  MatchID string `json:"matchId"`
+ Payment *studentPayment `json:"payment,omitempty"`
  Settlement *studentSettlement `json:"settlement,omitempty"`
 }
 type studentSettlement struct {
@@ -34,6 +35,8 @@ func validStudentGates(d persisted)bool{
  for _,r:=range d.Rooms{
   g:=r.StudentGate;if g==nil{continue}
   if !validID(g.MatchID)||seen[g.MatchID]||!isBoundGame(r.Game){return false};seen[g.MatchID]=true
+  if g.Payment!=nil&&!validStudentPayment(r,*g.Payment){return false}
+  if (r.Active||r.Complete)&&g.Payment==nil{return false}
   if g.Settlement!=nil{if !studentACKAllowed(d,r,r.ResultID,r.ResultDigest){return false}}
   for _,x:=range d.Results{if x.Room==r.ID&&x.Acked&&!studentACKAllowed(d,r,x.ID,x.GameDigest){return false}}
  }
@@ -55,7 +58,7 @@ func(m *Main) confirmStudentSettlement(roomID string,s studentSettlement,verifie
  if !verified{return errors.New("settlement authority required")}
  return m.change(func(d *persisted)(bool,error){
   r,ok:=d.Rooms[roomID];x,found:=d.Results[s.ResultID]
-  if !ok||!found||!validStudentSettlement(r,x,s){return false,errors.New("settlement mismatch")}
+  if !ok||!found||r.StudentGate==nil||r.StudentGate.Payment==nil||!validStudentSettlement(r,x,s){return false,errors.New("settlement mismatch")}
   if r.StudentGate.Settlement!=nil{if *r.StudentGate.Settlement==s{return false,nil};return false,errors.New("settlement conflict")}
   g:=*r.StudentGate;g.Settlement=&s;r.StudentGate=&g;d.Rooms[roomID]=r;return true,nil
  })
