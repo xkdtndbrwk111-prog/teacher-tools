@@ -40,7 +40,7 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
   const prefix="/candidate/v1/"
   if !strings.HasPrefix(r.URL.Path,prefix)||r.URL.RawPath!=""||r.URL.RawQuery!=""{deny(404,"NOT_FOUND");return}
   op:=strings.TrimPrefix(r.URL.Path,prefix)
-  if op!="admission"&&op!="getAdmissionPreparation"&&op!="getHostBarrier"&&op!="getHostOutcome"&&!allowed[op]{deny(404,"NOT_FOUND");return}
+  if op!="admission"&&op!="getAdmissionPreparation"&&op!="getRoomPreparation"&&op!="getHostBarrier"&&op!="getHostOutcome"&&!allowed[op]{deny(404,"NOT_FOUND");return}
   if _,status:=studentPhoneToken(r,origin);status!=0{deny(status,"AUTHORITY_UNAVAILABLE");return}
   if op=="admission"{admission.ServeHTTP(w,r);return}
   if op=="getHostBarrier"{
@@ -79,6 +79,23 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
    if e!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&keys)!=nil||len(keys)!=2||keys["version"]==nil||keys["attemptId"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1||!validID(q.AttemptID){admissionDenied(w,400);return}
    v,e:=reader.lookup(principal,q.AttemptID)
    if e!=nil||v.AttemptID!=q.AttemptID||!hex48(v.AdmissionID)||!validID(v.MatchID)||!validID(v.GameID)||v.ExpiresAt<=now().UnixMilli(){admissionDenied(w,200);return}
+   after,afterSelf,e:=s.Authenticate(token)
+   if e!=nil||after!=principal||afterSelf!=self{admissionDenied(w,401);return}
+   _=json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"ready","attemptId":v.AttemptID,"admissionId":v.AdmissionID,"matchId":v.MatchID,"gameId":v.GameID,"expiresAt":v.ExpiresAt})
+   return
+  }
+  if op=="getRoomPreparation"{
+   // Optional candidate-only read port. No student mutation creates a reservation.
+   reader,ok:=g.(interface{lookupRoom(auth.Principal,string)(admissionGrant,error)})
+   if !ok{deny(404,"NOT_FOUND");return}
+   token,_:=studentPhoneToken(r,origin);principal,self,e:=s.Authenticate(token)
+   if e!=nil{admissionDenied(w,401);return}
+   mt,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||mt!="application/json"{admissionDenied(w,400);return}
+   raw,e:=io.ReadAll(http.MaxBytesReader(w,r.Body,4096));var keys map[string]json.RawMessage
+   var q struct{Version int `json:"version"`;RoomID string `json:"roomId"`}
+   if e!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&keys)!=nil||len(keys)!=2||keys["version"]==nil||keys["roomId"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1||!validID(q.RoomID){admissionDenied(w,400);return}
+   v,e:=reader.lookupRoom(principal,q.RoomID)
+   if e!=nil||!hex48(v.AttemptID)||!hex48(v.AdmissionID)||!validID(v.MatchID)||!validID(v.GameID)||v.ExpiresAt<=now().UnixMilli(){admissionDenied(w,200);return}
    after,afterSelf,e:=s.Authenticate(token)
    if e!=nil||after!=principal||afterSelf!=self{admissionDenied(w,401);return}
    _=json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"ready","attemptId":v.AttemptID,"admissionId":v.AdmissionID,"matchId":v.MatchID,"gameId":v.GameID,"expiresAt":v.ExpiresAt})
