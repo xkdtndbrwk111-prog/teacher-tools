@@ -1,0 +1,34 @@
+'use strict';
+// Test-only worker: no live board path, no external listener. One synthetic file root
+// per case, single caller. Use the pinned canonical TTCoins adapter unchanged.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const A=require('./adapter.cjs'),C=require('../../runtime-src/system/coins.js');
+const inq=JSON.parse(fs.readFileSync(0,'utf8')),dir=inq.dir;
+const file=path.join(dir,'synthetic.jsonl'),intentFile=path.join(dir,'intent.json'),marker=path.join(dir,'dispatched');
+const rev='a'.repeat(64),cls='fixture-class',at='2026-12-16T00:00:00.000Z';
+const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
+function save(file,raw){const tmp=file+'.'+crypto.randomUUID()+'.tmp';const fd=fs.openSync(tmp,'wx',0o600);try{fs.writeFileSync(fd,raw);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.renameSync(tmp,file);const d=fs.openSync(dir,'r');try{fs.fsyncSync(d)}finally{fs.closeSync(d)}}
+const encode=events=>events.map(e=>JSON.stringify(C.encodeEvent(e))).join('\n')+'\n';
+async function main(){
+ if(inq.op==='init'){
+  if(fs.existsSync(file)||fs.existsSync(intentFile))throw Error('already initialized');
+  if(!Number.isSafeInteger(inq.n)||inq.n<2||inq.n>22||!Number.isSafeInteger(inq.fee)||inq.fee<0)throw Error('bad fixture');
+  const students=Array.from({length:inq.n},(_,i)=>({id:'s'+(i+1),name:'가상'+(i+1),number:i+1}));
+  const q={txId:crypto.randomUUID(),matchId:inq.matchId,cls,gameId:'puzzle-bubble',mode:'friends',rosterRevision:rev,policyRevision:'policy1',ids:students.map(s=>s.id)};
+  save(file,encode([{at,cls,type:'setting',enabled:true},...students.map((s,i)=>({at,cls,type:'grant',id:s.id,name:s.name,amount:inq.poor&&i===students.length-1?-6:40}))]));
+  save(intentFile,JSON.stringify({q,students,fee:inq.fee}));return {ok:true};
+ }
+ const {q,students,fee}=JSON.parse(fs.readFileSync(intentFile,'utf8'));
+ const read=()=>{const raw=fs.readFileSync(file,'utf8');return {raw,revision:hash(raw),seatRevision:rev,roster:{cls,students}}};
+ const store={read:async()=>read(),commit:async b=>{const s=read();if(b.revision!==s.revision||b.seatRevision!==s.seatRevision)return false;save(file,s.raw+b.raw);return true}};
+ const authority={verified:true,cls,txId:q.txId,matchId:q.matchId,intent:A.fingerprint(q),nowMs:inq.now,allowed:true,policyRevision:q.policyRevision,warningAt:inq.now+60000,fee,floor:C.FLOOR,outcome:inq.outcome};
+ let v;
+ if(inq.op==='balance'){const e=A.parseStrict(read().raw);return {balances:students.map(s=>C.balanceOf(C.stateOf(e,cls),s.id)),debits:e.filter(x=>x.type==='gc-v1-debit').length,credits:e.filter(x=>x.type==='gc-v1-credit').length}}
+ if(inq.op==='charge'){
+  // A lost request is ambiguous: never issue a second debit. Reopen/query only.
+  if(fs.existsSync(marker)){const s=read();v=A.plan({...s,events:A.parseStrict(s.raw)},q,'charge',{...authority,allowed:false});if(v.events.length)v={state:'pending'}}
+  else{save(marker,'1');if(inq.drop)return {state:'pending'};v=await A.transact(store,q,'charge',authority)}
+ }else if(inq.op==='settle')v=await A.transact(store,q,'settle',authority);else throw Error('bad operation');
+ return {state:v.state,receiptId:v.receiptId||'',txId:v.txId||'',matchId:v.matchId||'',rosterDigest:hash(JSON.stringify(q.ids)),policyRevision:q.policyRevision,participants:students.length,fee};
+}
+main().then(v=>process.stdout.write(JSON.stringify(v))).catch(()=>{console.error('synthetic worker failed');process.exitCode=1});
