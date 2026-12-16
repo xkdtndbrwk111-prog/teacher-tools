@@ -47,9 +47,35 @@ function CheckPrivate([string]$path){
 }
 if($Stage -eq 'Prepare'){
  if($TrialRoot -or $PhoneImportConfirmed){throw 'Prepare creates a fresh root only'}
- $root=Join-Path $temp ('hoja-dual-trial-'+[Guid]::NewGuid().ToString('N'))
+ $root=Join-Path $temp ('hoja-webview-lab-'+[Guid]::NewGuid().ToString('N'))
  PrivateDirectory $root;CheckPrivate $root
  Copy-Item -LiteralPath (Join-Path $base 'bin'),(Join-Path $base 'local') -Destination $root -Recurse
+ # Fresh synthetic school only, never on Run/Pair or an installed profile.
+ # Z00/0000000 are dummy values, not a real NEIS institution. No provider flag
+ # or network permission is enabled. Use CreateNew so nothing is overwritten.
+ $schoolPath=Join-Path $root 'local/TeacherToolsLocal/school.json'
+ # Copy-Item on an elevated runner may assign the Administrators owner to
+ # copied child folders. Do not accept that owner or weaken CheckPrivate.
+ # Normalize only these freshly copied directories beneath our new private root.
+ foreach($dir in @((Join-Path $root 'local'),(Join-Path $root 'local/TeacherToolsLocal'))){
+  $item=Plain $dir
+  if(!$item.PSIsContainer){throw 'Expected fresh school directory'}
+  $acl=New-Object Security.AccessControl.DirectorySecurity
+  $acl.SetOwner($sid);$acl.SetAccessRuleProtection($true,$false)
+  $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')))
+  Set-Acl -LiteralPath $dir -AclObject $acl
+  CheckPrivate $dir
+ }
+
+ $schoolJson='{"office":"Z00","code":"0000000","name":"\uD638\uC790 \uC2DC\uD5D8\uD559\uAD50 (\uAC00\uC0C1)","kind":"\uCD08\uB4F1\uD559\uAD50","address":"\uD569\uC131 \uC2DC\uD5D8\uC6A9","grade":"6","cls":"1","sheet":""}'
+ $bytes=[Text.Encoding]::UTF8.GetBytes($schoolJson)
+ $fs=[IO.File]::Open($schoolPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
+ $schoolAcl=New-Object Security.AccessControl.FileSecurity
+ $schoolAcl.SetOwner($sid);$schoolAcl.SetAccessRuleProtection($true,$false)
+ $schoolAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid,'FullControl','Allow')))
+ Set-Acl -LiteralPath $schoolPath -AclObject $schoolAcl
+ CheckPrivate $schoolPath
  PrivateDirectory (Join-Path $root 'dual-native-profile')
  foreach($name in @('field-pilot.flag','field-online.flag','coin-write-fixture.flag','media-read-fixture.flag','media-write-fixture.flag','multigame-candidate.flag','dual-transport-trial.flag')){
   [IO.File]::WriteAllText((Join-Path $root $name),'isolated-dual-trial')
@@ -64,7 +90,7 @@ if($Stage -eq 'Prepare'){
 }
 if(!$TrialRoot -or !$PhoneImportConfirmed){throw 'Explicit phone import confirmation required'}
 $root=[IO.Path]::GetFullPath($TrialRoot).TrimEnd('\')
-if([IO.Path]::GetDirectoryName($root) -ine $temp -or [IO.Path]::GetFileName($root) -cnotmatch '^hoja-dual-trial-[a-f0-9]{32}$'){throw 'Not a prepared trial root'}
+if([IO.Path]::GetDirectoryName($root) -ine $temp -or [IO.Path]::GetFileName($root) -cnotmatch '^hoja-webview-lab-[a-f0-9]{32}$'){throw 'Not a prepared trial root'}
 CheckPrivate $root
 if((Get-Content -LiteralPath (Join-Path $root 'dual-kit.identity') -Raw) -cne $manifestHash){throw 'Kit identity mismatch'}
 foreach($f in $meta.files){MatchFile (Plain (Join-Path $root $f.path)) $f}
@@ -72,7 +98,7 @@ $profile=Join-Path $root 'dual-native-profile';CheckPrivate $profile
 foreach($name in @('board.dat','dual.dat')){CheckPrivate (Join-Path $profile $name)}
 if(Test-Path -LiteralPath (Join-Path $profile 'p5-session.json')){throw 'Remove temporary phone handoff after verified import'}
 foreach($name in @('multigame-candidate.flag','dual-transport-trial.flag')){if((Get-Content -LiteralPath (Join-Path $root $name) -Raw) -cne 'isolated-dual-trial'){throw 'Missing trial flag'}}
-foreach($name in @('hockey-candidate.flag','native-launch.ready','native-read-server.ready','native-launch.stop','native-read-server.stop')){if(Test-Path -LiteralPath (Join-Path $root $name)){throw 'Conflicting flag or previous run; inspect trial root'}}
+foreach($name in @('usb-only-trial.flag','hockey-candidate.flag','native-launch.ready','native-read-server.ready','native-launch.stop','native-read-server.stop')){if(Test-Path -LiteralPath (Join-Path $root $name)){throw 'Conflicting flag or previous run; inspect trial root'}}
 if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'Port occupied; close board normally'}
 $oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT
 $server=$null;$board=$null

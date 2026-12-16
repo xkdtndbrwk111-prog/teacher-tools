@@ -2,7 +2,7 @@
 Synthetic only. Codex owns device/ADB. Use the approved dedicated phone and
 normal RSA authorization; no shell/files/install via ADB, no wireless or TCP
 debugging, no policy changes. Keep other phones disconnected for first trial.
-Match Android .privrelay2 latest validated build pinned P5 fcd803467e164d2397caa89c2c8634755e67171c.
+Match Android `kr.hoja.classroom.usbautorelaylab` candidate `bac09e4ca07a19e064dd8b0ad2ce25b5db732358`, P5 `cb746f1a124ded826356b69c49fccf88d999d955`, game `6e34cc8b7b66d7ccac8f2731b22993daf4123386` (Android CI 49707273416). Old frozen kits remain unchanged. CI proves preparation and synthetic process compatibility only; actual hosted relay and physical Windows are NOT TESTED. USB rearm requires fresh in-app approval after automatic OFF; do not silently enable debugging.
 No use of actual student data, operational activation or deployment.
 
 1. Verify archive and manifest from approved Actions run, use a local unsynced
