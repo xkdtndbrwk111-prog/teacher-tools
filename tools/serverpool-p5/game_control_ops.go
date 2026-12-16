@@ -191,6 +191,7 @@ func (m *Main) recoverServerResults(server string){
 		if rid==""{rid=controlResultID(r.Binding.GameSessionID)}
 		m.mu.RLock();stored,has:=m.data.Results[rid];m.mu.RUnlock()
 		if has{
+   if r.StudentGate!=nil&&r.StudentGate.Teacher!=nil{if e:=m.confirmTeacherFreeResult(r.ID);e!=nil{continue}}
 			if !stored.Acked{_ = m.ackRecoveredResult(server,r.ID,rid)}else if r.Quarantined{_ = m.releaseQuarantine(r.ID)}
 			continue
 		}
@@ -202,6 +203,7 @@ func (m *Main) recoverServerResults(server string){
 		var got struct{RecordJSON string `json:"recordJson"`;ResultID string `json:"resultId"`;SessionID string `json:"sessionId"`;Digest string `json:"digest"`}
 		if json.Unmarshal(resp.Payload,&got)!=nil||got.ResultID!=rid||got.SessionID!=r.Binding.GameSessionID||!hex64(got.Digest)||len(got.RecordJSON)==0||len(got.RecordJSON)>100000{continue}
 		if e=m.storeRecoveredResult(server,r.ID,rid,got.RecordJSON,got.Digest,expected);e!=nil{continue}
+  if r.StudentGate!=nil&&r.StudentGate.Teacher!=nil{if e=m.confirmTeacherFreeResult(r.ID);e!=nil{continue}}
 		_ = m.ackRecoveredResult(server,r.ID,rid)
 	}
 }

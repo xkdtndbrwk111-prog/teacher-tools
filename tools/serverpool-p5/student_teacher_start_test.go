@@ -10,11 +10,12 @@ import(
 )
 func TestStudentPreparationTeacherStart(t *testing.T){
  for _,lost:=range []bool{false,true}{name:="normal";if lost{name="lost-prepare"};t.Run(name,func(t *testing.T){
-  var connected,prepares atomic.Int32;connected.Store(1)
+  var connected,prepares,acks atomic.Int32;connected.Store(1)
   room:=strings.Repeat("3",48);session,digest:=strings.Repeat("5",48),strings.Repeat("6",64)
   m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
    if q.Action=="status"{raw,_:=json.Marshal(map[string]any{"hostBoot":strings.Repeat("a",48),"sessionId":session,"reservation":map[string]string{"reservationId":room,"setupDigest":digest},"phase":"waiting","round":1,"startAt":nil,"admissionOpen":true,"joined":2,"connected":connected.Load()});return testControlReply{"ok",raw,false}}
    if q.Action=="prepare"{prepares.Add(1);return testControlReply{"ok",json.RawMessage(`{"round":1,"phase":"playing","startAt":null}`),lost}}
+   if q.Action=="resultAck"{return testControlReply{"ok",json.RawMessage(`{"accepted":true}`),acks.Add(1)==1}}
    return testControlReply{"rejected",json.RawMessage("{}"),false}
   })
   reg,_,_:=registeredAdmissionFixture(t,m,room,"bubble",7,12)
@@ -54,6 +55,26 @@ func TestStudentPreparationTeacherStart(t *testing.T){
   if prepares.Load()!=1{t.Fatal("replayed host prepare")}
   r=m.data.Rooms[room];if r.StudentGate.Payment!=nil||r.StudentGate.ChargeIntent!=nil{t.Fatal("paid state")}
   x:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID)
-  if lost{if x.State!="pending"{t.Fatal("grant on unknown")}}else{if x.Grant==nil||x.Grant.Payment!="free"||x.Grant.Mode!="teacher"{t.Fatal(x)};if a.HostBarrier(prepPrincipal("s1"),g1.AttemptID,x.Grant.GrantID,session).State!="ready"{t.Fatal("no exact barrier")};if m.projectStudentAttempt(prepPrincipal("s2"),g1.AttemptID).State!="pending"{t.Fatal("foreign grant")}}
+  if lost{if x.State!="pending"{t.Fatal("grant on unknown")}}else{if x.Grant==nil||x.Grant.Payment!="free"||x.Grant.Mode!="teacher"{t.Fatal(x)};if a.HostBarrier(prepPrincipal("s1"),g1.AttemptID,x.Grant.GrantID,session).State!="ready"{t.Fatal("no exact barrier")};if m.projectStudentAttempt(prepPrincipal("s2"),g1.AttemptID).State!="pending"{t.Fatal("foreign grant")}
+   if e=m.confirmTeacherFreeResult(room);e==nil{t.Fatal("free receipt without result")}
+   rid:=controlResultID(session);result:=json.RawMessage(`{"round":1,"reason":"time-limit","rows":[{"id":"p1"},{"id":"p2"}]}`);rd:=controlDigest(result)
+   record,_:=json.Marshal(map[string]any{"schema":1,"resultId":rid,"sessionId":session,"gameId":boundGame,"round":1,"rulesBuild":strings.Repeat("6",64),"digest":rd,"result":result})
+   env,_:=json.Marshal(map[string]any{"schema":1,"reservationId":room,"recordJson":string(record)})
+   if e=m.result("s1",room,rid,env,bindingProof{Server:"s1",Boot:r.ServerBoot,Session:session});e==nil{t.Fatal("direct result accepted")}
+   if e=m.storeRecoveredResult("s1",room,rid,string(record),rd,m.sessions["s1"]);e!=nil{t.Fatal(e)}
+   if e=m.ackRecoveredResult("s1",room,rid);e==nil||acks.Load()!=0{t.Fatal("ACK before free receipt")}
+   if e=m.confirmTeacherFreeResult(room);e!=nil{t.Fatal(e)}
+   receipt:=*m.data.Rooms[room].StudentGate.TeacherResult
+   if v:=a.HostOutcome(prepPrincipal("s1"),g1.AttemptID,x.Grant.GrantID,v.MatchID);v.State!="confirmed"||v.Reason!="normal"{t.Fatal("no host outcome",v)}
+   if m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID).State!="pending"{t.Fatal("terminal before ACK")}
+   if e=m.ackRecoveredResult("s1",room,rid);e==nil||acks.Load()!=1{t.Fatal("lost ACK",e)}
+   m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};a.m=m;if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+   if e=m.confirmTeacherFreeResult(room);e!=nil||*m.data.Rooms[room].StudentGate.TeacherResult!=receipt{t.Fatal("receipt changed",e)}
+   if e=m.ackRecoveredResult("s1",room,rid);e!=nil||acks.Load()!=2{t.Fatal("ACK retry",e)}
+   if e=m.ackRecoveredResult("s1",room,rid);e!=nil||acks.Load()!=2{t.Fatal("duplicate ACK",e)}
+   z:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID);if z.Receipt==nil||z.Receipt.Status!="free"||z.Receipt.ReceiptID!=receipt.ReceiptID||!m.eligibleLocked("s1"){t.Fatal("free terminal",z)}
+   if m.projectStudentAttempt(prepPrincipal("s2"),g1.AttemptID).State!="pending"{t.Fatal("foreign terminal")}
+   if g:=m.data.Rooms[room].StudentGate;g.Payment!=nil||g.ChargeIntent!=nil||g.Settlement!=nil||g.SettlementIntent!=nil{t.Fatal("paid result state")}
+  }
  })}
 }

@@ -13,6 +13,7 @@ type studentResultGate struct {
  MatchID string `json:"matchId"`
  Teacher *teacherOfferBinding `json:"teacher,omitempty"`
  TeacherStart *teacherStartApproval `json:"teacherStart,omitempty"`
+ TeacherResult *teacherFreeReceipt `json:"teacherResult,omitempty"`
  Admission *scopedAdmission `json:"admission,omitempty"`
  Preparation *studentPreparation `json:"preparation,omitempty"`
  ChargeIntent *studentChargeIntent `json:"chargeIntent,omitempty"`
@@ -36,6 +37,7 @@ func validStudentSettlement(r Room,x Result,s studentSettlement)bool{
 func studentACKAllowed(d persisted,r Room,resultID,digest string)bool{
  if r.StudentGate==nil{return true}
  x,ok:=d.Results[resultID]
+ if r.StudentGate.Teacher!=nil{return ok&&r.StudentGate.TeacherResult!=nil&&digest==x.GameDigest&&validTeacherFreeReceipt(d,r,x,*r.StudentGate.TeacherResult)}
  return ok&&r.StudentGate.Settlement!=nil&&digest==x.GameDigest&&validStudentSettlement(r,x,*r.StudentGate.Settlement)
 }
 func validStudentGates(d persisted)bool{
@@ -46,6 +48,7 @@ func validStudentGates(d persisted)bool{
   if g.Admission!=nil&&!validScoped(r,*g.Admission){return false}
   if g.Teacher!=nil&&!validTeacherAllocation(r){return false}
   if g.TeacherStart!=nil&&!validTeacherStart(r,*g.TeacherStart){return false}
+  if g.TeacherResult!=nil{if !studentACKAllowed(d,r,r.ResultID,r.ResultDigest){return false}}
   if g.Preparation!=nil&&!validStudentPreparation(r,*g.Preparation){return false}
   if g.ChargeIntent!=nil&&!validStudentChargeIntent(r,*g.ChargeIntent){return false}
   if g.Payment!=nil&&!validStudentPayment(r,*g.Payment){return false}

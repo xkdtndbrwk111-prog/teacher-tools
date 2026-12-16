@@ -63,7 +63,10 @@ func(m *Main)projectStudentAttemptLocked(p auth.Principal,attempt string)api.Att
   if ok&&x.Acked&&!r.Quarantined&&!r.Active&&studentACKAllowed(m.data,r,x.ID,x.GameDigest){return terminal(g.Settlement.ReceiptID,g.Settlement.Status)}
   return pending
  }
- if g.Teacher!=nil{return m.projectTeacherGrantLocked(r,seat)}
+ if g.Teacher!=nil{
+  if g.TeacherResult!=nil{ x,ok:=m.data.Results[r.ResultID];if ok&&x.Acked&&!r.Active&&!r.Quarantined&&studentACKAllowed(m.data,r,x.ID,x.GameDigest){return terminal(g.TeacherResult.ReceiptID,"free")};return pending }
+  return m.projectTeacherGrantLocked(r,seat)
+ }
  if g.Preparation.Cancelled||r.Complete||r.Quarantined||!r.Active||g.Payment==nil||g.ChargeIntent==nil||!validStudentPayment(r,*g.Payment)||!studentStartAllowed(m.data,r)||!m.liveLocked(r.Server){return pending}
  sess:=m.sessions[r.Server];if sess.Boot!=r.ServerBoot||sess.Epoch!=r.ServerEpoch{return pending}
  game:=frozenGameID(r.Game);if game==""{return pending}
@@ -139,7 +142,8 @@ func(a studentProjectionAuthority) HostOutcome(p auth.Principal,attempt,grant,ma
  }
  if !found{return pending}
  g:=r.StudentGate
- if g.MatchID!=match||g.Payment==nil||seat.SessionID==""||!validStudentPayment(r,*g.Payment)||projectedGrantID(r,seat)!=grant{return pending}
+ if g.MatchID!=match||seat.SessionID==""{return pending}
+ if g.Teacher!=nil{if g.TeacherStart==nil||!validTeacherStart(r,*g.TeacherStart)||!studentStartAllowed(m.data,r)||teacherGrantID(r,seat)!=grant{return pending}}else if g.Payment==nil||!validStudentPayment(r,*g.Payment)||projectedGrantID(r,seat)!=grant{return pending}
  // Only the original paid/started match with durable verified fault evidence.
  // Silence, heartbeat failure, student report and a missing result are not proof.
  if g.Abort!=nil{

@@ -11,8 +11,7 @@ import(
 )
 
 // Separate immutable teacher classification. No paid/zero-coin transaction
-// may be attached. This stage supports reservation and preparation only;
-// free launch, result and ACK remain blocked until their own authority exists.
+// may be attached. Teacher start and terminal receipts have their own gates.
 type teacherOfferBinding struct{
  Fence policy.Fence `json:"fence"`
  OfferID string `json:"offerId"`
