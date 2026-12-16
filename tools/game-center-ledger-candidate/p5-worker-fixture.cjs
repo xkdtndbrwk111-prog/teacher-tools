@@ -4,14 +4,15 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const A=require('./adapter.cjs'),C=require('../../runtime-src/system/coins.js');
 const inq=JSON.parse(fs.readFileSync(0,'utf8')),dir=inq.dir;
-const file=path.join(dir,'synthetic.jsonl'),intentFile=path.join(dir,'intent.json'),marker=path.join(dir,'dispatched');
+const slot=inq.slot??'first';if(!['first','second'].includes(slot))throw Error('bad fixture slot');
+const file=path.join(dir,'synthetic.jsonl'),intentFile=path.join(dir,slot==='first'?'intent.json':'intent-second.json'),marker=path.join(dir,slot==='first'?'dispatched':'dispatched-second');
 const rev='a'.repeat(64),cls='fixture-class',at='2026-12-16T00:00:00.000Z';
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 function save(file,raw){const tmp=file+'.'+crypto.randomUUID()+'.tmp';const fd=fs.openSync(tmp,'wx',0o600);try{fs.writeFileSync(fd,raw);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.renameSync(tmp,file);const d=fs.openSync(dir,'r');try{fs.fsyncSync(d)}finally{fs.closeSync(d)}}
 const encode=events=>events.map(e=>JSON.stringify(C.encodeEvent(e))).join('\n')+'\n';
 async function main(){
  if(inq.op==='init'){
-  if(fs.existsSync(file)||fs.existsSync(intentFile))throw Error('already initialized');
+  if(slot!=='first'||fs.existsSync(file)||fs.existsSync(intentFile))throw Error('already initialized');
   if(!Number.isSafeInteger(inq.n)||inq.n<2||inq.n>22||!Number.isSafeInteger(inq.fee)||inq.fee<0)throw Error('bad fixture');
   const students=Array.from({length:inq.n},(_,i)=>({id:'s'+(i+1),name:'가상'+(i+1),number:i+1}));
   if(inq.txId!==undefined&&!C.validCharge(inq.txId))throw Error('bad fixture tx');
@@ -19,6 +20,15 @@ async function main(){
   const q={txId:inq.txId??crypto.randomUUID(),matchId:inq.matchId,cls,gameId:inq.gameId==='air-hockey'?'air-hockey':'puzzle-bubble',mode:'friends',rosterRevision:rev,policyRevision:inq.policyRevision??'policy1',ids:students.map(s=>s.id)};
   save(file,encode([{at,cls,type:'setting',enabled:true},...students.map((s,i)=>({at,cls,type:'grant',id:s.id,name:s.name,amount:inq.poor&&i===students.length-1?-6:40}))]));
   save(intentFile,JSON.stringify({q,students,fee:inq.fee}));return {ok:true};
+ }
+ if(inq.op==='next'){
+  if(slot!=='second'||fs.existsSync(intentFile)||fs.existsSync(marker)||!C.validCharge(inq.txId)||!inq.matchId)throw Error('bad successor fixture');
+  const prev=JSON.parse(fs.readFileSync(path.join(dir,'intent.json'),'utf8'));
+  if(prev.q.txId===inq.txId||prev.q.matchId===inq.matchId||prev.students.length!==inq.n||prev.fee!==inq.fee||prev.q.policyRevision!==inq.policyRevision)throw Error('successor identity mismatch');
+  const raw=fs.readFileSync(file,'utf8'),events=A.parseStrict(raw);
+  const state=A.plan({raw,revision:hash(raw),seatRevision:rev,roster:{cls,students:prev.students},events},prev.q,'charge',{verified:true,cls,txId:prev.q.txId,matchId:prev.q.matchId,intent:A.fingerprint(prev.q),nowMs:inq.now,allowed:false,policyRevision:prev.q.policyRevision,warningAt:inq.now+60000,fee:prev.fee,floor:C.FLOOR});
+  if(state.state!=='refunded'||state.events.length!==0)throw Error('prior transaction not refunded');
+  save(intentFile,JSON.stringify({q:{...prev.q,txId:inq.txId,matchId:inq.matchId},students:prev.students,fee:prev.fee}));return {ok:true};
  }
  const {q,students,fee}=JSON.parse(fs.readFileSync(intentFile,'utf8'));
  const read=()=>{const raw=fs.readFileSync(file,'utf8');return {raw,revision:hash(raw),seatRevision:rev,roster:{cls,students}}};
