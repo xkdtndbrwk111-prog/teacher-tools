@@ -91,3 +91,17 @@ func(f frozenStudentLobby) closeAborted(r Room)error{
  owner:=auth.Principal{Scope:auth.Scope{School:a.School,Class:a.Class},StudentID:a.LobbyOwner}
  return f.lobby.RestoreClosedFriends(g.Preparation.LobbyRoomID,g.MatchID,frozenGameID(current.Game),g.Preparation.RoomRevision,owner)
 }
+
+// Close a verified unbound cancellation without inventing a preparation,
+// result, payment or refund. RestoreClosedFriends retains exact old lobby ID,
+// match, revision and owner, including after API recreation.
+func(f frozenStudentLobby) closePrebindCancelled(id string)error{
+ if f.m==nil||f.lobby==nil{return errPreparation}
+ m:=f.m;m.mu.RLock();defer m.mu.RUnlock()
+ r,ok:=m.data.Rooms[id]
+ if !ok||m.storageFault||!cancelledBeforeBinding(m.data,r)||r.StudentGate.Teacher!=nil{return errPreparation}
+ g:=r.StudentGate;a:=g.Admission
+ if a.LobbyRoomID==""||a.LobbyRevision<1||a.LobbyOwner==""||len(a.LobbyOrder)!=r.Seats{return errPreparation}
+ owner:=auth.Principal{Scope:auth.Scope{School:a.School,Class:a.Class},StudentID:a.LobbyOwner}
+ return f.lobby.RestoreClosedFriends(a.LobbyRoomID,g.MatchID,frozenGameID(r.Game),a.LobbyRevision,owner)
+}

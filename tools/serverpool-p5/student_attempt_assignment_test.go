@@ -159,3 +159,49 @@ func TestStudentFreshAuthority(t *testing.T){
  if _,e=s.Confirm(token,choices[0].SelectionID,rev,true);e!=nil{t.Fatal(e)}
  if authority.fresh(r,plan)||authority.assign(room,id,4)==nil{t.Fatal("re-enrollment reused old seal")}
 }
+
+func TestStudentAttemptAssignmentPrebindClose(t *testing.T){
+ m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{return testControlReply{"rejected",json.RawMessage(`{}`),false}})
+ room:=strings.Repeat("3",48)
+ if e:=m.reserveStudent(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},"match1",true);e!=nil{t.Fatal(e)}
+ s,_,tokens:=registeredAdmissionFixture(t,m,room,boundGame,3,25)
+ var bridge frozenStudentLobby
+ pa:=preparationAuthority{m,func(p auth.Principal,r Room)bool{return bridge.fresh(r)}}
+ h,l,e:=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},pa,m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ bridge=frozenStudentLobby{m,l}
+ call:=func(i int,op string,q map[string]any)(int,map[string]any){
+  q["version"]=1;raw,_:=json.Marshal(q);r:=httptest.NewRequest("POST",admissionOrigin+"/candidate/v1/"+op,strings.NewReader(string(raw)));r.Header.Set("Origin",admissionOrigin);r.Header.Set("Content-Type","application/json");r.AddCookie(&http.Cookie{Name:"__Host-hoja-student",Value:tokens[i]})
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r);var v map[string]any;_ = json.Unmarshal(w.Body.Bytes(),&v);return w.Code,v
+ }
+ code,v:=call(0,"createRoom",map[string]any{"requestId":"create","gameId":"bubble","capacity":2});if code!=200{t.Fatal(code,v)}
+ id:=v["room"].(map[string]any)["roomId"].(string)
+ if code,_:=call(1,"joinRoom",map[string]any{"requestId":"join","roomId":id,"expectedRevision":1});code!=200{t.Fatal(code)}
+ verify:=func(p auth.Principal,n int,name string)bool{
+  for _,token:=range tokens{who,self,e:=s.Authenticate(token);if e==nil&&who==p&&self.Number==n&&self.Name==name{return true}};return false
+ }
+ if e=bridge.assign(room,id,2,verify);e==nil{t.Fatal("unready roster assigned")}
+ for i:=0;i<2;i++{if code,_:=call(i,"ready",map[string]any{"requestId":"ready","roomId":id,"expectedRevision":i+2,"ready":true});code!=200{t.Fatal(code)}}
+ if e=bridge.assign(room,id,4,func(auth.Principal,int,string)bool{return false});e==nil{t.Fatal("unverified assignment")}
+ if e=bridge.assignWithEvidence(room,id,4,verify,s.RegistrationEvidence);e!=nil{t.Fatal(e)}
+ a:=m.data.Rooms[room].StudentGate.Admission
+ if len(a.Members)!=2||!hex48(a.Members[0].AttemptID)||a.Members[0].AttemptID==a.Members[1].AttemptID{t.Fatal("invalid assignment")}
+ if e=bridge.assignWithEvidence(room,id,4,verify,s.RegistrationEvidence);e!=nil{t.Fatal("retry",e)}
+ if !reflect.DeepEqual(a,m.data.Rooms[room].StudentGate.Admission){t.Fatal("changed allocation")}
+ if c,v:=call(0,"getRoomPreparation",map[string]any{"roomId":id});c!=200||v["state"]!="denied"{t.Fatal("unprepared",c,v)}
+ if e=bridge.closePrebindCancelled(room);e==nil{t.Fatal("unverified close")}
+ command:=studentPrebindCancel{CommandID:strings.Repeat("d",48),MatchID:"match1",RosterDigest:a.RosterDigest}
+ if e=m.cancelBeforeBinding(room,command,func(Room,studentPrebindCancel)bool{return true});e!=nil{t.Fatal(e)}
+ if e=bridge.closePrebindCancelled(room);e!=nil{t.Fatal(e)}
+ if e=bridge.closePrebindCancelled(room);e!=nil{t.Fatal("idempotent close",e)}
+ if c,v:=call(0,"listRooms",map[string]any{"gameId":"bubble","scope":"class"});c!=200||len(v["rooms"].([]any))!=0{t.Fatal("closed room leaked",c,v)}
+ if c,_:=call(0,"ready",map[string]any{"requestId":"late","roomId":id,"expectedRevision":4,"ready":true});c==200{t.Fatal("old room reopened")}
+ m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)}
+ if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+ h,l,e=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},preparationAuthority{m,func(auth.Principal,Room)bool{return true}},m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ bridge=frozenStudentLobby{m,l}
+ if e=bridge.closePrebindCancelled(room);e!=nil{t.Fatal("recover closed tombstone",e)}
+ if c,v:=call(0,"createRoom",map[string]any{"requestId":"new-room","gameId":"bubble","capacity":2});c!=200||v["room"].(map[string]any)["roomId"]==id{t.Fatal("new room unavailable",c,v)}
+ if c,_:=call(1,"joinRoom",map[string]any{"requestId":"late-join","roomId":id,"expectedRevision":5});c==200{t.Fatal("old tombstone join")}
+ if e=m.bindIntent(room,"s1",ident.Boot,strings.Repeat("4",48),strings.Repeat("6",64));e==nil{t.Fatal("old host setup allowed")}
+ if !cancelledBeforeBinding(m.data,m.data.Rooms[room])||len(m.data.Results)!=0||len(m.data.ControlReceipts)!=0{t.Fatal("fabricated result or control")}
+}
