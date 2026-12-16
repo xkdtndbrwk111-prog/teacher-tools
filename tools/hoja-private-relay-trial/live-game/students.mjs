@@ -45,15 +45,24 @@ async function read(page,game){
  scores:typeof raw.scores==='string'&&/^\d{1,7},\d{1,7}$/.test(raw.scores)?raw.scores.split(',').map(Number):null,
  outcome:['승리!','패배','무승부','판정 보류'].includes(raw.finalText)?raw.finalText:null};
 }
-async function input(page,game,turn){
+export function bubbleAim(turn,pattern="sweep"){
+ const points=pattern==="alternate"?[.36,.64]:[.22,.43,.68,.79,.57,.32,.49];
+ return {x:points[turn%points.length],y:.36+(turn%3)*.07};
+}
+export function inputInterval(game,value){
+ const n=value===undefined?(game==="puzzle-bubble"?4000:800):Number(value);
+ if(!Number.isInteger(n)||n<250||n>30000)throw Error("invalid input interval");
+ return n;
+}
+async function input(page,game,turn,pattern){
  const canvas=page.locator(game==='air-hockey'?'canvas[aria-label="에어하키 경기장"]':'.bubble-match-canvas');
  const box=await canvas.boundingBox();if(!box||box.width<20||box.height<20)return;
- if(game==='puzzle-bubble'){await page.mouse.click(box.x+box.width*(turn%2?.64:.36),box.y+box.height*.45);return;}
+ if(game==='puzzle-bubble'){const aim=bubbleAim(turn,pattern);await page.mouse.click(box.x+box.width*aim.x,box.y+box.height*aim.y);return;}
  const y=turn%2?.28:.72;
  await page.mouse.move(box.x+box.width*.14,box.y+box.height*.5);
  await page.mouse.down();try{await page.mouse.move(box.x+box.width*.22,box.y+box.height*y,{steps:8});}finally{await page.mouse.up();}
 }
-export async function runMatch({browser,url,game,emit,waitMs=150000,playMs=210000}){
+export async function runMatch({browser,url,game,emit,waitMs=150000,playMs=210000,intervalMs=inputInterval(game),pattern="sweep"}){
  const contexts=await Promise.all([1,2].map(()=>browser.newContext({viewport:{width:1100,height:720}})));
  try{
   // One join at a time so seat selection is deterministic.
@@ -62,13 +71,16 @@ export async function runMatch({browser,url,game,emit,waitMs=150000,playMs=21000
   emit('two_students_ready',{game});
   await until(async()=>{const rows=await Promise.all(pages.map(p=>read(p,game)));return rows.every(x=>x.diag?.phase==='playing'&&x.canvas&&(game!=='air-hockey'||x.state==='live'));},waitMs,'match did not start');
   emit('playing',{game});
-  let turn=0,finished=false;const deadline=Date.now()+playMs;
+  let turn=0,finished=false,nextInput=0;const deadline=Date.now()+playMs;
   while(Date.now()<deadline){
    const rows=await Promise.all(pages.map(p=>read(p,game)));emit('sample',{seats:rows});
    if(rows.every(x=>x.diag?.phase==='finished')){finished=true;break;}
    if(rows.some(x=>!x.diag||['unauthorized','replaced'].includes(x.diag.connection)))throw Error('student connection identity lost');
-   await Promise.all(pages.map((p,i)=>rows[i].diag.phase==='playing'&&rows[i].canvas&&(game!=='air-hockey'||rows[i].state==='live')?input(p,game,turn+i):null));
-   turn++;await sleep(800);
+   if(Date.now()>=nextInput){
+    await Promise.all(pages.map((p,i)=>rows[i].diag.phase==='playing'&&rows[i].canvas&&(game!=='air-hockey'||rows[i].state==='live')?input(p,game,turn+i,pattern):null));
+    turn++;nextInput=Date.now()+intervalMs;
+   }
+   await sleep(400);
   }
   if(!finished)throw Error('match finish not observed');
   emit('two_students_finished',{game});return true;
@@ -77,12 +89,15 @@ export async function runMatch({browser,url,game,emit,waitMs=150000,playMs=21000
 async function main(){
  let stage='arguments',browser,log;
  try{
-  const {values:v}=parseArgs({options:{game:{type:'string'},invite:{type:'string'},out:{type:'string'},chrome:{type:'string'},preflight:{type:'boolean'},headful:{type:'boolean'}}});
+  const {values:v}=parseArgs({options:{game:{type:'string'},invite:{type:'string'},out:{type:'string'},chrome:{type:'string'},preflight:{type:'boolean'},headful:{type:'boolean'},'interval-ms':{type:'string'},aim:{type:'string'}}});
   stage='browser dependency';
   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
   stage='browser launch';
   browser=await chromium.launch({headless:!v.headful,...(v.chrome?{executablePath:v.chrome}:{})});
   if(v.preflight){const c=await browser.newContext();await c.newPage();await c.close();console.log('PREFLIGHT PASS: browser available');return;}
+  stage='input settings';
+  const intervalMs=inputInterval(v.game,v['interval-ms']),pattern=v.aim||'sweep';
+  if(!['sweep','alternate'].includes(pattern))throw Error('invalid aim pattern');
   stage='private invitation';
   if(!v.invite||!v.out)throw Error('required files');
   const st=await lstat(v.invite);
@@ -93,7 +108,7 @@ async function main(){
   let writes=Promise.resolve();
   const record=(event,data={})=>{const line=JSON.stringify({time:new Date().toISOString(),event,...data});console.log(line);writes=writes.then(()=>log.writeFile(line+'\n'));};
   stage='match';
-  try{await runMatch({browser,url,game:v.game,emit:record});}finally{await writes;}
+  try{await runMatch({browser,url,game:v.game,emit:record,intervalMs,pattern});}finally{await writes;}
  }catch{console.error('HOLD: '+stage+'; no URL, token or raw browser error logged');process.exitCode=1;}
  finally{if(browser)await browser.close();if(log)await log.close();}
 }

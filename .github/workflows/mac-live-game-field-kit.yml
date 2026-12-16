@@ -1,7 +1,7 @@
 name: Mac live game field kit
 on:
   push:
-    branches: ['candidate/mac-live-game-field-kit-20261216']
+    branches: ['candidate/mac-live-game-kit-repair-20261216']
 permissions:
   contents: read
 jobs:

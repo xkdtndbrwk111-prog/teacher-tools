@@ -354,8 +354,22 @@ func(r *macRun)command(ctx context.Context,line string)string{
   c,e:=u.context(ctx);if e!=nil{return out(nil,e)}
   v,e:=u.client.Invitation(c,r.lastRoom,u.fence.Boot);if e!=nil{return out(nil,e)}
   // URL is written only to the owner-only profile, never to the log.
-  _ = os.WriteFile(filepath.Join(filepath.Dir(r.log.f.Name()),"invite-"+short(r.lastRoom)[1:]+".url"),[]byte(v.URL+"\n"),0o600)
+  if e:=macSaveInvite(filepath.Dir(r.log.f.Name()),r.lastRoom,v.URL);e!=nil{return out(nil,e)}
   return out(map[string]any{"saved":true,"rejoinOnly":v.RejoinOnly},nil)
+ case "result-status":
+  u,ok:=usb();if !ok{return out(nil,errors.New("USB mode required"))}
+  if len(f)!=1{return out(nil,errors.New("result-status takes no arguments"))}
+  c,e:=u.context(ctx);if e!=nil{return out(nil,e)}
+  // Direct read only; do not call Manager.Refresh (may retire an intent).
+  cur,e:=u.client.Current(c);if e!=nil{return out(nil,e)}
+  state,e:=safeState(State{Current:cur},r.c);if e!=nil{return out(nil,e)}
+  if state.P5Boot!=r.d.Boot||state.Room==nil||state.Room.RoomID!=r.lastRoom||state.Room.Phase!="results"||len(cur.Pending)!=0{return out(nil,errors.New("matching final room unavailable"))}
+  var review resultReviewEnvelope
+  if e=u.client.call(c,"result/review",map[string]string{"roomId":state.Room.RoomID},true,&review);e!=nil{return out(nil,e)}
+  if !validateReviewEnvelope(review,state,cur.Room,r.c){return out(nil,errors.New("review scope unavailable"))}
+  // P5 review evidence requires a completed room, stored result and game ACK.
+  // Board review is a different receipt; never create one from this read.
+  return out(map[string]any{"room":short(state.Room.RoomID),"result":short(state.Room.ResultID),"revision":state.Revision,"p5BootMatch":true,"p5StoredAndGameAcked":true,"boardReviewed":*review.Reviewed,"deletionAuthorized":*review.DeletionAuthorized,"rows":len(state.Room.Final.Students)},nil)
  case "recover":
   s,e:=a.m.Recover(ctx);return out(summarize(s),e)
  case "fault":
