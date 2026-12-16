@@ -13,6 +13,7 @@ import(
  "errors"
  "io"
  "net/http"
+ "net"
  "net/url"
  "os"
  "path/filepath"
@@ -30,6 +31,24 @@ const realtimeRequestEvent="hoja-p5-request"
 const realtimeReplyEvent="hoja-p5-reply"
 const realtimeMaxFrame=8192
 var errPrivateRelay=errors.New("private relay unavailable or unverified")
+var errRelayDNS=errors.New("relay dns")
+var errRelayConnect=errors.New("relay connect or tls")
+var errRelayUpgrade=errors.New("relay websocket upgrade")
+var errRelayJoin=errors.New("relay private join")
+func relayFailureStage(e error) string {
+ switch {
+ case errors.Is(e,errRelayDNS):return "dns"
+ case errors.Is(e,errRelayConnect):return "connect_or_tls"
+ case errors.Is(e,errRelayUpgrade):return "upgrade"
+ case errors.Is(e,errRelayJoin):return "join"
+ default:return "session_or_stream"
+ }
+}
+func classifyRelayDial(e error) error {
+ var dns *net.DNSError
+ if errors.As(e,&dns){return errRelayDNS}
+ return errRelayConnect
+}
 type privateRelayConfig struct{
  Endpoint,Publishable,JWT,Session string
 }
@@ -77,13 +96,13 @@ func dialPrivateRealtime(ctx context.Context,c privateRelayConfig)(privateRelayS
  key:=base64.StdEncoding.EncodeToString(nonce)
  req,e:=http.NewRequestWithContext(ctx,http.MethodGet,u.String(),nil);if e!=nil{return nil,errPrivateRelay}
  req.Header.Set("Connection","Upgrade");req.Header.Set("Upgrade","websocket");req.Header.Set("Sec-WebSocket-Version","13");req.Header.Set("Sec-WebSocket-Key",key)
- t:=&http.Transport{Proxy:nil,ForceAttemptHTTP2:false,TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},TLSHandshakeTimeout:5*time.Second,ResponseHeaderTimeout:5*time.Second,DisableKeepAlives:true}
+ t:=&http.Transport{DialContext:(&net.Dialer{Timeout:8*time.Second}).DialContext,Proxy:nil,ForceAttemptHTTP2:false,TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},TLSHandshakeTimeout:5*time.Second,ResponseHeaderTimeout:5*time.Second,DisableKeepAlives:true}
  defer t.CloseIdleConnections()
  client:=&http.Client{Transport:t,CheckRedirect:func(*http.Request,[]*http.Request)error{return errPrivateRelay}}
- resp,e:=client.Do(req);if e!=nil{return nil,errPrivateRelay}
+ resp,e:=client.Do(req);if e!=nil{return nil,classifyRelayDial(e)}
  sum:=sha1.Sum([]byte(key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
  rw,ok:=resp.Body.(io.ReadWriteCloser)
- if resp.StatusCode!=101||!ok||!strings.EqualFold(resp.Header.Get("Upgrade"),"websocket")||!headerToken(resp.Header.Get("Connection"),"upgrade")||resp.Header.Get("Sec-WebSocket-Accept")!=base64.StdEncoding.EncodeToString(sum[:])||resp.Header.Get("Sec-WebSocket-Extensions")!=""||resp.Header.Get("Sec-WebSocket-Protocol")!=""{resp.Body.Close();return nil,errPrivateRelay}
+ if resp.StatusCode!=101||!ok||!strings.EqualFold(resp.Header.Get("Upgrade"),"websocket")||!headerToken(resp.Header.Get("Connection"),"upgrade")||resp.Header.Get("Sec-WebSocket-Accept")!=base64.StdEncoding.EncodeToString(sum[:])||resp.Header.Get("Sec-WebSocket-Extensions")!=""||resp.Header.Get("Sec-WebSocket-Protocol")!=""{resp.Body.Close();return nil,errRelayUpgrade}
  return &privateWS{ReadWriteCloser:rw},nil
 }
 func headerToken(s,token string)bool{for _,v:=range strings.Split(s,","){if strings.EqualFold(strings.TrimSpace(v),token){return true}};return false}
@@ -152,7 +171,7 @@ type privateReceiver struct{
 }
 func(r *privateReceiver)Run(ctx context.Context)error{
  if ctx.Err()!=nil||r.dial==nil||r.handle==nil||!r.cfg.valid(time.Now()){return errPrivateRelay}
- ws,e:=r.dial(ctx,r.cfg);if e!=nil{return errPrivateRelay};defer ws.Close()
+ ws,e:=r.dial(ctx,r.cfg);if e!=nil{return e};defer ws.Close()
  stop:=context.AfterFunc(ctx,func(){_ = ws.Close()});defer stop()
  return r.runSocket(ctx,ws)
 }
@@ -160,7 +179,7 @@ func(r *privateReceiver)runSocket(ctx context.Context,ws privateRelaySocket)erro
  topic:="realtime:hoja-p5-v2-"+r.cfg.Session
  push:=func(t,event,ref,join string,p any)error{return ws.Push(map[string]any{"topic":t,"event":event,"ref":ref,"join_ref":join,"payload":p})}
  join:=map[string]any{"config":map[string]any{"broadcast":map[string]bool{"ack":true,"self":false},"presence":map[string]bool{"enabled":false},"postgres_changes":[]any{},"private":true},"access_token":r.cfg.JWT}
- if push(topic,"phx_join","1","1",join)!=nil{return errPrivateRelay}
+ if push(topic,"phx_join","1","1",join)!=nil{return errRelayJoin}
  done:=make(chan struct{});defer close(done)
  msgs:=make(chan realtimeMessage,8);fail:=make(chan struct{},1)
  go func(){
@@ -181,7 +200,7 @@ func(r *privateReceiver)runSocket(ctx context.Context,ws privateRelaySocket)erro
   select{
   case <-ctx.Done():return nil
   case <-fail:return errPrivateRelay
-  case <-joinTimer.C:if !joined{return errPrivateRelay}
+  case <-joinTimer.C:if !joined{return errRelayJoin}
   case <-check.C:
    if !r.cfg.valid(time.Now()){return errPrivateRelay}
    for _,at:=range pending{if time.Since(at)>25*time.Second{return errPrivateRelay}}
@@ -196,7 +215,7 @@ func(r *privateReceiver)runSocket(ctx context.Context,ws privateRelaySocket)erro
    if m.Event=="phx_reply"{
     var p struct{Status string `json:"status"`}
     if m.Topic==topic&&m.Ref=="1"&&!joined{
-     if json.Unmarshal(m.Payload,&p)!=nil||p.Status!="ok"||m.JoinRef!=""&&m.JoinRef!="1"{return errPrivateRelay};joined=true;joinTimer.Stop();continue
+     if json.Unmarshal(m.Payload,&p)!=nil||p.Status!="ok"||m.JoinRef!=""&&m.JoinRef!="1"{return errRelayJoin};joined=true;joinTimer.Stop();continue
     }
     if _,ok:=pending[m.Ref];ok&&(m.Topic==topic||m.Topic=="phoenix"){
      if json.Unmarshal(m.Payload,&p)!=nil||p.Status!="ok"{return errPrivateRelay};delete(pending,m.Ref)

@@ -76,6 +76,7 @@ type relayStandbyStatus struct {
 	Starts         uint64 `json:"starts"`
 	Stops          uint64 `json:"stops"`
 	Failures       uint64 `json:"failures"`
+	LastFailureStage string `json:"lastFailureStage"`
 	LastStartMs    int64  `json:"lastStartLatencyMs"`
 	ReceivingSince int64  `json:"receivingSinceUnixMs"`
 }
@@ -291,6 +292,7 @@ func (s *relayStandby) startReceiver() bool {
 	if e != nil || r == nil {
 		s.mu.Lock()
 		s.st.Failures++
+		s.st.LastFailureStage = "session_config"
 		s.mu.Unlock()
 		return false
 	}
@@ -307,7 +309,15 @@ func (s *relayStandby) startReceiver() bool {
 		s.st.LastStartMs = now.Sub(s.lostAt).Milliseconds()
 	}
 	s.mu.Unlock()
-	go func() { _ = r.Run(ctx); close(done) }()
+	go func() {
+        err := r.Run(ctx)
+        if ctx.Err() == nil {
+            s.mu.Lock()
+            s.st.LastFailureStage = relayFailureStage(err)
+            s.mu.Unlock()
+        }
+        close(done)
+    }()
 	return true
 }
 
