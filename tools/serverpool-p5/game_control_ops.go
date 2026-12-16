@@ -73,6 +73,7 @@ func (m *Main) controlSetup(roomID string,raw json.RawMessage)(json.RawMessage,e
 	if v.Expected!=nil&&(*v.Expected<1||*v.Expected>total){return nil,errors.New("invalid expected player count")}
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
 	if !ok||!isBoundGame(r.Game)||r.Quarantined||!live||!m.liveAt(sess,m.now())||total!=r.Seats{return nil,errors.New("game reservation unavailable")}
+ if r.StudentGate!=nil&&r.StudentGate.Admission!=nil{if !scopedSetupMatches(r,raw){return nil,errors.New("scoped setup differs from frozen roster")};fields["scoped"]=json.RawMessage(`true`)}
  if r.BoardRoom!=nil&&r.BoardRoom.Roster!=nil{expected:=boardRoomSetup(r);var want,got any;if json.Unmarshal(expected,&want)!=nil||json.Unmarshal(raw,&got)!=nil{return nil,errors.New("linked setup invalid")};a,_:=json.Marshal(want);b,_:=json.Marshal(got);if !bytes.Equal(a,b){return nil,errors.New("setup differs from frozen board roster")}}
  if r.Game!=boundGame{if !validPrivateGameConfig(r.Game,v.Mode,total,v.DurationMS)||len(v.Classes)!=1||(isCoopGame(r.Game)||r.Game==hockeyGameID)&&v.Expected!=nil&&*v.Expected!=total{return nil,errors.New("invalid extra game configuration")};fields["gameId"],_=json.Marshal(r.Game)}
 	statusRaw,e:=m.controlStatus(roomID);if e!=nil{return nil,e}
