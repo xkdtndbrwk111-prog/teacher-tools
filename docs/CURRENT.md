@@ -52,15 +52,17 @@ PO 최신 정정: **게임센터 대화 = 게임센터 전체(프런트 및 인�
 | 학생별 scoped admission | game [d654ee5](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/d654ee51e9a8a2a93e2eb50d8f9272af6c757e71/multiplayer/go-engine-probe), P5 [710fa06](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/710fa06240da84b1d21d35317c150a8c76d13101/tools/serverpool-p5), [CI](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49685992805) legacy/scoped Bubble/Hockey 4개 PASS. 번호 고정·공용 QR 우회 차단. sparse/multi-duel Hockey 미검증. |
 | 등록 인증→입장권 | 최신 인수 코드 [92cde61](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/92cde616fe876159b64b011363fd273519e19560/tools/serverpool-p5), [CI 49686622793](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49686622793) SUCCESS 직접 확인. 실제 auth+mock admission authority+host, HTTPS/Origin/Host/cookie 검증. handler 운영 탑재·실제 authority·cookie 발급·renderer handoff 미완료. |
 
+**통합 백엔드 현재 작업:** [candidate/game-center-backend-unified-20261216 / fb16ee8](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fb16ee851e508ed1a0cd11178044eb8a12c6ccfd) — 최신 P5 92cde61 기반에 07b566a의 누락 12개 파일 원본 그대로 통합(공통 5개 blob 일치), 운영 및 실기 핀 불변. 방 퇴장 응답 및 과거 mutation 재조회 명단 노출 차단. 최초 [CI 49693986134](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49693986134) 계약 job Node 35+Go 41 PASS(신규 privacy 포함). 공통 학생 API/admission HTTPS Origin/Host·동일 cookie·등록 revoke 검증 진입점(미탑재) 추가, 실제 scoped Bubble/Hockey 입장 시험 경로로 연결. [최종 통합 CI 49694230214](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49694230214) in_progress 미확정. [후보 범위/근거](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/03741eb59e219d4532b4cde36a82b18c64ca931f/tools/serverpool-p5/GAME_CENTER_UNIFIED_CANDIDATE.md). admission authority/결제/host barrier는 아직 단일 권위로 연결되지 않았으며 실제 등록/원장·APK 미활성화.
+
 **다음 게임센터 작업(이 담당이 인수·수행):**
-1. 위 고정 후보의 조합/차이 확인 및 단일 격리 통합 브랜치 선정. 먼저 API·admission·settlement 경계 정합성. 운영 또는 실제 P5/원장/앱을 바꾸지 않는다.
+1. 통합 브랜치 공통 API/admission 계약 및 실제 host CI 최종 확인. 운영 또는 실제 P5/원장/앱을 바꾸지 않는다.
 2. 입장 준비 권위(선행 admissionId 발급/취소/유효기간/복구), 전체 참가자 준비·결제·host start barrier, 안전한 renderer credential 전달, host-end/정책·교사 이벤트 cursor/resync 규격 확정 및 fixtures. 아래 미해결 항목과 함께 검증.
 3. PhoneClient/기존 launch-driver/원본 엔진과 실제 후보 Go API/P5/host/시험 원장 통합. Bubble/Hockey 2인 실제 브라우저 정상·단절·정산·복귀, 0코인, 교사 무료, 재경기·중복 차감 방지, 이후 지원 게임 확장. 운영 승인/실기 별도.
 
 ## 5. 공유 API / 원장 경계 및 남은 계약
 - [V0.1 기본 API](HOJA_GAME_CENTER_PHONE_API_V01.md) · [공유 fixtures](HOJA_GAME_CENTER_PHONE_API_V01_FIXTURES.json) · [V0.1a 등록](HOJA_GAME_CENTER_REGISTRATION_API_V01A.md) · [V0.1b 방](HOJA_GAME_CENTER_ROOM_API_V01B.md) · [V0.1c 입장 개념](HOJA_GAME_CENTER_ADMISSION_API_V01C.md) · [V0.1d 입장 응답](HOJA_GAME_CENTER_ADMISSION_API_V01D.md).
 - **확정 방향:** 입장 준비와 실행권 분리. 학생 session→attempt/admission→match/seat/host 고정, Hockey duel session 별도, 승인 전 게임 실행 금지. bearer는 URL·로그·localStorage·일반 durable receipt 금지. 응답 유실은 동일 attempt 읽기/정산 확인, 새 차감 금지. 실제 wire/HTTPS·credential transfer/revoke 미완료.
-- **게임센터 내부 미해결:** 선행 admissionId API, host barrier/종료 이벤트·재연결, 전체 mutation requestId와 started/reportEnd 재처리 계약, 시간표 없음/교사 deadline·sleep resync, 교사 우선 전환/환불. db74d76의 leaveRoom 응답 비회원 명단 노출 가능성 확인; 프런트 거부/resync만 구현, 백엔드 redaction 및 회귀 필요.
+- **게임센터 내부 미해결:** 선행 admissionId API, host barrier/종료 이벤트·재연결, 전체 mutation requestId와 started/reportEnd 재처리 계약, 시간표 없음/교사 deadline·sleep resync, 교사 우선 전환/환불. db74d76의 leaveRoom 응답 비회원 명단 노출 문제는 통합 후보에서 redaction 및 과거 응답 재조회 차단, 계약 시험 PASS(실제 운영 미반영).
 - **APK/USB 담당과 협의할 것:** 실제 board↔phone 원장/명부/정책/receipt 최소 계약, 안정 studentId·classId·scope·boot/epoch·revision, 기존 coins.js 단위/legacy 거래/rollback 및 권위 있는 결과 전달, USB 단절 시 실제 원장 가용성과 fail-closed 처리. 최소 Supabase relay에 신규 개인정보/원장 payload는 별도 승인 전 금지. API/원장 경계 외 작업은 각자 수행.
 - 실제 원장·실제 등록 학생·운영 route 활성화는 USB/APK 현장 게이트 및 명시 승인 이후.
 
