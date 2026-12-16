@@ -91,6 +91,8 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
   retry,e:=m.scopedSeat(room,principal,true);if e!=nil||retry!=first{t.Fatal("seat recovery mismatch",e)}
   second,e:=m.scopedSeat(room,scopedPrincipal{"school1","class1","s2","a2"},true);if e!=nil||second.Number!=n2||second.PlayerToken==first.PlayerToken{t.Fatal("seat2",e)}
   if hockey&&(first.SessionID!=second.SessionID||first.ClassSessionID!=m.data.Rooms[room].Binding.GameSessionID||first.SessionID==first.ClassSessionID){t.Fatal("duel binding mismatch")}
+  registered:=checkRegisteredAdmission(t,m,room,game,n1,n2)
+  if registered[0].PlayerToken!=first.PlayerToken||registered[1].PlayerToken!=second.PlayerToken{t.Fatal("registered identity did not reach frozen seat")}
   for _,p:=range []scopedSeatReply{first,second}{raw,_:=json.Marshal(p);joins=append(joins,raw)
    body,_:=json.Marshal(map[string]any{"sessionId":p.SessionID,"playerToken":p.PlayerToken,"number":150,"name":"위조"})
    resp,e:=client.Post("http://"+student+"/api/correct","application/json",bytes.NewReader(body));if e!=nil{t.Fatal(e)};resp.Body.Close();if resp.StatusCode==200{t.Fatal("identity correction accepted")}
