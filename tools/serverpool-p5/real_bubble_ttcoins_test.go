@@ -25,6 +25,7 @@ import (
  "strings"
  "testing"
  "time"
+ auth "hoja.local/game-center-student-auth-candidate"
 )
 
 func TestRealBubbleTTCoins(t *testing.T){realHostTTCoins(t,false,false)}
@@ -93,6 +94,17 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
   if hockey&&(first.SessionID!=second.SessionID||first.ClassSessionID!=m.data.Rooms[room].Binding.GameSessionID||first.SessionID==first.ClassSessionID){t.Fatal("duel binding mismatch")}
   registered:=checkRegisteredAdmission(t,m,room,game,n1,n2)
   if registered[0].PlayerToken!=first.PlayerToken||registered[1].PlayerToken!=second.PlayerToken{t.Fatal("registered identity did not reach frozen seat")}
+  if e=m.prepareStudentAdmission(room,4,"policy1",m.now().UnixMilli()+60000,true);e!=nil{t.Fatal(e)}
+  rs,_,rtokens:=registeredAdmissionFixture(t,m,room,game,n1,n2)
+  pa:=preparationAuthority{m,func(auth.Principal,Room)bool{return true}}
+  ep,e:=newStudentPhoneEndpoint(rs,studentProjectionAuthority{m:m},pa,m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+  for i,want:=range []scopedSeatReply{first,second}{
+   attempt:=fmt.Sprintf("a%d",i+1);g,e:=pa.lookup(prepPrincipal(fmt.Sprintf("s%d",i+1)),attempt);if e!=nil{t.Fatal(e)}
+   raw,_:=json.Marshal(map[string]any{"version":1,"attemptId":attempt,"admissionId":g.AdmissionID})
+   w:=callAdmission(ep,rtokens[i],string(raw),admissionOrigin,true)
+   var got struct{State,SessionID,PlayerToken string}
+   if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&got)!=nil||got.State!="ready"||got.SessionID!=want.SessionID||got.PlayerToken!=want.PlayerToken{t.Fatal("durable registered seat binding")}
+  }
   for _,p:=range []scopedSeatReply{first,second}{raw,_:=json.Marshal(p);joins=append(joins,raw)
    body,_:=json.Marshal(map[string]any{"sessionId":p.SessionID,"playerToken":p.PlayerToken,"number":150,"name":"위조"})
    resp,e:=client.Post("http://"+student+"/api/correct","application/json",bytes.NewReader(body));if e!=nil{t.Fatal(e)};resp.Body.Close();if resp.StatusCode==200{t.Fatal("identity correction accepted")}
@@ -111,7 +123,6 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
  l:=ledgerFixture{t.TempDir()};var ok map[string]any;var pay ledgerProof
  if scoped{
   now:=m.now().UnixMilli()
-  if e=m.prepareStudentAdmission(room,4,"policy1",now+60000,true);e!=nil{t.Fatal(e)}
   // Fixture only: actual registered seat test above is independent of consent.
   // Production consent must come from the live authenticated lobby authority.
   for _,x:=range []string{"1","2"}{if e=m.recordStudentConsent(room,prepPrincipal("s"+x),"a"+x,"consent"+x,4,true);e!=nil{t.Fatal(e)}}
@@ -129,6 +140,14 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
   if v,e:=starter.advance(room,plan);e!=nil||v!="started"||dispatches!=1||reads!=1{t.Fatal("duplicate start",v,e)}
   ga,gb:=m.projectStudentAttempt(prepPrincipal("s1"),"a1"),m.projectStudentAttempt(prepPrincipal("s2"),"a2")
   if ga.Grant==nil||gb.Grant==nil||ga.Grant.GrantID==gb.Grant.GrantID||ga.Grant.MatchID!="match1"||ga.Grant.GameID!=frozenGameID(game)||ga.Grant.Payment!="committed"||m.projectStudentAttempt(prepPrincipal("s2"),"a1").State!="pending"{t.Fatal("actual host grant projection")}
+  for i,g:=range []string{ga.Grant.GrantID,gb.Grant.GrantID}{
+   var seat scopedSeatReply;if json.Unmarshal(joins[i],&seat)!=nil{t.Fatal("seat decode")}
+   attempt:=fmt.Sprintf("a%d",i+1);principal:=prepPrincipal(fmt.Sprintf("s%d",i+1))
+   a:=studentProjectionAuthority{m:m}
+   if v:=a.HostBarrier(principal,attempt,g,seat.SessionID);v.State!="ready"||v.SessionID!=seat.SessionID||v.GrantID!=g{t.Fatal("actual host barrier")}
+   if v:=a.HostBarrier(principal,attempt,g,strings.Repeat("9",48));v.State!="pending"{t.Fatal("wrong session barrier")}
+  }
+  t.Log("SCOPED_HOST_BARRIER_PASS: actual signed admission session and accepted prepare after reopen")
   t.Log("SCOPED_GRANT_PROJECTION_PASS: distinct principal grants from actual signed host prepare and durable TTCoins")
   t.Log("SCOPED_CHARGE_START_PASS: signed all-seat host status, persisted transaction, lost debit response, reopen/read-only, actual prepare")
  }else{
