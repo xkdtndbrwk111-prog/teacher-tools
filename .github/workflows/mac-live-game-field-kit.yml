@@ -1,0 +1,42 @@
+name: Mac live game field kit
+on:
+  push:
+    branches: ['candidate/mac-live-game-field-kit-20261216']
+permissions:
+  contents: read
+jobs:
+  kit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate board core and build Mac stand-in
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: |
+          go test -race -tags macstandin ./internal/nativeboard
+          mkdir -p "$RUNNER_TEMP/kit"
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -tags macstandin -trimpath -o "$RUNNER_TEMP/kit/mac-dual-standin" ./cmd/mac-dual-standin
+      - name: Browser tool regression and isolated Chromium fixture
+        working-directory: tools/hoja-private-relay-trial/live-game/
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.51.1
+          npx playwright install chromium --with-deps
+          node --check students.mjs
+          node --test students.test.mjs
+          cp students.mjs README.md "$RUNNER_TEMP/kit/"
+      - name: Record exact source and hashes
+        run: |
+          git rev-parse HEAD > "$RUNNER_TEMP/kit/SOURCE_COMMIT"
+          cd "$RUNNER_TEMP/kit"
+          sha256sum mac-dual-standin students.mjs README.md SOURCE_COMMIT > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-live-game-field-kit-NOT-RELEASE
+          path: ${{ runner.temp }}/kit
+          if-no-files-found: error
