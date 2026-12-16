@@ -121,8 +121,8 @@ type studentHostOutcome struct{
  GrantID string `json:"grantId,omitempty"`
  Reason string `json:"reason,omitempty"`
 }
-// Normal outcome only: a read of the verified durable P5 result, independent
-// of the board settlement response. A renderer's finished frame is not proof.
+// Read of a verified durable P5 result or conclusive fault fence, independent
+// of board settlement response. A renderer's finished frame is not proof.
 func(a studentProjectionAuthority) HostOutcome(p auth.Principal,attempt,grant,match string)studentHostOutcome{
  pending:=studentHostOutcome{Version:1,State:"pending",AttemptID:attempt}
  if a.m==nil||!validID(attempt)||!hex64(grant)||!validID(match){return pending}
@@ -138,7 +138,15 @@ func(a studentProjectionAuthority) HostOutcome(p auth.Principal,attempt,grant,ma
  }
  if !found{return pending}
  g:=r.StudentGate
- if g.MatchID!=match||g.Abort!=nil||g.Payment==nil||seat.SessionID==""||!validStudentPayment(r,*g.Payment)||projectedGrantID(r,seat)!=grant||!r.Complete{return pending}
+ if g.MatchID!=match||g.Payment==nil||seat.SessionID==""||!validStudentPayment(r,*g.Payment)||projectedGrantID(r,seat)!=grant{return pending}
+ // Only the original paid/started match with durable verified fault evidence.
+ // Silence, heartbeat failure, student report and a missing result are not proof.
+ if g.Abort!=nil{
+  if g.Abort.Proof.Outcome=="confirmed-fault"&&validStudentAbort(r,*g.Abort)&&studentStartAllowed(m.data,r){
+   return studentHostOutcome{Version:1,State:"confirmed",AttemptID:attempt,MatchID:match,GrantID:grant,Reason:"server-fault"}
+  };return pending
+ }
+ if !r.Complete{return pending}
  x,ok:=m.data.Results[r.ResultID]
  if !ok||x.Room!=r.ID||x.GameDigest!=r.ResultDigest||!validGameResult(r,x.ID,x.Payload){return pending}
  return studentHostOutcome{Version:1,State:"confirmed",AttemptID:attempt,MatchID:match,GrantID:grant,Reason:"normal"}
