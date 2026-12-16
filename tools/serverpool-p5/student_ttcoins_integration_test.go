@@ -42,6 +42,7 @@ func setupLedgerP5(t *testing.T,n,fee int,poor bool)(*Main,string,Config,string,
  t.Helper();prepare,ack:=new(atomic.Int32),new(atomic.Int32)
  m,_,_,p,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
   switch q.Action{case "prepare":prepare.Add(1);case "resultAck":ack.Add(1);default:return testControlReply{"rejected",json.RawMessage(`{}`),false}}
+  if q.Action=="prepare"{return testControlReply{"ok",json.RawMessage(`{"round":1,"phase":"playing","startAt":null}`),false}}
   return testControlReply{"ok",json.RawMessage(`{"accepted":true}`),false}
  })
  room:=strings.Repeat("3",48)
