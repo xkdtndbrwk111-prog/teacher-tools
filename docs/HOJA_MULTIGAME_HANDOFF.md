@@ -1433,3 +1433,8 @@
 - 새 관찰: Android 16KB 정렬 경고(libhoja_p5.so LOAD 미정렬, 4KB 기기 영향 없음); 시험판 5분 상한 종료를 보드가 분리로 처리(토큰 만료 시 hold, 유효 시 supabase); 상한 후 수동 디버깅 ON 상태에서 대기 상태 조회가 "서버가 아직 준비되지 않았습니다"(P5 리슨 유지) — 원인 미확인; 재ARM 새 안내 문구 동작 확인(연결·분리 1회 필요).
 - 정리: 보드 정상 종료, Mac 인증·프로필 삭제, 폰 인증 파일 삭제·서버 종료·권한 회수·포워딩 0·adb_enabled 0. membership 6행 만료·삭제 HOLD, 합성 계정 유지, TTL 복원 사용자 몫. 시험 앱 설치 유지. [상세](HOJA_USB_RELAY_MAC_RETEST_RESULT_20261216.md).
 - 다음(GPT APK/USB): H 경기 중 전환(합성 클라이언트 2명), 16KB 정렬 판단, 상한 후 상태 조회 원인, G05 엄밀판.
+
+
+### 2026-12-16 — follow-up to Mac 5/5 relay PASS
+- GPT APK/USB 후속 후보 [89fe3ad](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/89fe3ad56df28950c7ab3364c55a439e9f6e2653) (base 3edfcec, 기존 5/5 실기 통과판 보존): 기존 APK ZIP에서 PT_LOAD 정렬 직접 검사(P5 4KB, game/server 64KB). NDK r27 P5 max/common-page-size 16384 적용, APK 전체 ELF 및 zipalign CI gate 추가. 상태 조회는 시험판 한정 현재 소유 P5 생존/세대 확인 및 인증된 로컬 읽기로 Wi-Fi ready와 분리, pair/ARM/설정 gate 불변. 5분 후 표시 문제의 실제 원인 미확정. 신규 package usbautorelay16klab; P5/game 소스핀 불변. CI 및 16KB 기기/실기 미검증. 다음 H 경기 중 전환 및 G05 접수 후 응답 유실 정확히 재현, 기존 승인·정리 조건 유지.
+- 16KB guidance: https://developer.android.com/guide/practices/page-sizes ; field report HOJA_USB_RELAY_MAC_RETEST_RESULT_20261216.md. Existing trial accounts/expired membership/TTL left unchanged. No install or live hosted modifications. Source candidate only, no release.
