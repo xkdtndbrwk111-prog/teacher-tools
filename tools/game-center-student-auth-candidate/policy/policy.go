@@ -81,6 +81,7 @@ func(s *Store)Context(p auth.Principal,rosterRevision string,balance *int)api.Co
  s.mu.Lock();defer s.mu.Unlock();e,n,ok:=s.current(p,rosterRevision)
  if !ok||balance==nil{return locked("AUTHORITY_UNAVAILABLE",n,e.revision)}
  v:=e.last;if !v.Available{return locked(v.Reason,n,e.revision)}
+ if teacherPriority(e,p,rosterRevision,n){return locked("TEACHER_PRIORITY",n,e.revision)}
  if n>=v.WarningAt{return locked("LESSON_LOCKED",n,e.revision)}
  b,w,stop:=*balance,v.WarningAt,v.StopAt
  return api.Context{Version:1,Available:true,CoinBalance:&b,PolicyRevision:e.revision,ServerNowMs:n,WarningAt:&w,StopAt:&stop,Quotes:append([]api.Quote{},v.Quotes...)}
@@ -88,7 +89,7 @@ func(s *Store)Context(p auth.Principal,rosterRevision string,balance *int)api.Co
 type Permit struct{Revision string; Fence Fence; RosterRevision string; Fee int; WarningAt,StopAt int64}
 func(s *Store)Authorize(p auth.Principal,rosterRevision,expectedRevision,game,mode string)(Permit,error){
  s.mu.Lock();defer s.mu.Unlock();e,n,ok:=s.current(p,rosterRevision)
- if !ok||!e.last.Available||n>=e.last.WarningAt||e.revision!=expectedRevision{return Permit{},ErrDenied}
+ if !ok||!e.last.Available||n>=e.last.WarningAt||e.revision!=expectedRevision||teacherPriority(e,p,rosterRevision,n){return Permit{},ErrDenied}
  for _,q:=range e.last.Quotes{if q.GameID==game&&q.Mode==mode{return Permit{e.revision,e.f,rosterRevision,q.Coins,e.last.WarningAt,e.last.StopAt},nil}}
  return Permit{},ErrDenied
 }
