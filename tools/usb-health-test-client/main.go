@@ -10,9 +10,13 @@
 //	pair    POST /board/v1/pair/request + /board/v1/pair/claim (teacher approves on the phone)
 //	health  GET  /board/v1/transport/state every -interval, optionally pausing
 //	once    one GET /board/v1/transport/state
+//	activate one GET transport/state, then one POST /board/v1/transport/activate
+//	         (CAS on the current epoch; P5 derives path "usb" from the listener).
+//	         Added 2026-12-16 for the Mac USB auto-lab run: P5 records
+//	         USB session evidence only under a current "usb" fence.
 //
-// It never calls transport/activate, rooms, receipts, results or the admin
-// API, never touches Supabase, and never runs adb itself.
+// It never calls rooms, receipts, results or the admin API, never touches
+// Supabase, and never runs adb itself.
 package main
 
 import (
@@ -232,6 +236,40 @@ func checkOnce(c creds, hc *http.Client, seq int) record {
 	return r
 }
 
+// activate moves this board's fence to the USB path with a compare-and-swap
+// on the epoch just read. One attempt, no retry; prints one JSON line.
+func activate(c creds, hc *http.Client, out io.Writer) error {
+	st, b, e := c.do(hc, "GET", "/board/v1/transport/state", nil, c.BoardID, c.Token)
+	if e != nil || st != 200 {
+		return fmt.Errorf("transport/state failed (status %d)", st)
+	}
+	var v struct {
+		Boot  string `json:"p5Boot"`
+		Fence struct {
+			Epoch uint64 `json:"epoch"`
+			Path  string `json:"path"`
+		} `json:"fence"`
+	}
+	if json.Unmarshal(b, &v) != nil || !hex48re.MatchString(v.Boot) {
+		return errors.New("invalid transport/state reply")
+	}
+	body := map[string]any{"p5Boot": v.Boot, "requestId": randomHex(24), "expectedEpoch": v.Fence.Epoch}
+	st, b, e = c.do(hc, "POST", "/board/v1/transport/activate", body, c.BoardID, c.Token)
+	if e != nil {
+		return errors.New("activate transport: " + shortErr(e))
+	}
+	var f struct {
+		Epoch uint64 `json:"epoch"`
+		Path  string `json:"path"`
+	}
+	_ = json.Unmarshal(b, &f)
+	_ = json.NewEncoder(out).Encode(map[string]any{"time": time.Now().Format(time.RFC3339Nano), "status": st, "prevEpoch": v.Fence.Epoch, "prevPath": v.Fence.Path, "fenceEpoch": f.Epoch, "fencePath": f.Path})
+	if st != 200 || f.Path != "usb" || f.Epoch != v.Fence.Epoch+1 {
+		return fmt.Errorf("activate denied (status %d)", st)
+	}
+	return nil
+}
+
 func shortErr(e error) string {
 	s := e.Error()
 	if i := strings.LastIndex(s, ": "); i >= 0 {
@@ -309,14 +347,16 @@ func main() {
 		if err = t.validate(); err == nil {
 			err = pair(t, *code, *out, *wait, os.Stdout)
 		}
-	case "health", "once":
+	case "health", "once", "activate":
 		var c creds
 		if c, err = loadCreds(*credPath); err == nil && t.Forward != "" {
 			c.Forward = t.Forward // new ADB forward port after re-creating it
 			err = c.validate()
 		}
 		if err == nil {
-			if os.Args[1] == "once" {
+			if os.Args[1] == "activate" {
+				err = activate(c, c.client(), os.Stdout)
+			} else if os.Args[1] == "once" {
 				err = json.NewEncoder(os.Stdout).Encode(checkOnce(c, c.client(), 1))
 			} else if err = p.validate(); err == nil {
 				err = health(ctx, c, p, os.Stdout)
@@ -335,6 +375,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usb-health-test-client (TEST ONLY)
   pair   -forward 127.0.0.1:PORT -host IP:28864 -pin SHA256 -code 12345678 [-out file]
   health [-creds file] [-forward 127.0.0.1:NEWPORT] [-interval 2s] [-duration 60s] [-pause-after 20s -pause-for 12s]
-  once   [-creds file]`)
+  once   [-creds file]
+  activate [-creds file] [-forward 127.0.0.1:NEWPORT]   (one USB fence activation)`)
 	os.Exit(2)
 }

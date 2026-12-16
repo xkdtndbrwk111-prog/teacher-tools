@@ -49,6 +49,15 @@ func fakeP5(t *testing.T, approvedAfter int32) (*httptest.Server, target, *atomi
 			}
 			states.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]any{"p5Boot": strings.Repeat("d", 48), "fence": map[string]any{"epoch": 1, "path": "usb"}})
+		case "POST /board/v1/transport/activate":
+			var q map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			id, _ := q["requestId"].(string)
+			if r.Header.Get("Authorization") != "Bearer "+strings.Repeat("c", 64) || q["p5Boot"] != strings.Repeat("d", 48) || q["expectedEpoch"] != float64(1) || len(id) != 48 || len(q) != 3 {
+				http.Error(w, "transition denied", 409)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"epoch": 2, "path": "usb", "boot": strings.Repeat("d", 48), "requestId": id})
 		default:
 			t.Errorf("client used a forbidden route: %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -141,5 +150,22 @@ func TestPlanBounds(t *testing.T) {
 	}
 	if (healthPlan{2 * time.Second, time.Minute, 20 * time.Second, 12 * time.Second}).validate() != nil {
 		t.Fatal("trial plan rejected")
+	}
+}
+
+func TestActivateCAS(t *testing.T) {
+	srv, tg, _, states := fakeP5(t, 0)
+	defer srv.Close()
+	c := creds{target: tg, BoardID: strings.Repeat("e", 48), Token: strings.Repeat("c", 64)}
+	var out bytes.Buffer
+	if e := activate(c, c.client(), &out); e != nil {
+		t.Fatal(e, out.String())
+	}
+	if states.Load() != 1 || !strings.Contains(out.String(), `"fenceEpoch":2`) {
+		t.Fatal(out.String())
+	}
+	c.Token = strings.Repeat("f", 64)
+	if e := activate(c, c.client(), &out); e == nil {
+		t.Fatal("bad token accepted")
 	}
 }
