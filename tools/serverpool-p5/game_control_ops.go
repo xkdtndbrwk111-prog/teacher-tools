@@ -105,7 +105,7 @@ func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage
 	v.SessionID=r.Binding.GameSessionID
 	body,e:=json.Marshal(v);if e!=nil{return nil,e}
 	out,e:=m.gameMutation(r.Server,roomID,"prepare",body);if e!=nil{return nil,e}
-	if r.StudentGate!=nil&&!parseControlAccepted(out){return nil,errors.New("student host prepare not accepted")}
+	if r.StudentGate!=nil&&!studentPrepareAccepted(out){return nil,errors.New("student host prepare not accepted")}
 	if e=m.start(roomID,bindingProof{Server:r.Server,Boot:sess.Boot,Session:v.SessionID});e!=nil{return nil,e}
 	return out,nil
 }
