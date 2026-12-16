@@ -2,6 +2,8 @@ package main
 
 import (
  "encoding/json"
+ "net/http"
+ "net/http/httptest"
  "strings"
  "testing"
  "time"
@@ -79,4 +81,28 @@ func TestStudentPreparationPaymentBinding(t *testing.T){
  bad=p;bad.StartBy=expires+1;bad.StopAt=bad.StartBy+30000;if m.confirmStudentPayment(room,bad,true)==nil{t.Fatal("outside preparation window")}
  if e:=m.confirmStudentPayment(room,p,true);e!=nil{t.Fatal(e)}
  if m.cancelStudentPreparation(room,true)==nil{t.Fatal("paid room silently cancelled")}
+}
+
+func TestStudentPreparationReadEndpoint(t *testing.T){
+ m,_,_,_,room:=setupPreparation(t);expires:=m.now().UnixMilli()+60000
+ if e:=m.prepareStudentAdmission(room,4,"policy1",expires,true);e!=nil{t.Fatal(e)}
+ s,_,tokens:=registeredAdmissionFixture(t,m,room,boundGame,3,25)
+ a:=preparationAuthority{m,func(auth.Principal,Room)bool{return true}}
+ h,e:=newStudentPhoneEndpoint(s,&unifiedFixtureAuthority{},a,m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ call:=func(token,body string)(int,map[string]any){
+  r:=httptest.NewRequest("POST",admissionOrigin+"/candidate/v1/getAdmissionPreparation",strings.NewReader(body));r.Header.Set("Origin",admissionOrigin);r.Header.Set("Content-Type","application/json")
+  if token!=""{r.AddCookie(&http.Cookie{Name:"__Host-hoja-student",Value:token})}
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r);var v map[string]any
+  if json.Unmarshal(w.Body.Bytes(),&v)!=nil{t.Fatal("invalid response")};return w.Code,v
+ }
+ body:=`{"version":1,"attemptId":"a1"}`
+ code,v:=call(tokens[0],body);if code!=200||v["state"]!="ready"||v["matchId"]!="match1"||v["attemptId"]!="a1"||len(v)!=7{t.Fatal("preparation read",code,v)}
+ id,ok:=v["admissionId"].(string);if !ok||!hex48(id){t.Fatal("admission id")}
+ code,v=call(tokens[0],body);if code!=200||v["admissionId"]!=id{t.Fatal("retry changed id")}
+ code,v=call(tokens[1],body);if code!=200||v["state"]!="denied"||len(v)!=3{t.Fatal("foreign attempt",code,v)}
+ for _,bad:=range []string{`{"version":1,"attemptId":"a1","studentId":"s1"}`,`{"version":1,"attemptId":"a1","attemptId":"a1"}`}{if c,_:=call(tokens[0],bad);c!=400{t.Fatal("bad schema",c)}}
+ if c,_:=call("",body);c!=401{t.Fatal("missing session",c)}
+ if e=s.Revoke(auth.Teacher{Scope:prepPrincipal("s1").Scope,Verified:true},"s1");e!=nil{t.Fatal(e)}
+ if c,_:=call(tokens[0],body);c!=401{t.Fatal("revoked session",c)}
+ if m.data.Rooms[room].StudentGate.Payment!=nil{t.Fatal("read charged coins")}
 }
