@@ -33,9 +33,9 @@ if len(sys.argv)==5:
     broker=Path(sys.argv[4])
     shutil.copyfile(broker,out/"hoja-board-dual-provision.exe")
     shutil.copyfile(root.parents[1]/"hoja-private-relay-trial"/"provision_pair_local.py",out/"provision_pair_local.py")
-    for name in ("Run-Dual-Isolated.ps1","DUAL_FIELD_README.md"):
+    for name in ("Run-Dual-Isolated.ps1","DUAL_FIELD_README.md","WINDOWS_FIELD_RUN.md"):
         shutil.copyfile(root/name,out/name)
     manifest["dualTrial"]=True
-    manifest["matchedCandidate"] = dict(androidCommit="bac09e4ca07a19e064dd8b0ad2ce25b5db732358", androidPackage="kr.hoja.classroom.usbautorelaylab", p5Commit="cb746f1a124ded826356b69c49fccf88d999d955", gameCommit="6e34cc8b7b66d7ccac8f2731b22993daf4123386", androidRun=49707273416, androidArtifact=16958825155)
+    manifest["matchedCandidate"] = dict(androidCommit="89fe3ad56df28950c7ab3364c55a439e9f6e2653", androidPackage="kr.hoja.classroom.usbautorelay16klab", p5Commit="1667e5c61692c2a95660c470569e022ab84eff0f", gameCommit="6e34cc8b7b66d7ccac8f2731b22993daf4123386", androidRun=49736812606, androidArtifact=16971177589, androidApkSha256="75891f979dcca9b13fac262d563ce079d6bde67e825fc723a90a5587a3364391")
     manifest["dualFiles"]=[dict(path=n,bytes=(out/n).stat().st_size,sha256=hashlib.sha256((out/n).read_bytes()).hexdigest()) for n in ("hoja-board-dual-provision.exe","provision_pair_local.py")]
     (out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")

@@ -2,7 +2,7 @@
 Synthetic only. Codex owns device/ADB. Use the approved dedicated phone and
 normal RSA authorization; no shell/files/install via ADB, no wireless or TCP
 debugging, no policy changes. Keep other phones disconnected for first trial.
-Match Android `kr.hoja.classroom.usbautorelaylab` candidate `bac09e4ca07a19e064dd8b0ad2ce25b5db732358`, P5 `cb746f1a124ded826356b69c49fccf88d999d955`, game `6e34cc8b7b66d7ccac8f2731b22993daf4123386` (Android CI 49707273416). Old frozen kits remain unchanged. CI proves preparation and synthetic process compatibility only; actual hosted relay and physical Windows are NOT TESTED. USB rearm requires fresh in-app approval after automatic OFF; do not silently enable debugging.
+Match Android `kr.hoja.classroom.usbautorelay16klab` candidate `89fe3ad56df28950c7ab3364c55a439e9f6e2653`, P5 `1667e5c61692c2a95660c470569e022ab84eff0f`, game `6e34cc8b7b66d7ccac8f2731b22993daf4123386` (Android CI 49736812606). Old frozen kits remain unchanged. Mac physical tests passed with this exact APK (air hockey live handoff, bubble finish during relay, committed reply loss). Windows CI proves preparation and synthetic compatibility only; physical Windows remains NOT TESTED. APK SHA256 75891f979dcca9b13fac262d563ce079d6bde67e825fc723a90a5587a3364391. Reuse installed exact package after verifying signature/hash; no reinstall unless separately approved. USB rearm requires fresh in-app approval after automatic OFF; do not silently enable debugging.
 No use of actual student data, operational activation or deployment.
 
 1. Verify archive and manifest from approved Actions run, use a local unsynced
@@ -27,7 +27,7 @@ No use of actual student data, operational activation or deployment.
    connection proof. Verify authenticated USB, same P5 boot/class, no new cloud
    application exchange. No actual classroom roster.
 6. Two synthetic participants per game first: Bubble and Hockey, then separate
-   22-participant runs (Hockey 11 matches). Check exact P5 room/boot/fence,
+   22-participant runs (Hockey 11 matches) only under a separate approved capacity trial. Check exact P5 room/boot/fence,
    disconnect cable/ADB silence, minimum teacher messages only, game continues,
    QR/detail hidden, reconnection restores exact room and results, delayed old
    commands denied, ambiguous receipts read-only/no replay. Record count of
@@ -35,11 +35,13 @@ No use of actual student data, operational activation or deployment.
    game/host load and result consistency. Stop if trust mismatch, expired Auth,
    network policy or unexpected actual data. No capacity claim from CI.
 7. Close board normally, stop test P5 before deleting file/revoking membership
-   (revocation alone does not close an existing socket). Exact trial rows/users
-   cleanup, retain sanitized evidence, remove private trial credentials and
+   (revocation alone does not close an existing socket). Only separately approved exact trial rows/users
+   cleanup (previously denied membership deletion remains HOLD), retain sanitized evidence, remove private trial credentials and
    root after review; never delete operating data. A new root per trial,
    no automatic reuse. Two phones are a separate later expansion test.
 
 CI preparation-only validation does not start the dual broker or use credentials;
 ordinary UI launch smokes remain separate. Hosted public/private isolation,
 forgery and Presence verification is required before field qualification.
+
+See WINDOWS_FIELD_RUN.md for exact result/coin fixture boundaries and test order. Do not treat fixture coins as the actual operational ledger.

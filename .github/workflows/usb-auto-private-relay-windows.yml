@@ -1,7 +1,7 @@
-name: USB auto + private relay matched Windows candidate (NOT RELEASE)
+name: Windows matched field-passed Android 16KB candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/usb-auto-relay-windows-20261216']
+    branches: ['candidate/windows-16k-matched-field-20261216']
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 'cb746f1a124ded826356b69c49fccf88d999d955'
+          ref: '1667e5c61692c2a95660c470569e022ab84eff0f'
           path: matched-p5
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -128,7 +128,7 @@ jobs:
           if($school.office -cne 'Z00' -or $school.code -cne '0000000' -or $school.grade -cne '6' -or $school.cls -cne '1' -or $school.sheet -ne ''){throw 'synthetic school missing'}
           foreach($flag in 'neis-live.flag','neis-fixture.flag','usb-only-trial.flag'){if(Test-Path -LiteralPath (Join-Path $trial $flag)){throw 'unexpected flag'}}
           $meta=Get-Content "$d/field-kit/field-inventory.json" -Raw|ConvertFrom-Json
-          if($meta.matchedCandidate.p5Commit -cne 'cb746f1a124ded826356b69c49fccf88d999d955' -or $meta.matchedCandidate.androidCommit -cne 'bac09e4ca07a19e064dd8b0ad2ce25b5db732358'){throw 'candidate pin mismatch'}
+          if($meta.matchedCandidate.p5Commit -cne '1667e5c61692c2a95660c470569e022ab84eff0f' -or $meta.matchedCandidate.androidCommit -cne '89fe3ad56df28950c7ab3364c55a439e9f6e2653'){throw 'candidate pin mismatch'}
           $oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT;$srv=$null
           try {
             $env:LOCALAPPDATA="$trial/local";$env:HOJA_LAB_ROOT=$trial
@@ -148,7 +148,7 @@ jobs:
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-auto-private-relay-windows-TEST-NOT-RELEASE
+          name: windows-16k-matched-field-TEST-NOT-RELEASE
           path: ${{ runner.temp }}/hoja-hockey-overlay/field-kit/
           if-no-files-found: error
           retention-days: 14
