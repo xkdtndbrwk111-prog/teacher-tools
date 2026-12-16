@@ -24,6 +24,7 @@ type studentAbort struct{
  Proof studentAbortProof `json:"proof"`
  ReceiptID string `json:"receiptId,omitempty"`
  Status string `json:"status,omitempty"`
+ Requalification *studentHostRequalification `json:"hostRequalification,omitempty"`
 }
 var errStudentAbortPending=errors.New("student abort pending")
 func validStudentAbort(r Room,a studentAbort)bool{
@@ -33,6 +34,7 @@ func validStudentAbort(r Room,a studentAbort)bool{
  p.MatchID!=g.MatchID||p.TxID!=g.ChargeIntent.TxID||p.HostBoot!=r.ServerBoot||p.HostEpoch!=r.ServerEpoch||
  p.GameSessionID!=r.Binding.GameSessionID||p.SetupDigest!=r.Binding.SetupDigest{return false}
  if p.Outcome!="confirmed-fault"&&p.Outcome!="confirmed-not-started"||p.Outcome=="confirmed-not-started"&&r.Active{return false}
+ if a.Requalification!=nil&&!validStudentHostRequalification(r,a,*a.Requalification){return false}
  if a.Status==""{return a.ReceiptID==""}
  return validID(a.ReceiptID)&&(a.Status=="refunded"||a.Status=="not-charged"&&g.Payment==nil)
 }
