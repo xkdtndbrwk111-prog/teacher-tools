@@ -42,6 +42,6 @@ async function main(){
   if(inq.readOnly===true||fs.existsSync(marker)){const s=read();v=A.plan({...s,events:A.parseStrict(s.raw)},q,'charge',{...authority,allowed:false});if(v.events.length)v={state:'pending'}}
   else{save(marker,'1');if(inq.drop)return {state:'pending'};v=await A.transact(store,q,'charge',authority)}
  }else if(inq.op==='settle')v=await A.transact(store,q,'settle',authority);else throw Error('bad operation');
- return {state:v.state,receiptId:v.receiptId||'',txId:v.txId||'',matchId:v.matchId||'',rosterDigest:hash(JSON.stringify(q.ids)),policyRevision:q.policyRevision,participants:students.length,fee};
+ return {state:v.state,receiptId:v.receiptId||'',txId:v.txId||'',matchId:v.matchId||'',rosterDigest:hash(JSON.stringify([...q.ids].sort())),policyRevision:q.policyRevision,participants:students.length,fee};
 }
 main().then(v=>process.stdout.write(JSON.stringify(v))).catch(()=>{console.error('synthetic worker failed');process.exitCode=1});
