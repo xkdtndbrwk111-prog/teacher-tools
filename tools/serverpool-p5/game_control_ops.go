@@ -137,7 +137,7 @@ func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest
 	return m.change(func(d *persisted)(bool,error){
 		r,ok:=d.Rooms[roomID]
 		if !ok||r.Server!=server||!isBoundGame(r.Game)||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server)||m.sessions[server].Boot!=expected.Boot||m.sessions[server].Epoch!=expected.Epoch||m.sessions[server].Endpoint!=expected.Endpoint{return false,errors.New("recovery room unavailable or host identity changed")}
-		if studentAborted(r)||r.StudentGate!=nil&&r.StudentGate.Payment==nil&&(r.StudentGate.TeacherStart==nil||!studentStartAllowed(*d,r)){return false,errors.New("student result unavailable")}
+		if studentAborted(r)||teacherAborted(r)||r.StudentGate!=nil&&r.StudentGate.Payment==nil&&(r.StudentGate.TeacherStart==nil||!studentStartAllowed(*d,r)){return false,errors.New("student result unavailable")}
 		if !r.Quarantined&&r.ServerEpoch!=m.sessions[server].Epoch{return false,errors.New("recovery requires quarantined host epoch")}
 		if !validGameResult(r,resultID,payload){return false,errors.New("invalid original game result")}
 		got,ok:=storedGameDigest(r,resultID,payload);if !ok||got!=gameDigest{return false,errors.New("original game digest mismatch")}
@@ -184,7 +184,7 @@ func (m *Main) recoverServerResults(server string){
 	m.mu.Lock();if m.recoveryInFlight[server]{m.mu.Unlock();return};m.recoveryInFlight[server]=true;m.mu.Unlock()
 	defer func(){m.mu.Lock();delete(m.recoveryInFlight,server);m.mu.Unlock()}()
 	m.mu.RLock();rooms:=make([]Room,0)
-	for _,r:=range m.data.Rooms{if r.Server==server&&!studentAborted(r)&&isBoundGame(r.Game)&&r.Binding!=nil&&(r.Active||r.Quarantined||r.Complete){rooms=append(rooms,r)}}
+	for _,r:=range m.data.Rooms{if r.Server==server&&!studentAborted(r)&&!teacherAborted(r)&&isBoundGame(r.Game)&&r.Binding!=nil&&(r.Active||r.Quarantined||r.Complete){rooms=append(rooms,r)}}
 	m.mu.RUnlock()
 	for _,r:=range rooms{
 		rid:=r.ResultID

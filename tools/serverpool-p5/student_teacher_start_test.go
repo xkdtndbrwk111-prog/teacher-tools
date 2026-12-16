@@ -9,7 +9,7 @@ import(
  "hoja.local/game-center-student-auth-candidate/policy"
 )
 func TestStudentPreparationTeacherStart(t *testing.T){
- for _,lost:=range []bool{false,true}{name:="normal";if lost{name="lost-prepare"};t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"normal","lost-prepare","fault","cancel"}{lost:=name=="lost-prepare";t.Run(name,func(t *testing.T){
   var connected,prepares,acks atomic.Int32;connected.Store(1)
   room:=strings.Repeat("3",48);session,digest:=strings.Repeat("5",48),strings.Repeat("6",64)
   m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
@@ -45,6 +45,14 @@ func TestStudentPreparationTeacherStart(t *testing.T){
   if _,e=a.startTeacherOffer(room,p,nil);e==nil{t.Fatal("missing teacher verification")}
   if _,e=m.controlPrepare(room,json.RawMessage(`{"delayMs":0}`));e==nil{t.Fatal("legacy direct start")}
   if x:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID);x.State!="pending"{t.Fatal("early grant")}
+  if name=="cancel"{
+   r=m.data.Rooms[room];proof:=teacherAbortProof{EvidenceID:"cancel-proof",EvidenceDigest:strings.Repeat("c",64),OfferDigest:r.StudentGate.Teacher.OfferDigest,MatchID:v.MatchID,HostBoot:r.ServerBoot,HostEpoch:r.ServerEpoch,SessionID:session,SetupDigest:digest,Outcome:"confirmed-not-started"}
+   if e=m.confirmTeacherAbort(room,proof,func(Room,teacherAbortProof)bool{return false});e==nil{t.Fatal("unverified cancel")}
+   if e=m.confirmTeacherAbort(room,proof,func(_ Room,x teacherAbortProof)bool{return x==proof});e!=nil{t.Fatal(e)}
+   if _,e=a.startTeacherOffer(room,p,verify);e==nil||prepares.Load()!=0{t.Fatal("cancelled start")}
+   if z:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID);z.Receipt==nil||z.Receipt.Status!="not-charged"{t.Fatal("cancel receipt",z)}
+   if m.eligibleLocked("s1"){t.Fatal("cancel released host")};return
+  }
   out,e:=a.startTeacherOffer(room,p,verify)
   if lost{if e==nil||out!="pending"{t.Fatal("unknown host accepted",out,e)}}else if e!=nil||out!="started"{t.Fatal(out,e)}
   if prepares.Load()!=1{t.Fatal("prepare count",prepares.Load())}
@@ -56,6 +64,19 @@ func TestStudentPreparationTeacherStart(t *testing.T){
   r=m.data.Rooms[room];if r.StudentGate.Payment!=nil||r.StudentGate.ChargeIntent!=nil{t.Fatal("paid state")}
   x:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID)
   if lost{if x.State!="pending"{t.Fatal("grant on unknown")}}else{if x.Grant==nil||x.Grant.Payment!="free"||x.Grant.Mode!="teacher"{t.Fatal(x)};if a.HostBarrier(prepPrincipal("s1"),g1.AttemptID,x.Grant.GrantID,session).State!="ready"{t.Fatal("no exact barrier")};if m.projectStudentAttempt(prepPrincipal("s2"),g1.AttemptID).State!="pending"{t.Fatal("foreign grant")}
+   if name=="fault"{
+    proof:=teacherAbortProof{EvidenceID:"fault-proof",EvidenceDigest:strings.Repeat("d",64),OfferDigest:r.StudentGate.Teacher.OfferDigest,MatchID:v.MatchID,HostBoot:r.ServerBoot,HostEpoch:r.ServerEpoch,SessionID:session,SetupDigest:digest,Outcome:"confirmed-fault"}
+    wrong:=proof;wrong.Outcome="confirmed-not-started";if e=m.confirmTeacherAbort(room,wrong,func(Room,teacherAbortProof)bool{return true});e==nil{t.Fatal("active not started")}
+    if e=m.confirmTeacherAbort(room,proof,func(Room,teacherAbortProof)bool{return false});e==nil{t.Fatal("unverified fault")}
+    if e=m.confirmTeacherAbort(room,proof,func(_ Room,p teacherAbortProof)bool{return p==proof});e!=nil{t.Fatal(e)}
+    saved:=*m.data.Rooms[room].StudentGate.TeacherAbort
+    if z:=a.HostOutcome(prepPrincipal("s1"),g1.AttemptID,x.Grant.GrantID,v.MatchID);z.State!="confirmed"||z.Reason!="server-fault"{t.Fatal("fault outcome",z)}
+    if m.eligibleLocked("s1")||m.confirmTeacherFreeResult(room)==nil{t.Fatal("fault reused or normal receipt")}
+    m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};a.m=m
+    if e=m.confirmTeacherAbort(room,proof,func(Room,teacherAbortProof)bool{return false});e!=nil||*m.data.Rooms[room].StudentGate.TeacherAbort!=saved{t.Fatal("fault recovery",e)}
+    if z:=m.projectStudentAttempt(prepPrincipal("s1"),g1.AttemptID);z.Receipt==nil||z.Receipt.Status!="not-charged"||z.Receipt.ReceiptID!=saved.ReceiptID{t.Fatal("fault receipt",z)}
+    return
+   }
    if e=m.confirmTeacherFreeResult(room);e==nil{t.Fatal("free receipt without result")}
    rid:=controlResultID(session);result:=json.RawMessage(`{"round":1,"reason":"time-limit","rows":[{"id":"p1"},{"id":"p2"}]}`);rd:=controlDigest(result)
    record,_:=json.Marshal(map[string]any{"schema":1,"resultId":rid,"sessionId":session,"gameId":boundGame,"round":1,"rulesBuild":strings.Repeat("6",64),"digest":rd,"result":result})

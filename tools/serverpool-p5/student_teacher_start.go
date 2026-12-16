@@ -35,7 +35,7 @@ func validTeacherStart(r Room,p teacherStartApproval)bool{
 }
 func teacherPreparePayload(r Room,server string,raw json.RawMessage,now int64)bool{
  g:=r.StudentGate
- if g==nil||g.TeacherStart==nil||!validTeacherStart(r,*g.TeacherStart)||r.Active||r.Complete||r.Quarantined||r.Server!=server{return false}
+ if g==nil||g.TeacherAbort!=nil||g.TeacherStart==nil||!validTeacherStart(r,*g.TeacherStart)||r.Active||r.Complete||r.Quarantined||r.Server!=server{return false}
  p:=g.TeacherStart
  if now<p.IssuedAt||now>=p.DispatchUntil||int64(p.DelayMS)>=g.Teacher.StartBy-now{return false}
  var fields map[string]json.RawMessage;var v struct{SessionID string `json:"sessionId"`;DelayMS int `json:"delayMs"`}
@@ -47,7 +47,7 @@ func teacherPreparePayload(r Room,server string,raw json.RawMessage,now int64)bo
 func(a studentTeacherInvitationAuthority)approveTeacherStart(id string,p teacherStartApproval,verify func(Room,teacherStartApproval)bool)error{
  m:=a.m;if m==nil||verify==nil{return errPreparation}
  r,ok:=m.studentStartSnapshot(id)
- if !ok||!validTeacherStart(r,p)||r.Quarantined{return errPreparation}
+ if !ok||teacherAborted(r)||!validTeacherStart(r,p)||r.Quarantined{return errPreparation}
  if r.StudentGate.TeacherStart!=nil{
   if *r.StudentGate.TeacherStart==p&&verify(r,p){return nil};return errPreparation
  }

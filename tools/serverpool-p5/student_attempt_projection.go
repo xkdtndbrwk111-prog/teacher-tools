@@ -64,6 +64,7 @@ func(m *Main)projectStudentAttemptLocked(p auth.Principal,attempt string)api.Att
   return pending
  }
  if g.Teacher!=nil{
+  if g.TeacherAbort!=nil{if validTeacherAbort(m.data,r,*g.TeacherAbort){return terminal(g.TeacherAbort.ReceiptID,g.TeacherAbort.Status)};return pending}
   if g.TeacherResult!=nil{ x,ok:=m.data.Results[r.ResultID];if ok&&x.Acked&&!r.Active&&!r.Quarantined&&studentACKAllowed(m.data,r,x.ID,x.GameDigest){return terminal(g.TeacherResult.ReceiptID,"free")};return pending }
   return m.projectTeacherGrantLocked(r,seat)
  }
@@ -150,6 +151,9 @@ func(a studentProjectionAuthority) HostOutcome(p auth.Principal,attempt,grant,ma
   if g.Abort.Proof.Outcome=="confirmed-fault"&&validStudentAbort(r,*g.Abort)&&studentStartAllowed(m.data,r){
    return studentHostOutcome{Version:1,State:"confirmed",AttemptID:attempt,MatchID:match,GrantID:grant,Reason:"server-fault"}
   };return pending
+ }
+ if g.TeacherAbort!=nil{
+  if validTeacherAbort(m.data,r,*g.TeacherAbort)&&g.TeacherAbort.Proof.Outcome=="confirmed-fault"&&studentStartAllowed(m.data,r){return studentHostOutcome{Version:1,State:"confirmed",AttemptID:attempt,MatchID:match,GrantID:grant,Reason:"server-fault"}};return pending
  }
  if !r.Complete{return pending}
  x,ok:=m.data.Results[r.ResultID]
