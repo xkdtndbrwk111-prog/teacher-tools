@@ -127,6 +127,9 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
   m,e=openMain(state,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",student);e!=nil{t.Fatal(e)};starter.m=m
   if v,e:=starter.advance(room,plan);e!=nil||v!="started"||dispatches!=1||reads!=1{t.Fatal("recovered start",v,e,dispatches,reads)}
   if v,e:=starter.advance(room,plan);e!=nil||v!="started"||dispatches!=1||reads!=1{t.Fatal("duplicate start",v,e)}
+  ga,gb:=m.projectStudentAttempt(prepPrincipal("s1"),"a1"),m.projectStudentAttempt(prepPrincipal("s2"),"a2")
+  if ga.Grant==nil||gb.Grant==nil||ga.Grant.GrantID==gb.Grant.GrantID||ga.Grant.MatchID!="match1"||ga.Grant.GameID!=frozenGameID(game)||ga.Grant.Payment!="committed"||m.projectStudentAttempt(prepPrincipal("s2"),"a1").State!="pending"{t.Fatal("actual host grant projection")}
+  t.Log("SCOPED_GRANT_PROJECTION_PASS: distinct principal grants from actual signed host prepare and durable TTCoins")
   t.Log("SCOPED_CHARGE_START_PASS: signed all-seat host status, persisted transaction, lost debit response, reopen/read-only, actual prepare")
  }else{
   l.call(t,"init",map[string]any{"n":seats,"fee":3,"matchId":"match1","gameId":game},&ok)
@@ -162,6 +165,9 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
   m,e=openMain(state,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",student);e!=nil{t.Fatal(e)};settler.m=m
   if v,e:=settler.advance(room);e!=nil||v!="settled"||calls!=2{t.Fatal("recovered settlement",v,e,calls)}
   if v,e:=settler.advance(room);e!=nil||v!="settled"||calls!=2{t.Fatal("duplicate settlement",v,e,calls)}
+  sa,sb:=m.projectStudentAttempt(prepPrincipal("s1"),"a1"),m.projectStudentAttempt(prepPrincipal("s2"),"a2")
+  if sa.Receipt==nil||sb.Receipt==nil||sa.Receipt.Status!="settled"||sa.Receipt.ReceiptID!=sb.Receipt.ReceiptID||sa.Receipt.AttemptID==sb.Receipt.AttemptID||m.projectStudentAttempt(prepPrincipal("s2"),"a1").State!="pending"{t.Fatal("actual terminal projection")}
+  t.Log("SCOPED_TERMINAL_PROJECTION_PASS: exact result settlement ACK, principal-specific receipt views")
   t.Log("SCOPED_SETTLEMENT_PASS: exact durable result/transaction, lost settlement reply, reopen, one terminal receipt, ACK/release")
  }else{
   end:=l.proof(t,"settle",map[string]any{"outcome":"normal"})
