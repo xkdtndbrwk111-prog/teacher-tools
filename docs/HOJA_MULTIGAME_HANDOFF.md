@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — 학교 통합 실기 재개 사전 준비 HOLD
+- 사용자는 학교 Wi-Fi에서 서버폰·호자보드·학생 기기 및 승인된 Supabase 최소 중계 사용 허가와, 실제 학교 현장의 Windows 호자보드·S25·학생 기기 2대·두 조작자 준비를 확인함. 사용자 보고이며 현장 장치·네트워크 독립 확인은 아직 없음.
+- 학교 실기 지시서 기준 Windows artifact 17057071384 및 Android artifact 17013212097을 GitHub 연결로 요청해 파일 참조를 받았으나, Codex 실행 환경에서 두 ZIP의 실제 바이트를 로컬로 받는 과정이 authentication failed로 실패함. 인증 오류의 세부 원인 미확정. 해당 파일의 이번 세션 실제 해시·APK 서명·키트 내부 지시서 확인 NOT TESTED. 기존의 독립 무결성 PASS는 과거 보고로 보존.
+- 첫 실패 후 학교 실기 진행 중단/HOLD. 기기 설치·페어링·게임·전환·복귀·저장/ACK NOT TESTED. APK나 Windows 운영 데이터·홈 시험 환경·키·보안 설정 변경 및 개인 화면 캡처 없음. 다음: 승인된 경로로 정확한 두 artifact를 확보하여 지정 해시·실제 서명 및 키트 내부 절차를 확인한 후 지시서의 게이트에 따라 재개.
+
 ## 2026-12-17 — 교사 일반 PowerShell ADB 장치 확인
 - 사용자 제공 일반 로그인 PowerShell 출력: 일반 교사 계정, UserProfile과 USERPROFILE 일치, ApplicationData 정상, 기존 `.android` 존재. 동일 adb.exe `devices -l`에서 daemon started successfully 및 Samsung SM_S931N `device` 1대 확인. 기기 고유 일련번호는 이 기록에 포함하지 않음.
 - Codex는 별도 SandboxOffline 계정, 동일 프로필 경로를 가리켜도 ACL 조회 거부 및 이전 기동 실패. 실행 계정·권한 차이가 유력하나 SHGetFolderPathW의 근본 원인은 미확정. 일반 PowerShell 결과는 사용자가 제공한 단일 시점 확인이며 지속 안정성 별도 확인 필요. agent 측 ADB 재시도·키/ACL 변경 없음.
