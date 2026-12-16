@@ -104,6 +104,15 @@ func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage
 	if !ok||!isBoundGame(r.Game)||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
 	if v.SessionID!=""&&v.SessionID!=r.Binding.GameSessionID{return nil,errors.New("game session mismatch")}
 	v.SessionID=r.Binding.GameSessionID
+ // Prepared student matches require fresh signed all-seat status even when
+ // called via the old controlPrepare entry point. Cached/unknown prepare
+ // receipts continue through gameMutation's existing no-resend fence.
+ if r.StudentGate!=nil&&r.StudentGate.Preparation!=nil{
+  m.mu.RLock();prior:=false
+  for _,x:=range m.data.ControlReceipts{if x.Room==roomID&&x.Action=="prepare"{prior=true;break}}
+  m.mu.RUnlock()
+  if !prior&&(r.StudentGate.Payment==nil||!m.studentHostReady(r)){return nil,errors.New("student host readiness unavailable")}
+ }
 	body,e:=json.Marshal(v);if e!=nil{return nil,e}
 	out,e:=m.gameMutation(r.Server,roomID,"prepare",body);if e!=nil{return nil,e}
 	if r.StudentGate!=nil&&!studentPrepareAccepted(r,out){return nil,errors.New("student host prepare not accepted")}
