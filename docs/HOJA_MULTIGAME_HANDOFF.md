@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — 5게임 공통 버전 및 실제 연속 경기 확정
+- [49769091253](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49769091253) SUCCESS legacy 12/12, [49769091262](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49769091262) SUCCESS extra 9/9; common frontend 2cdf9c0, P5 7db4af5, host 7957ee8.
+- [49768994396](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49768994396) SUCCESS all three extra actual two-round teacher browser cases (six real games), same process PID/boot, distinct new sessions, exact durable prior result/free receipt preserved, no coin operation. Browser contexts recreated between rounds; no claim of persistent page reuse.
+- [ae17cda](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/ae17cda40fc1f796eb25817b71e9d7dc837b1083) actual 4 bakery/22 stairs browser scale trial, each registered sparse-number principal and exact signed admission, teacher heartbeat, real inputs, durable outcome/free ACK and reopen, [49770010272](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770010272) running. Not physical devices.
+- [fcf89e9](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/fcf89e9509b8ed082c46c3d1672fd8e05372aa17) unified isolated Linux RC rebuild, [49770123300](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770123300) running. Previous verified package remains available. Production still HOLD; no APK/USB/Supabase/real ledger/data/production changes.
+
 ## 2026-12-16 — 격리 배포 후보 확정 및 5게임 공통 핀 재검증
 - [49767909349](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49767909349) SUCCESS packaging, [artifact 16984845007](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49767909349/artifacts/16984845007) 19,543,095 bytes, GitHub digest sha256:828985600d3a46f5c7af132eef1a41e43f429643aaf0d71d49e5c87de7010da5, exact normal-qualified pins. Linux isolated package only; no actual deployment.
 - [49767335706](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49767335706) SUCCESS 9/9 actual extra game fault/replacement lifecycle, exact synthetic ledger/refund or free-abort and old receipt preserved.
