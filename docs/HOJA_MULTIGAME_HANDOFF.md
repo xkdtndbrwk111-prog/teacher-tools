@@ -1,6 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — 등록 증명 영속화 PASS 및 동결 대기실 복구 설계
+- [CI 49723202542](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49723202542) contracts/actual-host SUCCESS, contracts 로그 TestStudentFreshAuthority PASS. [종합 재시험 49723768722](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49723768722) 진행 중. 기존 핀 유지.
+- **동결 대기실 복구 계획(미구현):** [설계](HOJA_GAME_CENTER_FROZEN_ROOM_RECOVERY_PLAN.md). 원래 방장/참가 순서 메타데이터가 기존 allocation에 없는 점 확인. pre-charge 동결 방만 exact durable evidence로 복원, policy/registration/host 재검증, 기존 거래/prepare/terminal은 별도 read-only reconciliation/cleanup, 새 차감·prepare 재전송 금지. 종합 49723768722 최종 PASS 전 구현 보류.
+- 운영 pin/실제 원장/APK/USB/Supabase 불변.
+
 ## 2026-12-16 — 실제 정책 lease 종합 회귀 실패 및 수정 재시험
 - [백엔드 49722684698](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49722684698) SUCCESS contracts/actual-host. [종합 49722730268](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49722730268) FAIL: Bubble fee3/0 실제 로그 PASS 및 terminal receipt, Hockey fee3/0 post-match new room PHONE_UNKNOWN. [영속 증명 49723202542](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49723202542) contracts SUCCESS, actual-host 진행 중.
 - **정책 lease 종합 회귀 수정:** [frontend 0f7363d](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/0f7363d38ac10e41c7f1b490a20b1b1823c1c692) — 기존 full-browser CI 49722730268 FAIL 2/4: Bubble fee3/0 PASS, Hockey fee3/0 FAIL at post-match new room (PHONE_UNKNOWN; phoneapi createRoom requires available policy, synthetic board lease 25s renewed only before start, match ~90s). 정상 연결 합성 시험의 finish poll에서 5s heartbeat renew(semantic revision 유지), 복귀 후 getContext available/fee 확인 추가. 실제 policy expiry 차단 유지, backend 1986ee7/host d654ee5 pin 불변. [재시험 CI 49723768722](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49723768722) 진행 중; 원인 및 수정 최종 확인 전 PASS 아님. 대기실 복원 기능 신규 변경 보류.
