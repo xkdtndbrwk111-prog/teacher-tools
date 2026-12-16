@@ -46,7 +46,7 @@ func(m *Main) reserveStudent(r Room,matchID string,verified bool)error{
 func(m *Main) confirmStudentPayment(roomID string,p studentPayment,verified bool)error{
  if !verified{return errors.New("payment authority required")}
  return m.change(func(d *persisted)(bool,error){
-  r,ok:=d.Rooms[roomID];if !ok||!validStudentPayment(r,p){return false,errors.New("payment mismatch")}
+  r,ok:=d.Rooms[roomID];if !ok||studentAborted(r)||!validStudentPayment(r,p){return false,errors.New("payment mismatch")}
   if r.StudentGate.Payment!=nil{if *r.StudentGate.Payment==p{return false,nil};return false,errors.New("payment conflict")}
   if r.StudentGate.Preparation!=nil&&!m.preparationLiveLocked(r){return false,errPreparation}
   if r.Active||r.Complete||r.Quarantined||!m.liveLocked(r.Server)||m.sessions[r.Server].Epoch!=r.ServerEpoch||m.now().UnixMilli()>=p.StartBy{return false,errors.New("payment stale")}
@@ -57,7 +57,7 @@ func(m *Main) confirmStudentPayment(roomID string,p studentPayment,verified bool
 func studentPreparePayload(r Room,server string,raw json.RawMessage,now int64)bool{
  if r.StudentGate==nil{return true}
  p:=r.StudentGate.Payment
- if p==nil||!validStudentPayment(r,*p)||r.Server!=server||r.Complete||r.Quarantined||r.Active||now>=p.StartBy{return false}
+ if studentAborted(r)||p==nil||!validStudentPayment(r,*p)||r.Server!=server||r.Complete||r.Quarantined||r.Active||now>=p.StartBy{return false}
  var fields map[string]json.RawMessage
  var v struct{SessionID string `json:"sessionId"`;DelayMS int `json:"delayMs"`}
  if uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&fields)!=nil||len(fields)!=2||fields["sessionId"]==nil||fields["delayMs"]==nil||json.Unmarshal(raw,&v)!=nil{return false}
