@@ -1,0 +1,7 @@
+# P5 actual Bubble host / synthetic TTCoins candidate
+Base 3fd9daa, frozen game 6e34cc8b7b66d7ccac8f2731b22993daf4123386. Builds the existing Go host in CI, uses actual P5 functions in Go test process and synthetic TTCoins subprocess. No game source changes or operational release.
+
+- Actual frozen host prepare response is {round,phase,startAt}, not {accepted:true}. Student gate now validates actual shape: round 1, playing with null startAt or waiting with nonnegative startAt. Synthetic tests updated. Teacher behavior unchanged.
+- Real host separate process with isolated ephemeral key/cert/config/data, private runner address and authenticated P5 control. Two synthetic HTTP student joins; fixture calls signed internal invitations directly (does not add external invitation route). No browser, WS game input or student registration/admission transport in this test.
+- Actual host time-limit result, P5 state reopen while host continues, stored result and TTCoins settlement before ACK. Existing test-only receipt import and synthetic ledger retained. No real board worker, authenticated student seat mapping, actual roster, policy live refresh, Android, classroom network, real coins or actual APK activation.
+- No production approval implied; existing frozen P5/host and game-center branches unchanged. A separate test root only; student state v3 cannot be opened by old P5. The next integration needs scoped admission and real board request/receipt authority, plus recovery/real browser and Android field gates.
