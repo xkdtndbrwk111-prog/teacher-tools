@@ -27,6 +27,7 @@ type studentPreparation struct {
 type preparationSeat struct {
  AttemptID string `json:"attemptId"`
  AdmissionID string `json:"admissionId"`
+ ConsentRequestID string `json:"consentRequestId,omitempty"`
 }
 var errPreparation=errors.New("student preparation unavailable")
 
@@ -37,7 +38,7 @@ func validStudentPreparation(r Room,p studentPreparation)bool{
  !hex64(p.SetupDigest)||p.SetupDigest!=r.Binding.SetupDigest||p.ExpiresAt<=0||len(p.Seats)!=r.Seats{return false}
  seen:=map[string]bool{};attempts:=map[string]bool{}
  for _,v:=range p.Seats{
-  if !validID(v.AttemptID)||!hex48(v.AdmissionID)||seen[v.AdmissionID]||attempts[v.AttemptID]{return false}
+  if !validID(v.AttemptID)||(v.ConsentRequestID!=""&&!validID(v.ConsentRequestID))||!hex48(v.AdmissionID)||seen[v.AdmissionID]||attempts[v.AttemptID]{return false}
   seen[v.AdmissionID]=true;attempts[v.AttemptID]=true
  }
  for _,x:=range g.Admission.Members{if !attempts[x.AttemptID]{return false}}
@@ -46,7 +47,7 @@ func validStudentPreparation(r Room,p studentPreparation)bool{
 func preparationMatchesPayment(r Room,p studentPayment)bool{
  if r.StudentGate==nil||r.StudentGate.Preparation==nil{return true}
  a:=r.StudentGate.Preparation
- return validStudentPreparation(r,*a)&&!a.Cancelled&&p.PolicyRevision==a.PolicyRevision&&p.RosterDigest==a.RosterDigest&&p.StartBy<=a.ExpiresAt
+ return validStudentPreparation(r,*a)&&!a.Cancelled&&p.PolicyRevision==a.PolicyRevision&&p.RosterDigest==a.RosterDigest&&p.StartBy<=a.ExpiresAt&&studentChargeMatchesPayment(r,p)
 }
 func(m *Main) preparationLiveLocked(r Room)bool{
  a:=r.StudentGate
@@ -70,7 +71,7 @@ func(m *Main) prepareStudentAdmission(roomID string,revision int,policyRevision 
    HostBoot:r.ServerBoot,HostEpoch:r.ServerEpoch,GameSessionID:r.Binding.GameSessionID,SetupDigest:r.Binding.SetupDigest,ExpiresAt:expires}
   for _,x:=range r.StudentGate.Admission.Members{
    var raw [24]byte;if _,e:=rand.Read(raw[:]);e!=nil{return false,e}
-   p.Seats=append(p.Seats,preparationSeat{x.AttemptID,hex.EncodeToString(raw[:])})
+   p.Seats=append(p.Seats,preparationSeat{AttemptID:x.AttemptID,AdmissionID:hex.EncodeToString(raw[:])})
   }
   if !validStudentPreparation(r,p){return false,errPreparation}
   g:=*r.StudentGate;g.Preparation=&p;r.StudentGate=&g;d.Rooms[roomID]=r;return true,nil
@@ -81,7 +82,7 @@ func(m *Main) prepareStudentAdmission(roomID string,revision int,policyRevision 
 func(m *Main) cancelStudentPreparation(roomID string,verified bool)error{
  if !verified{return errPreparation}
  return m.change(func(d *persisted)(bool,error){
-  r,ok:=d.Rooms[roomID];if !ok||r.StudentGate==nil||r.StudentGate.Preparation==nil||r.StudentGate.Payment!=nil||r.Active||r.Complete{return false,errPreparation}
+  r,ok:=d.Rooms[roomID];if !ok||r.StudentGate==nil||r.StudentGate.Preparation==nil||r.StudentGate.Payment!=nil||r.StudentGate.ChargeIntent!=nil||r.Active||r.Complete{return false,errPreparation}
   g:=*r.StudentGate;p:=*g.Preparation;if p.Cancelled{return false,nil};p.Cancelled=true;g.Preparation=&p;r.StudentGate=&g;d.Rooms[roomID]=r;return true,nil
  })
 }
