@@ -7,4 +7,7 @@ Gate: Windows matched CI 49922289438 SUCCESS and artifact independently verified
 4. Bubble 120s and hockey 90s: real inputs, physical USB detach, minimal Supabase transition, same room and boot, fresh explicit USB approval after actual OFF, return and result review. Record game continuity, scores, timing, zero steady USB cloud requests. Do not count browser finish as durable result/ACK.
 5. Verify result review, persistence and ACK separately; unavailable evidence NOT TESTED. No 22-seat trial until 2-seat gates pass.
 6. Stop owned processes, remove owned forwards, revoke trial special permission, verify debugging OFF, preserve prior records. No periodic screen capture or personal notifications; only explicitly approved one-time test screen. No membership deletion, no production data changes, no deployment.
-Report PASS/FAIL/HOLD/NOT TESTED in CURRENT and HANDOFF. Real coin ledger integration is a separate approval gate. Windows CI currently running, do not start yet.
+Report PASS/FAIL/HOLD/NOT TESTED in CURRENT and HANDOFF. Real coin ledger integration is a separate approval gate. Windows CI and artifact gates passed; proceed only with field approvals.
+
+## Qualified artifacts
+Windows CI 49922289438 both jobs SUCCESS. [Windows artifact 17057071384](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49922289438/artifacts/17057071384). Independent ZIP SHA 8c0c0b5b03b67b0a3b2c81126932fcc20ea26eaa22dd30efaed5ae0d75a33277, CRC PASS, 35/35 inventory hashes, embedded broker exact once. APK SHA 3bc5e63fa49c9852a00572ba7744cffcba823feb8e945a285a89c7bf33d6cc11 matches actual downloaded APK and Windows inventory. Field signer verification and explicit approvals still required. Physical school test NOT TESTED.
