@@ -14,7 +14,7 @@ async function main(){
   if(fs.existsSync(file)||fs.existsSync(intentFile))throw Error('already initialized');
   if(!Number.isSafeInteger(inq.n)||inq.n<2||inq.n>22||!Number.isSafeInteger(inq.fee)||inq.fee<0)throw Error('bad fixture');
   const students=Array.from({length:inq.n},(_,i)=>({id:'s'+(i+1),name:'가상'+(i+1),number:i+1}));
-  const q={txId:crypto.randomUUID(),matchId:inq.matchId,cls,gameId:'puzzle-bubble',mode:'friends',rosterRevision:rev,policyRevision:'policy1',ids:students.map(s=>s.id)};
+  const q={txId:crypto.randomUUID(),matchId:inq.matchId,cls,gameId:inq.gameId==='air-hockey'?'air-hockey':'puzzle-bubble',mode:'friends',rosterRevision:rev,policyRevision:'policy1',ids:students.map(s=>s.id)};
   save(file,encode([{at,cls,type:'setting',enabled:true},...students.map((s,i)=>({at,cls,type:'grant',id:s.id,name:s.name,amount:inq.poor&&i===students.length-1?-6:40}))]));
   save(intentFile,JSON.stringify({q,students,fee:inq.fee}));return {ok:true};
  }
