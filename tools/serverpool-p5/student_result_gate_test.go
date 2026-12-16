@@ -25,6 +25,7 @@ func TestStudentResultRequiresSettlementAcrossP5Restart(t *testing.T){
  if e:=m.reserve(Room{ID:roomID,Server:"s1",Game:boundGame,Seats:2});e!=nil{t.Fatal(e)}
  if e:=m.markStudentResultGate(roomID,"match1");e!=nil{t.Fatal(e)}
  if e:=m.releasePending(roomID);e==nil{t.Fatal("student marker lost")}
+ if m.data.Version!=3{t.Fatal("student state did not reject legacy format")}
  boot:=ident.Boot
  if e:=m.bindIntent(roomID,"s1",boot,prior,rules);e!=nil{t.Fatal(e)}
  if e:=m.bindGame(roomID,"s1",boot,session,rules);e!=nil{t.Fatal(e)}
@@ -48,6 +49,7 @@ func TestStudentResultRequiresSettlementAcrossP5Restart(t *testing.T){
  if acks!=1||!m.data.Results[rid].Acked||m.data.Rooms[roomID].Quarantined||!m.eligibleLocked("s1"){t.Fatal("settled result not released",acks)}
  m.recoverServerResults("s1")
  if acks!=1{t.Fatal("duplicate ACK")}
+ if m.data.Version!=3{t.Fatal("student state downgraded")}
 }
 func TestStudentGateRejectsMalformedPersistedEvidence(t *testing.T){
  d:=persisted{Rooms:map[string]Room{"room":{ID:"room",Game:boundGame,StudentGate:&studentResultGate{MatchID:"match"}}},Results:map[string]Result{}}
