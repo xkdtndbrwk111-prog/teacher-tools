@@ -21,6 +21,10 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 	for _,old:=range m.data.ControlReceipts{
 		if old.Server==server&&old.Room==room&&old.Action==action&&old.HostBoot==sess.Boot&&old.PayloadSHA256==digest{receipt=old;found=true;break}
 	}
+	if action=="prepare" {if sr,exists:=m.data.Rooms[room];exists&&sr.StudentGate!=nil{
+		if found&&receipt.Status=="pending"{m.mu.Unlock();return nil,errors.New("student prepare outcome unknown; reconcile host status first")}
+		if !found {for _,old:=range m.data.ControlReceipts{if old.Room==room&&old.Action=="prepare"{m.mu.Unlock();return nil,errors.New("student prepare already attempted")}};if !studentPreparePayload(sr,server,payload,m.now().UnixMilli())||sess.Epoch!=sr.ServerEpoch||sess.Boot!=sr.ServerBoot{m.mu.Unlock();return nil,errors.New("student payment or start window unavailable")}}
+	}}
 	if found {
 		if receipt.Status=="ok"{out:=append(json.RawMessage(nil),receipt.Payload...);m.mu.Unlock();return out,nil}
 		if receipt.Status=="rejected"{m.mu.Unlock();return nil,errors.New("previous game mutation was rejected")}
@@ -100,12 +104,14 @@ func (m *Main) controlPrepare(roomID string,raw json.RawMessage)(json.RawMessage
 	v.SessionID=r.Binding.GameSessionID
 	body,e:=json.Marshal(v);if e!=nil{return nil,e}
 	out,e:=m.gameMutation(r.Server,roomID,"prepare",body);if e!=nil{return nil,e}
+	if r.StudentGate!=nil&&!parseControlAccepted(out){return nil,errors.New("student host prepare not accepted")}
 	if e=m.start(roomID,bindingProof{Server:r.Server,Boot:sess.Boot,Session:v.SessionID});e!=nil{return nil,e}
 	return out,nil
 }
 func (m *Main) controlInvitations(roomID string)(json.RawMessage,error){
 	m.mu.RLock();r,ok:=m.data.Rooms[roomID];sess:=m.sessions[r.Server];live:=m.liveLocked(r.Server);m.mu.RUnlock()
 	if !ok||!isBoundGame(r.Game)||r.Binding==nil||r.Quarantined||!live||sess.Epoch!=r.ServerEpoch{return nil,errors.New("game binding unavailable")}
+	if r.StudentGate!=nil{return nil,errors.New("student admission credentials not implemented")}
 	body:=json.RawMessage(`{}`)
 	resp,e:=m.callGameControl(r.Server,roomID,"invitations",body,"",sess);if e!=nil{return nil,e}
 	if resp.Status!="ok"{return nil,controlError(resp.Status)}
