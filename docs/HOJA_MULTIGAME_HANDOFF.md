@@ -1334,3 +1334,6 @@
 
 ### 2026-12-16 Windows return candidate retest
 - GPT 인프라: native [46eb062](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/46eb0626fdb6e78e2ccfddddaadd2816cbae44e6) base 08f9a56. 동일 인증 boot/fence 연속 2회 USB 복귀, 단절시 초기화, unknown fence HOLD. 최초 CI 49705896361 FAIL(시험 idle current의 room 누락), fixture 수정 후 [CI 49706385182](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49706385182) SUCCESS: 전체 race, 5회 반복, Windows cross-compile. 실제 Windows/hosted Supabase 미시험. 동결 핀 불변. [다음 실기 관문](HOJA_USB_RELAY_NEXT_FIELD_GATES_20261216.md).
+
+### 2026-12-16 USB auto + private relay isolated APK
+- Android 통합 시험 후보 [bac09e4](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/bac09e4ca07a19e064dd8b0ad2ce25b5db732358), base e3f18f3, P5 cb746f1/game 6e34cc8. 명시 4개 build flag/별도 kr.hoja.classroom.usbautorelaylab, 기존 자동 ON/OFF·journal·인증 파일 import 재사용, release/기존 variant 격리. [CI 49707273416](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49707273416) 진행 중, APK artifact 미확정. 기존 Mac 동결판 불변. 분리 후 one-shot 종료/OFF → 수동 OFF 확인·복구 정리·새 승인 필요(무인 연속 rearm 미구현); 보드 자동 복귀는 인증된 USB가 다시 가용해진 뒤만. 실제 Supabase/기기/운영 변경 없음. 다음: CI 확인, 새 Windows artifact 매칭, 별도 승인 합성 실기.
