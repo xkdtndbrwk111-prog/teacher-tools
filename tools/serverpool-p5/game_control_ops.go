@@ -14,6 +14,7 @@ func (m *Main) gameMutation(server,room,action string,payload json.RawMessage)(j
 	digest:=controlDigest(payload)
 	m.mu.Lock()
 	if m.storageFault{m.mu.Unlock();return nil,errors.New("storage fault; restart required")}
+	if r,ok:=m.data.Rooms[room];ok&&studentAborted(r){m.mu.Unlock();return nil,errors.New("student outcome fenced")}
 	if !studentMutationAllowed(m.data,server,room,action,payload){m.mu.Unlock();return nil,errors.New("student settlement required before result ACK")}
 	if (action=="setup"||action=="prepare")&&!m.deviceGroupAvailableLocked(m.data,server){m.mu.Unlock();return nil,errors.New("shared device unavailable before game mutation")}
 	sess,ok:=m.sessions[server];if !ok||!m.liveLocked(server){m.mu.Unlock();return nil,errors.New("game host offline")}
@@ -136,7 +137,7 @@ func (m *Main) storeRecoveredResult(server,roomID,resultID,recordJSON,gameDigest
 	return m.change(func(d *persisted)(bool,error){
 		r,ok:=d.Rooms[roomID]
 		if !ok||r.Server!=server||!isBoundGame(r.Game)||r.Binding==nil||!r.Active&&!r.Complete||!m.liveLocked(server)||m.sessions[server].Boot!=expected.Boot||m.sessions[server].Epoch!=expected.Epoch||m.sessions[server].Endpoint!=expected.Endpoint{return false,errors.New("recovery room unavailable or host identity changed")}
-		if r.StudentGate!=nil&&r.StudentGate.Payment==nil{return false,errors.New("student payment unavailable")}
+		if studentAborted(r)||r.StudentGate!=nil&&r.StudentGate.Payment==nil{return false,errors.New("student result unavailable")}
 		if !r.Quarantined&&r.ServerEpoch!=m.sessions[server].Epoch{return false,errors.New("recovery requires quarantined host epoch")}
 		if !validGameResult(r,resultID,payload){return false,errors.New("invalid original game result")}
 		got,ok:=storedGameDigest(r,resultID,payload);if !ok||got!=gameDigest{return false,errors.New("original game digest mismatch")}
