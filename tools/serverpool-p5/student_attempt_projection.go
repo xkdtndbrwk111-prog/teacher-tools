@@ -33,9 +33,12 @@ func projectedGrantID(r Room,s preparationSeat)string{
 // Match exact principal even for completed/aborted rooms: scopedMember()
 // intentionally rejects terminal rooms, which still need receipt lookup.
 func(m *Main)projectStudentAttempt(p auth.Principal,attempt string)api.Attempt{
+ m.mu.RLock();defer m.mu.RUnlock()
+ return m.projectStudentAttemptLocked(p,attempt)
+}
+func(m *Main)projectStudentAttemptLocked(p auth.Principal,attempt string)api.Attempt{
  pending:=pendingStudentAttempt(attempt)
  if !validID(attempt){return pending}
- m.mu.RLock();defer m.mu.RUnlock()
  if m.storageFault{return pending}
  var r Room;var seat preparationSeat;found:=false
  for _,v:=range m.data.Rooms{
@@ -83,4 +86,29 @@ func(a studentProjectionAuthority)EndHint(p auth.Principal,attempt,match,reason 
  v,e:=a.Settlement(p,attempt);if v.Receipt!=nil&&v.Receipt.MatchID!=match{return pendingStudentAttempt(attempt),errPreparation}
  // Client reason is never authoritative; no settlement is initiated here.
  return v,e
+}
+
+type studentHostBarrier struct{
+ Version int `json:"version"`
+ State string `json:"state"`
+ AttemptID string `json:"attemptId"`
+ MatchID string `json:"matchId,omitempty"`
+ GrantID string `json:"grantId,omitempty"`
+ SessionID string `json:"sessionId,omitempty"`
+}
+func(a studentProjectionAuthority) HostBarrier(p auth.Principal,attempt,grant,session string)studentHostBarrier{
+ pending:=studentHostBarrier{Version:1,State:"pending",AttemptID:attempt}
+ if a.m==nil||!validID(attempt)||!hex64(grant)||!hex48(session){return pending}
+ m:=a.m;m.mu.RLock();defer m.mu.RUnlock()
+ v:=m.projectStudentAttemptLocked(p,attempt)
+ if v.Grant==nil||v.Grant.GrantID!=grant||m.now().UnixMilli()>=v.Grant.StartBy{return pending}
+ // Projection already checked unique principal, accepted signed prepare and
+ // live host epoch. Require the original non-secret signed seat session too.
+ for _,r:=range m.data.Rooms{
+  g:=r.StudentGate;if g==nil||g.MatchID!=v.Grant.MatchID||g.Preparation==nil||g.Admission==nil{continue}
+  for _,x:=range g.Preparation.Seats{if x.AttemptID==attempt&&x.SessionID==session{
+   return studentHostBarrier{Version:1,State:"ready",AttemptID:attempt,MatchID:g.MatchID,GrantID:grant,SessionID:session}
+  }}
+ }
+ return pending
 }
