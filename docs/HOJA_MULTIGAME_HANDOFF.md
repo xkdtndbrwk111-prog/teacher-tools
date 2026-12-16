@@ -36,6 +36,8 @@
 
 - 2026-12-16 프런트↔백엔드 Go 교차 시험 [24f52b4](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/24f52b41a172a33f4b00012a076efdc2afb2be67), backend 8ff74459 고정 checkout/임시 test driver만 사용. 실제 auth/room HTTP PASS(등록 HTTP glue는 합성), 타학교 차단, revision resync, friends pending, known leave privacy 응답 거부. [최초 49681067192](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49681067192) 개인전 test-only attemptId 참조 오류 수정. [재시험 49681230833](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49681230833) in_progress 미확정. 실제 coordinator/정책/합성 파일 worker/PhoneClient/launch-driver 1차 차감·정산 및 유실 응답 검증. 종료 evidence 합성; 실제 engine/admission/다인 차감·실제 원장/호자보드/USB/APK 불변. [CURRENT 4889e44](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/4889e444432952412394d0130566803853adedca).
 
+- 2026-12-16 PhoneClient V0.1d 입장 준비 [40b0278](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/40b02780496bad8aaba7fef7d7df08482fd2fd5d), 명세 6a3bbe3b, exact admission request/response, private bearer, 원본 picker, grant/별도 host barrier 검증 후 mock renderer, Hockey duel/match 구분. [Node CI 49687781570](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49687781570) SUCCESS 15+28, [Chromium CI 49687924645](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49687924645) in_progress 미확정. [CURRENT b818bd4](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/b818bd4cadbe6e9028605f0d80563d6afa003ba6), [범위 c7c94ae](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/c7c94ae9962dcea2da4f30c00e15ff94d5369fa6). 실제 host/admissionId 선행 발급/renderer handoff/events 미확정, 실제 게임 mount 금지 유지. 실제 원장/APK/운영/엔진/driver 불변.
+
 ## 2026-12-15 — 경기 종료 절전 격리 후보
 
 ### GPT 경기 종료 연산 제한 후보 — 2026-12-15
