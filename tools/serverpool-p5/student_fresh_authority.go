@@ -25,7 +25,7 @@ func(f *studentFreshAuthority) permits(r Room)(policy.Permit,bool){
 }
 func(f *studentFreshAuthority) registrationPolicy(r Room)(policy.Permit,bool){
  if f.registration==nil||f.policy==nil||f.bridge.m==nil||r.StudentGate==nil||r.StudentGate.Preparation==nil||r.StudentGate.Admission==nil{return policy.Permit{},false}
- g:=r.StudentGate;p:=g.Preparation;a:=g.Admission
+ g:=r.StudentGate;if g.Teacher!=nil{return policy.Permit{},false};p:=g.Preparation;a:=g.Admission
  if !validScoped(r,*a)||a.RegistrationRevision==""||a.LobbyRoomID!=p.LobbyRoomID||a.LobbyRevision!=p.RoomRevision{return policy.Permit{},false}
  var permit policy.Permit
  for i,v:=range a.Members{

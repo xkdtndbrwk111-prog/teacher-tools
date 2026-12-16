@@ -65,6 +65,7 @@ func(m *Main) prepareStudentAdmission(roomID string,revision int,policyRevision 
  return m.change(func(d *persisted)(bool,error){
   r,ok:=d.Rooms[roomID];if !ok||r.StudentGate==nil||r.StudentGate.Admission==nil||r.Binding==nil||r.StudentGate.Payment!=nil||r.Active||r.Complete||r.Quarantined||!m.liveLocked(r.Server){return false,errPreparation}
   now:=m.now().UnixMilli();if expires<=now||expires-now>120000{return false,errPreparation}
+  if b:=r.StudentGate.Teacher;b!=nil&&(revision!=1||policyRevision!=b.OfferDigest||expires!=b.StartBy){return false,errPreparation}
   s:=m.sessions[r.Server];if s.Boot!=r.ServerBoot||s.Epoch!=r.ServerEpoch{return false,errPreparation}
   if p:=r.StudentGate.Preparation;p!=nil{
    if !p.Cancelled&&validStudentPreparation(r,*p)&&p.RoomRevision==revision&&p.PolicyRevision==policyRevision&&p.ExpiresAt==expires{return false,nil}

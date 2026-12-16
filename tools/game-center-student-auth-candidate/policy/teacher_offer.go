@@ -71,3 +71,12 @@ func(s *Store)TeacherOfferFor(p auth.Principal,rosterRevision string)(TeacherInv
  for _,id:=range v.Members{if id==p.StudentID{return TeacherInvitation{v.OfferID,v.MatchID,v.GameID,v.StartBy,v.StopAt},nil}}
  return TeacherInvitation{},ErrDenied
 }
+
+// Internal coordinator read, never exposed to student HTTP. Copy the selected
+// member set so callers cannot change the active teacher offer.
+func(s *Store)TeacherOfferSnapshot(f Fence,id string)(TeacherOffer,error){
+ s.mu.Lock();defer s.mu.Unlock()
+ n,ok:=s.now();e,found:=s.entries[f.Scope];v:=e.teacher.last
+ if !ok||!found||e.f!=f||e.revision=="invalidated"||v==nil||v.Fence!=f||v.OfferID!=id||v.Closed||n>=v.ValidUntil||n>=v.StartBy{return TeacherOffer{},ErrDenied}
+ out:=*v;out.Members=append([]string(nil),v.Members...);return out,nil
+}

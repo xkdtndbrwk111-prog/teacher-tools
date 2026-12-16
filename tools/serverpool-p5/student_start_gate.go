@@ -25,7 +25,7 @@ type studentPayment struct {
  StopAt int64 `json:"stopAt"`
 }
 func validStudentPayment(r Room,p studentPayment)bool{
- return r.StudentGate!=nil&&r.Binding!=nil&&preparationMatchesPayment(r,p)&&p.MatchID==r.StudentGate.MatchID&&(r.StudentGate.Admission==nil||r.StudentGate.Admission.RosterDigest==p.RosterDigest)&&validID(p.ReceiptID)&&validID(p.TxID)&&p.State=="committed"&&
+ return r.StudentGate!=nil&&r.StudentGate.Teacher==nil&&r.Binding!=nil&&preparationMatchesPayment(r,p)&&p.MatchID==r.StudentGate.MatchID&&(r.StudentGate.Admission==nil||r.StudentGate.Admission.RosterDigest==p.RosterDigest)&&validID(p.ReceiptID)&&validID(p.TxID)&&p.State=="committed"&&
  hex64(p.RosterDigest)&&validID(p.PolicyRevision)&&p.Participants==r.Seats&&p.Participants>=2&&p.Participants<=22&&p.Fee>=0&&
  p.HostBoot==r.ServerBoot&&p.HostEpoch==r.ServerEpoch&&hex48(p.GameSessionID)&&p.GameSessionID==r.Binding.GameSessionID&&
  hex64(p.SetupDigest)&&p.SetupDigest==r.Binding.SetupDigest&&p.StartBy>0&&p.StopAt>p.StartBy
@@ -35,7 +35,7 @@ func(m *Main) reserveStudent(r Room,matchID string,verified bool)error{
  if !verified||!validID(matchID)||!isBoundGame(r.Game)||r.BoardRoom!=nil||r.Seats<2||r.Seats>22{return errors.New("student reserve authority required")}
  return m.change(func(d *persisted)(bool,error){
   if old,ok:=d.Rooms[r.ID];ok{
-   if old.StudentGate!=nil&&old.StudentGate.MatchID==matchID&&old.Game==r.Game&&old.Server==r.Server&&old.Seats==r.Seats&&!old.Complete&&!studentAborted(old)&&!old.Quarantined{return false,nil}
+   if old.StudentGate!=nil&&old.StudentGate.Teacher==nil&&old.StudentGate.MatchID==matchID&&old.Game==r.Game&&old.Server==r.Server&&old.Seats==r.Seats&&!old.Complete&&!studentAborted(old)&&!old.Quarantined{return false,nil}
    return false,errors.New("student reservation conflict")
   }
   for _,old:=range d.Rooms{if old.StudentGate!=nil&&old.StudentGate.MatchID==matchID{return false,errors.New("match conflict")}}
