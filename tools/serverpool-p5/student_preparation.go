@@ -14,6 +14,7 @@ import (
 // evidence; these are never accepted directly from student JSON.
 type studentPreparation struct {
  RoomRevision int `json:"roomRevision"`
+ LobbyRoomID string `json:"lobbyRoomId,omitempty"`
  PolicyRevision string `json:"policyRevision"`
  RosterDigest string `json:"rosterDigest"`
  HostBoot string `json:"hostBoot"`
@@ -33,7 +34,7 @@ var errPreparation=errors.New("student preparation unavailable")
 
 func validStudentPreparation(r Room,p studentPreparation)bool{
  g:=r.StudentGate
- if g==nil||g.Admission==nil||r.Binding==nil||p.RoomRevision<1||!validID(p.PolicyRevision)||p.RosterDigest!=g.Admission.RosterDigest||
+ if g==nil||g.Admission==nil||r.Binding==nil||p.RoomRevision<1||(p.LobbyRoomID!=""&&!validID(p.LobbyRoomID))||!validID(p.PolicyRevision)||p.RosterDigest!=g.Admission.RosterDigest||
  p.HostBoot!=r.ServerBoot||p.HostEpoch!=r.ServerEpoch||!hex48(p.GameSessionID)||p.GameSessionID!=r.Binding.GameSessionID||
  !hex64(p.SetupDigest)||p.SetupDigest!=r.Binding.SetupDigest||p.ExpiresAt<=0||len(p.Seats)!=r.Seats{return false}
  seen:=map[string]bool{};attempts:=map[string]bool{}
