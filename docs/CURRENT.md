@@ -322,5 +322,8 @@
 ### P5 실제 퍼즐버블·TTCoins 통합 후보 — 2026-12-16
 - GPT 백엔드, [code 82503c4](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/82503c44f546196e915697b453b5e054c53de476/tools/serverpool-p5), [범위 8e6d0e2](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/8e6d0e220319d6f3caceaf788c154e6e79079df9/tools/serverpool-p5/REAL_BUBBLE_TTCOINS_CANDIDATE.md), base 3fd9daa, frozen game 6e34cc8. 실제 host prepare 응답 {round,phase,startAt} 호환 수정, 기존 teacher 경로 유지. 별도 실제 Go host 프로세스+P5 Go 시험+합성 TTCoins worker, 2인 HTTP join/10초 실제 engine result, P5 state 재열기, settlement-before-ACK 시험 작성. [CI 49682842168](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49682842168) job 153036423367 최종 SUCCESS, TestRealBubbleTTCoins PASS(10.49s), Node 18/18 및 Go race 전체 통과. 실제 학생 admission 대신 내부 시험 signed invitation, WS/browser 미시험, 주입 verified flag, 실제 board worker/운영 원장/Android/실기 미연결. 실제 game/P5 동결 핀·운영·프런트 불변. 다음: CI 확인/실제 host 호환 보완, 학생 scoped admission/실제 board authority 및 실제 게임 입력·Android 시험. USB/APK field gate 전 실제 원장 활성화 금지.
 
+### P5 실제 에어하키·TTCoins 시험 착수 — 2026-12-16
+- GPT 백엔드, `candidate/p5-real-hockey-ttcoins-20261216` base 82503c4 (실제 Bubble PASS), frozen host 6e34cc8. 기존 hockeyclass 후보 build tag 및 실제 prepare receipt/session 검증, 2인 실제 WS/90초 결과 정산 시험. 운영/실기/프런트 핀 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
