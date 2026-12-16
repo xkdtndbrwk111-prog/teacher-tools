@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — USB 자동 제어 Mac ADB 실기 (APK/USB)
+- Claude(사용자 개별 위임), Windows PC 대신 Mac을 ADB 클라이언트로만 사용. 동결 Android e3f18f3 `kr.hoja.classroom.usbautolab` artifact 16935929114(ZIP/내부 6/6·기기 내 APK 해시 81a6a54b 일치), P5 5faa8c4/game 6e34cc8, S25 SM-S931N Android 17. 동결판·운영 앱·기존 데이터 무변경.
+- 보드 대역 시험 도구 후보 [claude/usb-auto-mac-standin-20261216](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/claude/usb-auto-mac-standin-20261216) d737907(activate 1회 CAS)·4c71ff7(fence boot 일치 표시), 로컬 go test PASS, CI 미실행.
+- 01–14 및 RUN CARD F PASS(11·13은 디버깅 ON 잔존 한계 기록), Supabase NOT TESTED. 관찰: 연결 중 약 2초 ADB 재열거 1회(ACTIVE 유지), 설정 화면 ON 표시 미갱신. 상세 [HOJA_USB_AUTO_MAC_RUN_20261216.md](HOJA_USB_AUTO_MAC_RUN_20261216.md).
+- 정리: 시험 앱 WRITE_SECURE_SETTINGS 회수, 시험 서버 종료, 포워딩 0, 시험 인증 파일 삭제, 실제 USB 디버깅 OFF 사용자 확인. 시험 앱은 설치 유지.
+
 ## 2026-12-16 — 게임센터 비정상 종료 정산 후보
 - [정상 정산 CI 49700829594](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49700829594) 최종 SUCCESS 실제 legacy/scoped Bubble/Hockey 4/4, scoped lost settlement/reopen/ACK 확인. [비정상 종료 코드 fd5cffc](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/fd5cffc21922edd7fe5bb7bc0c8af318ed49e38e) trusted confirmed-fault/not-started 증거 및 original host/tx 결합, durable quarantine/fence, 기존 합성 TTCoins 동일 terminal 재시도, refunded/not-charged, 정상 결과 우선 및 후속 start/debit/정산 충돌 차단. [CI 49702141855](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49702141855) contracts SUCCESS 신규 2개/4 하위 케이스(환불, 미차감, fault, 정상결과 우선), actual-host 회귀 미확정. [범위](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/b6126095e80e556c5e25c4d4fb3d824d15aaa279/tools/serverpool-p5/GAME_CENTER_ABORT_CANDIDATE.md), [CURRENT b9f95d4](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/b9f95d4a756d40857e19b31d4d679149333a6074). 실제 host fault 증명/cleanup 및 token 폐기 미구현, 환불 후 호스트 자동 해제 금지. 실제 원장/USB/APK/Supabase/운영 핀 불변.
 

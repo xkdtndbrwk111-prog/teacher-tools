@@ -80,6 +80,7 @@ PO 최신 정정: **게임센터 대화 = 게임센터 전체(프런트 및 인�
 ### 실제 현장 증거
 - S25 단일폰 인증 USB 31/31 HTTP200·60초·동일 boot PASS [현장 #178](https://github.com/xkdtndbrwk111-prog/teacher-tools/issues/178#issuecomment-7722803024). 이후 사용자 전달 Claude 보고로 Windows WebView 보드 USB-only Bubble 방 개설·QR 표시까지 PASS; 실제 학생 2인 경기 미실시.
 - Shadow 실기 2026-12-16 00:35 사용자 전달 보고: 사전 인증된 보드에서 ACTIVE/재연결, Home/설정 이동, 분리 감지, 모의 시험만 중지 후 서버 및 USB 유지, 수동 실제 ADB OFF/정리 PASS. **조건부**: 원본 로그 독립 확인 전, cold-start 및 D 이후 재arm 장애 있었음. Shadow는 실제 자동 ON/OFF 증거 아님.
+- **Mac ADB 실기 2026-12-16 11:00–11:36 (Claude, 사용자 승인):** 동결 e3f18f3 usbautolab(APK 81a6a54b 일치)+S25, 보드는 시험 도구 [claude/usb-auto-mac-standin-20261216](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/claude/usb-auto-mac-standin-20261216). 자동 ON→ACTIVE, 백그라운드·화면 꺼짐 유지, 분리 자동 OFF(실제 OFF 확인), 재연결 무단 ON 없음, 재승인 정상, 인증 시간 초과 16초 OFF, 시험 중지 OFF, P5 유지 PASS. 강제 종료·권한 회수 시 디버깅 ON 잔존(알려진 한계)·재실행 복구 정리만·재승인 없는 ON 없음 PASS. Supabase/Windows 보드 미시험. [결과](HOJA_USB_AUTO_MAC_RUN_20261216.md).
 - 자동 재연결 순수 모델·recovery journal·Android private journal·Shadow restart CI 통과. 실제 설정 제어 APK 후보와 Windows cold-start 후보 빌드 검증 완료, 신규 조합 실기 미실시.
 - 현재 별도 대화의 현장 진행/승인은 그 담당이 직접 최신화한다. 다음 실기 전 신규 후보 증식 보류, 승인된 기기/PC/정상 RSA/합성 프로필·기존 데이터 보호.
 
