@@ -16,7 +16,7 @@ func TestStudentAbortTerminalRecovery(t *testing.T){
   if paid{v:=l.proof(t,"charge",nil);if v.State!="committed"{t.Fatal(v)};l.balance(t,2,37,37,2,0)}
   r:=m.data.Rooms[room]
   p:=studentAbortProof{EvidenceID:"fixture-proof",EvidenceDigest:strings.Repeat("a",64),MatchID:"match1",TxID:tx.TxID,HostBoot:r.ServerBoot,HostEpoch:r.ServerEpoch,GameSessionID:r.Binding.GameSessionID,SetupDigest:r.Binding.SetupDigest,Outcome:"confirmed-not-started"}
-  verified:=false;calls:=0;var first ledgerProof
+  verified:=false;calls,closes:=0,0;var first ledgerProof
   s:=&studentAbortCoordinator{m:m,verify:func(Room,studentAbortProof)bool{return verified},settle:func(_ Room,p studentAbortProof)(studentBoardCharge,error){
    calls++;v:=l.proof(t,"settle",map[string]any{"outcome":p.Outcome})
    if calls==1{first=v;return studentBoardCharge{},errStudentAbortPending}
@@ -24,6 +24,9 @@ func TestStudentAbortTerminalRecovery(t *testing.T){
    out:=studentBoardCharge{State:v.State,MatchID:v.MatchID,TxID:v.TxID,ReceiptID:v.ReceiptID,RosterDigest:v.RosterDigest,PolicyRevision:v.PolicyRevision,Participants:v.Participants,Fee:v.Fee}
    if calls==2{out.TxID="wrong"}
    return out,nil
+  },closeLobby:func(r Room)error{
+   closes++;if !studentAborted(r)||r.StudentGate.Abort.Status==""||!r.Quarantined{t.Fatal("premature cleanup")}
+   if closes==1{return errPreparation};return nil
   }}
   if v,e:=s.advance(room,p);e==nil||v!="pending"||calls!=0{t.Fatal("unverified proof",v,e)}
   verified=true;bad:=p;bad.HostEpoch="other"
@@ -34,8 +37,10 @@ func TestStudentAbortTerminalRecovery(t *testing.T){
   m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",addr);e!=nil{t.Fatal(e)};s.m=m
   if v,e:=s.advance(room,p);e==nil||v!="pending"||calls!=2{t.Fatal("wrong receipt",v,e)}
   want:="not-charged";debits,credits:=0,0;if paid{want="refunded";debits,credits=2,2}
-  if v,e:=s.advance(room,p);e!=nil||v!=want||calls!=3{t.Fatal("recover terminal",v,e,calls)}
-  if v,e:=s.advance(room,p);e!=nil||v!=want||calls!=3{t.Fatal("duplicate terminal",v,e)}
+  if v,e:=s.advance(room,p);e==nil||v!="pending"||calls!=3||closes!=1{t.Fatal("cleanup failure",v,e,calls,closes)}
+  m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};s.m=m
+  if v,e:=s.advance(room,p);e!=nil||v!=want||calls!=3||closes!=2{t.Fatal("recover terminal",v,e,calls,closes)}
+  if v,e:=s.advance(room,p);e!=nil||v!=want||calls!=3||closes!=3{t.Fatal("duplicate terminal",v,e)}
   bad=p;bad.Outcome="confirmed-fault";if _,e:=s.advance(room,bad);e==nil{t.Fatal("changed outcome")}
   if !m.data.Rooms[room].Quarantined||m.eligibleLocked("s1"){t.Fatal("unsafe host release")}
   if e=m.releaseQuarantine(room);e==nil{t.Fatal("release without cleanup")}

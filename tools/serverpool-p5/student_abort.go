@@ -77,6 +77,8 @@ type studentAbortCoordinator struct{
  verify func(Room,studentAbortProof)bool
  // Same transaction/outcome, idempotent terminal adapter; no debit operation.
  settle func(Room,studentAbortProof)(studentBoardCharge,error)
+ // Financial receipt permits lobby cleanup, never host release.
+ closeLobby func(Room)error
 }
 func(s *studentAbortCoordinator) advance(id string,p studentAbortProof)(string,error){
  s.mu.Lock();defer s.mu.Unlock()
@@ -86,9 +88,13 @@ func(s *studentAbortCoordinator) advance(id string,p studentAbortProof)(string,e
   if !s.verify(r,p)||m.beginStudentAbort(id,p,true)!=nil{return "pending",errStudentAbortPending}
  }
  r,ok=m.studentStartSnapshot(id);if !ok||!studentAborted(r)||r.StudentGate.Abort.Proof!=p{return "pending",errStudentAbortPending}
- if r.StudentGate.Abort.Status!=""{return r.StudentGate.Abort.Status,nil}
- v,e:=s.settle(r,p);if e!=nil||m.confirmStudentAbort(id,p,v)!=nil{return "pending",errStudentAbortPending}
- // Financial terminal state is NOT host release. The host stays quarantined;
- // no synthetic result, ACK or rearm is manufactured by this path.
- return v.State,nil
+ if r.StudentGate.Abort.Status==""{
+  v,e:=s.settle(r,p);if e!=nil||m.confirmStudentAbort(id,p,v)!=nil{return "pending",errStudentAbortPending}
+ }
+ r,ok=m.studentStartSnapshot(id)
+ if !ok||!studentAborted(r)||!validStudentAbort(r,*r.StudentGate.Abort)||r.StudentGate.Abort.Proof!=p||r.StudentGate.Abort.Status==""{return "pending",errStudentAbortPending}
+ // Retry only cleanup after durable terminal receipt. Financial terminal
+ // state is NOT host release; the host stays quarantined.
+ if s.closeLobby!=nil&&s.closeLobby(r)!=nil{return "pending",errStudentAbortPending}
+ return r.StudentGate.Abort.Status,nil
 }

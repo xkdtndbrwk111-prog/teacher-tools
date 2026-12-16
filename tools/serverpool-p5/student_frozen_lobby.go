@@ -73,3 +73,21 @@ func(f frozenStudentLobby) close(r Room)error{
  owner:=auth.Principal{Scope:auth.Scope{School:a.School,Class:a.Class},StudentID:a.LobbyOwner}
  return f.lobby.RestoreClosedFriends(g.Preparation.LobbyRoomID,g.MatchID,frozenGameID(current.Game),g.Preparation.RoomRevision,owner)
 }
+
+// Confirmed fault/not-started terminal cleanup is independent of host rearm.
+// A missing reply, result conflict, or unverified abort cannot release seats.
+// Recover a closed tombstone even if the volatile API has been recreated.
+func(f frozenStudentLobby) closeAborted(r Room)error{
+ if f.m==nil||f.lobby==nil{return errPreparation}
+ m:=f.m;m.mu.RLock()
+ current,ok:=m.data.Rooms[r.ID]
+ if !ok||m.storageFault||!studentAborted(current)||!validStudentAbort(current,*current.StudentGate.Abort)||current.StudentGate.Abort.Status==""{m.mu.RUnlock();return errPreparation}
+ for _,x:=range m.data.Results{if x.Room==r.ID{m.mu.RUnlock();return errPreparation}}
+ g:=current.StudentGate;a:=g.Admission
+ if a==nil||!validScoped(current,*a)||g.Preparation.LobbyRoomID==""||!validStudentPreparation(current,*g.Preparation){m.mu.RUnlock();return errPreparation}
+ current=cloneState(persisted{Rooms:map[string]Room{r.ID:current}}).Rooms[r.ID];m.mu.RUnlock()
+ g=current.StudentGate;a=g.Admission
+ if a.LobbyOwner==""{return f.lobby.CloseFrozenFriends(g.Preparation.LobbyRoomID,g.MatchID)}
+ owner:=auth.Principal{Scope:auth.Scope{School:a.School,Class:a.Class},StudentID:a.LobbyOwner}
+ return f.lobby.RestoreClosedFriends(g.Preparation.LobbyRoomID,g.MatchID,frozenGameID(current.Game),g.Preparation.RoomRevision,owner)
+}
