@@ -341,7 +341,7 @@ func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 			}
 		}
 		if x, ok := d.Rooms[r.ID]; ok {
-			if !x.Complete && x.Server == r.Server && x.Game == r.Game && x.Seats == r.Seats {
+			if x.StudentGate==nil && !x.Complete && x.Server == r.Server && x.Game == r.Game && x.Seats == r.Seats {
 				if used <= c.Capacity && used <= gameLimit && m.sessions[x.Server].Epoch == x.ServerEpoch {
 					return false, nil
 				}
@@ -361,7 +361,7 @@ func (m *Main) reserveLocked(d *persisted,r Room)(bool,error){
 func (m *Main) start(id string, proof ...bindingProof) error {
 	return m.change(func(d *persisted) (bool, error) {
 		r, ok := d.Rooms[id]
-		if !ok || r.Complete || !m.eligibleLocked(r.Server) || m.sessions[r.Server].Epoch != r.ServerEpoch || !checkBinding(r,proof) {
+		if !ok || r.Complete || !m.eligibleLocked(r.Server) || m.sessions[r.Server].Epoch != r.ServerEpoch || !checkBinding(r,proof) || !studentStartAllowed(*d,r) {
 			return false, errors.New("room unavailable")
 		}
 		c, found := m.cfg.Servers[r.Server]
