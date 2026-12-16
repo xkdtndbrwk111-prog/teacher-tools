@@ -16,9 +16,11 @@ import (
 // Transport must supply a private HTTPS origin and a pre-established registered
 // browser credential. No production enrollment, cookie issue or host URL here.
 type admissionSession interface{Authenticate(string)(auth.Principal,auth.Self,error)}
-type admissionGrant struct{RoomID,AttemptID,GrantID,MatchID,GameID string; ExpiresAt int64}
+// Admission authorization is a pre-start reservation capability, NOT a paid launch grant.
+// It can be issued before debit so the host can establish all connected seats.
+type admissionGrant struct{RoomID,AttemptID,AdmissionID,MatchID,GameID string; ExpiresAt int64}
 type admissionAuthority interface{
- GrantFor(auth.Principal,string,string)(admissionGrant,error)
+ AdmissionFor(auth.Principal,string,string)(admissionGrant,error)
 }
 type admissionEndpoint struct{
  sessions admissionSession
@@ -45,10 +47,10 @@ func(e *admissionEndpoint)ServeHTTP(w http.ResponseWriter,r *http.Request){
  p,self,err:=e.sessions.Authenticate(token);if err!=nil{admissionDenied(w,401);return}
  mt,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"));if err!=nil||mt!="application/json"{admissionDenied(w,400);return}
  raw,err:=io.ReadAll(http.MaxBytesReader(w,r.Body,4096));var fields map[string]json.RawMessage
- var q struct{Version int `json:"version"`;AttemptID string `json:"attemptId"`;GrantID string `json:"grantId"`}
- if err!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&fields)!=nil||len(fields)!=3||fields["version"]==nil||fields["attemptId"]==nil||fields["grantId"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1||!validID(q.AttemptID)||!validID(q.GrantID){admissionDenied(w,400);return}
- g,err:=e.grants.GrantFor(p,q.AttemptID,q.GrantID)
- if err!=nil||g.AttemptID!=q.AttemptID||g.GrantID!=q.GrantID||!validID(g.MatchID)||g.ExpiresAt<=e.now().UnixMilli(){admissionDenied(w,403);return}
+ var q struct{Version int `json:"version"`;AttemptID string `json:"attemptId"`;AdmissionID string `json:"admissionId"`}
+ if err!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&fields)!=nil||len(fields)!=3||fields["version"]==nil||fields["attemptId"]==nil||fields["admissionId"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1||!validID(q.AttemptID)||!validID(q.AdmissionID){admissionDenied(w,400);return}
+ g,err:=e.grants.AdmissionFor(p,q.AttemptID,q.AdmissionID)
+ if err!=nil||g.AttemptID!=q.AttemptID||g.AdmissionID!=q.AdmissionID||!validID(g.MatchID)||g.ExpiresAt<=e.now().UnixMilli(){admissionDenied(w,403);return}
  principal:=scopedPrincipal{School:p.Scope.School,Class:p.Scope.Class,StudentID:p.StudentID,AttemptID:q.AttemptID}
  e.p5.mu.RLock()
  room,ok:=e.p5.data.Rooms[g.RoomID];member,found:=scopedMember(room,principal)
@@ -58,8 +60,8 @@ func(e *admissionEndpoint)ServeHTTP(w http.ResponseWriter,r *http.Request){
  seat,err:=e.p5.scopedSeat(g.RoomID,principal,true);if err!=nil{admissionDenied(w,409);return}
  // Recheck revocation and authorization after the signed host round trip.
  after,afterSelf,err:=e.sessions.Authenticate(token);if err!=nil||after!=p||afterSelf!=self{admissionDenied(w,401);return}
- again,err:=e.grants.GrantFor(p,q.AttemptID,q.GrantID);if err!=nil||again!=g||again.ExpiresAt<=e.now().UnixMilli(){admissionDenied(w,403);return}
+ again,err:=e.grants.AdmissionFor(p,q.AttemptID,q.AdmissionID);if err!=nil||again!=g||again.ExpiresAt<=e.now().UnixMilli(){admissionDenied(w,403);return}
  // Credential handoff envelope only; no host URL, redirect or raw roster.
  // A real protected game renderer transport remains unimplemented.
- _ = json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"ready","attemptId":q.AttemptID,"grantId":q.GrantID,"matchId":g.MatchID,"sessionId":seat.SessionID,"playerToken":seat.PlayerToken})
+ _ = json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"ready","attemptId":q.AttemptID,"admissionId":q.AdmissionID,"matchId":g.MatchID,"sessionId":seat.SessionID,"playerToken":seat.PlayerToken})
 }
