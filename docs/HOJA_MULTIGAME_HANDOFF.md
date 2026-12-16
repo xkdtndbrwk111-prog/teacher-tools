@@ -1378,3 +1378,9 @@
 - 계수: relay websocket 6, 앱 요청 6 실패, 봉인 송신 660B/수신 0B, WS 송신 9,030B/수신 1,926B. 학생 경기 미실시, 중복 명령·결과 유실 0. G/H NOT TESTED.
 - 정리: 시험 서버 종료, 앱 인증 파일 삭제, 폰·Mac 사본 삭제, WRITE_SECURE_SETTINGS 회수, 포워딩 0, 디버깅 OFF 적용(육안 확인 사용자). Supabase membership 2행 만료됐으나 삭제 HOLD(승인 거절), 합성 계정 3개 재시험용 유지, JWT 1200초 복원은 사용자. 운영 설정 변경 없음. 시험 앱 설치 유지(복구 기록 OFF_PENDING 유지).
 - 다음(GPT APK/USB): P5 Android DNS 수정+실패 사유 계수, 복귀 epoch 계약 결정, 재ARM 게이트/안내 보완 후 E→F→G 재시험. [상세](HOJA_USB_RELAY_MAC_RUN_20261216.md).
+
+
+### 2026-12-16 KST — GPT fixes after failed Mac relay trial
+- GPT APK/USB 실기 수정 후보 (기존 동결핀 불변): P5 [1667e5c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/1667e5c61692c2a95660c470569e022ab84eff0f) [CI 49723039687](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49723039687) SUCCESS, 비밀정보 없는 실패 단계(dns/connect_or_tls/upgrade/join/session_config/session_or_stream) 상태 API 및 DNS 분류 시험, dial timeout 8초. Android [3edfcec](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/3edfcece0d649da2c0dc7155c5d28d9a38d6ca2d) 별도 `usbautorelayfixlab` 후보, NDK 27.2/API26 CGO=1 P5 빌드(원인 가설, 실기 필요), 같은 attempt에서 검증된 epoch +1 1회 허용·하락/건너뜀/추가 증가 차단 회귀, 재ARM sticky 안내 보완(실제 OFF 확인 및 fresh 관찰 유지, 자동 해제 아님), 합성 상태 화면 캡처 허용/인증 결과 다이얼로그와 기존 운영판 보호. [Android CI 49723195134](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49723195134) 진행 중, artifact 미확정. 기존 Mac stand-in 재사용, 실제 E/F 재시험 전 승인·해시 확인 필수. 실제 Supabase/기기/운영 변경 없음.
+
+- Actual DNS cause remains unconfirmed, Android NDK build/physical connection pending. Do not substitute stale disconnected adb flag for actual global OFF or silently rearm. Screenshot permission limited to combined synthetic status screens; pairing/result dialogs stay secure. New app package avoids existing debug signer conflict; no installation or hosted mutations. Prior Mac report and existing account/membership cleanup state retained.
