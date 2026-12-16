@@ -66,5 +66,10 @@ func(f frozenStudentLobby) close(r Room)error{
  ready:=ok&&found&&current.Complete&&!current.Active&&!current.Quarantined&&result.Acked&&current.StudentGate!=nil&&current.StudentGate.Preparation!=nil&&studentACKAllowed(f.m.data,current,result.ID,result.GameDigest)
  f.m.mu.RUnlock()
  if !ready||current.StudentGate.Preparation.LobbyRoomID==""{return errPreparation}
- return f.lobby.CloseFrozenFriends(current.StudentGate.Preparation.LobbyRoomID,current.StudentGate.MatchID)
+ g:=current.StudentGate;a:=g.Admission
+ // Legacy allocations have no recorded owner/order and cannot reconstruct
+ // a missing room. Existing volatile terminal cleanup stays compatible.
+ if a==nil||a.LobbyOwner==""||!validScoped(current,*a){return f.lobby.CloseFrozenFriends(g.Preparation.LobbyRoomID,g.MatchID)}
+ owner:=auth.Principal{Scope:auth.Scope{School:a.School,Class:a.Class},StudentID:a.LobbyOwner}
+ return f.lobby.RestoreClosedFriends(g.Preparation.LobbyRoomID,g.MatchID,frozenGameID(current.Game),g.Preparation.RoomRevision,owner)
 }

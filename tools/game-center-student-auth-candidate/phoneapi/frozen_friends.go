@@ -96,3 +96,21 @@ func(s *Server) RestoreFrozenFriends(roomID,match,game string,revision int,owner
  s.rooms[roomID]=&room{ID:roomID,Game:game,Capacity:len(members),Revision:revision,Owner:owner,State:"open",Members:members,FrozenMatch:match}
  return nil
 }
+
+// Terminal recovery only after the coordinator has verified the original
+// result, ledger settlement and durable host ACK. Does not reopen a room or
+// reserve any student. Missing volatile state is rebuilt as a closed tombstone.
+func(s *Server) RestoreClosedFriends(roomID,match,game string,revision int,owner studentauth.Principal)error{
+ s.mu.Lock();defer s.mu.Unlock()
+ if !id(roomID)||!id(match)||!id(game)||revision<1||revision==int(^uint(0)>>1)||!id(owner.Scope.School)||!id(owner.Scope.Class)||!id(owner.StudentID){return errors.New("invalid terminal snapshot")}
+ if r:=s.rooms[roomID];r!=nil{
+  if r.FrozenMatch!=match||r.Game!=game||r.Owner!=owner{return errors.New("terminal conflict")}
+  if r.State=="closed"&&r.Revision==revision+1&&len(r.Members)==0{return nil}
+  if r.State!="open"||r.Revision!=revision{return errors.New("terminal conflict")}
+  r.State="closed";r.Members=nil;r.Revision++;return nil
+ }
+ if len(s.rooms)>=64{return errors.New("capacity")}
+ for _,r:=range s.rooms{if r.FrozenMatch==match{return errors.New("match already assigned")}}
+ s.rooms[roomID]=&room{ID:roomID,Game:game,Revision:revision+1,Owner:owner,State:"closed",FrozenMatch:match}
+ return nil
+}
