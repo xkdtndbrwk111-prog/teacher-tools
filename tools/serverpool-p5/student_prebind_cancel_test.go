@@ -27,3 +27,26 @@ func TestStudentPreparationPrebindCancel(t *testing.T){
  if e=m.bindIntent(next.ID,"s1",ident.Boot,strings.Repeat("4",48),strings.Repeat("6",64));e!=nil{t.Fatal(e)}
  if m.cancelBeforeBinding(next.ID,studentPrebindCancel{strings.Repeat("9",48),"match2",a.RosterDigest},verify)==nil{t.Fatal("bound room cancelled")}
 }
+
+func TestStudentPreparationPrebindCancelConcurrentBind(t *testing.T){
+ m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{t.Fatal("unexpected host mutation");return testControlReply{"rejected",json.RawMessage("{}"),false}})
+ room:=strings.Repeat("3",48)
+ r:=Room{ID:room,Server:"s1",Game:boundGame,Seats:2}
+ if e:=m.reserveStudent(r,"match1",true);e!=nil{t.Fatal(e)}
+ a:=scopedAdmission{School:"school1",Class:"class1",Members:[]scopedStudent{{StudentID:"s1",AttemptID:"a1",Number:3,Name:"가상",RequestID:strings.Repeat("a",48)},{StudentID:"s2",AttemptID:"a2",Number:25,Name:"가상",RequestID:strings.Repeat("b",48)}}}
+ a.RosterDigest=scopedDigest(a.Members)
+ if e:=m.configureScopedAdmission(room,a,true);e!=nil{t.Fatal(e)}
+ p:=studentPrebindCancel{strings.Repeat("d",48),"match1",a.RosterDigest}
+ entered,release,done:=make(chan struct{}),make(chan struct{}),make(chan error,1)
+ go func(){done<-m.cancelBeforeBinding(room,p,func(Room,studentPrebindCancel)bool{close(entered);<-release;return true})}()
+ <-entered
+ // The trusted authorization is in flight, but the host-binding intent won.
+ e:=m.bindIntent(room,"s1",ident.Boot,strings.Repeat("4",48),strings.Repeat("6",64))
+ close(release)
+ cancelErr:=<-done
+ if e!=nil{t.Fatal("binding intent",e)}
+ if cancelErr==nil||prebindCancelled(m.data.Rooms[room])||m.data.Rooms[room].Binding==nil{t.Fatal("stale verified cancellation won against durable binding")}
+ reopened,e:=openMain(path,cfg);if e!=nil{t.Fatal(e)}
+ if e=reopened.discover("s1",addr);e!=nil{t.Fatal(e)}
+ if prebindCancelled(reopened.data.Rooms[room])||reopened.data.Rooms[room].Binding==nil||reopened.eligibleLocked("s1"){t.Fatal("binding fence lost after restart")}
+}
