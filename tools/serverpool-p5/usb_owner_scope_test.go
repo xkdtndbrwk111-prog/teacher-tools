@@ -24,9 +24,12 @@ func TestUSBEvidenceOwnerScope(t *testing.T) {
  ask("POST","",m.cfg.AdminToken,400)
  ask("GET","?boardId=x",m.cfg.AdminToken,400)
  ask("GET","",m.cfg.AdminToken,409)
- m.mu.Lock();row:=m.data.Boards[id];row.ClassID="field-class";m.data.Boards[id]=row;m.mu.Unlock()
+ m.mu.Lock();row:=m.data.Boards[id];row.ClassID=usbEvidenceExpectedClass;m.data.Boards[id]=row;m.mu.Unlock()
  out:=ask("GET","",m.cfg.AdminToken,200)
- if len(out)!=3||out["boardId"]!=id||out["classId"]!="field-class"||out["p5Boot"]!=m.boardBoot{t.Fatal("wrong scope")}
+ if len(out)!=3||out["boardId"]!=id||out["classId"]!=usbEvidenceExpectedClass||out["p5Boot"]!=m.boardBoot{t.Fatal("wrong scope")}
+ m.mu.Lock();row=m.data.Boards[id];otherClass:="field-class";if usbEvidenceExpectedClass==otherClass{otherClass="win-field-20261216a"};row.ClassID=otherClass;m.data.Boards[id]=row;m.mu.Unlock()
+ ask("GET","",m.cfg.AdminToken,409)
+ m.mu.Lock();row.ClassID=usbEvidenceExpectedClass;m.data.Boards[id]=row;m.mu.Unlock()
  m.mu.Lock();other:=strings.Repeat("c",48);m.data.Boards[other]=BoardBinding{BoardID:other,ClassID:"class-2",TokenHash:boardHash(strings.Repeat("d",64))};m.mu.Unlock()
  ask(http.MethodGet,"",m.cfg.AdminToken,409)
  m.mu.Lock();delete(m.data.Boards,other);m.storageFault=true;m.mu.Unlock()

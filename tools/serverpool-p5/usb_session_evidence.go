@@ -110,7 +110,7 @@ func (m *Main) serveUSBEvidenceAdmin(w http.ResponseWriter,r *http.Request) bool
         // the original explicit administrator pairing/claim procedure.
         if m.storageFault || len(m.data.Boards)!=1 {http.Error(w,"USB scope unavailable",409);return true}
         for _,b:=range m.data.Boards {
-            if b.ClassID!="field-class" {http.Error(w,"USB scope unavailable",409);return true}
+            if b.ClassID!=usbEvidenceExpectedClass {http.Error(w,"USB scope unavailable",409);return true}
             boardJSON(w,map[string]string{"boardId":b.BoardID,"classId":b.ClassID,"p5Boot":m.boardBoot});return true
         }
         http.Error(w,"USB scope unavailable",409);return true

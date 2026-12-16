@@ -1,0 +1,21 @@
+name: P5 explicit Windows synthetic evidence scope (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/p5-windows-pair-scope-20261216']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/serverpool-p5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go test -race -tags hockeyclass ./...
+      - run: go test -race -tags 'hockeyclass windowsfieldpair' ./...
+      - run: go vet -tags 'hockeyclass windowsfieldpair' ./...
