@@ -37,6 +37,7 @@ func validStudentGates(d persisted)bool{
   if !validID(g.MatchID)||seen[g.MatchID]||!isBoundGame(r.Game){return false};seen[g.MatchID]=true
   if g.Payment!=nil&&!validStudentPayment(r,*g.Payment){return false}
   if (r.Active||r.Complete)&&g.Payment==nil{return false}
+  if r.Active&&!r.Complete&&!studentStartAllowed(d,r){return false}
   if g.Settlement!=nil{if !studentACKAllowed(d,r,r.ResultID,r.ResultDigest){return false}}
   for _,x:=range d.Results{if x.Room==r.ID&&x.Acked&&!studentACKAllowed(d,r,x.ID,x.GameDigest){return false}}
  }
