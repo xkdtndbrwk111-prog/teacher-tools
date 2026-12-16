@@ -75,6 +75,7 @@ func(m *Main) configureScopedAdmission(roomID string,a scopedAdmission,verified 
   if r.Binding!=nil||r.Active||r.Complete||r.Quarantined||r.StudentGate.Payment!=nil{return false,errors.New("scoped roster locked")}
   for _,other:=range d.Rooms{if other.ID==roomID||other.StudentGate==nil||other.StudentGate.Admission==nil{continue}
    prev:=other.StudentGate.Admission
+   if studentModeConflict(*d,other,a,r.StudentGate.Teacher!=nil){return false,errors.New("student allocated to other mode")}
    if a.LobbyRoomID!=""&&prev.LobbyRoomID==a.LobbyRoomID{return false,errors.New("lobby assigned")}
    if a.LobbyRoomID==""{continue};for _,x:=range a.Members{for _,y:=range prev.Members{if x.AttemptID==y.AttemptID||x.RequestID==y.RequestID{return false,errors.New("seat assignment reused")}}}
   }

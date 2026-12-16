@@ -75,6 +75,7 @@ func(a studentTeacherInvitationAuthority)reserveTeacherOffer(r Room,f policy.Fen
  return m.change(func(d *persisted)(bool,error){
   for _,x:=range d.Rooms{
    if x.StudentGate==nil{continue}
+   if studentModeConflict(*d,x,ad,true){return false,errPreparation}
    if x.StudentGate.MatchID==v.MatchID||x.StudentGate.Admission!=nil&&x.StudentGate.Admission.LobbyRoomID==offerID{return false,errPreparation}
    if x.StudentGate.Admission!=nil{for _,p:=range x.StudentGate.Admission.Members{for _,q:=range ad.Members{if p.AttemptID==q.AttemptID||p.RequestID==q.RequestID{return false,errPreparation}}}}
   }
