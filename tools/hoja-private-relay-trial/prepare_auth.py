@@ -12,6 +12,7 @@ import secrets
 import stat
 import sys
 import time
+import subprocess
 import urllib.request
 import urllib.error
 import uuid
@@ -65,7 +66,7 @@ def sign_in(key, email, password, now, call=auth_call):
     v = call("/auth/v1/token?grant_type=password", key,
              {"email": email, "password": password})
     token = v.get("access_token")
-    sub, sid, exp = claims(token, now)
+    sub, sid, exp = claims(token, time.time())
     verified = call("/auth/v1/user", key, token=token)
     if verified.get("id") != sub or verified.get("email", "").casefold() != email.casefold():
         raise TrialError("Auth user verification mismatch")
@@ -95,7 +96,7 @@ def membership_sql(session, records, now):
     for side in ("board", "p5"):
         _, sub, sid, exp = records[side]
         sub, sid = str(uuid.UUID(sub)), str(uuid.UUID(sid))
-        end = min(int(now)+600, exp)
+        end = exp
         vals.append(f"('hoja-p5-v2-{session}','{side}','{sub}'::uuid,'{sid}'::uuid,to_timestamp({end}))")
     return """-- Synthetic membership only. Run via authorized project SQL admin.
 -- Requires actual Auth sessions. No passwords or access tokens.
@@ -120,13 +121,20 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--output", required=True, help="fresh absolute local directory outside repository")
     args=ap.parse_args()
-    if os.name != "posix" or not sys.stdin.isatty() or os.environ.get("GITHUB_ACTIONS"):
-        raise TrialError("interactive approved local POSIX operator only")
+    if os.name not in ("posix","nt") or not sys.stdin.isatty() or os.environ.get("GITHUB_ACTIONS"):
+        raise TrialError("interactive approved local operator only")
     out=Path(args.output)
     if not out.is_absolute() or out.exists() or out.parent.resolve()!=out.parent:
         raise TrialError("new absolute non-symlinked directory required")
     if any((p/".git").exists() for p in (out.parent, *out.parent.parents)):
         raise TrialError("output must be outside repository")
+    if os.name=="nt":
+        if out.name!="auth" or out.parent.name!="field-inputs":
+            raise TrialError("Windows output must be prepared field-inputs/auth")
+        check=Path(__file__).resolve().parent/"Check-FieldRoot.ps1"
+        subprocess.run(["powershell.exe","-NoProfile","-File",str(check),"-TrialRoot",str(out.parent.parent)],check=True)
+        if not (out.parent/"pairing-ready.flag").is_file():
+            raise TrialError("verified pairing required before minting tokens")
     key=getpass.getpass("Project publishable key (not secret/service_role): ")
     if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{8,240}", key):
         raise TrialError("publishable key required")
@@ -166,6 +174,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (TrialError,OSError,KeyboardInterrupt):
+    except (TrialError,OSError,KeyboardInterrupt,subprocess.SubprocessError):
         print("Preparation stopped; no credentials printed. Inspect only the new local test directory.",file=sys.stderr)
         sys.exit(1)

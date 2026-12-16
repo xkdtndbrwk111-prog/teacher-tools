@@ -1,0 +1,51 @@
+name: Windows field pairing supplement (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/windows-field-pair-supplement-20261216']
+permissions:
+  contents: read
+jobs:
+  supplement:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Native tests and standalone Windows pairing tool
+        working-directory: tools/hockey-board-candidate/native-broker
+        shell: pwsh
+        run: |
+          go test -count=1 ./...
+          if($LASTEXITCODE -ne 0){throw 'Go tests'}
+          New-Item -ItemType Directory "$env:RUNNER_TEMP/supplement"|Out-Null
+          go build -trimpath -o "$env:RUNNER_TEMP/supplement/hoja-fieldpair.exe" ./cmd/fieldpair
+          if($LASTEXITCODE -ne 0){throw 'fieldpair build'}
+      - name: Auth and provisioning regressions
+        working-directory: tools/hoja-private-relay-trial/
+        shell: pwsh
+        run: |
+          python -m unittest test_prepare_auth test_provision_pair_local
+          if($LASTEXITCODE -ne 0){throw 'Python tests'}
+          python -m py_compile field_pair.py prepare_auth.py
+          if($LASTEXITCODE -ne 0){throw 'Python syntax'}
+          foreach($name in 'Check-FieldRoot.ps1','Start-FieldPair.ps1'){
+            $tokens=$null;$errors=$null
+            [Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $name),[ref]$tokens,[ref]$errors)|Out-Null
+            if($errors.Count){throw 'PowerShell parser error'}
+          }
+          Copy-Item field_pair.py,prepare_auth.py,Check-FieldRoot.ps1,Start-FieldPair.ps1,WINDOWS_PAIR_SUPPLEMENT.md "$env:RUNNER_TEMP/supplement/"
+          Set-Content -LiteralPath "$env:RUNNER_TEMP/supplement/SOURCE_COMMIT" -Value $env:GITHUB_SHA -Encoding ascii
+          Push-Location "$env:RUNNER_TEMP/supplement"
+          try {Get-ChildItem -File|Sort-Object Name|ForEach-Object {"$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"}|Set-Content SHA256SUMS -Encoding ascii}finally{Pop-Location}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-field-pair-supplement-NOT-RELEASE
+          path: ${{ runner.temp }}/supplement/
+          if-no-files-found: error
