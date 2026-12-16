@@ -328,5 +328,8 @@
 ### 게임센터 학생별 입장권 공통 엔진 후보 — 2026-12-16
 - GPT 백엔드, [game code 86165ea](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/86165ea1f658ae96e85e2cb866f21431854327fc/multiplayer/platform), [범위 c9276f0](https://github.com/xkdtndbrwk111-prog/hoja-minigames/blob/c9276f006343446e8fbff833711cee772f2871a0/multiplayer/platform/STUDENT_SCOPED_ADMISSION_CANDIDATE.md), base frozen 6e34cc8. AdmissionRoster/MatchRoom scoped linked-roster opt-in: 번호·이름 고정, 공통 QR/번호 변경 차단, seat capability expiry/동일 credential 복구/해제/전체 입장 ready lock, legacy teacher default 유지. [CI 49684161218](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49684161218) job 153041008840 SUCCESS, 신규 7개 및 기존 room 회귀. [프런트 협의 V0.1c](HOJA_GAME_CENTER_ADMISSION_API_V01C.md). Common JS in-memory only, Go host/P5 signed route·browser session binding·실제 authority/seat mapping·APK/운영 미연결. 기존 Hockey CI 49683646963 SUCCESS (실제 Hockey 87.50s, Bubble 10.36s), 시험용 원장/입장. 다음: scoped setup + authenticated host issue/redeem + P5 mapping, no legacy fallback. 운영/실기/프런트 핀 불변.
 
+### 학생 입장권 실제 host 제어 후보 착수 — 2026-12-16
+- GPT 백엔드, game `candidate/student-scoped-host-20261216` base c9276f0. Bubble scoped setup + signed control seat claim, secret 미영속, 실제 P5 연결 후보 및 시험. 기존 교사 QR·운영·실기 핀 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
