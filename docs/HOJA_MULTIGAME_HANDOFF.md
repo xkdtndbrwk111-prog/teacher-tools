@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — PO 역할 정정 및 CURRENT 정리
+- PO 최신 정정: 게임센터 대화가 게임센터 프런트 및 전용 백엔드 후보 전체를 인수하고, APK/USB 대화는 실제 서버폰/호자보드·USB/Supabase·원장 통신·현장/배포 담당. 접점은 서버폰 API와 호자보드 원장 통신 규격만 유지.
+- [정리 전 CURRENT 전체 보관](CURRENT_ARCHIVE_20261216.md) ([고정 원문](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/8a7e24958b31f5e15e82217e48fa575220b92ac4/docs/CURRENT.md)), 원문 blob f70ef1c와 보관본 완전 일치 확인. [정리된 CURRENT ea7f722](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/ea7f7220bc51a5fccc60375b6cedb7be12ec23cd): 98,474→14,594자, 담당·고정 후보·최종 시험·차단·다음 작업 중심으로 재구성. V0.1d frontend CI 49687924645 SUCCESS 43/43+Chromium picker 및 backend 등록 admission CI 49686622793 SUCCESS 반영. 운영/실기 핀·소스·실제 원장·APK 변경 없음. 과거 기록은 보관본/이력에 남기고 CURRENT는 행 교체 방식으로 유지.
+
 ## 2026-12-15 — 학생용 게임센터 후속 후보
 - GPT 별도 [게임센터 후보 63c88ee](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/63c88ee6ed407c3f1d7996b5897b4288cb4f5dc6/game-center-candidate): 합성 UI 및 연결 목표 문서, 혼자 하기/배틀넷형 방 개설·참가/우리 반·우리 학교 범위. 학교 내 서버풀 재사용, 소속 학급별 원장·이용료·환불 독립 및 가장 엄격한 경고·종료 시간 적용. 기존 coins.js protocol 4/10초 환불 및 lesson-end.js 재사용 검토. 실제 네트워크·결제·실행권·게임 연결 없음, 브라우저/실기기 시험 미실시. 현재 USB/APK 자동 연결·해제 시험 이후 원장 연동 구현. 기존 운영 소스 및 시험 핀 불변. [CURRENT 기록](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/088dc9fb9d30700aab8c5d0b7fcc4feb0a4a5bcc).
 
