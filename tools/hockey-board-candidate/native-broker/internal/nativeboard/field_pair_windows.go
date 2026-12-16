@@ -15,7 +15,7 @@ func FieldPair(profile,output string,in io.Reader,out io.Writer)error{
  }
  for _,name:=range []string{"board.dat","dual.dat","intent.dat","transition.dat","p5-session.json"}{if _,e:=os.Lstat(filepath.Join(profile,name));!os.IsNotExist(e){return fail}}
  for _,name:=range []string{"pairing.json","adb.json","pairing-recovery.dat","pairing-ready.flag"}{if _,e:=os.Lstat(filepath.Join(output,name));!os.IsNotExist(e){return fail}}
- q,e:=parseUSBOnlyPair(in);if e!=nil{return fail}
+ q,e:=parseUSBOnlyPair(in);if e!=nil||q.ClassID!="win-field-20261216a"{return fail}
  ctx,cancel:=context.WithTimeout(context.Background(),145*time.Second);defer cancel()
  a:=q.ADB
  owner,e:=newPinnedWindowsOwner(ctx,a.PID,a.Port,a.Path,a.Pin);if e!=nil{return fail};defer owner.close()
@@ -42,8 +42,15 @@ func FieldPair(profile,output string,in io.Reader,out io.Writer)error{
   if !errors.As(e,&httpErr)||httpErr.Status!=403{return fail}
   select{case <-window.Done():return fail;case <-time.After(usbOnlyClaimPoll):}
  }
- if claimed.BoardID!=q.BoardID||claimed.ClassID!=q.ClassID||claimed.Token==""{return fail}
+ // Claim already changed server state. Preserve the valid returned identity
+ // in protected recovery BEFORE checking the expected class. Never provision
+ // a mismatched scope or retry a claim after any uncertain response.
+ if claimed.BoardID!=q.BoardID||claimed.Token==""{return fail}
  if SaveCredential(filepath.Join(output,"pairing-recovery.dat"),claimed)!=nil{return fail}
+ if claimed.ClassID!=q.ClassID||claimed.ClassLabel!="Windows 시험 학급"{
+  fmt.Fprintln(out,"FIELD_PAIR_SCOPE_MISMATCH protected recovery retained; do not retry or revoke")
+  return fail
+ }
  v,e:=newBoardLinkClient(claimed,link);if e!=nil{return fail}
  state,e:=v.readTransportState(ctx);v.Close()
  if e!=nil||state.Fence.Epoch!=0{return fail}
