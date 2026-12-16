@@ -334,5 +334,8 @@
 ### 에어하키 학생별 입장 연동 후보 — 2026-12-16
 - GPT 백엔드, game [d654ee5](https://github.com/xkdtndbrwk111-prog/hoja-minigames/tree/d654ee51e9a8a2a93e2eb50d8f9272af6c757e71/multiplayer/go-engine-probe), P5 [710fa06](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/710fa06240da84b1d21d35317c150a8c76d13101/tools/serverpool-p5). 이전 scoped Bubble CI 49685078961 SUCCESS. Hockey class scoped opt-in/linked roster, signed scopedSeat class session→frozen number→duel session, classSessionId+sessionId 분리, 공통 QR/join/correct 차단, P5 검증 및 기존 teacher 유지. [CI 49685992805](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49685992805) 진행 중, PASS 미확정. 실제 2인 번호 1,2 WS/TTCoins/P5 reopen/settlement 시험 작성, 이전 legacy/Scoped Bubble 포함. sparse Hockey 결과 매핑 및 다중 duel scoped E2E 미검증, 실제 학생 session authority/보호된 browser credential 전달/board worker/APK/실기 미연결. [범위](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/b1b19494f33224f5cba40f757983747ba16cb29d/tools/serverpool-p5/SCOPED_HOCKEY_ADMISSION_CANDIDATE.md). 별도 state root/운영 및 동결 핀 불변. 다음 CI 확인, sparse/multi-duel 보완 후 authenticated phone session 및 board worker. USB/APK field gate 전 실제 원장 활성화 금지.
 
+### P5 학생 등록 인증 연결 후보 착수 — 2026-12-16
+- GPT 백엔드, `candidate/p5-authenticated-admission-20261216` base b1b1949. 기존 등록 auth 직접 재사용, 보호된 서버폰 admission handler 및 정확한 principal/attempt 매핑 시험. 실제 game-center 브라우저 credential 운반/운영 route/원장/APK 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
