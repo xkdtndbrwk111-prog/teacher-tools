@@ -1,5 +1,11 @@
 # HOJA CURRENT — 현재 작업 상태
 갱신: 2026-12-16 KST · PO 최신 역할 분리 반영.
+
+## 2026-12-17 — 학교 USB 통합 실기 사전 점검 HOLD
+- 담당 Codex. 학교 실기 지시서 기준 Android c9387c4 / P5 561c92c / game 6e34cc8; Windows CI 49922289438. 빌드·무결성은 기존 보고를 인용하며 이번 세션에서 재검증하지 않음.
+- 실기 시작 전 이 환경에서 Windows `Get-PnpDevice -PresentOnly` 조회 시 접근 거부. Android/호자보드의 연결 상태를 확인하지 못함. 원인(권한 또는 환경)은 미확정. PATH에서 adb 명령도 확인되지 않음. 기기 단절이나 하드웨어 고장으로 단정하지 않음.
+- 설치·페어링·2인 경기·USB 단절/클라우드 전환·복귀·결과 영속/ACK: NOT TESTED. 학교 네트워크 허가 및 현장 서명 확인도 미확인. 실기는 중단/HOLD, 재시도하지 않음.
+- 이 세션에서 앱 설치, 장치 설정 변경, 프로세스 실행, 데이터 변경, 개인 화면 캡처 없음. 시험용 환경 생성 전이므로 시험 소유 자원 정리 대상 없음. 다음 단계: 학교 네트워크 허가와 현장 장치 접근 가능한 Windows 환경 확보 후 지시서에 따라 서명 확인 및 실기 재개.
 이 문서는 **현재 담당·검증 핀·차단·다음 작업**만 관리한다. 승인 규칙은 [AGENTS](../AGENTS.md), 구조는 [통합 지도](HOJA_INTEGRATION_MAP.md), 날짜별 근거는 [HISTORY](HOJA_MULTIGAME_HANDOFF.md).
 정리 전 전체 원문 98,474자는 [2026-12-16 CURRENT 보관본](CURRENT_ARCHIVE_20261216.md)에 그대로 보존(원본 blob f70ef1c, [고정 원본](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/8a7e24958b31f5e15e82217e48fa575220b92ac4/docs/CURRENT.md)). 보관본의 과거 '다음 작업'은 현재 지시가 아니다.
 
