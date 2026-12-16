@@ -116,3 +116,16 @@ func TestP5TTCoinsZeroFeeCommittedMarker(t *testing.T){
  if _,e:=m.controlPrepare(room,json.RawMessage(`{"delayMs":0}`));e!=nil||prepare.Load()!=1{t.Fatal(e)}
  l.balance(t,2,40,40,0,0)
 }
+
+func TestP5TTCoinsCanonicalRosterReceipt22(t *testing.T){
+ for _,fee:=range []int{0,3}{t.Run(fmt.Sprint(fee),func(t *testing.T){
+  l:=ledgerFixture{t.TempDir()};var init map[string]any
+  l.call(t,"init",map[string]any{"n":22,"fee":fee,"matchId":"match1"},&init)
+  members:=make([]scopedStudent,22);for i:=range members{members[i].StudentID=fmt.Sprintf("s%d",i+1)}
+  expected:=scopedDigest(members)
+  v:=l.proof(t,"charge",nil);if v.State!="committed"||v.Participants!=22||v.RosterDigest!=expected{t.Fatal("canonical charge digest mismatch")}
+  read:=l.proof(t,"charge",map[string]any{"readOnly":true});if read!=v{t.Fatal("read-only proof changed")}
+  end:=l.proof(t,"settle",map[string]any{"outcome":"normal"});if end.State!="settled"||end.RosterDigest!=expected||end.Participants!=22{t.Fatal("canonical terminal digest mismatch")}
+  debits:=22;if fee==0{debits=0};l.balance(t,22,40-fee,40-fee,debits,0)
+ })}
+}

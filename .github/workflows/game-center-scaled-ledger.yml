@@ -1,0 +1,22 @@
+name: Scaled synthetic ledger canonical receipt
+on:
+  push:
+    branches: [candidate/game-center-extra-paid-scale-p5-20261216]
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race -tags 'hockeyclass extrascoped' -count=1 -run '^TestP5TTCoinsCanonicalRosterReceipt22$' -v .
+        working-directory: tools/serverpool-p5
