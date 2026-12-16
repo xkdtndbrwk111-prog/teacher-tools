@@ -47,7 +47,7 @@ func(s *Server) ReadyFriends(roomID,game string,revision int)([]FrozenMember,err
  r:=s.rooms[roomID]
  if r==nil{return nil,errors.New("room unavailable")}
  out:=make([]FrozenMember,0,len(r.Members))
- for _,v:=range r.Members{out=append(out,FrozenMember{Principal:v.Principal,Self:v.Self})}
+ for _,v:=range r.Members{out=append(out,FrozenMember{Principal:v.P,Self:v.Self})}
  if e:=s.frozenFriendsLocked(roomID, "snapshot",game,revision,out,false);e!=nil{
   // Already frozen rooms may be inspected by the coordinator for retries.
   if r.FrozenMatch==""||s.frozenFriendsLocked(roomID,r.FrozenMatch,game,revision,out,true)!=nil{return nil,errors.New("room unavailable")}
