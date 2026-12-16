@@ -105,9 +105,9 @@ type macCountSock struct{inner privateRelaySocket;st *macStats}
 func(s *macCountSock)Push(v any)error{b,_:=json.Marshal(v);s.st.FramesOut.Add(1);s.st.WSBytesOut.Add(int64(len(b)));return s.inner.Push(v)}
 func(s *macCountSock)Read()([]byte,error){b,e:=s.inner.Read();if e==nil{s.st.FramesIn.Add(1);s.st.WSBytesIn.Add(int64(len(b)))};return b,e}
 func(s *macCountSock)Close()error{return s.inner.Close()}
-type macFaults struct{mu sync.Mutex;delay time.Duration;dropReply,block bool}
+type macFaults struct{mu sync.Mutex;delay time.Duration;dropReply,block bool; committedAction string}
 func(f *macFaults)get()(time.Duration,bool,bool){f.mu.Lock();defer f.mu.Unlock();return f.delay,f.dropReply,f.block}
-type macExchange struct{inner *privateRealtimeExchange;st *macStats;faults *macFaults;log *macLog}
+type macExchange struct{inner *privateRealtimeExchange;st *macStats;faults *macFaults;log *macLog; client *minimalClient}
 func(x *macExchange)Exchange(ctx context.Context,wire []byte)([]byte,error){
  x.st.Exchanges.Add(1);x.st.AppBytesOut.Add(int64(len(wire)))
  delay,drop,block:=x.faults.get()
@@ -116,6 +116,15 @@ func(x *macExchange)Exchange(ctx context.Context,wire []byte)([]byte,error){
  t0:=time.Now();resp,e:=x.inner.Exchange(ctx,wire);ms:=time.Since(t0).Milliseconds()
  if e!=nil{x.st.ExchangeFail.Add(1);x.log.ev("relay_exchange","ok",false,"ms",ms,"noPeer",errors.Is(e,errRelayNoPeer));return nil,e}
  x.st.ExchangeOK.Add(1);x.st.AppBytesIn.Add(int64(len(resp)))
+ // Only suppress a validated committed reply to the specific armed mutation.
+ x.faults.mu.Lock()
+ action:=x.faults.committedAction
+ committed:=false
+ if action!=""&&x.client!=nil&&macCommittedReply(x.client,wire,resp,action){
+  committed=true;x.faults.committedAction=""
+ }
+ x.faults.mu.Unlock()
+ if committed{x.st.Dropped.Add(1);x.log.ev("fault_drop_committed_reply","action",action,"ms",ms);return nil,errPrivateRelay}
  if drop{x.st.Dropped.Add(1);x.log.ev("fault_drop_reply","ms",ms);return nil,errPrivateRelay}
  x.log.ev("relay_exchange","ok",true,"ms",ms,"outBytes",len(wire),"inBytes",len(resp));return resp,nil
 }
@@ -257,7 +266,11 @@ func(r *macRun)cloud(ctx context.Context)(*minimalClient,error){
  x.dial=func(ctx context.Context,c privateRelayConfig)(privateRelaySocket,error){
   s,e:=dialPrivateRealtime(ctx,c);if e!=nil{r.st.DialFail.Add(1);return nil,e};r.st.Sockets.Add(1);return &macCountSock{s,r.st},nil
  }
- return newMinimalClient(r.c,r.d.Boot,r.d.Session,key,&macExchange{x,r.st,r.faults,r.log})
+ exchange:=&macExchange{inner:x,st:r.st,faults:r.faults,log:r.log}
+ client,e:=newMinimalClient(r.c,r.d.Boot,r.d.Session,key,exchange)
+ if e!=nil{_ = x.Close();return nil,e}
+ exchange.client=client
+ return client,nil
 }
 func(r *macRun)observeWrap(o *approvedUSBObserver)usbObserver{
  last:=usbHealthKind(255)
@@ -311,11 +324,22 @@ func(r *macRun)command(ctx context.Context,line string)string{
   if _,ok:=usb();!ok{return out(nil,errors.New("USB mode required"))}
   seats,_:=strconv.Atoi(f[2]);dur,_:=strconv.Atoi(f[3])
   s,e:=a.m.OpenGameRoom(ctx,f[1],seats,dur);if id:=roomOf(s);id!=""{r.lastRoom=id};return out(summarize(s),e)
- case "action":
+ case "action","action-drop-committed":
   if len(f)!=2{return out(nil,errors.New("action <setup|ready|start>"))}
-  if _,ok:=usb();ok{s,e:=a.m.RoomAction(ctx,f[1],r.lastRoom);return out(summarize(s),e)}
+  if _,ok:=usb();ok{
+   if f[0]=="action-drop-committed"{return out(nil,errors.New("cloud mode required for committed reply loss"))}
+   s,e:=a.m.RoomAction(ctx,f[1],r.lastRoom);return out(summarize(s),e)
+  }
   if a.mode=="supabase"{
    if a.cachedMinimal==nil||!a.cachedMinimal.CanCommand||a.cachedMinimal.State.NextAction!=f[1]{return out(nil,errors.New("minimal action not offered"))}
+   if f[0]=="action-drop-committed"{
+    if f[1]!="setup"&&f[1]!="ready"&&f[1]!="start"{return out(nil,errMinimal)}
+    r.faults.mu.Lock()
+    if r.faults.dropReply||r.faults.block||r.faults.delay!=0{r.faults.mu.Unlock();return out(nil,errors.New("clear other faults first"))}
+    r.faults.committedAction=f[1]
+    r.faults.mu.Unlock()
+    defer func(){r.faults.mu.Lock();r.faults.committedAction="";r.faults.mu.Unlock()}()
+   }
    v,e:=a.m.minimalAction(ctx,f[1],a.cachedMinimal.State.Room);if e!=nil{a.cachedMinimal=nil}else{a.cachedMinimal=&v};return out(minimalSummary(v),e)
   }
   return out(nil,errAutoHold)
@@ -338,7 +362,7 @@ func(r *macRun)command(ctx context.Context,line string)string{
   if len(f)<2{return out(nil,errors.New("fault off|delay <dur>|drop on|block on"))}
   r.faults.mu.Lock()
   switch f[1]{
-  case "off":r.faults.delay=0;r.faults.dropReply=false;r.faults.block=false
+  case "off":r.faults.delay=0;r.faults.dropReply=false;r.faults.block=false;r.faults.committedAction=""
   case "delay":if len(f)==3{d,_:=time.ParseDuration(f[2]);r.faults.delay=d}
   case "drop":r.faults.dropReply=len(f)==3&&f[2]=="on"
   case "block":r.faults.block=len(f)==3&&f[2]=="on"
@@ -372,7 +396,7 @@ func(r *macRun)command(ctx context.Context,line string)string{
   if u,ok:=usb();ok{c:=context.WithValue(context.WithValue(ctx,bootContextKey{},bad),transportEpochContextKey{},u.fence.Epoch);_,e:=u.client.Current(c);res["usbRejected"]=e!=nil;res["usbErr"]=errS(e)}
   if a.mode=="supabase"{
    key,_:=hex.DecodeString(r.d.Key);x,e:=newPrivateRealtimeExchange(r.d.relay())
-   if e==nil{mc,e2:=newMinimalClient(r.c,bad,r.d.Session,key,&macExchange{x,r.st,r.faults,r.log});if e2==nil{cctx,cc:=context.WithTimeout(ctx,8*time.Second);_,e3:=mc.state(cctx,1);cc();res["cloudRejected"]=e3!=nil;res["cloudErr"]=errS(e3);if e3==nil{r.log.ev("BUG_wrong_boot_cloud_accepted")}};_ = x.Close()}
+   if e==nil{mc,e2:=newMinimalClient(r.c,bad,r.d.Session,key,&macExchange{inner:x,st:r.st,faults:r.faults,log:r.log});if e2==nil{cctx,cc:=context.WithTimeout(ctx,8*time.Second);_,e3:=mc.state(cctx,1);cc();res["cloudRejected"]=e3!=nil;res["cloudErr"]=errS(e3);if e3==nil{r.log.ev("BUG_wrong_boot_cloud_accepted")}};_ = x.Close()}
    clear(key)
   }
   return out(res,nil)
