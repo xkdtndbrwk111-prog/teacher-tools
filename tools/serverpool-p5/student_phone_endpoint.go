@@ -40,7 +40,7 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
   const prefix="/candidate/v1/"
   if !strings.HasPrefix(r.URL.Path,prefix)||r.URL.RawPath!=""||r.URL.RawQuery!=""{deny(404,"NOT_FOUND");return}
   op:=strings.TrimPrefix(r.URL.Path,prefix)
-  if op!="admission"&&op!="getAdmissionPreparation"&&op!="getHostBarrier"&&!allowed[op]{deny(404,"NOT_FOUND");return}
+  if op!="admission"&&op!="getAdmissionPreparation"&&op!="getHostBarrier"&&op!="getHostOutcome"&&!allowed[op]{deny(404,"NOT_FOUND");return}
   if _,status:=studentPhoneToken(r,origin);status!=0{deny(status,"AUTHORITY_UNAVAILABLE");return}
   if op=="admission"{admission.ServeHTTP(w,r);return}
   if op=="getHostBarrier"{
@@ -52,6 +52,18 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
    var q struct{Version int `json:"version"`;AttemptID string `json:"attemptId"`;GrantID string `json:"grantId"`;SessionID string `json:"sessionId"`}
    if e!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&keys)!=nil||len(keys)!=4||keys["version"]==nil||keys["attemptId"]==nil||keys["grantId"]==nil||keys["sessionId"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1||!validID(q.AttemptID)||!hex64(q.GrantID)||!hex48(q.SessionID){admissionDenied(w,400);return}
    v:=reader.HostBarrier(p,q.AttemptID,q.GrantID,q.SessionID)
+   after,afterSelf,e:=s.Authenticate(token);if e!=nil||after!=p||afterSelf!=self{admissionDenied(w,401);return}
+   _=json.NewEncoder(w).Encode(v);return
+  }
+  if op=="getHostOutcome"{
+   reader,ok:=a.(interface{HostOutcome(auth.Principal,string,string,string)studentHostOutcome})
+   if !ok{deny(404,"NOT_FOUND");return}
+   token,_:=studentPhoneToken(r,origin);p,self,e:=s.Authenticate(token);if e!=nil{admissionDenied(w,401);return}
+   mt,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||mt!="application/json"{admissionDenied(w,400);return}
+   raw,e:=io.ReadAll(http.MaxBytesReader(w,r.Body,4096));var keys map[string]json.RawMessage
+   var q struct{Version int `json:"version"`;AttemptID string `json:"attemptId"`;GrantID string `json:"grantId"`;MatchID string `json:"matchId"`}
+   if e!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&keys)!=nil||len(keys)!=4||keys["version"]==nil||keys["attemptId"]==nil||keys["grantId"]==nil||keys["matchId"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1||!validID(q.AttemptID)||!hex64(q.GrantID)||!validID(q.MatchID){admissionDenied(w,400);return}
+   v:=reader.HostOutcome(p,q.AttemptID,q.GrantID,q.MatchID)
    after,afterSelf,e:=s.Authenticate(token);if e!=nil||after!=p||afterSelf!=self{admissionDenied(w,401);return}
    _=json.NewEncoder(w).Encode(v);return
   }
