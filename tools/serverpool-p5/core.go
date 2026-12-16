@@ -64,6 +64,7 @@ type Room struct {
 	ResultDigest string `json:"resultDigest,omitempty"`
 	Binding *GameBinding `json:"binding,omitempty"`
 	BoardRoom *BoardRoom `json:"boardRoom,omitempty"`
+	StudentGate *studentResultGate `json:"studentResultGate,omitempty"`
 }
 type ServerState struct {
 	ID string `json:"id"`
@@ -181,6 +182,7 @@ func loadMain(path string, c Config, requireExisting bool) (*Main, error) {
 			}
 			if room.ResultID!=""&&room.ResultID!=id{return nil,errors.New("stored result reference mismatch")}
 		}
+		if !validStudentGates(m.data){return nil,errors.New("invalid student result gate")}
 		if !validBoardResultReviews(m.data){return nil,errors.New("invalid stored board result reviews")}
 		for id,s:=range m.data.ServerStates {
 			if id!=s.ID||!validID(id)||!validID(s.Boot)||!hex64(s.Epoch)||!validServerEndpoint(s.Endpoint){return nil,errors.New("invalid stored server state")}
@@ -393,7 +395,7 @@ func (m *Main) releasePending(id string) error {
 		if !ok {
 			return false, nil
 		}
-		if r.Active || r.Complete || r.Binding != nil || r.BoardRoom != nil {
+		if r.Active || r.Complete || r.Binding != nil || r.BoardRoom != nil || r.StudentGate != nil {
 			return false, errors.New("active reservation locked")
 		}
 		delete(d.Rooms, id)
