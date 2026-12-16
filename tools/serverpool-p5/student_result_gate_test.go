@@ -16,7 +16,7 @@ func TestStudentResultRequiresSettlementAcrossP5Restart(t *testing.T){
  calls,acks:=0,0
  reply:=func(q controlRequest)testControlReply{
   switch q.Action{
-  case "prepare":return testControlReply{"ok",json.RawMessage(`{"accepted":true}`),false}
+  case "prepare":return testControlReply{"ok",json.RawMessage(`{"round":1,"phase":"playing","startAt":null}`),false}
   case "results":calls++;p,_:=json.Marshal(map[string]string{"recordJson":string(record),"resultId":rid,"sessionId":session,"digest":digest});return testControlReply{"ok",p,false}
   case "resultAck":acks++;return testControlReply{"ok",json.RawMessage(`{"accepted":true}`),false}
   default:return testControlReply{"rejected",json.RawMessage(`{}`),false}
