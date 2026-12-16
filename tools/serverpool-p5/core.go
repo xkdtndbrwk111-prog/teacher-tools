@@ -138,7 +138,7 @@ func openMain(path string, c Config) (*Main, error) {
  high:=m.data.Revision
  if high>^uint64(0)-revisionBlockSize-1{return nil,errors.New("revision space exhausted")}
  m.revision=high+1;m.revisionLimit=high+revisionBlockSize
- m.data.Version=2;m.data.Revision=m.revisionLimit
+ m.data.Version=studentStateVersion(m.data);m.data.Revision=m.revisionLimit
  if e=m.persist(m.data);e!=nil{return nil,e}
  return m,nil
 }
@@ -158,7 +158,7 @@ func loadMain(path string, c Config, requireExisting bool) (*Main, error) {
 	m:=&Main{boardBoot:boot,cfg:c,path:path,sessions:map[string]Session{},commands:map[string]Command{},scores:map[string]int{},sequences:map[string]uint64{},requiresFreshSeq:map[string]bool{},recoveryInFlight:map[string]bool{},displayHz:2,now:time.Now,data:persisted{Version:2,Rooms:map[string]Room{},Results:map[string]Result{},ServerStates:map[string]ServerState{},ControlReceipts:map[string]ControlReceipt{},Boards:map[string]BoardBinding{},BoardReceipts:map[string]BoardReceipt{}}}
 	b,e:=os.ReadFile(path)
 	if e==nil {
-		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }
+		if json.Unmarshal(b,&m.data)!=nil || (m.data.Version!=1&&m.data.Version!=2&&m.data.Version!=3) || m.data.Rooms==nil || m.data.Results==nil { return nil,errors.New("invalid state") }
 		if m.data.ServerStates==nil { m.data.ServerStates=map[string]ServerState{} }
 		if m.data.ControlReceipts==nil {m.data.ControlReceipts=map[string]ControlReceipt{}}
 		if m.data.Boards==nil{m.data.Boards=map[string]BoardBinding{}}
@@ -182,6 +182,7 @@ func loadMain(path string, c Config, requireExisting bool) (*Main, error) {
 			}
 			if room.ResultID!=""&&room.ResultID!=id{return nil,errors.New("stored result reference mismatch")}
 		}
+		if m.data.Version!=3&&studentStateVersion(m.data)==3{return nil,errors.New("student state requires version 3")}
 		if !validStudentGates(m.data){return nil,errors.New("invalid student result gate")}
 		if !validBoardResultReviews(m.data){return nil,errors.New("invalid stored board result reviews")}
 		for id,s:=range m.data.ServerStates {
@@ -189,7 +190,7 @@ func loadMain(path string, c Config, requireExisting bool) (*Main, error) {
 			m.sessions[id]=Session{ID:s.ID,Boot:s.Boot,Endpoint:s.Endpoint,Epoch:s.Epoch,Seen:0}
 		}
 		for id,r:=range m.data.Rooms{if r.ScoreSeq>0{m.sequences[id]=r.ScoreSeq;m.requiresFreshSeq[id]=true}}
-		m.data.Version=2
+		m.data.Version=studentStateVersion(m.data)
 	} else if requireExisting||!errors.Is(e,os.ErrNotExist){return nil,e}
  return m,nil
 }
@@ -257,7 +258,7 @@ func (m *Main) commitLocked(d persisted) error {
 	if m.storageFault{return errors.New("storage fault; restart required")}
 	next:=m.revision+1;limit:=m.revisionLimit
 	if next>limit {if limit>^uint64(0)-revisionBlockSize{m.storageFault=true;return errors.New("revision space exhausted")};limit+=revisionBlockSize}
-	d.Version=2;d.Revision=limit
+	d.Version=studentStateVersion(d);d.Revision=limit
 	if e:=m.persist(d);e!=nil{m.storageFault=true;return e}
 	m.data=d;m.revision=next;m.revisionLimit=limit
 	for id:=range m.scores{if _,ok:=d.Rooms[id];!ok{delete(m.scores,id);delete(m.sequences,id);delete(m.requiresFreshSeq,id)}}
@@ -265,7 +266,7 @@ func (m *Main) commitLocked(d persisted) error {
 }
 func (m *Main) persistAuxLocked(d persisted) error {
 	if m.storageFault{return errors.New("storage fault; restart required")}
-	d.Version=2;d.Revision=m.revisionLimit
+	d.Version=studentStateVersion(d);d.Revision=m.revisionLimit
 	if e:=m.persist(d);e!=nil{m.storageFault=true;return e}
 	m.data=d;return nil
 }
