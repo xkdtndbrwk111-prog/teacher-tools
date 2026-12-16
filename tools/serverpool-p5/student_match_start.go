@@ -71,7 +71,7 @@ func(s *studentMatchStarter) advance(id string,plan studentStartPlan)(string,err
   body,_:=json.Marshal(map[string]int{"delayMs":plan.DelayMS})
   if _,e:=m.controlPrepare(id,body);e!=nil{return "pending",errStudentStartPending};return "started",nil
  }
- if !s.fresh(r,plan)||!m.studentHostReady(r){return "pending",errStudentStartPending}
+ if plan.StartBy-m.now().UnixMilli()<=int64(plan.DelayMS)||!s.fresh(r,plan)||!m.studentHostReady(r){return "pending",errStudentStartPending}
  p:=g.Preparation
  c,dispatch,e:=m.beginStudentCharge(id,p.RoomRevision,p.PolicyRevision,plan.Fee,plan.WarningAt,plan.StopAt,plan.StartBy,true)
  if e!=nil{return "pending",errStudentStartPending}
