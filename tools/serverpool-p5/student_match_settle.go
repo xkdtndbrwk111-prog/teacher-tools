@@ -18,7 +18,7 @@ type studentSettlementIntent struct{
 }
 func validStudentSettlementIntent(r Room,i studentSettlementIntent)bool{
  g:=r.StudentGate
- return g!=nil&&g.Preparation!=nil&&g.ChargeIntent!=nil&&g.Payment!=nil&&validStudentPayment(r,*g.Payment)&&
+ return g!=nil&&g.Abort==nil&&g.Preparation!=nil&&g.ChargeIntent!=nil&&g.Payment!=nil&&validStudentPayment(r,*g.Payment)&&
  r.Complete&&i.TxID==g.Payment.TxID&&i.MatchID==g.MatchID&&i.ResultID==r.ResultID&&hex64(i.ResultDigest)&&i.ResultDigest==r.ResultDigest&&i.Outcome=="normal"
 }
 func studentSettlementMatchesIntent(r Room,s studentSettlement)bool{
@@ -55,7 +55,7 @@ func(s *studentMatchSettler) advance(id string)(string,error){
  s.mu.Lock();defer s.mu.Unlock()
  if s.m==nil||s.settle==nil{return "pending",errStudentSettlementPending}
  m:=s.m;r,ok:=m.studentStartSnapshot(id)
- if !ok||r.StudentGate.Payment==nil{return "pending",errStudentSettlementPending}
+ if !ok||studentAborted(r)||r.StudentGate.Payment==nil{return "pending",errStudentSettlementPending}
  if !r.Complete{
   // This is a read/recovery of an authenticated host result, not a start.
   if !r.Active{return "pending",errStudentSettlementPending}
