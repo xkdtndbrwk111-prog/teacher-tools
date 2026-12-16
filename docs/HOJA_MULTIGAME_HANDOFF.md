@@ -1,6 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — 게임센터 PhoneClient V0.1e 준비 조회
+- [비정상 정산 CI 49702141855](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49702141855) 최종 SUCCESS. [프런트 914a117](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/914a117d48ac983dd2535e31efa1fe0e96de4db7) server-issued preparation ID/host game mapping/match/expiry, unknown read 기존 active attempt 유지 및 명시적 같은 attempt retry. [Go interop 49703152766](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49703152766) SUCCESS 실제 등록/P5 준비/HTTPS handler/signed seat fixture, 2인 범위, charge/start 없음. [CI 49703244074](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49703244074) contracts SUCCESS 49/49, 전체 completed success. 직전 Chromium 원본 picker PASS. [CURRENT 99ff119](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/99ff11936ec9972b4a15e29206fc0d69cad62cac). pre-start host connection과 gameplay renderer 분리 및 실제 trusted attempt/lobby/policy/grant/event 필요. 운영/실기 핀 및 실제 원장/APK/USB/Supabase 변경 없음.
+
 ## 2026-12-16 — USB 자동 제어 Mac ADB 실기 (APK/USB)
 - Claude(사용자 개별 위임), Windows PC 대신 Mac을 ADB 클라이언트로만 사용. 동결 Android e3f18f3 `kr.hoja.classroom.usbautolab` artifact 16935929114(ZIP/내부 6/6·기기 내 APK 해시 81a6a54b 일치), P5 5faa8c4/game 6e34cc8, S25 SM-S931N Android 17. 동결판·운영 앱·기존 데이터 무변경.
 - 보드 대역 시험 도구 후보 [claude/usb-auto-mac-standin-20261216](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/claude/usb-auto-mac-standin-20261216) d737907(activate 1회 CAS)·4c71ff7(fence boot 일치 표시), 로컬 go test PASS, CI 미실행.
