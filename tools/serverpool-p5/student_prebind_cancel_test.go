@@ -48,5 +48,13 @@ func TestStudentPreparationPrebindCancelConcurrentBind(t *testing.T){
  if cancelErr==nil||prebindCancelled(m.data.Rooms[room])||m.data.Rooms[room].Binding==nil{t.Fatal("stale verified cancellation won against durable binding")}
  reopened,e:=openMain(path,cfg);if e!=nil{t.Fatal(e)}
  if e=reopened.discover("s1",addr);e!=nil{t.Fatal(e)}
- if prebindCancelled(reopened.data.Rooms[room])||reopened.data.Rooms[room].Binding==nil||reopened.eligibleLocked("s1"){t.Fatal("binding fence lost after restart")}
+ // A rediscovered host with the same epoch is eligible to reconcile its
+ // existing reservation. Eligibility alone does not grant new capacity.
+ // Verify the persisted intent and the actual mutation fences separately.
+ stored:=reopened.data.Rooms[room]
+ if prebindCancelled(stored)||stored.Binding==nil||stored.Binding.PriorSessionID!=strings.Repeat("4",48)||stored.Binding.SetupDigest!=strings.Repeat("6",64)||stored.Binding.GameSessionID!=""{t.Fatal("binding intent lost after restart")}
+ if e=reopened.cancelBeforeBinding(room,p,func(Room,studentPrebindCancel)bool{return true});e==nil{t.Fatal("stale cancellation accepted after restart")}
+ next:=r;next.ID=strings.Repeat("7",48)
+ if e=reopened.reserveStudent(next,"match2",true);e==nil{t.Fatal("bound host capacity reused after restart")}
+ if _,ok:=reopened.data.Rooms[next.ID];ok{t.Fatal("rejected reservation persisted")}
 }
