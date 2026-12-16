@@ -107,6 +107,10 @@ PO 최신 정정: **게임센터 대화 = 게임센터 전체(프런트 및 인�
 - 종료 소켓 유지 CPU 문제 진단 [49470689013](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49470689013) PASS. 유휴/종료 tick 최적화 후보 기본 OFF; 실제 기기 자원 확정 아님.
 - 5게임 매칭 시험판: P5 c87828cd084c0b1bbbca5874c5ef7ed90b1b2e21 / game 35294bc9c67f105c9ac86b256eb08e42ce9e49f2 / Android 98b062734b79aaf0bfceba252c584531e7e4663a / Windows 3ee33543987a378c54bb3e3d9b4b10beab50614f / verifier 2173a39cf382a0b2f55c9f61ff50bba85d718d8f. [Android CI](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/49456981199)·[Windows CI](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49457882142) PASS, 최종 교차 서명/실기 미실시. [실기 전 체크](HOJA_FIVE_GAME_PRE_FIELD_20261215.md) · [부하 규격](HOJA_CLASS_LOAD_PLAN_20261215.md). 5게임 실기 HOLD.
 
+### APK/USB 자동 복귀 안정성 후보
+- 착수: GPT 인프라, native `candidate/native76-usb-return-debounce-20261216` base 08f9a56. Mac 14/14 및 기존 APK/Windows/P5 동결 유지. 인증된 USB 복귀 안정 확인과 짧은 재단절 시험, 실제 Supabase 미사용.
+- P5 standby 이전 boot fence 후보 [cb746f1](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/cb746f1a124ded826356b69c49fccf88d999d955), [CI 49705145092](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49705145092) SUCCESS: 새 boot에서 이전 cloud fence receiver 미기동, 5회 USB↔sealed relay 반복 및 5번 반복 회귀. 실제 hosted Supabase/실기 아님. 운영/동결 핀 불변.
+
 ## 7. 작업 기록 규칙
 - 각 담당은 자신의 최신 상태 행/섹션만 **교체**하고 필요 시 교차 계약 항목을 갱신한다. 완료한 시험의 모든 일지를 CURRENT 끝에 쌓지 않는다. 상세 SHA·실패/수정·로그·artifact는 HISTORY 또는 해당 후보 README에 기록하고 링크한다.
 - 동시에 편집하면 최신 blob SHA 재확인 후 충돌 병합. 확인한 CI와 실기, 구현과 배포를 구분. 보관본은 읽기 전용 역사 기록으로 취급한다.
