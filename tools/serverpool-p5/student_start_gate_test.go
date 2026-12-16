@@ -12,7 +12,7 @@ func fixtureStudentPayment(m *Main,room,match string)studentPayment{
 func setupStudentStart(t *testing.T,drop bool)(*Main,string,Config,string,string,*int){
  t.Helper();calls:=0
  m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
-  if q.Action=="prepare"{calls++;return testControlReply{"ok",json.RawMessage(`{"accepted":true}`),drop}}
+  if q.Action=="prepare"{calls++;return testControlReply{"ok",json.RawMessage(`{"round":1,"phase":"playing","startAt":null}`),drop}}
   return testControlReply{"rejected",json.RawMessage(`{}`),false}
  })
  room:=strings.Repeat("3",48);r:=Room{ID:room,Server:"s1",Game:boundGame,Seats:2}
