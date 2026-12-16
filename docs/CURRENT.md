@@ -316,5 +316,8 @@
 ### P5 학생 경기 예약·결제 승인 격리 후보 — 2026-12-16
 - GPT 백엔드, [P5 code 2a9a374](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/2a9a374d47738d95d49e287cfcaa50a56c9cca5a/tools/serverpool-p5), [범위 d40670c](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/d40670caa8d207c944ce16d5a58b5559f5eab944/tools/serverpool-p5/STUDENT_START_GATE_CANDIDATE.md), base f0e7cb6 이전 CI 49680850577 SUCCESS. 원자 student reserve/classification, legacy reserve 충돌 차단, match/receipt/tx/roster digest/인원/policy/host boot·epoch/session/setup digest/기한 결제 증거 영속, 0코인도 승인 필수. prepare 전 결제·기한 검증, pending 명령 자동 재전송 금지, durable accepted prepare 없으면 직접 start 차단, 기존 초대 token 반환 금지, 학생 state v3 유지. [1차 CI 49681766454](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49681766454) job 153032668324 SUCCESS, Go race 88 PASS(신규 3개). dispatch 직전 기한 재검증/미결제 결과 복구 차단/active restart receipt 검증 [보완 CI 49681820046](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49681820046) SUCCESS. 실제 P5 코드+합성 TLS host/주입 결제 증거만, real TTCoins authority/board worker·실제 입장권/학생 readiness·host status reconciliation·실제 엔진/Android/운영 미연결. 기존 교사 경로 및 실기/프런트 핀 불변. 다음: 합성 원장 실제 어댑터와 P5 port 연결, host admission/status 및 실제 Go host 통합. 현장 USB/APK gate 전 실제 원장 활성화 금지.
 
+### P5 TTCoins 연결 격리 후보 착수 — 2026-12-16
+- GPT 백엔드, `candidate/p5-ttcoins-integration-20261216` base 2a9a374, 이전 CI 49681820046 SUCCESS. 고정 TTCoins adapter와 실제 P5 payment/settlement gate를 합성 파일·테스트 전용 subprocess port로 연결. 실제 board worker/원장/host/APK/운영 및 프런트 핀 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
