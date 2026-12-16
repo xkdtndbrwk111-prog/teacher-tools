@@ -305,5 +305,8 @@
 ### 게임센터 authority 1차 통합 후보 — 2026-12-16
 - GPT 백엔드, [통합 code 8ff7445](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/8ff74459b9e7966cc566905f678239d41099149a/tools/game-center-student-auth-candidate/coordinator), [범위 e0ddef6](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/e0ddef6c286b136c9df2d062e52b16cb379b00f3/tools/game-center-student-auth-candidate/coordinator/README.md). 실제 후보 auth/phoneapi/policy 및 고정 TTCoins adapter 직접 연결, Node 별도 프로세스 합성 파일 원장, Go 영속 attempt/tx UUID before debit, unknown read-only reconcile/no automatic replay, 정책 재검증 후 grant, trusted fixture outcome before settlement, terminal immutable. [CI 49679629834](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49679629834) job 153025126776 SUCCESS, Node 26/26 + Go race 40/40 = 66/66, 신규 7/7: HTTP 등록→승인→정산, 응답 유실/재열기, 미전달 재차감 금지, 환불 유실/late normal, 정책 단절, 0코인/타학생 차단, 만료/중복 attempt 차단. 단일 학급 개인전/합성 파일/httptest만, 실제 P5 프로세스·실제 게임 host/ACK·친구/교사·board worker/transport·APK·운영 미연결. 기존 58 신규 + 7=65, 기존 lesson 회귀 1 포함 66. 다음: 실제 P5 lifecycle/board request receipt adapter 후보, 다인 room freeze·host evidence 및 실제 engine E2E. USB/APK 현장 게이트 전 실제 원장 활성화 금지. 운영·프런트·실기 핀 불변.
 
+### 게임센터 다인전 authority 후보 착수 — 2026-12-16
+- GPT 백엔드, `candidate/game-center-multiplayer-authority-20261216` base 8ff7445. 단일 학급 다인전 결제 barrier/결과·ACK 계약 격리 검증, 실제 P5 lifecycle 5faa8c4 대조. 기존 실기/운영/프런트 핀 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
