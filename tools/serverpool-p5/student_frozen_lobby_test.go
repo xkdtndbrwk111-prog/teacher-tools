@@ -48,4 +48,12 @@ func TestStudentChargeIntentFrozenHTTPRoom(t *testing.T){
  tx,ok,e:=begin();if e!=nil||!ok||tx.TxID==""{t.Fatal("all consent",e)}
  again,ok,e:=begin();if e!=nil||ok||again!=tx{t.Fatal("duplicate dispatch",e)}
  if m.data.Rooms[room].StudentGate.Payment!=nil{t.Fatal("intent granted payment")}
+ if e:=a.bridge.close(m.data.Rooms[room]);e==nil{t.Fatal("premature lobby close")}
+ if e:=lobby.CloseFrozenFriends(id,"other-match");e==nil{t.Fatal("foreign match close")}
+ // Test-only trusted port invocation; real bridge close requires durable ACK.
+ if e:=lobby.CloseFrozenFriends(id,"match1");e!=nil{t.Fatal(e)}
+ if e:=lobby.CloseFrozenFriends(id,"match1");e!=nil{t.Fatal(e)}
+ if mutation(tokens[1],"ready","old",4,true)!=409{t.Fatal("closed room mutated")}
+ code,v=call(tokens[0],"listRooms",map[string]any{"gameId":"bubble","scope":"class"});if code!=200||len(v["rooms"].([]any))!=0{t.Fatal("closed room still visible",v)}
+ code,v=call(tokens[0],"createRoom",map[string]any{"requestId":"new-room","gameId":"bubble","capacity":2});if code!=200||v["room"].(map[string]any)["roomId"]==id{t.Fatal("new room blocked",v)}
 }
