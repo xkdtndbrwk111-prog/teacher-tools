@@ -1,0 +1,21 @@
+name: Native USB return debounce candidate
+on:
+  push:
+    branches: ['candidate/native76-usb-return-debounce-20261216']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./...
+        working-directory: tools/hockey-board-candidate/native-broker
+      - run: go test -race -count=5 -run TestAutomaticCoordinatorDebouncesAuthenticatedReturn ./internal/nativeboard
+        working-directory: tools/hockey-board-candidate/native-broker
+      - run: GOOS=windows GOARCH=amd64 go test -c -o /tmp/nativeboard.test.exe ./internal/nativeboard
+        working-directory: tools/hockey-board-candidate/native-broker
