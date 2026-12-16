@@ -1635,3 +1635,8 @@
 - 결함: 키트 `ctl invite`가 `short()[1:]`로 "…" 1바이트만 잘라 깨진 UTF-8 파일명 → macOS 생성 거부인데 `saved:true` 반환. 현장 수정 `strings.TrimPrefix(short(r.lastRoom),"…")`, 저장 오류 반환도 권장.
 - 정리: 보드 정상 종료, Mac 인증·프로필·초대 URL 삭제, 폰 인증 파일 삭제·서버 종료·권한 회수·포워딩 0·adb_enabled 0. membership 만료 행 삭제 HOLD, 합성 계정 3개 유지, TTL 복원 사용자 몫. 시험 앱 설치 유지. [상세](HOJA_USB_RELAY_LIVE_GAME_RESULT_20261216.md).
 - 다음(GPT APK/USB): 키트 초대 파일 수정 반영, 학생 실행기 입력 간격·조준 옵션 후 버블 경기 도중 복귀 재시험, 결과 영구 저장/ACK 읽기 경로, 16KB 실기기 확인.
+
+
+### 2026-12-16 — follow-up to live-game field result
+- GPT APK/USB 현장 키트 보완 [f7e7716](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/f7e77165c0dcb92e822442f850fe917e7359ac8a) (base a34dff1, 실기 통과 APK/P5/game 및 Windows 핀 불변): invite ASCII suffix/0600 exclusive create 및 저장 실패 보고, 버블 입력 간격 옵션(기본 4000ms)/다양한 조준 및 독립 상태 샘플링, USB 전용 result-status 기존 인증된 result/review 읽기 전용 조회(같은 방/boot/final 검증, P5 저장+게임 ACK 및 boardReviewed 구분, confirm·삭제·원장 쓰기 없음). [CI 49789770078](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49789770078) 진행 중. 다음 Windows 실제 호자보드로 결과 영속/보드 확인/코인 원장 및 버블 경기 중 복귀 시험, 16KB 기기 별도. 교실/운영 변경 없음.
+- Field report HOJA_USB_RELAY_LIVE_GAME_RESULT_20261216.md: hockey live handoff both directions, bubble finish during relay and G05 exact committed loss PASS. Bubble in-play USB return NOT TESTED. Existing P5 resultReviewEvidence requires persisted result, matching game digest and Acked; this is evidence of P5 stored result and game delivery ACK only, not coin ledger durability or human review. Read-only command does not confirm review. Fresh Mac kit physical validation pending. No further hosted mutations or permissions.
