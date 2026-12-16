@@ -30,6 +30,7 @@ import (
 func TestRealBubbleTTCoins(t *testing.T){realHostTTCoins(t,false,false)}
 func TestRealHockeyTTCoins(t *testing.T){if !hockeyClassEnabled{t.Skip("hockeyclass build required")};realHostTTCoins(t,true,false)}
 func TestRealScopedBubbleTTCoins(t *testing.T){if os.Getenv("HOJA_TEST_SCOPED")!="1"{t.Skip("scoped host required")};realHostTTCoins(t,false,true)}
+func TestRealScopedHockeyTTCoins(t *testing.T){if !hockeyClassEnabled||os.Getenv("HOJA_TEST_SCOPED")!="1"{t.Skip("scoped hockey host required")};realHostTTCoins(t,true,true)}
 func realHostTTCoins(t *testing.T,hockey,scoped bool){
  bin:=os.Getenv("HOJA_REAL_GAME");if bin==""{t.Skip("explicit real host binary required")}
  addresses,e:=net.InterfaceAddrs();if e!=nil{t.Fatal(e)}
@@ -70,10 +71,11 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
  setup:=json.RawMessage(fmt.Sprintf(`{"mode":"individual","classes":[{"label":"가상","capacity":2}],"durationMs":%d,"expected":2}`,duration))
  if scoped{
   a:=scopedAdmission{School:"school1",Class:"class1",Members:[]scopedStudent{{StudentID:"s1",AttemptID:"a1",Number:3,Name:"가상",RequestID:strings.Repeat("a",48)},{StudentID:"s2",AttemptID:"a2",Number:25,Name:"가상",RequestID:strings.Repeat("b",48)}}}
+  if hockey{a.Members[0].Number=1;a.Members[1].Number=2}
   a.RosterDigest=scopedDigest(a.Members)
   if e=m.configureScopedAdmission(room,a,true);e!=nil{t.Fatal(e)}
   if _,e=m.controlSetup(room,setup);e==nil{t.Fatal("unlinked setup accepted")}
-  setup=json.RawMessage(`{"mode":"individual","classes":[{"label":"가상","capacity":2,"roster":[{"number":3,"name":"가상"},{"number":25,"name":"가상"}]}],"durationMs":10000,"expected":2}`)
+  setup=json.RawMessage(fmt.Sprintf(`{"mode":"individual","classes":[{"label":"가상","capacity":2,"roster":[{"number":%d,"name":"가상"},{"number":%d,"name":"가상"}]}],"durationMs":%d,"expected":2}`,a.Members[0].Number,a.Members[1].Number,duration))
  }
  if _,e=m.controlSetup(room,setup);e!=nil{t.Fatal("setup",e)}
  client:=&http.Client{Transport:&http.Transport{Proxy:nil},Timeout:3*time.Second}
@@ -83,10 +85,12 @@ func realHostTTCoins(t *testing.T,hockey,scoped bool){
   principal:=scopedPrincipal{School:"school1",Class:"class1",StudentID:"s1",AttemptID:"a1"}
   bad:=principal;bad.AttemptID="a2";if _,e=m.scopedSeat(room,bad,true);e==nil{t.Fatal("cross attempt")}
   if _,e=m.scopedSeat(room,principal,false);e==nil{t.Fatal("unverified principal")}
-  first,e:=m.scopedSeat(room,principal,true);if e!=nil||first.Number!=3{t.Fatal("seat1",e)}
+  n1,n2:=3,25;if hockey{n1,n2=1,2}
+  first,e:=m.scopedSeat(room,principal,true);if e!=nil||first.Number!=n1{t.Fatal("seat1",e)}
   m,e=openMain(state,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",student);e!=nil{t.Fatal(e)}
   retry,e:=m.scopedSeat(room,principal,true);if e!=nil||retry!=first{t.Fatal("seat recovery mismatch",e)}
-  second,e:=m.scopedSeat(room,scopedPrincipal{"school1","class1","s2","a2"},true);if e!=nil||second.Number!=25||second.PlayerToken==first.PlayerToken{t.Fatal("seat2",e)}
+  second,e:=m.scopedSeat(room,scopedPrincipal{"school1","class1","s2","a2"},true);if e!=nil||second.Number!=n2||second.PlayerToken==first.PlayerToken{t.Fatal("seat2",e)}
+  if hockey&&(first.SessionID!=second.SessionID||first.ClassSessionID!=m.data.Rooms[room].Binding.GameSessionID||first.SessionID==first.ClassSessionID){t.Fatal("duel binding mismatch")}
   for _,p:=range []scopedSeatReply{first,second}{raw,_:=json.Marshal(p);joins=append(joins,raw)
    body,_:=json.Marshal(map[string]any{"sessionId":p.SessionID,"playerToken":p.PlayerToken,"number":150,"name":"위조"})
    resp,e:=client.Post("http://"+student+"/api/correct","application/json",bytes.NewReader(body));if e!=nil{t.Fatal(e)};resp.Body.Close();if resp.StatusCode==200{t.Fatal("identity correction accepted")}
