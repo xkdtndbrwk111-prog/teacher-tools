@@ -9,7 +9,7 @@ import (
 // Freeze precedes binding: interruption fails closed, never unfreezes or debits.
 type frozenStudentLobby struct{m *Main;lobby *api.Server}
 func frozenGameID(game string)string{
- switch game{case boundGame:return "bubble";case hockeyGameID:return "hockey"};return ""
+ switch game{case boundGame:return "bubble";case hockeyGameID:return "hockey"};return auth.ExtraScopedGameID(game)
 }
 func lobbyMembers(r Room)[]api.FrozenMember{
  if r.StudentGate==nil||r.StudentGate.Admission==nil{return nil}

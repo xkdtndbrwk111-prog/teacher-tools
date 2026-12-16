@@ -41,7 +41,7 @@ func validStudentPreparation(r Room,p studentPreparation)bool{
  !hex64(p.SetupDigest)||p.SetupDigest!=r.Binding.SetupDigest||p.ExpiresAt<=0||len(p.Seats)!=r.Seats{return false}
  seen:=map[string]bool{};attempts:=map[string]bool{}
  for _,v:=range p.Seats{
-  if !validID(v.AttemptID)||(v.ConsentRequestID!=""&&!validID(v.ConsentRequestID))||!hex48(v.AdmissionID)||(v.SessionID!=""&&(!hex48(v.SessionID)||r.Game==boundGame&&v.SessionID!=p.GameSessionID||r.Game==hockeyGameID&&v.SessionID==p.GameSessionID))||seen[v.AdmissionID]||attempts[v.AttemptID]{return false}
+  if !validID(v.AttemptID)||(v.ConsentRequestID!=""&&!validID(v.ConsentRequestID))||!hex48(v.AdmissionID)||(v.SessionID!=""&&(!hex48(v.SessionID)||r.Game!=hockeyGameID&&v.SessionID!=p.GameSessionID||r.Game==hockeyGameID&&v.SessionID==p.GameSessionID))||seen[v.AdmissionID]||attempts[v.AttemptID]{return false}
   seen[v.AdmissionID]=true;attempts[v.AttemptID]=true
  }
  for _,x:=range g.Admission.Members{if !attempts[x.AttemptID]{return false}}

@@ -75,7 +75,7 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
    v,err:=reader.TeacherInvitation(p)
    after,afterSelf,e:=s.Authenticate(token);if e!=nil||after!=p||afterSelf!=self{admissionDenied(w,401);return}
    n:=now().UnixMilli()
-   if err!=nil||!validID(v.OfferID)||!validID(v.MatchID)||(v.GameID!="bubble"&&v.GameID!="hockey")||v.StartBy<=n||v.StopAt<=v.StartBy||v.StopAt-v.StartBy>3600000{
+   if err!=nil||!validID(v.OfferID)||!validID(v.MatchID)||!auth.StudentScopedGameKnown(v.GameID)||v.StartBy<=n||v.StopAt<=v.StartBy||v.StopAt-v.StartBy>3600000{
     _=json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"none","serverNowMs":n});return
    }
    _=json.NewEncoder(w).Encode(map[string]any{"version":1,"state":"offered","serverNowMs":n,"offerId":v.OfferID,"matchId":v.MatchID,"gameId":v.GameID,"startBy":v.StartBy,"stopAt":v.StopAt});return

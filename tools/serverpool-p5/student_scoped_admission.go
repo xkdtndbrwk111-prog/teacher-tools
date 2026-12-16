@@ -46,7 +46,7 @@ func scopedDigest(m []scopedStudent)string{
  raw,_:=json.Marshal(ids);x:=sha256.Sum256(raw);return hex.EncodeToString(x[:])
 }
 func validScoped(r Room,a scopedAdmission)bool{
- if (a.LobbyRoomID==""&&a.LobbyRevision!=0||a.LobbyRoomID!=""&&(!validID(a.LobbyRoomID)||a.LobbyRevision<1))|| (r.Game!=boundGame&&r.Game!=hockeyGameID)||r.Game==hockeyGameID&&r.Seats%2!=0||!validID(a.School)||!validID(a.Class)||len(a.Members)!=r.Seats||len(a.Members)<2||len(a.Members)>22||a.RosterDigest!=scopedDigest(a.Members){return false}
+ if (a.LobbyRoomID==""&&a.LobbyRevision!=0||a.LobbyRoomID!=""&&(!validID(a.LobbyRoomID)||a.LobbyRevision<1))|| !studentScopedCapacity(r.Game,r.Seats)||!validID(a.School)||!validID(a.Class)||len(a.Members)!=r.Seats||len(a.Members)<2||len(a.Members)>22||a.RosterDigest!=scopedDigest(a.Members){return false}
  ids,attempts,requests,numbers:=map[string]bool{},map[string]bool{},map[string]bool{},map[int]bool{}
  for _,v:=range a.Members{
   if !validID(v.StudentID)||!validID(v.AttemptID)||!hex48(v.RequestID)||v.Number<1||v.Number>150||strings.TrimSpace(v.Name)==""||len([]rune(v.Name))>64||ids[v.StudentID]||attempts[v.AttemptID]||requests[v.RequestID]||numbers[v.Number]{return false}

@@ -26,7 +26,7 @@ type TeacherInvitation struct{
  StartBy,StopAt int64
 }
 func validTeacherOffer(v TeacherOffer,n int64)bool{
- if !validFence(v.Fence)||v.Sequence==0||!key.MatchString(v.OfferID)||!key.MatchString(v.MatchID)||!hash.MatchString(v.RosterRevision)||(v.GameID!="bubble"&&v.GameID!="hockey")||len(v.Members)<2||len(v.Members)>22||v.GameID=="hockey"&&len(v.Members)%2!=0{return false}
+ if !validFence(v.Fence)||v.Sequence==0||!key.MatchString(v.OfferID)||!key.MatchString(v.MatchID)||!hash.MatchString(v.RosterRevision)||!auth.StudentScopedGameCapacity(v.GameID,len(v.Members)){return false}
  if v.IssuedAt<0||v.IssuedAt>n||v.ValidUntil<=n||v.ValidUntil-v.IssuedAt>30000||v.StartBy<=0||v.StopAt<=v.StartBy||v.StopAt-v.StartBy>3600000{return false}
  if !v.Closed&&(n>=v.StartBy||v.ValidUntil>v.StartBy){return false}
  seen:=map[string]bool{}
