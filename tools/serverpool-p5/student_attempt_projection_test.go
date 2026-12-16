@@ -39,7 +39,7 @@ func TestStudentAttemptProjectionHTTP(t *testing.T){
  if v:=read(0,"a1");v.State!="pending"{t.Fatal("intent grant")}
  l:=ledgerFixture{t.TempDir()};var init map[string]any;l.call(t,"init",map[string]any{"n":2,"fee":3,"matchId":"match1","txId":tx.TxID},&init)
  v:=l.proof(t,"charge",nil)
- pay:=fixtureStudentPayment(m,room,"match1");pay.TxID=v.TxID;pay.ReceiptID=v.ReceiptID;pay.RosterDigest=v.RosterDigest;pay.StartBy=tx.StartBy;pay.StopAt=tx.StopAt
+ pay:=fixtureStudentPayment(m,room,"match1");pay.TxID=v.TxID;pay.ReceiptID=v.ReceiptID;pay.RosterDigest=v.RosterDigest;pay.Fee=v.Fee;pay.PolicyRevision=v.PolicyRevision;pay.StartBy=tx.StartBy;pay.StopAt=tx.StopAt
  if e=m.confirmStudentPayment(room,pay,true);e!=nil{t.Fatal(e)}
  if v:=read(0,"a1");v.State!="pending"{t.Fatal("debit alone granted")}
  if _,e=m.controlPrepare(room,json.RawMessage(`{"delayMs":0}`));e!=nil{t.Fatal(e)}
