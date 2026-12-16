@@ -56,10 +56,13 @@ func TestStudentAttemptAssignment(t *testing.T){
 }
 
 func TestStudentFreshAuthority(t *testing.T){
- m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{return testControlReply{"rejected",json.RawMessage(`{}`),false}})
+ m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
+  if q.Action=="status"{raw,_:=json.Marshal(map[string]any{"hostBoot":strings.Repeat("a",48),"sessionId":strings.Repeat("5",48),"reservation":map[string]string{"reservationId":strings.Repeat("3",48),"setupDigest":strings.Repeat("6",64)},"phase":"waiting","round":1,"startAt":nil,"admissionOpen":true});return testControlReply{"ok",raw,false}}
+  return testControlReply{"rejected",json.RawMessage(`{}`),false}
+ })
  room:=strings.Repeat("3",48)
  if e:=m.reserveStudent(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},"match1",true);e!=nil{t.Fatal(e)}
- s,_,tokens:=registeredAdmissionFixture(t,m,room,boundGame,3,25)
+ s,_,tokens:=registeredAdmissionFixture(t,m,room,boundGame,25,3)
  var bridge frozenStudentLobby
  pa:=preparationAuthority{m,func(p auth.Principal,r Room)bool{return bridge.fresh(r)}}
  h,l,e:=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},pa,m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
@@ -107,11 +110,28 @@ func TestStudentFreshAuthority(t *testing.T){
  authority=&studentFreshAuthority{bridge:bridge,registration:s,policy:ps}
  if !authority.fresh(r,plan)||authority.assign(room,id,4)!=nil{t.Fatal("durable seal failed")}
  // A missing lobby or legacy/malformed allocation cannot authorize start.
- _,lostLobby,e:=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},preparationAuthority{m,func(auth.Principal,Room)bool{return true}},m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ lostHandler,lostLobby,e:=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},preparationAuthority{m,func(auth.Principal,Room)bool{return true}},m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
  empty:=&studentFreshAuthority{bridge:frozenStudentLobby{m,lostLobby},registration:s,policy:ps}
  if empty.fresh(r,plan)||empty.assign(room,id,4)==nil{t.Fatal("missing lobby allowed")}
+ if before.LobbyOwner!="s1"||!reflect.DeepEqual(before.LobbyOrder,[]string{"s1","s2"}){t.Fatal("lost owner or order")}
+ clock=now+16000;if empty.restoreFrozen(room)==nil{t.Fatal("expired lease restored")};clock=now+16001;snap.Sequence=3;snap.IssuedAt=clock;snap.ValidUntil=clock+5000
+ if e=ps.Publish(snap,true);e!=nil{t.Fatal(e)}
+ plan.StartBy=now+19000
+ if e=empty.restoreFrozen(room);e!=nil{t.Fatal("restore",e)}
+ if e=empty.restoreFrozen(room);e!=nil||!empty.fresh(r,plan){t.Fatal("idempotent restore",e)}
+ oldHandler:=h;h=lostHandler
+ if code,v:=call(0,"listRooms",map[string]any{"gameId":"bubble","scope":"class"});code!=200||!v["rooms"].([]any)[0].(map[string]any)["owner"].(bool){t.Fatal("owner not restored",code,v)}
+ if code,_:=call(1,"ready",map[string]any{"requestId":"alter","roomId":id,"expectedRevision":4,"ready":false});code!=409{t.Fatal("restored room mutable",code)}
+ h=oldHandler
+ if !reflect.DeepEqual(before,m.data.Rooms[room].StudentGate.Admission){t.Fatal("restore changed durable allocation")}
+ for _,v:=range before.Members{if e=m.recordStudentConsent(room,auth.Principal{Scope:scope,StudentID:v.StudentID},v.AttemptID,"consent-"+v.StudentID,4,true);e!=nil{t.Fatal(e)}}
+ // Existing durable charge intent must block any fresh restore; no debit port called.
+ if _,dispatch,e:=m.beginStudentCharge(room,4,ctx.PolicyRevision,3,plan.WarningAt,plan.StopAt,plan.StartBy,true);e!=nil||!dispatch{t.Fatal("intent",e)}
+ if empty.restoreFrozen(room)==nil{t.Fatal("charge intent restored")}
+ r=m.data.Rooms[room]
  legacy:=cloneState(persisted{Rooms:map[string]Room{room:r}}).Rooms[room]
  legacy.StudentGate.Admission.RegistrationRevision="";legacy.StudentGate.Admission.RegistrationProofs=nil
+ legacy.StudentGate.Admission.LobbyOwner="";legacy.StudentGate.Admission.LobbyOrder=nil
  if authority.fresh(legacy,plan){t.Fatal("legacy evidence allowed")}
  malformed:=cloneState(persisted{Rooms:map[string]Room{room:r}}).Rooms[room]
  delete(malformed.StudentGate.Admission.RegistrationProofs,"s1")

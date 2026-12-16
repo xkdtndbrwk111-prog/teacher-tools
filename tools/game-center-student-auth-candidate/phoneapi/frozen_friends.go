@@ -6,8 +6,8 @@ import (
 )
 
 // Trusted internal coordinator port. No student HTTP route is added.
-// The lobby remains volatile. Losing it on restart makes freshness checks
-// fail closed; the durable P5 preparation and transaction are not replayed.
+// The lobby remains volatile. Recovery is a separate trusted exact-snapshot
+// operation; ordinary student requests cannot reconstruct a frozen room.
 type FrozenMember struct {Principal studentauth.Principal; Self Self}
 func (s *Server) frozenFriendsLocked(roomID,match,game string,revision int,expected []FrozenMember,requireFrozen bool)error{
  r:=s.rooms[roomID]
@@ -43,14 +43,56 @@ func(s *Server) CloseFrozenFriends(roomID,match string)error{
 // Internal read of a full ready roster. The subsequent FreezeFriends call
 // compares this exact snapshot under the same lock before assignment.
 func(s *Server) ReadyFriends(roomID,game string,revision int)([]FrozenMember,error){
+ _,members,e:=s.ReadyFriendsSnapshot(roomID,game,revision);return members,e
+}
+func(s *Server) ReadyFriendsSnapshot(roomID,game string,revision int)(studentauth.Principal,[]FrozenMember,error){
  s.mu.Lock();defer s.mu.Unlock()
  r:=s.rooms[roomID]
- if r==nil{return nil,errors.New("room unavailable")}
+ if r==nil{return studentauth.Principal{},nil,errors.New("room unavailable")}
  out:=make([]FrozenMember,0,len(r.Members))
  for _,v:=range r.Members{out=append(out,FrozenMember{Principal:v.P,Self:v.Self})}
  if e:=s.frozenFriendsLocked(roomID, "snapshot",game,revision,out,false);e!=nil{
   // Already frozen rooms may be inspected by the coordinator for retries.
-  if r.FrozenMatch==""||s.frozenFriendsLocked(roomID,r.FrozenMatch,game,revision,out,true)!=nil{return nil,errors.New("room unavailable")}
+  if r.FrozenMatch==""||s.frozenFriendsLocked(roomID,r.FrozenMatch,game,revision,out,true)!=nil{return studentauth.Principal{},nil,errors.New("room unavailable")}
  }
- return out,nil
+ return r.Owner,out,nil
+}
+
+func sameFrozenOrder(r *room,owner studentauth.Principal,expected []FrozenMember)bool{
+ if r.Owner!=owner||len(r.Members)!=len(expected){return false}
+ for i,v:=range expected{if r.Members[i].P!=v.Principal||r.Members[i].Self!=v.Self||!r.Members[i].Ready{return false}}
+ return true
+}
+func(s *Server) FreezeFriendsSnapshot(roomID,match,game string,revision int,owner studentauth.Principal,expected []FrozenMember)error{
+ s.mu.Lock();defer s.mu.Unlock()
+ if e:=s.frozenFriendsLocked(roomID,match,game,revision,expected,false);e!=nil{return e}
+ r:=s.rooms[roomID];if !sameFrozenOrder(r,owner,expected){return errors.New("room changed")}
+ r.FrozenMatch=match;return nil
+}
+// Trusted internal only. The coordinator must establish durable P5,
+// registration, policy, host and transaction evidence before calling.
+// Never create an ordinary open/unfrozen room, alter an existing room,
+// or overwrite a tombstone. Replays are not reconstructed from browser input.
+func(s *Server) RestoreFrozenFriends(roomID,match,game string,revision int,owner studentauth.Principal,expected []FrozenMember)error{
+ s.mu.Lock();defer s.mu.Unlock()
+ if !id(roomID)||!id(match)||!id(game)||revision<1||len(expected)<2||len(expected)>22||!id(owner.Scope.School)||!id(owner.Scope.Class){return errors.New("invalid frozen snapshot")}
+ seen:=map[studentauth.Principal]bool{};numbers:=map[int]bool{}
+ members:=make([]internalMember,0,len(expected))
+ for _,v:=range expected{
+  if v.Principal.Scope!=owner.Scope||!id(v.Principal.StudentID)||seen[v.Principal]||v.Self.Number<1||v.Self.Number>150||numbers[v.Self.Number]||v.Self.DisplayName==""||len([]rune(v.Self.DisplayName))>100{return errors.New("invalid frozen member")}
+  seen[v.Principal]=true;numbers[v.Self.Number]=true
+  members=append(members,internalMember{v.Principal,v.Self,true})
+ }
+ if !seen[owner]{return errors.New("owner unavailable")}
+ if r:=s.rooms[roomID];r!=nil{
+  if e:=s.frozenFriendsLocked(roomID,match,game,revision,expected,true);e!=nil{return e}
+  if !sameFrozenOrder(r,owner,expected){return errors.New("room changed")};return nil
+ }
+ if len(s.rooms)>=64{return errors.New("capacity")}
+ for _,r:=range s.rooms{
+  if r.FrozenMatch==match{return errors.New("match already assigned")}
+  if r.State=="open"{for _,v:=range r.Members{if seen[v.P]{return errors.New("member already in room")}}}
+ }
+ s.rooms[roomID]=&room{ID:roomID,Game:game,Capacity:len(members),Revision:revision,Owner:owner,State:"open",Members:members,FrozenMatch:match}
+ return nil
 }

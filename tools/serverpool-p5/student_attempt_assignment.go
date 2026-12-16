@@ -18,10 +18,10 @@ func(f frozenStudentLobby) assignWithEvidence(roomID,lobbyID string,revision int
  if f.m==nil||f.lobby==nil||verify==nil||!validID(lobbyID)||revision<1{return errPreparation}
  m:=f.m;m.mu.RLock();r,ok:=m.data.Rooms[roomID];live:=ok&&m.liveLocked(r.Server)&&m.sessions[r.Server].Epoch==r.ServerEpoch;m.mu.RUnlock()
  if !live||r.StudentGate==nil||r.Active||r.Complete||r.Quarantined{return errPreparation}
- game:=frozenGameID(r.Game);members,e:=f.lobby.ReadyFriends(lobbyID,game,revision);if e!=nil||len(members)!=r.Seats||len(members)==0{return errPreparation}
+ game:=frozenGameID(r.Game);owner,members,e:=f.lobby.ReadyFriendsSnapshot(lobbyID,game,revision);if e!=nil||len(members)!=r.Seats||len(members)==0{return errPreparation}
  scope:=members[0].Principal.Scope
  a:=scopedAdmission{School:scope.School,Class:scope.Class,LobbyRoomID:lobbyID,LobbyRevision:revision}
- if evidence!=nil{a.RegistrationProofs=map[string]string{}}
+ if evidence!=nil{a.RegistrationProofs=map[string]string{};a.LobbyOwner=owner.StudentID;for _,v:=range members{a.LobbyOrder=append(a.LobbyOrder,v.Principal.StudentID)}}
  for _,v:=range members{
   if v.Principal.Scope!=scope||!verify(v.Principal,v.Self.Number,v.Self.DisplayName){return errPreparation}
   x:=scopedStudent{StudentID:v.Principal.StudentID,Number:v.Self.Number,Name:v.Self.DisplayName}
@@ -43,7 +43,7 @@ func(f frozenStudentLobby) assignWithEvidence(roomID,lobbyID string,revision int
  a.RosterDigest=scopedDigest(a.Members)
  if !validScoped(r,a){return errPreparation}
  if old:=r.StudentGate.Admission;old!=nil&&!reflect.DeepEqual(*old,a){return errPreparation}
- if e=f.lobby.FreezeFriends(lobbyID,r.StudentGate.MatchID,game,revision,members);e!=nil{return e}
+ if e=f.lobby.FreezeFriendsSnapshot(lobbyID,r.StudentGate.MatchID,game,revision,owner,members);e!=nil{return e}
  return m.configureScopedAdmission(roomID,a,true)
 }
 func(a preparationAuthority) lookupRoom(p auth.Principal,lobbyID string)(admissionGrant,error){

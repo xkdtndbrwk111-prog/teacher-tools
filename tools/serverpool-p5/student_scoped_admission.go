@@ -28,6 +28,8 @@ type scopedAdmission struct{
  RosterDigest string `json:"rosterDigest"`
  RegistrationRevision string `json:"registrationRevision,omitempty"`
  RegistrationProofs map[string]string `json:"registrationProofs,omitempty"`
+ LobbyOwner string `json:"lobbyOwner,omitempty"`
+ LobbyOrder []string `json:"lobbyOrder,omitempty"`
 }
 type scopedPrincipal struct{School,Class,StudentID,AttemptID string}
 type scopedSeatReply struct{
@@ -50,6 +52,11 @@ func validScoped(r Room,a scopedAdmission)bool{
   if !validID(v.StudentID)||!validID(v.AttemptID)||!hex48(v.RequestID)||v.Number<1||v.Number>150||strings.TrimSpace(v.Name)==""||len([]rune(v.Name))>64||ids[v.StudentID]||attempts[v.AttemptID]||requests[v.RequestID]||numbers[v.Number]{return false}
   ids[v.StudentID]=true;attempts[v.AttemptID]=true;requests[v.RequestID]=true;numbers[v.Number]=true
  };
+ // Legacy allocations remain readable but cannot be restored as new rooms.
+ if a.LobbyOwner!=""||len(a.LobbyOrder)>0{
+  if !ids[a.LobbyOwner]||len(a.LobbyOrder)!=len(a.Members)||a.RegistrationRevision==""{return false}
+  order:=map[string]bool{};for _,v:=range a.LobbyOrder{if !ids[v]||order[v]{return false};order[v]=true}
+ }
  // Legacy candidates have neither field. Partial or extra evidence is invalid.
  if a.RegistrationRevision==""&&a.RegistrationProofs==nil{return true}
  if a.LobbyRoomID==""||!hex64(a.RegistrationRevision)||len(a.RegistrationProofs)!=len(a.Members){return false}
@@ -59,6 +66,7 @@ func validScoped(r Room,a scopedAdmission)bool{
 func(m *Main) configureScopedAdmission(roomID string,a scopedAdmission,verified bool)error{
  if !verified{return errors.New("admission authority required")}
  a.Members=append([]scopedStudent(nil),a.Members...)
+ a.LobbyOrder=append([]string(nil),a.LobbyOrder...)
  if a.RegistrationProofs!=nil{p:=map[string]string{};for k,v:=range a.RegistrationProofs{p[k]=v};a.RegistrationProofs=p}
  sort.Slice(a.Members,func(i,j int)bool{return a.Members[i].Number<a.Members[j].Number})
  return m.change(func(d *persisted)(bool,error){

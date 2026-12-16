@@ -21,7 +21,10 @@ func(f *studentFreshAuthority) assign(roomID,lobbyID string,revision int)error{
  return f.bridge.assignWithEvidence(roomID,lobbyID,revision,func(auth.Principal,int,string)bool{return true},f.registration.RegistrationEvidence)
 }
 func(f *studentFreshAuthority) permits(r Room)(policy.Permit,bool){
- if f.registration==nil||f.policy==nil||f.bridge.m==nil||r.StudentGate==nil||r.StudentGate.Preparation==nil||r.StudentGate.Admission==nil||!f.bridge.fresh(r){return policy.Permit{},false}
+ if !f.bridge.fresh(r){return policy.Permit{},false};return f.registrationPolicy(r)
+}
+func(f *studentFreshAuthority) registrationPolicy(r Room)(policy.Permit,bool){
+ if f.registration==nil||f.policy==nil||f.bridge.m==nil||r.StudentGate==nil||r.StudentGate.Preparation==nil||r.StudentGate.Admission==nil{return policy.Permit{},false}
  g:=r.StudentGate;p:=g.Preparation;a:=g.Admission
  if !validScoped(r,*a)||a.RegistrationRevision==""||a.LobbyRoomID!=p.LobbyRoomID||a.LobbyRevision!=p.RoomRevision{return policy.Permit{},false}
  var permit policy.Permit
