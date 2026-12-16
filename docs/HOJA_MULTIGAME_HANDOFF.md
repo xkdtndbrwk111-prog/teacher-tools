@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — ADB 기동 실패 원인 진단
+- 사용자 요청으로 기존 ADB 프로세스와 5037 포트를 조회했을 때 결과 없음. `ADB_TRACE=all` 전경 진단 1회에서 `SHGetFolderPathW failed` 다음 `Cannot mkdir '\\.android': Permission denied`로 ADB가 종료됨. 직접적인 실패는 사용자 폴더 해석 실패 후 루트의 .android 생성 권한 거부. Windows 사용자 폴더 API가 실패한 근본 원인은 미확정.
+- 진단 중 Samsung USB ADB 인터페이스 발견. ADB 서버 기동 실패로 S25 장치 상태·RSA 인증은 미확인. WLAN listener 오류도 있었으나 로그상 최종 종료 원인으로 확인된 것은 .android 생성 실패임. 실기 HOLD 유지, 경기와 설치 NOT TESTED.
+
 ## 2026-12-17 — ADB 설치 정정 및 장치 조회 실패
 - 사용자에 따르면 S25는 USB 디버깅 모드로 연결되어 있음. ADB 37.0.3 설치 확인: `C:\Users\user\Documents\Codex\sdk178\platform-tools\adb.exe`; 앞선 PATH 미검색은 미설치를 뜻하지 않음.
 - 해당 실행 파일로 `adb devices -l`을 한 차례 실행했으나 서버 기동 실패 (`could not read ok from ADB Server`, `cannot connect to daemon`, 종료 코드 1). 장치 목록이 나오지 않아 연결·RSA 승인 상태 미확인. 구체적인 기동 실패 원인은 미확정. 자동 재시도 없이 실기 HOLD 유지.
