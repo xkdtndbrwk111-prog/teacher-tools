@@ -1,6 +1,11 @@
 # HOJA CURRENT — 현재 작업 상태
 갱신: 2026-12-16 KST · PO 최신 역할 분리 반영.
 
+## 2026-12-17 — ADB 설치 정정 및 장치 조회 실패
+- 사용자에 따르면 S25는 USB 디버깅 모드로 연결되어 있음. ADB 37.0.3 설치 확인: `C:\Users\user\Documents\Codex\sdk178\platform-tools\adb.exe`; 앞선 PATH 미검색은 미설치를 뜻하지 않음.
+- 해당 실행 파일로 `adb devices -l`을 한 차례 실행했으나 서버 기동 실패 (`could not read ok from ADB Server`, `cannot connect to daemon`, 종료 코드 1). 장치 목록이 나오지 않아 연결·RSA 승인 상태 미확인. 구체적인 기동 실패 원인은 미확정. 자동 재시도 없이 실기 HOLD 유지.
+- 설치·페어링 및 이후 시험은 NOT TESTED. ADB 서버 기동 시도 외 기기 설정 변경, APK 설치, 개인 화면 캡처 없음.
+
 ## 2026-12-17 — 학교 USB 통합 실기 사전 점검 HOLD
 - 담당 Codex. 학교 실기 지시서 기준 Android c9387c4 / P5 561c92c / game 6e34cc8; Windows CI 49922289438. 빌드·무결성은 기존 보고를 인용하며 이번 세션에서 재검증하지 않음.
 - 실기 시작 전 이 환경에서 Windows `Get-PnpDevice -PresentOnly` 조회 시 접근 거부. Android/호자보드의 연결 상태를 확인하지 못함. 원인(권한 또는 환경)은 미확정. PATH에서 adb 명령도 확인되지 않음. 기기 단절이나 하드웨어 고장으로 단정하지 않음.
