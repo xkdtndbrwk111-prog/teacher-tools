@@ -27,9 +27,10 @@ import (
  "time"
 )
 
-func TestRealBubbleTTCoins(t *testing.T){realHostTTCoins(t,false)}
-func TestRealHockeyTTCoins(t *testing.T){if !hockeyClassEnabled{t.Skip("hockeyclass build required")};realHostTTCoins(t,true)}
-func realHostTTCoins(t *testing.T,hockey bool){
+func TestRealBubbleTTCoins(t *testing.T){realHostTTCoins(t,false,false)}
+func TestRealHockeyTTCoins(t *testing.T){if !hockeyClassEnabled{t.Skip("hockeyclass build required")};realHostTTCoins(t,true,false)}
+func TestRealScopedBubbleTTCoins(t *testing.T){if os.Getenv("HOJA_TEST_SCOPED")!="1"{t.Skip("scoped host required")};realHostTTCoins(t,false,true)}
+func realHostTTCoins(t *testing.T,hockey,scoped bool){
  bin:=os.Getenv("HOJA_REAL_GAME");if bin==""{t.Skip("explicit real host binary required")}
  addresses,e:=net.InterfaceAddrs();if e!=nil{t.Fatal(e)}
  ip:="";for _,a:=range addresses{p,e:=netip.ParsePrefix(a.String());if e==nil&&p.Addr().Is4()&&p.Addr().IsPrivate(){ip=p.Addr().String();break}}
@@ -56,6 +57,7 @@ func realHostTTCoins(t *testing.T,hockey bool){
  if hockey{game,mode,duration,delay=hockeyGameID,"serve-hockey-class-pool",90000,500;hockeyFlag="1"}
  cmd:=exec.Command(bin,mode)
  cmd.Env=append(os.Environ(),"HOJA_STUDENT_BIND="+student,"HOJA_POOL_CONFIG="+poolPath,"HOJA_CONTROL_CONFIG="+controlPath,"HOJA_RESULT_DIR="+resultDir,"HOJA_HOST_SEATS=2","HOJA_HOST_GAME="+game,"HOJA_HOCKEY_CLASS_POOL_CANDIDATE="+hockeyFlag,"HOJA_EXTRA_POOL_CANDIDATE=","HOJA_REUSABLE_HOST_CANDIDATE=1")
+ if scoped{cmd.Env=append(cmd.Env,"HOJA_SCOPED_ADMISSION_CANDIDATE=1")}
  cmd.Stdout=io.Discard;cmd.Stderr=io.Discard
  if e=cmd.Start();e!=nil{t.Fatal(e)};defer func(){_ = cmd.Process.Kill();_ = cmd.Wait()}()
  pin:=sha256.Sum256(der);zero:=0
@@ -66,16 +68,38 @@ func realHostTTCoins(t *testing.T,hockey bool){
  room:=strings.Repeat("3",48)
  if e=m.reserveStudent(Room{ID:room,Server:"s1",Game:game,Seats:seats},"match1",true);e!=nil{t.Fatal(e)}
  setup:=json.RawMessage(fmt.Sprintf(`{"mode":"individual","classes":[{"label":"가상","capacity":2}],"durationMs":%d,"expected":2}`,duration))
+ if scoped{
+  a:=scopedAdmission{School:"school1",Class:"class1",Members:[]scopedStudent{{StudentID:"s1",AttemptID:"a1",Number:3,Name:"가상",RequestID:strings.Repeat("a",48)},{StudentID:"s2",AttemptID:"a2",Number:25,Name:"가상",RequestID:strings.Repeat("b",48)}}}
+  a.RosterDigest=scopedDigest(a.Members)
+  if e=m.configureScopedAdmission(room,a,true);e!=nil{t.Fatal(e)}
+  if _,e=m.controlSetup(room,setup);e==nil{t.Fatal("unlinked setup accepted")}
+  setup=json.RawMessage(`{"mode":"individual","classes":[{"label":"가상","capacity":2,"roster":[{"number":3,"name":"가상"},{"number":25,"name":"가상"}]}],"durationMs":10000,"expected":2}`)
+ }
  if _,e=m.controlSetup(room,setup);e!=nil{t.Fatal("setup",e)}
- // Test-only signed control invitation, deliberately bypasses the P5 public
- // invitation denial. Not a student admission implementation.
- inv,e:=m.callGameControl("s1",room,"invitations",json.RawMessage(`{}`),"");if e!=nil||inv.Status!="ok"{t.Fatal("fixture invitation",e)}
- var v struct{Classes []struct{EntryToken string `json:"entryToken"`} `json:"classes"`}
- if json.Unmarshal(inv.Payload,&v)!=nil||len(v.Classes)!=1||v.Classes[0].EntryToken==""{t.Fatal("invalid invitation")}
  client:=&http.Client{Transport:&http.Transport{Proxy:nil},Timeout:3*time.Second}
  joins:=[]json.RawMessage{}
- for i:=1;i<=seats;i++{b,_:=json.Marshal(map[string]any{"entryToken":v.Classes[0].EntryToken,"number":i,"name":fmt.Sprintf("가상%d",i)});resp,e:=client.Post("http://"+student+"/api/join","application/json",bytes.NewReader(b));if e!=nil{t.Fatal(e)};raw,e:=io.ReadAll(resp.Body);resp.Body.Close();if e!=nil||resp.StatusCode!=200||!json.Valid(raw){t.Fatal("join",resp.StatusCode,e)};joins=append(joins,json.RawMessage(raw))}
- if hockey{payload,_:=json.Marshal(map[string]any{"student":"http://"+student,"joins":joins});peer:=exec.Command("node","real-hockey-peers.cjs");peer.Stdin=bytes.NewReader(payload);peer.Stderr=io.Discard;stdout,e:=peer.StdoutPipe();if e!=nil{t.Fatal(e)};if e=peer.Start();e!=nil{t.Fatal(e)};defer func(){_ = peer.Process.Kill();_ = peer.Wait()}();ready:=make(chan bool,1);go func(){s:=bufio.NewScanner(stdout);ready<-s.Scan()&&s.Text()=="READY";for s.Scan(){}}();select{case ok:=<-ready:if !ok{t.Fatal("WS not ready")};case <-time.After(15*time.Second):t.Fatal("WS timeout")}}
+ if scoped{
+  inv,e:=m.callGameControl("s1",room,"invitations",json.RawMessage(`{}`),"");if e==nil&&inv.Status=="ok"{t.Fatal("shared invitation leaked")}
+  principal:=scopedPrincipal{School:"school1",Class:"class1",StudentID:"s1",AttemptID:"a1"}
+  bad:=principal;bad.AttemptID="a2";if _,e=m.scopedSeat(room,bad,true);e==nil{t.Fatal("cross attempt")}
+  if _,e=m.scopedSeat(room,principal,false);e==nil{t.Fatal("unverified principal")}
+  first,e:=m.scopedSeat(room,principal,true);if e!=nil||first.Number!=3{t.Fatal("seat1",e)}
+  m,e=openMain(state,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",student);e!=nil{t.Fatal(e)}
+  retry,e:=m.scopedSeat(room,principal,true);if e!=nil||retry!=first{t.Fatal("seat recovery mismatch",e)}
+  second,e:=m.scopedSeat(room,scopedPrincipal{"school1","class1","s2","a2"},true);if e!=nil||second.Number!=25||second.PlayerToken==first.PlayerToken{t.Fatal("seat2",e)}
+  for _,p:=range []scopedSeatReply{first,second}{raw,_:=json.Marshal(p);joins=append(joins,raw)
+   body,_:=json.Marshal(map[string]any{"sessionId":p.SessionID,"playerToken":p.PlayerToken,"number":150,"name":"위조"})
+   resp,e:=client.Post("http://"+student+"/api/correct","application/json",bytes.NewReader(body));if e!=nil{t.Fatal(e)};resp.Body.Close();if resp.StatusCode==200{t.Fatal("identity correction accepted")}
+   raw,e=os.ReadFile(state);if e!=nil||bytes.Contains(raw,[]byte(p.PlayerToken)){t.Fatal("secret in P5 state")}
+   if e=filepath.WalkDir(filepath.Join(dir,"receipts"),func(path string,d os.DirEntry,e error)error{if e!=nil{return e};if !d.IsDir(){raw,e:=os.ReadFile(path);if e!=nil{return e};if bytes.Contains(raw,[]byte(p.PlayerToken)){return fmt.Errorf("secret in receipt")}};return nil});e!=nil{t.Fatal(e)}
+  }
+ }else{
+  inv,e:=m.callGameControl("s1",room,"invitations",json.RawMessage(`{}`),"");if e!=nil||inv.Status!="ok"{t.Fatal("fixture invitation",e)}
+  var v struct{Classes []struct{EntryToken string `json:"entryToken"`} `json:"classes"`}
+  if json.Unmarshal(inv.Payload,&v)!=nil||len(v.Classes)!=1||v.Classes[0].EntryToken==""{t.Fatal("invalid invitation")}
+  for i:=1;i<=seats;i++{b,_:=json.Marshal(map[string]any{"entryToken":v.Classes[0].EntryToken,"number":i,"name":fmt.Sprintf("가상%d",i)});resp,e:=client.Post("http://"+student+"/api/join","application/json",bytes.NewReader(b));if e!=nil{t.Fatal(e)};raw,e:=io.ReadAll(resp.Body);resp.Body.Close();if e!=nil||resp.StatusCode!=200||!json.Valid(raw){t.Fatal("join",resp.StatusCode,e)};joins=append(joins,json.RawMessage(raw))}
+ }
+ if hockey||scoped{payload,_:=json.Marshal(map[string]any{"student":"http://"+student,"joins":joins});peer:=exec.Command("node","real-hockey-peers.cjs");peer.Stdin=bytes.NewReader(payload);peer.Stderr=io.Discard;stdout,e:=peer.StdoutPipe();if e!=nil{t.Fatal(e)};if e=peer.Start();e!=nil{t.Fatal(e)};defer func(){_ = peer.Process.Kill();_ = peer.Wait()}();ready:=make(chan bool,1);go func(){s:=bufio.NewScanner(stdout);ready<-s.Scan()&&s.Text()=="READY";for s.Scan(){}}();select{case ok:=<-ready:if !ok{t.Fatal("WS not ready")};case <-time.After(15*time.Second):t.Fatal("WS timeout")}}
  body:=json.RawMessage(fmt.Sprintf(`{"delayMs":%d}`,delay))
  if _,e=m.controlPrepare(room,body);e==nil{t.Fatal("unpaid real start")}
  l:=ledgerFixture{t.TempDir()};var ok map[string]any;l.call(t,"init",map[string]any{"n":seats,"fee":3,"matchId":"match1","gameId":game},&ok)
@@ -104,5 +128,5 @@ func realHostTTCoins(t *testing.T,hockey bool){
  if !m.data.Results[rid].Acked||!m.eligibleLocked("s1"){t.Fatal("actual result not released")}
  if e=m.ackRecoveredResult("s1",room,rid);e!=nil{t.Fatal("idempotent ACK",e)}
  l.balance(t,2,37,37,2,0)
- t.Logf("REAL_HOST_TTCOINS_PASS game=%s: joins, start, timer result, durable P5 recovery, TTCoins settlement before ACK",game)
+ t.Logf("REAL_HOST_TTCOINS_PASS scoped=%t game=%s: joins, start, timer result, durable P5 recovery, TTCoins settlement before ACK",scoped,game)
 }
