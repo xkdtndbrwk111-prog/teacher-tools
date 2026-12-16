@@ -112,3 +112,34 @@ func(a studentProjectionAuthority) HostBarrier(p auth.Principal,attempt,grant,se
  }
  return pending
 }
+
+type studentHostOutcome struct{
+ Version int `json:"version"`
+ State string `json:"state"`
+ AttemptID string `json:"attemptId"`
+ MatchID string `json:"matchId,omitempty"`
+ GrantID string `json:"grantId,omitempty"`
+ Reason string `json:"reason,omitempty"`
+}
+// Normal outcome only: a read of the verified durable P5 result, independent
+// of the board settlement response. A renderer's finished frame is not proof.
+func(a studentProjectionAuthority) HostOutcome(p auth.Principal,attempt,grant,match string)studentHostOutcome{
+ pending:=studentHostOutcome{Version:1,State:"pending",AttemptID:attempt}
+ if a.m==nil||!validID(attempt)||!hex64(grant)||!validID(match){return pending}
+ m:=a.m;m.mu.RLock();defer m.mu.RUnlock()
+ if m.storageFault{return pending}
+ var r Room;var seat preparationSeat;found:=false
+ for _,v:=range m.data.Rooms{
+  g:=v.StudentGate
+  if g==nil||g.Admission==nil||g.Preparation==nil||!validStudentPreparation(v,*g.Preparation)||g.Admission.School!=p.Scope.School||g.Admission.Class!=p.Scope.Class{continue}
+  for _,x:=range g.Admission.Members{if x.StudentID==p.StudentID&&x.AttemptID==attempt{
+   for _,s:=range g.Preparation.Seats{if s.AttemptID==attempt{if found{return pending};r=v;seat=s;found=true}}
+  }}
+ }
+ if !found{return pending}
+ g:=r.StudentGate
+ if g.MatchID!=match||g.Abort!=nil||g.Payment==nil||seat.SessionID==""||!validStudentPayment(r,*g.Payment)||projectedGrantID(r,seat)!=grant||!r.Complete{return pending}
+ x,ok:=m.data.Results[r.ResultID]
+ if !ok||x.Room!=r.ID||x.GameDigest!=r.ResultDigest||!validGameResult(r,x.ID,x.Payload){return pending}
+ return studentHostOutcome{Version:1,State:"confirmed",AttemptID:attempt,MatchID:match,GrantID:grant,Reason:"normal"}
+}
