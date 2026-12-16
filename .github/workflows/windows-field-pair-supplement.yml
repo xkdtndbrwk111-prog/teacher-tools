@@ -40,6 +40,8 @@ jobs:
             [Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $name),[ref]$tokens,[ref]$errors)|Out-Null
             if($errors.Count){throw 'PowerShell parser error'}
           }
+          & powershell.exe -NoProfile -File (Join-Path $PWD 'Test-FieldRoot.ps1')
+          if($LASTEXITCODE -ne 0){throw 'Windows ACL fixture'}
           Copy-Item field_pair.py,prepare_auth.py,Check-FieldRoot.ps1,Start-FieldPair.ps1,WINDOWS_PAIR_SUPPLEMENT.md "$env:RUNNER_TEMP/supplement/"
           Set-Content -LiteralPath "$env:RUNNER_TEMP/supplement/SOURCE_COMMIT" -Value $env:GITHUB_SHA -Encoding ascii
           Push-Location "$env:RUNNER_TEMP/supplement"

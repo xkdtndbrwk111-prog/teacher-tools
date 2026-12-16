@@ -147,7 +147,10 @@ def main():
         if email in [v[0] for v in credentials.values()]:
             raise TrialError("distinct accounts required")
         credentials[name]=(email,getpass.getpass(name+" password: "))
-    os.mkdir(out,0o700)
+    if os.name=="nt":
+        subprocess.run(["powershell.exe","-NoProfile","-File",str(check),"-TrialRoot",str(out.parent.parent),"-Mode","PrepareAuth"],check=True)
+    else:
+        os.mkdir(out,0o700)
     now=time.time()
     records={}
     for side in SIDES:
@@ -169,6 +172,8 @@ def main():
     p5_sid=str(uuid.UUID(records["p5"][2]))
     write_new(out/"revoke-board.sql",f"update hoja_relay_trial.membership set revoked=true where topic='{topic}' and side='board' and auth_session_id='{board_sid}'::uuid and not revoked returning side,revoked;\n")
     write_new(out/"expire-p5.sql",f"update hoja_relay_trial.membership set expires_at=least(expires_at,now()+interval '30 seconds') where topic='{topic}' and side='p5' and auth_session_id='{p5_sid}'::uuid and not revoked and expires_at>now() returning side,expires_at;\n")
+    if os.name=="nt":
+        subprocess.run(["powershell.exe","-NoProfile","-File",str(check),"-TrialRoot",str(out.parent.parent),"-Mode","CheckAuth"],check=True)
     print("Private probe ready immediately after membership approval. Other stages are separate.")
     print("Only the generated scoped SQL files may be shared with authorized SQL operator. Keep all other files local.")
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ func writePairHandoff(path string,raw []byte)error{
  tok,e:=syscall.OpenCurrentProcessToken();if e!=nil{return errDualProfile};defer tok.Close()
  u,e:=tok.GetTokenUser();if e!=nil{return errDualProfile}
  sid,e:=u.User.Sid.String();if e!=nil{return errDualProfile}
- desc,e:=syscall.UTF16PtrFromString("D:P(A;;FA;;;"+sid+")");if e!=nil{return errDualProfile}
+ desc,e:=syscall.UTF16PtrFromString("O:"+sid+"D:P(A;;FA;;;"+sid+")");if e!=nil{return errDualProfile}
  adv:=syscall.NewLazyDLL("advapi32.dll").NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
  var sd uintptr
  ok,_,_:=adv.Call(uintptr(unsafe.Pointer(desc)),1,uintptr(unsafe.Pointer(&sd)),0)
