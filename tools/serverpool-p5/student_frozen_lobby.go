@@ -1,0 +1,52 @@
+package main
+
+import (
+ auth "hoja.local/game-center-student-auth-candidate"
+ api "hoja.local/game-center-student-auth-candidate/phoneapi"
+)
+
+// Trusted candidate bridge. No lobby lock is held during a durable P5 write.
+// Freeze precedes binding: interruption fails closed, never unfreezes or debits.
+type frozenStudentLobby struct{m *Main;lobby *api.Server}
+func frozenGameID(game string)string{
+ switch game{case boundGame:return "bubble";case hockeyGameID:return "hockey"};return ""
+}
+func lobbyMembers(r Room)[]api.FrozenMember{
+ if r.StudentGate==nil||r.StudentGate.Admission==nil{return nil}
+ a:=r.StudentGate.Admission;out:=make([]api.FrozenMember,0,len(a.Members))
+ for _,v:=range a.Members{
+  out=append(out,api.FrozenMember{Principal:auth.Principal{Scope:auth.Scope{School:a.School,Class:a.Class},StudentID:v.StudentID},Self:api.Self{Number:v.Number,DisplayName:v.Name}})
+ };return out
+}
+func(f frozenStudentLobby) bind(roomID,lobbyID string)error{
+ if f.m==nil||f.lobby==nil||!validID(lobbyID){return errPreparation}
+ m:=f.m;m.mu.RLock();r,ok:=m.data.Rooms[roomID];live:=ok&&m.preparationLiveLocked(r);m.mu.RUnlock()
+ if !live||r.StudentGate.ChargeIntent!=nil||r.StudentGate.Payment!=nil{return errPreparation}
+ p:=r.StudentGate.Preparation;if p.LobbyRoomID!=""&&p.LobbyRoomID!=lobbyID{return errPreparation}
+ if e:=f.lobby.FreezeFriends(lobbyID,r.StudentGate.MatchID,frozenGameID(r.Game),p.RoomRevision,lobbyMembers(r));e!=nil{return e}
+ return m.change(func(d *persisted)(bool,error){
+  cur,ok:=d.Rooms[roomID];if !ok||!m.preparationLiveLocked(cur)||cur.StudentGate.ChargeIntent!=nil||cur.StudentGate.Payment!=nil{return false,errPreparation}
+  g:=*cur.StudentGate;x:=*g.Preparation
+  if x.RoomRevision!=p.RoomRevision||x.PolicyRevision!=p.PolicyRevision||x.RosterDigest!=p.RosterDigest||g.MatchID!=r.StudentGate.MatchID||x.SetupDigest!=p.SetupDigest||x.ExpiresAt!=p.ExpiresAt{return false,errPreparation}
+  if x.LobbyRoomID==lobbyID{return false,nil};if x.LobbyRoomID!=""{return false,errPreparation}
+  x.LobbyRoomID=lobbyID;g.Preparation=&x;cur.StudentGate=&g;d.Rooms[roomID]=cur;return true,nil
+ })
+}
+func(f frozenStudentLobby) fresh(r Room)bool{
+ if f.lobby==nil||r.StudentGate==nil||r.StudentGate.Preparation==nil{return false}
+ p:=r.StudentGate.Preparation
+ return p.LobbyRoomID!=""&&f.lobby.CheckFrozenFriends(p.LobbyRoomID,r.StudentGate.MatchID,frozenGameID(r.Game),p.RoomRevision,lobbyMembers(r))==nil
+}
+// Called with authenticated student and server-produced requestStart snapshot.
+// Never authorizes payment itself; actual policy/registration/host readiness
+// still belong to a trusted coordinator.
+func(f frozenStudentLobby) consent(roomID string,p auth.Principal,q api.Start,verify func(auth.Principal,Room)bool)error{
+ if f.m==nil||verify==nil||q.Mode!="friends"{return errPreparation}
+ m:=f.m;m.mu.RLock();r,ok:=m.data.Rooms[roomID];live:=ok&&m.preparationLiveLocked(r);m.mu.RUnlock()
+ if !live||!f.fresh(r)||!verify(p,r){return errPreparation}
+ prep:=r.StudentGate.Preparation;members:=lobbyMembers(r)
+ if q.RoomID!=prep.LobbyRoomID||q.RoomRevision!=prep.RoomRevision||q.GameID!=frozenGameID(r.Game)||len(q.Members)!=len(members){return errPreparation}
+ seen:=map[auth.Principal]bool{};for _,x:=range q.Members{if seen[x]{return errPreparation};seen[x]=true}
+ for _,x:=range members{if !seen[x.Principal]{return errPreparation}}
+ return m.recordStudentConsent(roomID,p,q.AttemptID,q.RequestID,prep.RoomRevision,true)
+}
