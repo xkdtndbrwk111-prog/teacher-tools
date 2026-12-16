@@ -57,7 +57,7 @@ func TestStudentAttemptAssignment(t *testing.T){
 
 func TestStudentFreshAuthority(t *testing.T){
  m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{
-  if q.Action=="status"{raw,_:=json.Marshal(map[string]any{"hostBoot":strings.Repeat("a",48),"sessionId":strings.Repeat("5",48),"reservation":map[string]string{"reservationId":strings.Repeat("3",48),"setupDigest":strings.Repeat("6",64)},"phase":"waiting","round":1,"startAt":nil,"admissionOpen":true});return testControlReply{"ok",raw,false}}
+  if q.Action=="status"{raw,_:=json.Marshal(map[string]any{"hostBoot":strings.Repeat("a",48),"sessionId":strings.Repeat("5",48),"reservation":map[string]string{"reservationId":strings.Repeat("3",48),"setupDigest":strings.Repeat("6",64)},"phase":"waiting","round":1,"startAt":nil,"admissionOpen":true,"joined":2,"connected":2});return testControlReply{"ok",raw,false}}
   return testControlReply{"rejected",json.RawMessage(`{}`),false}
  })
  room:=strings.Repeat("3",48)
@@ -128,7 +128,22 @@ func TestStudentFreshAuthority(t *testing.T){
  // Existing durable charge intent must block any fresh restore; no debit port called.
  if _,dispatch,e:=m.beginStudentCharge(room,4,ctx.PolicyRevision,3,plan.WarningAt,plan.StopAt,plan.StartBy,true);e!=nil||!dispatch{t.Fatal("intent",e)}
  if empty.restoreFrozen(room)==nil{t.Fatal("charge intent restored")}
- r=m.data.Rooms[room]
+ // Simulate P5 and volatile phone endpoint loss after the debit dispatch
+ // fence. Only a read of the original committed receipt is permitted.
+ m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+ bridge.m=m;authority.bridge=bridge
+ _,lostChargeLobby,e:=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},preparationAuthority{m,func(auth.Principal,Room)bool{return true}},m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ recovery:=&studentFreshAuthority{bridge:frozenStudentLobby{m,lostChargeLobby},registration:s,policy:ps}
+ r=m.data.Rooms[room];charge:=*r.StudentGate.ChargeIntent;reads:=0
+ receipt:=studentBoardCharge{State:"committed",MatchID:r.StudentGate.MatchID,TxID:charge.TxID,ReceiptID:"receipt1",RosterDigest:r.StudentGate.Admission.RosterDigest,PolicyRevision:ctx.PolicyRevision,Participants:2,Fee:3}
+ read:=func(_ Room,c studentChargeIntent)(studentBoardCharge,error){reads++;if c!=charge{t.Fatal("changed charge")};return receipt,nil}
+ wrong:=plan;wrong.Fee=0;if recovery.restoreCharged(room,wrong,read)==nil||reads!=0{t.Fatal("changed plan queried")}
+ receipt.State="pending";if recovery.restoreCharged(room,plan,read)==nil||reads!=1||m.data.Rooms[room].StudentGate.Payment!=nil{t.Fatal("unknown debit accepted")}
+ receipt.State="committed";receipt.TxID="wrong";if recovery.restoreCharged(room,plan,read)==nil||reads!=2{t.Fatal("foreign receipt accepted")}
+ receipt.TxID=charge.TxID
+ if e=recovery.restoreCharged(room,plan,read);e!=nil||reads!=3{t.Fatal("recover committed",e)}
+ r=m.data.Rooms[room];if r.StudentGate.Payment==nil||r.StudentGate.Payment.TxID!=charge.TxID||!recovery.fresh(r,plan)||!reflect.DeepEqual(before,r.StudentGate.Admission){t.Fatal("changed recovered identity")}
+ if e=recovery.restoreCharged(room,plan,read);e!=nil||reads!=4{t.Fatal("idempotent receipt recovery",e)}
  legacy:=cloneState(persisted{Rooms:map[string]Room{room:r}}).Rooms[room]
  legacy.StudentGate.Admission.RegistrationRevision="";legacy.StudentGate.Admission.RegistrationProofs=nil
  legacy.StudentGate.Admission.LobbyOwner="";legacy.StudentGate.Admission.LobbyOrder=nil
@@ -138,7 +153,7 @@ func TestStudentFreshAuthority(t *testing.T){
  if validScoped(malformed,*malformed.StudentGate.Admission)||authority.fresh(malformed,plan){t.Fatal("partial evidence allowed")}
  if e=bridge.assign(room,id,4,func(auth.Principal,int,string)bool{return true});e==nil{t.Fatal("legacy retry stripped evidence")}
  if e=s.Revoke(auth.Teacher{Scope:scope,Verified:true},"s1");e!=nil{t.Fatal(e)}
- if authority.fresh(r,plan){t.Fatal("revoked seat accepted")}
+ if authority.fresh(r,plan)||recovery.restoreCharged(room,plan,read)==nil||reads!=4{t.Fatal("revoked seat accepted")}
  qr,e:=s.OpenRegistration(auth.Teacher{Scope:scope,Verified:true},time.Minute);if e!=nil{t.Fatal(e)}
  token,rev,choices,e:=s.Begin(qr);if e!=nil||len(choices)!=1{t.Fatal("registration",e)}
  if _,e=s.Confirm(token,choices[0].SelectionID,rev,true);e!=nil{t.Fatal(e)}
