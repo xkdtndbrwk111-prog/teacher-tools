@@ -1,6 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — 정책 갱신 종합 재시험 PASS 및 동결 대기실 복구 후보
+- [CI 49723768722](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49723768722) SUCCESS 4/4, Bubble fee3/0 13.77/13.03s, Hockey fee3/0 88.70/88.67s, debit 2/0건, terminal receipt 및 새 방 개설. 이전 정상 핀 유지.
+- **동결 대기실 복구 후보:** [backend 403944e](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/403944e05e8a42b28bf3ab78374b4e547cc5e83d) — 원래 owner/order를 등록 증명과 같은 durable allocation에 저장, exact ready snapshot freeze, trusted RestoreFrozenFriends (same owner/order/revision/room/match; 충돌/변경/closed 거부). pre-charge only, P5 live preparation·등록/정책·signed waiting host boot/session/reservation/setup 검사 후 복원. charge intent/payment/prepare receipt/terminal/abort 거부; 학생 route·새 debit/prepare 없음. TestStudentFreshAuthority에 번호 큰 방장, P5/phoneapi 재생성, 만료 거부, 멱등 복원, frozen 변경 거부, charge intent 차단 추가. [CI 49725991175](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49725991175) contracts in_progress, actual-host in_progress. 기존 종합 pin backend 1986ee7/host d654ee5 유지, 실제 재시작 브라우저 종합/복구 startup wiring/정산된 방 cleanup/일반 lobby·replays 영속/실제 fault 및 transport 미완료. 운영 pin/실제 원장/APK/USB/Supabase 불변.
+
 ## 2026-12-16 — 등록 증명 영속화 PASS 및 동결 대기실 복구 설계
 - [CI 49723202542](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49723202542) contracts/actual-host SUCCESS, contracts 로그 TestStudentFreshAuthority PASS. [종합 재시험 49723768722](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49723768722) 진행 중. 기존 핀 유지.
 - **동결 대기실 복구 계획(미구현):** [설계](HOJA_GAME_CENTER_FROZEN_ROOM_RECOVERY_PLAN.md). 원래 방장/참가 순서 메타데이터가 기존 allocation에 없는 점 확인. pre-charge 동결 방만 exact durable evidence로 복원, policy/registration/host 재검증, 기존 거래/prepare/terminal은 별도 read-only reconciliation/cleanup, 새 차감·prepare 재전송 금지. 종합 49723768722 최종 PASS 전 구현 보류.
