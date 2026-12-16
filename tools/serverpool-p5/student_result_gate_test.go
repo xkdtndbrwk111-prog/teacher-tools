@@ -16,6 +16,7 @@ func TestStudentResultRequiresSettlementAcrossP5Restart(t *testing.T){
  calls,acks:=0,0
  reply:=func(q controlRequest)testControlReply{
   switch q.Action{
+  case "prepare":return testControlReply{"ok",json.RawMessage(`{"accepted":true}`),false}
   case "results":calls++;p,_:=json.Marshal(map[string]string{"recordJson":string(record),"resultId":rid,"sessionId":session,"digest":digest});return testControlReply{"ok",p,false}
   case "resultAck":acks++;return testControlReply{"ok",json.RawMessage(`{"accepted":true}`),false}
   default:return testControlReply{"rejected",json.RawMessage(`{}`),false}
@@ -29,7 +30,9 @@ func TestStudentResultRequiresSettlementAcrossP5Restart(t *testing.T){
  boot:=ident.Boot
  if e:=m.bindIntent(roomID,"s1",boot,prior,rules);e!=nil{t.Fatal(e)}
  if e:=m.bindGame(roomID,"s1",boot,session,rules);e!=nil{t.Fatal(e)}
- if e:=m.start(roomID,bindingProof{Server:"s1",Boot:boot,Session:session});e!=nil{t.Fatal(e)}
+ pay:=fixtureStudentPayment(m,roomID,"match1")
+ if e:=m.confirmStudentPayment(roomID,pay,true);e!=nil{t.Fatal(e)}
+ if _,e:=m.controlPrepare(roomID,json.RawMessage(`{"delayMs":0}`));e!=nil{t.Fatal(e)}
  ident.Boot=strings.Repeat("b",48)
  if e:=m.discover("s1",addr);e!=nil{t.Fatal(e)}
  m,e:=openMain(path,cfg);if e!=nil{t.Fatal(e)}
