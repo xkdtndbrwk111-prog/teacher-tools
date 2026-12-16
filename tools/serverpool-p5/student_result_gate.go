@@ -15,9 +15,11 @@ type studentResultGate struct {
  Preparation *studentPreparation `json:"preparation,omitempty"`
  ChargeIntent *studentChargeIntent `json:"chargeIntent,omitempty"`
  Payment *studentPayment `json:"payment,omitempty"`
+ SettlementIntent *studentSettlementIntent `json:"settlementIntent,omitempty"`
  Settlement *studentSettlement `json:"settlement,omitempty"`
 }
 type studentSettlement struct {
+ TxID string `json:"txId,omitempty"`
  MatchID string `json:"matchId"`
  ResultID string `json:"resultId"`
  ResultDigest string `json:"resultDigest"`
@@ -25,7 +27,7 @@ type studentSettlement struct {
  Status string `json:"status"`
 }
 func validStudentSettlement(r Room,x Result,s studentSettlement)bool{
- return r.StudentGate!=nil&&validID(r.StudentGate.MatchID)&&s.MatchID==r.StudentGate.MatchID&&validID(s.ReceiptID)&&s.Status=="settled"&&
+ return r.StudentGate!=nil&&validID(r.StudentGate.MatchID)&&studentSettlementMatchesIntent(r,s)&&s.MatchID==r.StudentGate.MatchID&&validID(s.ReceiptID)&&s.Status=="settled"&&
  r.Complete&&r.ResultID==x.ID&&x.Room==r.ID&&s.ResultID==x.ID&&hex64(s.ResultDigest)&&s.ResultDigest==x.GameDigest&&s.ResultDigest==r.ResultDigest
 }
 func studentACKAllowed(d persisted,r Room,resultID,digest string)bool{
@@ -44,6 +46,7 @@ func validStudentGates(d persisted)bool{
   if g.Payment!=nil&&!validStudentPayment(r,*g.Payment){return false}
   if (r.Active||r.Complete)&&g.Payment==nil{return false}
   if r.Active&&!r.Complete&&!studentStartAllowed(d,r){return false}
+  if g.SettlementIntent!=nil&&!validStudentSettlementIntent(r,*g.SettlementIntent){return false}
   if g.Settlement!=nil{if !studentACKAllowed(d,r,r.ResultID,r.ResultDigest){return false}}
   for _,x:=range d.Results{if x.Room==r.ID&&x.Acked&&!studentACKAllowed(d,r,x.ID,x.GameDigest){return false}}
  }
@@ -67,6 +70,7 @@ func(m *Main) confirmStudentSettlement(roomID string,s studentSettlement,verifie
   r,ok:=d.Rooms[roomID];x,found:=d.Results[s.ResultID]
   if !ok||!found||r.StudentGate==nil||r.StudentGate.Payment==nil||!validStudentSettlement(r,x,s){return false,errors.New("settlement mismatch")}
   if r.StudentGate.Settlement!=nil{if *r.StudentGate.Settlement==s{return false,nil};return false,errors.New("settlement conflict")}
+  for _,v:=range d.Rooms{if v.ID!=roomID&&v.StudentGate!=nil&&v.StudentGate.Settlement!=nil&&v.StudentGate.Settlement.ReceiptID==s.ReceiptID{return false,errors.New("settlement receipt reused")}}
   g:=*r.StudentGate;g.Settlement=&s;r.StudentGate=&g;d.Rooms[roomID]=r;return true,nil
  })
 }
