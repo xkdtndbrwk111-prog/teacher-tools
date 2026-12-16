@@ -80,7 +80,7 @@ func boolean(m map[string]json.RawMessage,k string)(bool,bool){var v bool;raw:=m
 func memberIndex(r *room,p auth.Principal)int{for i,m:=range r.Members{if m.P==p{return i}};return -1}
 func view(r *room,p auth.Principal)Room{
  v:=Room{RoomID:r.ID,GameID:r.Game,Capacity:r.Capacity,MemberCount:len(r.Members),Revision:r.Revision,State:r.State,Owner:r.Owner==p,Members:[]Member{}}
- for _,m:=range r.Members{v.Members=append(v.Members,Member{m.Self.Number,m.Self.DisplayName,m.Ready,m.P==p})};return v
+ if r.State=="open"&&memberIndex(r,p)>=0{for _,m:=range r.Members{v.Members=append(v.Members,Member{m.Self.Number,m.Self.DisplayName,m.Ready,m.P==p})}};return v
 }
 func (s *Server)roomList(p auth.Principal,game,scope string) ([]Room,error){
  s.mu.Lock();defer s.mu.Unlock();if scope!="class"{return nil,errors.New("scope unavailable")}
@@ -94,7 +94,14 @@ func (s *Server)mutate(p auth.Principal,self Self,op string,m map[string]json.Ra
  req:=str(m,"requestId");if !id(req){return Room{},errors.New("request")}
  raw,_:=json.Marshal(m);fp:=op+":"+string(raw)
  seen:=s.replays[p];if seen==nil{seen=map[string]replay{};s.replays[p]=seen}
- if v,ok:=seen[req];ok{if v.Fingerprint!=fp{return Room{},errors.New("conflict")};return v.Value,nil}
+ if v,ok:=seen[req];ok{
+  if v.Fingerprint!=fp{return Room{},errors.New("conflict")}
+  // Historical mutation snapshots must never reveal names after membership is lost.
+  old:=v.Value;cur:=s.rooms[old.RoomID]
+  if len(old.Members)>0&&(cur==nil||cur.State!="open"||memberIndex(cur,p)<0){return Room{},errors.New("room unavailable")}
+  if len(old.Members)>0{for _,m:=range old.Members{found:=false;for _,n:=range cur.Members{if n.Self.Number==m.Number&&n.Self.DisplayName==m.DisplayName{found=true;break}};if !found{return Room{},errors.New("room changed")}}}
+  return old,nil
+ }
  if len(seen)>=256{return Room{},errors.New("capacity")}
  var r *room
  if op=="createRoom"{
