@@ -58,3 +58,13 @@ func(f frozenStudentLobby) begin(roomID string,fee int,warning,stop,startBy int6
  p:=r.StudentGate.Preparation
  return m.beginStudentCharge(roomID,p.RoomRevision,p.PolicyRevision,fee,warning,stop,startBy,true)
 }
+
+func(f frozenStudentLobby) close(r Room)error{
+ if f.m==nil||f.lobby==nil{return errPreparation}
+ f.m.mu.RLock()
+ current,ok:=f.m.data.Rooms[r.ID];result,found:=f.m.data.Results[current.ResultID]
+ ready:=ok&&found&&current.Complete&&!current.Active&&!current.Quarantined&&result.Acked&&current.StudentGate!=nil&&current.StudentGate.Preparation!=nil&&studentACKAllowed(f.m.data,current,result.ID,result.GameDigest)
+ f.m.mu.RUnlock()
+ if !ready||current.StudentGate.Preparation.LobbyRoomID==""{return errPreparation}
+ return f.lobby.CloseFrozenFriends(current.StudentGate.Preparation.LobbyRoomID,current.StudentGate.MatchID)
+}
