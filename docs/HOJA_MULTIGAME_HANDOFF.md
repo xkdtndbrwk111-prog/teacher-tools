@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-16 — 다인원 교사 무료·최종 핀 장애 복구 확정
+- [49772858896](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49772858896) SUCCESS 2/2: stairs22 and bakery4 real Chromium contexts, exact sparse registered roster, all input-ready and all terminal return, durable signed result/free ACK and P5/API reopen. Test durations 46.50s and 121.83s. CI clients, not physical devices.
+- [49772896653](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49772896653) SUCCESS all nine extra fault/successor cases, shared host 7957ee8/P5 7db4af5, rearm disabled in this fault suite. Earlier pin and verified RC artifact preserved.
+- [6f86285](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/6f86285f77f0e03bdc36551eeb1ab0eb28c1710d) scale paid/zero trial candidate (stairs22/bakery4 × paid3/zero), all-member consent/charge, exact synthetic ledger rows, charge/settlement lost reply recovery through P5/API reopen, actual timed outcome and ACK, new room; [49773903671](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49773903671) running. Not yet PASS.
+- Production HOLD: physical classroom, actual board/ledger transport and approved production mounting/signing/rollback. No operating data, APK/USB/Supabase or deployment change.
+
 ## 2026-12-16 — 5게임 통합 패키지 검증 완료 및 다인원 재시험
 - [49770123300](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770123300) SUCCESS, [artifact 16984417135](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770123300/artifacts/16984417135), 19,543,081 bytes, artifact SHA256 753ff529d2609e0e4dbaef33ab38c0496e17d6e7e0dce093461c5bcddbdb9b41. Unified candidate frontend 2cdf9c0/P5 7db4af5/host 7957ee8; lab Linux only, no deployment.
 - [49770010272](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49770010272) FAIL 2/2 before browser launch: teacher preparation test deadline 150s violated the existing 120s maximum in prepareStudentAdmission. [0bc583a](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/0bc583aa3b79ce1d7c2b522d7f0e3cb71109a94a) adjusts fixture deadline to 110s, existing server security and expiry policy unchanged; [49772858896](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49772858896) retry running. No 4/22 browser result claimed yet.
