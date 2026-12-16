@@ -26,6 +26,8 @@ type scopedAdmission struct{
  Class string `json:"class"`
  Members []scopedStudent `json:"members"`
  RosterDigest string `json:"rosterDigest"`
+ RegistrationRevision string `json:"registrationRevision,omitempty"`
+ RegistrationProofs map[string]string `json:"registrationProofs,omitempty"`
 }
 type scopedPrincipal struct{School,Class,StudentID,AttemptID string}
 type scopedSeatReply struct{
@@ -47,11 +49,17 @@ func validScoped(r Room,a scopedAdmission)bool{
  for _,v:=range a.Members{
   if !validID(v.StudentID)||!validID(v.AttemptID)||!hex48(v.RequestID)||v.Number<1||v.Number>150||strings.TrimSpace(v.Name)==""||len([]rune(v.Name))>64||ids[v.StudentID]||attempts[v.AttemptID]||requests[v.RequestID]||numbers[v.Number]{return false}
   ids[v.StudentID]=true;attempts[v.AttemptID]=true;requests[v.RequestID]=true;numbers[v.Number]=true
- };return true
+ };
+ // Legacy candidates have neither field. Partial or extra evidence is invalid.
+ if a.RegistrationRevision==""&&a.RegistrationProofs==nil{return true}
+ if a.LobbyRoomID==""||!hex64(a.RegistrationRevision)||len(a.RegistrationProofs)!=len(a.Members){return false}
+ for _,v:=range a.Members{if !hex64(a.RegistrationProofs[v.StudentID]){return false}}
+ return true
 }
 func(m *Main) configureScopedAdmission(roomID string,a scopedAdmission,verified bool)error{
  if !verified{return errors.New("admission authority required")}
  a.Members=append([]scopedStudent(nil),a.Members...)
+ if a.RegistrationProofs!=nil{p:=map[string]string{};for k,v:=range a.RegistrationProofs{p[k]=v};a.RegistrationProofs=p}
  sort.Slice(a.Members,func(i,j int)bool{return a.Members[i].Number<a.Members[j].Number})
  return m.change(func(d *persisted)(bool,error){
   r,ok:=d.Rooms[roomID];if !ok||r.StudentGate==nil||!validScoped(r,a){return false,errors.New("invalid scoped roster")}

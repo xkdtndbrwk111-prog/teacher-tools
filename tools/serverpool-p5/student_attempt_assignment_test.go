@@ -56,7 +56,7 @@ func TestStudentAttemptAssignment(t *testing.T){
 }
 
 func TestStudentFreshAuthority(t *testing.T){
- m,_,_,_,_,_,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{return testControlReply{"rejected",json.RawMessage(`{}`),false}})
+ m,_,_,path,cfg,addr,ident,_:=newControlFixture(t,func(q controlRequest)testControlReply{return testControlReply{"rejected",json.RawMessage(`{}`),false}})
  room:=strings.Repeat("3",48)
  if e:=m.reserveStudent(Room{ID:room,Server:"s1",Game:boundGame,Seats:2},"match1",true);e!=nil{t.Fatal(e)}
  s,_,tokens:=registeredAdmissionFixture(t,m,room,boundGame,3,25)
@@ -97,8 +97,26 @@ func TestStudentFreshAuthority(t *testing.T){
  clock=now+10001;snap.Sequence=2;snap.IssuedAt=clock;snap.ValidUntil=clock+5000
  if e=ps.Publish(snap,true);e!=nil{t.Fatal(e)}
  if !authority.fresh(r,plan){t.Fatal("renewed policy denied")}
- empty:=&studentFreshAuthority{bridge:bridge,registration:s,policy:ps}
- if empty.fresh(r,plan)||empty.assign(room,id,4)==nil{t.Fatal("reconstructed seal")}
+ // P5 restart with the same live lobby: exact durable proofs survive.
+ before:=r.StudentGate.Admission
+ if len(before.RegistrationProofs)!=2||!hex64(before.RegistrationRevision){t.Fatal("missing durable evidence")}
+ for _,v:=range before.Members{ev,e:=s.RegistrationEvidence(auth.Principal{Scope:scope,StudentID:v.StudentID});if e!=nil||before.RegistrationProofs[v.StudentID]==ev.Generation{t.Fatal("raw generation stored")}}
+ m,e=openMain(path,cfg);if e!=nil{t.Fatal(e)};if e=m.discover("s1",addr);e!=nil{t.Fatal(e)}
+ bridge.m=m;r=m.data.Rooms[room]
+ if !reflect.DeepEqual(before,r.StudentGate.Admission){t.Fatal("reopen changed evidence")}
+ authority=&studentFreshAuthority{bridge:bridge,registration:s,policy:ps}
+ if !authority.fresh(r,plan)||authority.assign(room,id,4)!=nil{t.Fatal("durable seal failed")}
+ // A missing lobby or legacy/malformed allocation cannot authorize start.
+ _,lostLobby,e:=newStudentPhoneEndpointParts(s,&unifiedFixtureAuthority{},preparationAuthority{m,func(auth.Principal,Room)bool{return true}},m,admissionOrigin,time.Now);if e!=nil{t.Fatal(e)}
+ empty:=&studentFreshAuthority{bridge:frozenStudentLobby{m,lostLobby},registration:s,policy:ps}
+ if empty.fresh(r,plan)||empty.assign(room,id,4)==nil{t.Fatal("missing lobby allowed")}
+ legacy:=cloneState(persisted{Rooms:map[string]Room{room:r}}).Rooms[room]
+ legacy.StudentGate.Admission.RegistrationRevision="";legacy.StudentGate.Admission.RegistrationProofs=nil
+ if authority.fresh(legacy,plan){t.Fatal("legacy evidence allowed")}
+ malformed:=cloneState(persisted{Rooms:map[string]Room{room:r}}).Rooms[room]
+ delete(malformed.StudentGate.Admission.RegistrationProofs,"s1")
+ if validScoped(malformed,*malformed.StudentGate.Admission)||authority.fresh(malformed,plan){t.Fatal("partial evidence allowed")}
+ if e=bridge.assign(room,id,4,func(auth.Principal,int,string)bool{return true});e==nil{t.Fatal("legacy retry stripped evidence")}
  if e=s.Revoke(auth.Teacher{Scope:scope,Verified:true},"s1");e!=nil{t.Fatal(e)}
  if authority.fresh(r,plan){t.Fatal("revoked seat accepted")}
  qr,e:=s.OpenRegistration(auth.Teacher{Scope:scope,Verified:true},time.Minute);if e!=nil{t.Fatal(e)}
