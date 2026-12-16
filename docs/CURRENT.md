@@ -319,5 +319,8 @@
 ### P5 TTCoins 연결 격리 후보 — 2026-12-16
 - GPT 백엔드, [code 3fd9daa](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/3fd9daaa31c159613399ca0472838e702053c5a2/tools/serverpool-p5), [범위 bffdfb8](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/bffdfb8ae9b21d6be8fad6cfcdc3d83f874768a5/tools/serverpool-p5/TTCOINS_INTEGRATION_CANDIDATE.md), base 2a9a374. 고정 coins.js fb33573 및 adapter d1b8881 직접 재사용, Go 시험 전용 subprocess→합성 파일 TTCoins 실제 영수증→P5 내부 payment/settlement gate, 22인 일괄 차감·재열기/응답 유실·정산 전 ACK 차단·부족/0코인/미전달 검증 신규 4개. [CI 49682279873](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49682279873) job 153034475926 최종 SUCCESS: Node adapter 18/18 + Go race 92/92 PASS(신규 P5 TTCoins 통합 4/4). 실제 P5 코드+합성 TLS host, 주입 verified flag, 실제 runtime board worker/인증 receipt·학생 admission·실제 host·APK·운영 원장 미연결. 운영·실기·프런트 핀 불변. 다음: 실제 Go 게임 호스트와 합성 원장 E2E, seat/admission·board request/receipt 경계, unknown prepare 조회 복구. 실제 원장 활성화는 USB/APK field gate 이후.
 
+### P5 실제 퍼즐버블·TTCoins 시험 착수 — 2026-12-16
+- GPT 백엔드, `candidate/p5-real-bubble-ttcoins-20261216` base 3fd9daa, game frozen 6e34cc8. 실제 Go host process + P5 내부 실제 code + 합성 TTCoins, 기존 host prepare 응답 호환 수정 및 실결과 검증. 실제 student admission 대신 시험 내부 초대, 운영/실기/프런트 핀 불변.
+
 ## 갱신 방법
 현재 항목은 새 정보로 교체하고 작업 기록·SHA·증거는 날짜별 이력에 추가한다. 변경/시험/배포를 구분. 한 책임자/별도 후보, lease 확인. 상세 문서는 이동하지 않고 링크 유지.
