@@ -27,7 +27,8 @@ type usbOnlyP5 struct{
  bin,dir,cfg,board,endpoint,admin,logical,pin string
  cmd *exec.Cmd
 }
-func startUSBOnlyP5(t *testing.T,bin string)*usbOnlyP5{
+func startUSBOnlyP5(t *testing.T,bin string)*usbOnlyP5{return startUSBOnlyP5WithQR(t,bin,false)}
+func startUSBOnlyP5WithQR(t *testing.T,bin string,qr bool)*usbOnlyP5{
  t.Helper()
  addrs,e:=net.InterfaceAddrs();if e!=nil{t.Fatal(e)}
  ip:=""
@@ -41,7 +42,7 @@ func startUSBOnlyP5(t *testing.T,bin string)*usbOnlyP5{
  kp:=write("key.pem",pem.EncodeToMemory(&pem.Block{Type:"PRIVATE KEY",Bytes:key}))
  p:=&usbOnlyP5{t:t,bin:bin,dir:dir,admin:strings.Repeat("a",64),logical:ip+":28864",pin:hex.EncodeToString(sum[:])}
  p.cfg=write("main.json",enc(map[string]any{"adminToken":p.admin,"allowLoopback":true,"servers":map[string]any{"synthetic":map[string]any{"network":"local","capacity":2,"qualified":false,"externalUsed":0,"games":map[string]int{"puzzle-bubble":2}}}}))
- p.board=write("board.json",enc(map[string]any{"bind":p.logical,"cert":cp,"key":kp,"usbLoopback":true,"dualTransport":true}))
+ boardCfg:=map[string]any{"bind":p.logical,"cert":cp,"key":kp,"usbLoopback":true,"dualTransport":true};if qr{boardCfg["teacherQR"]=true};p.board=write("board.json",enc(boardCfg))
  p.start();return p
 }
 func(p *usbOnlyP5)start(){

@@ -1,0 +1,33 @@
+name: Teacher QR actual P5 process candidate (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/teacher-native-qr-20261217']
+    paths:
+      - 'tools/hockey-board-candidate/native-broker/internal/nativeboard/teacher_enrollment_qr_process_test.go'
+      - '.github/workflows/teacher-qr-p5-process.yml'
+permissions:
+  contents: read
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: c95375e72ff7e6c6adb3c1713466238818a6b860
+          path: p5-qr-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build pinned P5 candidate
+        working-directory: p5-qr-source/tools/serverpool-p5
+        run: go build -tags hockeyclass -o "$RUNNER_TEMP/teacher-qr-p5" .
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Real local P5 process QR registration and USB fence
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: HOJA_SYNTHETIC_P5_QR_BIN="$RUNNER_TEMP/teacher-qr-p5" go test -race ./internal/nativeboard -run '^TestPinnedP5TeacherQRProcess$' -count=1 -v
