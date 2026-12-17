@@ -1,5 +1,9 @@
 # HOJA CURRENT — 현재 작업 상태
-갱신: 2026-12-17 KST · GPT 교사 무설정 연결 단일 claim 후보 CI PASS, V3 판정·현장 HOLD.
+갱신: 2026-12-17 KST · GPT 교사 무설정 연결 신뢰 설정 분리 CI PASS, V3·현장 HOLD.
+
+## 2026-12-17 — 교사 무설정 연결: 신뢰 설정/등록 코드 분리 CI PASS (GPT)
+- 사용자 결정: V3 별도 조치를 요청하지 않고 개발 가능한 범위를 진행. 격리 실행 파일·보안 정책·탐지 목적의 바이너리 변경 없이 기존 현장 HOLD 유지.
+- 후보 `candidate/teacher-connection-state-20261217` source [c2ad11c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c2ad11cb1641ccb182a8593f70cc55cf1c44c01f), 이전 protected startup/UI 503403a. Private orchestration separates 8-digit code from independently trusted native setup provider; malformed endpoint/pin/board/class/boot/ADB, missing provider, error/cancel deny before pairing, no retry. [CI 49956576250](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49956576250) Windows/Ubuntu SUCCESS, logs confirm new 17/17 each, previous pairing 15/15 each, protected startup Windows 10/10, existing USB/board-link regression and isolated WinForms compile PASS. Synthetic only; actual approved setup acquisition, native launcher/dialog integration, dual relay enrollment and school trial remain unimplemented/unverified. No executable distribution or execution at school, no production/kit/APK/security changes. [후보 CURRENT](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/teacher-connection-state-20261217/docs/CURRENT.md).
 
 ## 2026-12-17 — 교사 무설정 연결: 최초 등록 단일 claim 후보 CI PASS (GPT)
 - 독립 브랜치 `candidate/teacher-connection-state-20261217`, source [aecb37a](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/aecb37a16f74e56478ee03d4647bfbb3c8a7384f), broker e65a10f, P5 561c92c. 기존 P5는 승인 대기/충돌/저장 오류를 모두 HTTP 403으로 반환하며 기존 USB-only claim loop가 거의 모든 오류를 재시도함을 확인. 새 native-only 후보는 최초 request 전 fresh-profile attempt marker, 폰 승인 후 명시 확인, claim 1회, 기존 보호 저장 callback, Me 및 Current boot 확인 후 verified marker. 애매한 응답/취소는 recovery, 자동 재발송 없음.
