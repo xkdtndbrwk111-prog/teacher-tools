@@ -1,11 +1,11 @@
 package nativeboard
 
-import("context";"os";"path/filepath";"strings";"testing";"time")
+import("context";"encoding/json";"net/http";"os";"path/filepath";"strings";"testing";"time")
 
 // Real opt-in P5 process + existing logical pinned TLS link. The setup
-// is synthetic: obtain the boot through an independently authenticated
-// legacy test-only binding, then revoke it. No product setup provider,
-// physical USB/ADB or phone UI is exercised.
+// is obtained through the phone-local read-only authenticated setup projection
+// before any binding. Direct test admin calls model the phone UI; pinned TLS
+// and native orchestration are real, but USB/ADB and DPAPI are synthetic.
 func TestPinnedP5TeacherQRProcess(t *testing.T){
  bin:=os.Getenv("HOJA_SYNTHETIC_P5_QR_BIN")
  if bin==""{t.Skip("opt-in QR process integration")}
@@ -13,21 +13,26 @@ func TestPinnedP5TeacherQRProcess(t *testing.T){
  p:=startUSBOnlyP5WithQR(t,bin,true);defer p.stop()
  ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second);defer cancel()
  link:=&testBoardLink{server:"127.0.0.1:28866"}
- legacyID:=strings.Repeat("a",48);board:=strings.Repeat("b",48)
- var code struct{Code string `json:"code"`}
- if e:=p.local(ctx,"/v1/board/pair/open",map[string]string{"classId":"fixture-setup","classLabel":"Synthetic"},&code);e!=nil{t.Fatal(e)}
- prior,_:=newBoardLinkClient(Credential{Endpoint:p.logical,Pin:p.pin,BoardID:legacyID},link)
- req,e:=prior.RequestPair(ctx,code.Code);if e!=nil{t.Fatal(e)}
- if e=p.local(ctx,"/v1/board/pair/approve",map[string]string{"requestId":req.RequestID,"boardId":legacyID,"classId":"fixture-setup"},nil);e!=nil{t.Fatal(e)}
- initial,e:=prior.ClaimPair(ctx,req);prior.Close();if e!=nil{t.Fatal(e)}
- verifier,_:=newBoardLinkClient(initial,link);state,e:=verifier.readTransportState(ctx);verifier.Close();if e!=nil{t.Fatal(e)}
- if e=p.local(ctx,"/v1/board/revoke",map[string]string{"boardId":legacyID},nil);e!=nil{t.Fatal(e)}
- setup:=qrFixture(t);setup.Endpoint=p.logical;setup.Pin=p.pin;setup.BoardID=board;setup.Boot=state.Boot
- offer,payload,e:=newTeacherQRProofOffer(setup);if e!=nil{t.Fatal(e)}
- if e=p.local(ctx,"/v1/board/pair/qr/open",map[string]string{"classId":setup.ClassID,"classLabel":"Synthetic","payload":payload},nil);e!=nil{t.Fatal(e)}
- // Photographed QR alone cannot satisfy commitment. Do not claim anything.
- impostor,_:=newBoardLinkClient(Credential{Endpoint:p.logical,Pin:p.pin,BoardID:board},link)
- if _,e=impostor.requestTeacherQR(ctx,setup,strings.TrimPrefix(payload,teacherQRPrefix));e==nil{t.Fatal("public QR accepted as private proof")};impostor.Close()
+ // Same authenticated local operation as the new phone UI; no temporary
+ // legacy registration, revocation, or board credential.
+ q,e:=http.NewRequestWithContext(ctx,"GET","http://"+p.endpoint+"/v1/board/pair/qr/setup",nil);if e!=nil{t.Fatal(e)}
+ q.Header.Set("Authorization","Bearer "+p.admin)
+ res,e:=(&http.Client{Timeout:3*time.Second,Transport:&http.Transport{Proxy:nil}}).Do(q);if e!=nil{t.Fatal(e)}
+ var info map[string]string
+ e=json.NewDecoder(res.Body).Decode(&info);res.Body.Close()
+ if e!=nil||res.StatusCode!=200||len(info)!=1||!hexN(info["p5Boot"],48){t.Fatal("phone setup identity",e)}
+ setup,e:=approveTeacherPhoneSetup(teacherPhoneSetup{p.logical,p.pin,"win-field-20261216a",info["p5Boot"]},qrFixture(t).ADB,true);if e!=nil{t.Fatal(e)}
+ var payload string;displays:=0
+ display:=func(c context.Context,raw string,deadline time.Time)bool{
+  displays++;payload=raw
+  if !validTeacherQRPayload(raw)||deadline.Before(time.Now())||c.Err()!=nil{t.Fatal("offer")}
+  if e:=p.local(c,"/v1/board/pair/qr/open",map[string]string{"classId":setup.ClassID,"classLabel":"Windows 시험 학급","payload":raw},nil);e!=nil{t.Fatal(e)}
+  // A photographed public commitment must still be rejected as proof.
+  impostor,e:=newBoardLinkClient(Credential{Endpoint:p.logical,Pin:p.pin,BoardID:setup.BoardID},link);if e!=nil{t.Fatal(e)}
+  defer impostor.Close()
+  if _,e=impostor.requestTeacherQR(c,setup,strings.TrimPrefix(raw,teacherQRPrefix));e==nil{t.Fatal("public QR accepted as private proof")}
+  return true
+ }
  root,e:=filepath.EvalSymlinks(t.TempDir());if e!=nil{t.Fatal(e)}
  profile:=filepath.Join(root,teacherProfileName);if e=os.Mkdir(profile,0700);e!=nil{t.Fatal(e)}
  var saved memoryCommit
@@ -37,13 +42,10 @@ func TestPinnedP5TeacherQRProcess(t *testing.T){
   return p.local(c,"/v1/board/pair/approve",map[string]string{"requestId":pending.RequestID,"boardId":b,"classId":cls},nil)==nil
  }
  seal:=func(Credential,usbOnlyProfile,string)error{return nil}
- got:=offer.enroll(ctx,setup,func(c context.Context,s teacherApprovedSetup,proof string)teacherEnrollmentState{
-  return teacherPairProofOnce(c,profile,s,proof,link,confirm,saved.commit,seal)
- })
- if got!=teacherRegistered||saved.n!=1||teacherMarker(profile)!="reserved\nverified\n"{t.Fatalf("registration %s",got)}
- for i:=0;i<2;i++{
-  if offer.enroll(ctx,setup,func(context.Context,teacherApprovedSetup,string)teacherEnrollmentState{t.Fatal("offer reused");return teacherRecovery})!=teacherSetupRequired{t.Fatal("offer accepted twice")}
- }
+ got:=runTeacherQRNative(ctx,profile,setup,link,display,confirm,saved.commit,seal)
+ if got!=teacherRegistered||displays!=1||saved.n!=1||teacherMarker(profile)!="reserved\nverified\n"{t.Fatalf("registration %s",got)}
+ if runTeacherQRNative(ctx,profile,setup,link,display,confirm,saved.commit,seal)!=teacherRecovery||displays!=1||saved.n!=1{t.Fatal("reused registered profile")}
+ if e=p.local(ctx,"/v1/board/pair/qr/open",map[string]string{"classId":setup.ClassID,"classLabel":"Windows 시험 학급","payload":payload},nil);e==nil{t.Fatal("offer replay")}
  // Registration must not already have activated a transport.
  restored,e:=newBoardLinkClient(saved.c,link);if e!=nil{t.Fatal(e)};defer restored.Close()
  st,e:=restored.readTransportState(ctx);if e!=nil||st.Boot!=setup.Boot||st.Fence!=(transportFence{}){t.Fatal("registration fence",e)}
@@ -54,5 +56,5 @@ func TestPinnedP5TeacherQRProcess(t *testing.T){
  if _,e=active.Current(ctx);e==nil{t.Fatal("offline route survived")}
  link.offline.Store(false)
  if current,e:=active.Current(ctx);e!=nil||current.P5Boot!=setup.Boot{t.Fatal("same fence reconnect",e)}
- t.Log("PASS actual P5 QR commitment, explicit approval, one durable claim, boot verification, activation, loss/reconnect")
+ t.Log("PASS actual P5 initial read-only setup, pinned TLS preflight, QR commitment, explicit approval, one durable claim, boot verification, activation, loss/reconnect")
 }
