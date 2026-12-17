@@ -1,0 +1,105 @@
+# HOJA broker validation - IPC / allowlist / school JS jobs (CI ONLY, NOT RELEASE).
+# Paste under `jobs:` of a validation workflow, e.g.
+#   name: HOJA broker validation P1 (NOT RELEASE)
+#   on: { push: { branches: ['<validation branch>'] } }
+#   permissions: { contents: read }
+# No artifact upload, no deployment, no secrets. All checkouts persist-credentials: false.
+# Every HOJA_RESULT line is printed to the log. Annotations: GitHub keeps at most
+# 10 notices per step, so ::notice is emitted for every non-PASS line plus the
+# summaries (PASS lines remain in the log).
+
+  ipc-csharp:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'e65a10f71f81846a0d679018923fa6aacebee24f'
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: validation
+          persist-credentials: false
+      - name: Host pipe Allowed() harness against pinned sources
+        shell: pwsh
+        run: |
+          $log=Join-Path $env:RUNNER_TEMP 'ipc-csharp.log'
+          & pwsh -NoProfile -File "validation/tools/broker-validation/ipc/run-allowed-harness.ps1" -Root $env:GITHUB_WORKSPACE -Launcher (Join-Path $env:GITHUB_WORKSPACE 'launcher-source') -Harness (Join-Path $env:GITHUB_WORKSPACE 'validation/tools/broker-validation/ipc') -Work (Join-Path $env:RUNNER_TEMP 'hoja-ipc') | Tee-Object -FilePath $log
+          $rc=$LASTEXITCODE
+          foreach($l in Get-Content -LiteralPath $log){
+            if($l -match '^HOJA_RESULT (\S+) (\S+) ?(.*)$'){
+              $id=$Matches[1];$st=$Matches[2];$rest=($Matches[3] -replace '%','%25')
+              if($st -ne 'PASS' -or $id -like 'SUMMARY*' -or $id -like 'IPC.*'){ Write-Output "::notice title=$id::$st $rest" }
+            }
+          }
+          if($rc -eq 2){ Write-Output '::error title=HARNESS::harness error (not a defect result)' }
+          exit $rc
+
+  ipc-consistency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'e65a10f71f81846a0d679018923fa6aacebee24f'
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '94de67d93da9a783f8cd250651eab05e8af3b775'
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Static operation surface matrix
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/ipc-consistency.log"
+          node validation/tools/broker-validation/ipc/allowlist-consistency.mjs --root . --p5 p5-source | tee "$log"
+          rc=${PIPESTATUS[0]}
+          grep -E '^HOJA_RESULT ' "$log" | while read -r _ id st rest; do
+            if [ "$st" != "PASS" ]; then rest="${rest//'%'/%25}"; echo "::notice title=${id}::${st} ${rest}"; fi
+          done
+          if [ "$rc" -ne 0 ]; then echo "::error title=HARNESS::extraction failed (not a defect result)"; fi
+          exit "$rc"
+
+  school-js:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'e65a10f71f81846a0d679018923fa6aacebee24f'
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: School-kit UI lineage node tests at pinned commit
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/school-js.log"
+          bash validation/tools/broker-validation/ipc/run-school-js.sh "$GITHUB_WORKSPACE" | tee "$log"
+          rc=${PIPESTATUS[0]}
+          grep -E '^HOJA_RESULT ' "$log" | while read -r _ id st rest; do
+            if [ "$st" != "PASS" ] || [ "$id" = "JS.SUMMARY" ]; then rest="${rest//'%'/%25}"; echo "::notice title=${id}::${st} ${rest}"; fi
+          done
+          if [ "$rc" -eq 2 ]; then echo "::error title=HARNESS::load/harness error (not a defect result)"; fi
+          exit "$rc"

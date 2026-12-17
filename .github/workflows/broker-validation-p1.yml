@@ -175,3 +175,88 @@ jobs:
           echo "HOJA_RESULT BUBBLE-SUITE-${{ runner.os }} $([ "$rc" -eq 0 ] && echo PASS || echo FAIL) 94de67d nativeboard+boardnative: $(grep -c -- '--- PASS' "$RUNNER_TEMP/out.txt") pass, $(grep -c -- '--- FAIL' "$RUNNER_TEMP/out.txt") fail, vet=$v race=$r" >> "$RUNNER_TEMP/out.txt"
           bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "bubble-${{ runner.os }}" "$rc"
           exit $rc
+
+  ipc-csharp:
+    # Host pipe Allowed() of the pinned launcher sources, incl. confirm-result-review (I1).
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BROKER_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - name: Allowed() harness
+        shell: pwsh
+        run: |
+          $log=Join-Path $env:RUNNER_TEMP 'out.txt'
+          & pwsh -NoProfile -File "validation/tools/broker-validation/ipc/run-allowed-harness.ps1" -Root $env:GITHUB_WORKSPACE -Launcher (Join-Path $env:GITHUB_WORKSPACE 'launcher-source') -Harness (Join-Path $env:GITHUB_WORKSPACE 'validation/tools/broker-validation/ipc') -Work (Join-Path $env:RUNNER_TEMP 'hoja-ipc') *>&1 | Tee-Object -FilePath $log
+          Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'rc.txt') -Value $LASTEXITCODE
+          exit 0
+      - name: Annotate
+        shell: bash
+        run: |
+          rc=$(tr -d '\r\n ' < "$RUNNER_TEMP/rc.txt")
+          bash validation/tools/broker-validation/annotate.sh "$RUNNER_TEMP/out.txt" ipc-csharp "$rc"
+          exit $rc
+
+  ipc-consistency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BROKER_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUBBLE_REF }}
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Static operation surface matrix
+        shell: bash
+        run: |
+          set +e
+          node validation/tools/broker-validation/ipc/allowlist-consistency.mjs --root . --p5 p5-source 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          bash validation/tools/broker-validation/annotate.sh "$RUNNER_TEMP/out.txt" ipc-consistency "$rc"
+          exit $rc
+
+  school-js:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BROKER_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: School-kit UI lineage node tests at pinned commit
+        shell: bash
+        run: |
+          set +e
+          bash validation/tools/broker-validation/ipc/run-school-js.sh "$GITHUB_WORKSPACE" 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          bash validation/tools/broker-validation/annotate.sh "$RUNNER_TEMP/out.txt" school-js "$rc"
+          exit $rc

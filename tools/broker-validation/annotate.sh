@@ -7,11 +7,12 @@ set -u
 out="$1"; label="$2"; rc="$3"
 mapfile -t lines < <(grep -o 'HOJA_RESULT .*' "$out" | sed 's/^HOJA_RESULT //')
 echo "$label: ${#lines[@]} result lines, test exit code $rc"
+per=$(( (${#lines[@]} + 8) / 9 )); [ "$per" -lt 6 ] && per=6
 chunk=""; count=0; idx=0
 for l in "${lines[@]}"; do
   l="${l//%/%25}"
   chunk+="${l}%0A"; count=$((count+1))
-  if [ "$count" -eq 6 ]; then idx=$((idx+1)); echo "::notice title=${label} ${idx}::${chunk}"; chunk=""; count=0; fi
+  if [ "$count" -eq "$per" ]; then idx=$((idx+1)); echo "::notice title=${label} ${idx}::${chunk}"; chunk=""; count=0; fi
 done
 if [ -n "$chunk" ]; then idx=$((idx+1)); echo "::notice title=${label} ${idx}::${chunk}"; fi
 if [ "$rc" -ne 0 ]; then
