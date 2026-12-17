@@ -1,0 +1,23 @@
+name: Read-only Windows file signature audit (no release)
+on:
+  push:
+    branches: ['audit/windows-release-signature-gate-20261217']
+    paths:
+      - 'tools/windows-release-signature-audit/**'
+      - '.github/workflows/windows-release-signature-audit.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1 file identity checks
+        shell: powershell
+        run: ./tools/windows-release-signature-audit/Test-Synthetic.ps1
+      - name: PowerShell 7 file identity checks
+        shell: pwsh
+        run: ./tools/windows-release-signature-audit/Test-Synthetic.ps1
