@@ -1,5 +1,11 @@
 # HOJA CURRENT — 현재 작업 상태
-갱신: 2026-12-16 KST · PO 최신 역할 분리 반영.
+갱신: 2026-12-17 KST · 학교 현장 브로커 V3 격리 HOLD 반영.
+
+## 2026-12-17 — 학교 현장 HOLD: 브로커 AhnLab V3 격리 (담당 Claude Code)
+- 환경 PASS: 일반 사용자 계정 `504반\user`에서 기존 sdk178 ADB 37.0.3 정상, S25 `R3CYA04D3LK` `device`. 기존 실기 venv(2026-12-14 `ios-venv`) Python 3.12.16로 `verify_school_windows_kit.py` 실행: ZIP SHA 3종, Windows CRC·35/35, APK 핀, 보충 7/7 모두 PASS(마지막 요약 줄만 cp949 출력 예외). 기존 APK v2 서명 PASS 유지.
+- **Python 대체 도구 개발은 사용자 결정으로 취소.** 페어링은 venv `Scripts`를 PATH 앞에 둔 사용자 본인 PowerShell에서 실행(TTY·코드 입력 필요).
+- 키트 추출 6초 후 `hoja-board-dual-provision.exe`가 AhnLab V3 Endpoint Security 9.0에 격리됨(격리 항목 09:41:19, 크기 일치). Defender 비활성, AppLocker/WDAC 비강제, 시험 스크립트 삭제 코드 없음으로 배제. 탐지명은 V3 UI에서만 확인 가능. 세부 근거는 HANDOFF.
+- 보안 정책 변경·예외·복원·재추출 없음. 설치·페어링·경기·전환·결과/ACK NOT TESTED / HOLD. 다음: 학교 IT/사용자가 V3 탐지명 확인 및 정상 절차로 처리 결정 → Prepare → APK 설치·페어링 명시 승인.
 
 ## 2026-12-17 — 현장 보충 ZIP 검증 PASS / Python 대체 분석
 - 사용자가 제공한 Windows 보충 ZIP을 PowerShell/.NET으로 현장 검증: 고정 SHA256 `df25975b40a9f4a0bdca1dc0a103f2bba2474138f9dc8405d6b7c64719ce6fae` PASS, SHA256SUMS 내 7/7 PASS. 기존 Windows 33 payload + 2 root 35/35, Windows/Android ZIP 및 APK SHA PASS 재확인. CRC 별도 검사라고 주장하지 않음. 기존 실제 APK v2 서명/지문 PASS 유지.
