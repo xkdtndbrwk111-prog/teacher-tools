@@ -137,7 +137,7 @@ func TestP1LockHelperProcess(t *testing.T){
  dir:=os.Getenv("HOJA_P1_LOCK_DIR");if dir==""{t.Skip("helper process only")}
  if _,e:=LockProfile(dir);e!=nil{os.Exit(3)}
  if os.WriteFile(filepath.Join(dir,"..","lock-ready-"+strconv.Itoa(os.Getpid())),[]byte("ok"),0600)!=nil{os.Exit(4)}
- select{}
+ for{time.Sleep(time.Hour)}
 }
 
 type p1ADB struct{t *testing.T;exe,ctrl,pin string;port int;cmd *exec.Cmd}
@@ -312,6 +312,22 @@ func TestP1D1ADBRestartUSBOnly(t *testing.T){
  p1Result(t,"D1-PROBE",map[bool]string{true:"PASS",false:"FAIL"}[e==nil],"same adb path+SHA+port with the new PID passes owner verification (only the stored PID is stale)")
 }
 
+// D1d: separate the ordinary-loss path from an in-flight race. Stop the
+// approved ADB server, wait until the coordinator classifies the loss, then
+// start a new server (PC reboot / adb kill-server equivalent, device present).
+func TestP1D1ADBStopThenStartUSBOnly(t *testing.T){
+ p:=p1StartP5(t);a:=p1StartADB(t,p.port())
+ dir:=p1USBProfile(t,p,a)
+ b:=p1ActivateUSBOnly(t,dir)
+ a.kill()
+ m1,s1:=p1WaitMode(b,func(m string)bool{return m!="usb"},10*time.Second)
+ time.Sleep(3*time.Second)
+ a.start()
+ m2,s2:=p1WaitMode(b,func(m string)bool{return m=="usb"},14*time.Second)
+ b.Close()
+ p1Result(t,"D1d",p1Outcome(m2!="usb"),fmt.Sprintf("ADB stopped (loss classified) then new ADB server started: afterStop=%s %v afterStart=%s %v",m1,s1,m2,s2))
+}
+
 func TestP1D1ADBRestartDual(t *testing.T){
  p:=p1StartP5(t);a:=p1StartADB(t,p.port())
  dir:=p1DualProfile(t,p,a,p.currentBoot(),time.Now().Add(time.Hour))
@@ -461,7 +477,7 @@ func TestP1T10LockAcrossProcesses(t *testing.T){
  defer func(){_ = cmd.Process.Kill();_ = cmd.Wait()}()
  ready:=filepath.Join(root,"lock-ready-"+strconv.Itoa(cmd.Process.Pid))
  for until:=time.Now().Add(20*time.Second);;{if _,e=os.Stat(ready);e==nil{break};if time.Now().After(until){t.Fatal("lock helper not ready")};time.Sleep(50*time.Millisecond)}
- _,e=LockProfile(dir)
+ if r2,e2:=LockProfile(dir);e2==nil{r2();e=nil}else{e=e2}
  p1Result(t,"T10a",map[bool]string{true:"PASS",false:"FAIL"}[e!=nil],"second process cannot lock a profile held by another live process")
  _ = cmd.Process.Kill();_ = cmd.Wait()
  rel,e:=LockProfile(dir);if e==nil{rel()}
