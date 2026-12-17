@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — 교사 무설정 연결: 최초 등록 단일 claim 후보 CI PASS (GPT)
+- 독립 브랜치 `candidate/teacher-connection-state-20261217`, source [aecb37a](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/aecb37a16f74e56478ee03d4647bfbb3c8a7384f), broker e65a10f, P5 561c92c. 기존 P5는 승인 대기/충돌/저장 오류를 모두 HTTP 403으로 반환하며 기존 USB-only claim loop가 거의 모든 오류를 재시도함을 확인. 새 native-only 후보는 최초 request 전 fresh-profile attempt marker, 폰 승인 후 명시 확인, claim 1회, 기존 보호 저장 callback, Me 및 Current boot 확인 후 verified marker. 애매한 응답/취소는 recovery, 자동 재발송 없음.
+- [CI 49954301759](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49954301759): Windows·Ubuntu 14/14 신규 로컬 TLS 합성 시험 및 기존 USB/board link 회귀 PASS, Windows 기존 DPAPI commit/restore PASS. 이전 JS 상태 5/5 local PASS. 새 경로의 실제 DPAPI composition/native UI/startup marker gate, 신뢰 가능한 pin/boot 획득, dual 등록·relay 및 실기 미연동. 기존 launcher와 고정 운영 소스/키트 변경 없음. 후보 [CURRENT](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/teacher-connection-state-20261217/docs/CURRENT.md).
+- 현장 V3 판정 및 실기 HOLD 유지. APK/기기/운영 DB/보안 정책 변경 없음. 다음: 신뢰된 최초 설정 제공자·native 승인 UI·protected profile startup gate 연결. 전체 후보 브랜치를 main에 병합하지 않음.
+
+
 ## 2026-12-17 — GPT 독립 V3 탐지 출처·코드 교차 검토
 - 기존 Windows CI run 49922289438, jobs 153863817293/153863817883 로그 확보. Windows broker suite/smoke, pinned P5 USB/USBOnly test 및 go test -race/go vet PASS. 원본 로그에 git status 없음.
 - 별도 audit/hoja-broker-build-provenance-20261217 브랜치 workflow commit 70d33553e30c14ada61a938b35d76f2cbab5bcd6; [감사 run 49947340677](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49947340677) job 153950242014 성공. e65a10f 고정 checkout 최초 clean, 보조 checkout launcher-source/와 p5-source/만 untracked, tracked/staged diff 없음. 원래 runner image·Go 1.23.12·flags 동일. 컴파일 2회 모두 8,809,472 B, SHA256 c38a143d061984faf4188d3891e142ef3ecf2b471f002e79430e19e360ff846c, vcs.modified=true. 원본 해시 재현 PASS이며 해당 dirty 표시 원인은 보조 checkout으로 설명됨. 원본 당시 전체 상태를 직접 기록한 것은 아님. 감사에선 생성 exe 실행·아티팩트 업로드 없이 삭제.

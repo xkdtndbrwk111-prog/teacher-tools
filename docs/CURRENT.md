@@ -1,5 +1,11 @@
 # HOJA CURRENT — 현재 작업 상태
-갱신: 2026-12-17 KST · GPT 독립 브로커 재현성 감사 PASS, V3 판정·현장 HOLD.
+갱신: 2026-12-17 KST · GPT 교사 무설정 연결 단일 claim 후보 CI PASS, V3 판정·현장 HOLD.
+
+## 2026-12-17 — 교사 무설정 연결: 최초 등록 단일 claim 후보 CI PASS (GPT)
+- 독립 브랜치 `candidate/teacher-connection-state-20261217`, source [aecb37a](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/aecb37a16f74e56478ee03d4647bfbb3c8a7384f), broker e65a10f, P5 561c92c. 기존 P5는 승인 대기/충돌/저장 오류를 모두 HTTP 403으로 반환하며 기존 USB-only claim loop가 거의 모든 오류를 재시도함을 확인. 새 native-only 후보는 최초 request 전 fresh-profile attempt marker, 폰 승인 후 명시 확인, claim 1회, 기존 보호 저장 callback, Me 및 Current boot 확인 후 verified marker. 애매한 응답/취소는 recovery, 자동 재발송 없음.
+- [CI 49954301759](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49954301759): Windows·Ubuntu 14/14 신규 로컬 TLS 합성 시험 및 기존 USB/board link 회귀 PASS, Windows 기존 DPAPI commit/restore PASS. 이전 JS 상태 5/5 local PASS. 새 경로의 실제 DPAPI composition/native UI/startup marker gate, 신뢰 가능한 pin/boot 획득, dual 등록·relay 및 실기 미연동. 기존 launcher와 고정 운영 소스/키트 변경 없음. 후보 [CURRENT](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/teacher-connection-state-20261217/docs/CURRENT.md).
+- 현장 V3 판정 및 실기 HOLD 유지. APK/기기/운영 DB/보안 정책 변경 없음. 다음: 신뢰된 최초 설정 제공자·native 승인 UI·protected profile startup gate 연결. 전체 후보 브랜치를 main에 병합하지 않음.
+
 
 ## 2026-12-17 — GPT 브로커 출처 재현 감사 PASS / V3 판정 HOLD
 - 원본 CI 49922289438 로그와 e65a10f 고정 소스 검토. [독립 감사 CI 49947340677](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49947340677)에서 같은 runner image, Go 1.23.12, 동일 checkout/flags로 두 번 컴파일: 두 SHA256 모두 `c38a143d061984faf4188d3891e142ef3ecf2b471f002e79430e19e360ff846c`, 8,809,472 B. 기존 V3 격리 대상과 바이트 단위 일치 PASS. 고정 source checkout 최초 clean, 추가 checkout 후 git status는 `?? launcher-source/`, `?? p5-source/`만, tracked/staged diff 없음, vcs.modified=true 재현. 원본 CI 자체의 당시 git status 미기록은 구분.
