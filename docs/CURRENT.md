@@ -1,5 +1,10 @@
 # HOJA CURRENT — 현재 작업 상태
-갱신: 2026-12-17 KST · 학교 현장 브로커 V3 격리 HOLD 반영.
+갱신: 2026-12-17 KST · 브로커 V3 진단명 및 오탐 검토 근거 반영.
+
+## 2026-12-17 — 브로커 V3 진단명 확인 / 오탐 검토 근거 확보 (HOLD)
+- 사용자가 V3 검역소에서 확인: 진단명 `Trojan/Win.Ekocit.C5537895`, 대상 `hoja-board-dual-provision.exe`, 09:41:19. 이후 **사용자가 검역소에서 강제 복원함**(사용자 조치·보고). 에이전트는 복원·예외·백신 비활성화 하지 않음. 복원 파일 위치·SHA256 미확인 → 실행 전 `c38a143d…846c` 재확인 필수.
+- 정적 분석(실행 없음): 대상은 CI 산출물 그대로(인벤토리 SHA 일치). 소스 e65a10f, 외부 Go 모듈 0, go1.23.12 `-trimpath`, 패커 없음, 미서명. 탐지되지 않은 이전 673fc4f 빌드와 툴체인·섹션·DLL 동일, 차이는 USB-only 모드 추가(비테스트 약 340행)이며 새 API·외부 대상 없음. 휴리스틱 요인은 기존 DPAPI·프로세스/TCP 테이블 조회·핀 고정 TLS·미서명. 이전 빌드도 실제 실행 기록은 없음. 상세 [오탐 검토 근거](HOJA_BROKER_V3_FP_REVIEW_20261217.md).
+- 다음: GPT가 CI 빌드 로그·`vcs.modified=true`·재현성·코드 리뷰로 교차 확인 → 사용자/학교 IT가 오진 신고 및 정책 판단. 설치·페어링·경기 NOT TESTED / HOLD.
 
 ## 2026-12-17 — 학교 현장 HOLD: 브로커 AhnLab V3 격리 (담당 Claude Code)
 - 환경 PASS: 일반 사용자 계정 `504반\user`에서 기존 sdk178 ADB 37.0.3 정상, S25 `R3CYA04D3LK` `device`. 기존 실기 venv(2026-12-14 `ios-venv`) Python 3.12.16로 `verify_school_windows_kit.py` 실행: ZIP SHA 3종, Windows CRC·35/35, APK 핀, 보충 7/7 모두 PASS(마지막 요약 줄만 cp949 출력 예외). 기존 APK v2 서명 PASS 유지.
