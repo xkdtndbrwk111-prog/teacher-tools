@@ -19,6 +19,7 @@ import(
  "encoding/base64"
  "encoding/hex"
  "encoding/json"
+ "errors"
  "fmt"
  "io"
  "net"
@@ -503,4 +504,27 @@ func TestP1T02CorruptProfile(t *testing.T){
  }
  d:=mk();tmp,_:=filepath.Glob(filepath.Join(d,".board-*.tmp"))
  p1Result(t,"T02-tmp",map[bool]string{true:"PASS",false:"FAIL"}[len(tmp)==0],fmt.Sprintf("no temp files after normal atomic saves (found %d)",len(tmp)))
+}
+
+// D1-DIAG: component-level classification of an approved ADB server exit,
+// using the same owner/runner/observer wiring as OpenUSBOnlyBroker. Separates
+// "exit is classified as hold" from "a step in flight during the exit holds".
+func TestP1D1ObserverDiagnostic(t *testing.T){
+ p:=p1StartP5(t);a:=p1StartADB(t,p.port())
+ ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second);defer cancel()
+ owner,e:=newPinnedWindowsOwner(ctx,a.pid(),a.port,a.exe,a.pin);if e!=nil{t.Fatal("owner",e)}
+ defer owner.close()
+ runner,e:=newADBSocketRunner(a.port,owner.check);if e!=nil{t.Fatal(e)}
+ o:=&approvedUSBObserver{credential:p.cred,serial:p1Serial,serverPort:a.port,run:runner.run,check:owner.check}
+ defer o.close(context.Background())
+ kinds:=map[usbHealthKind]string{usbUnverified:"hold",usbAvailable:"available",usbUnavailable:"lost"}
+ var durs []time.Duration
+ for i:=0;i<5;i++{
+  s:=time.Now();pr,c:=context.WithTimeout(ctx,usbHealthTimeout);h:=o.observe(pr);c();durs=append(durs,time.Since(s))
+  if h.kind!=usbAvailable{t.Fatal("steady observe",kinds[h.kind])}
+ }
+ a.kill();time.Sleep(500*time.Millisecond)
+ ce:=owner.check(ctx,a.port)
+ pr,c:=context.WithTimeout(ctx,usbHealthTimeout);h:=o.observe(pr);c()
+ p1Result(t,"D1-DIAG","OBSERVED",fmt.Sprintf("steady observe durations=%v (interval %s, timeout %s); after clean exit: check=%v stoppedSentinel=%v observe=%s",durs,usbHealthInterval,usbHealthTimeout,ce,errors.Is(ce,errApprovedADBStopped),kinds[h.kind]))
 }
