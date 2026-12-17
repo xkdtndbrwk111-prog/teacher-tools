@@ -1,5 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-17 — Windows/P5 기능 소유권 정적 감사 (GPT)
+- GPT Windows/P5 기능 소유권 정적 감사: 고정 e65a10f/561c92c source 기준, Windows는 로컬 USB/DPAPI/독점 profile/신뢰·intent/IPC·원장, P5는 방·학급 인증·receipt/fence·결과, 게임 호스트는 판정. 중복 권한 이관 근거 없음; C# Allowed에 Go/P5 `confirm-result-review` 경로가 없는 정적 불일치 발견(실제 호출/ACK 영향 미검증). [소유권 감사](HOJA_WINDOWS_P5_OWNERSHIP_AUDIT_20261217.md). 다음: 정상 기능 계약 검토 및 B1/B2 승인 관문, 이후 실제 USB/2인/22인. 운영·고정 핀·APK·바이너리 불변, 신규 CI·실기·V3 시험 없음, QR/확장 PAUSED.
+- 공통 AGENTS/CURRENT/HISTORY 및 교차 저장소 AGENTS, 실제 Windows/P5 고정 source와 현행 TTCoins source 비교. 로컬 intent vs 서버 receipt, 로컬 직렬화 vs P5 fence, 명부 정본 vs 방별 snapshot, UI allowlist vs 서버 권한 모두 독립 목적. review 확인은 실제 원장/결과 ACK와 구분. 학교 정책 검토 및 B1/B2 HOLD 유지; 변경 소스 및 실행물 없음.
+
 ## 2026-12-17 — 고정 브로커 정상 기능 회귀 4/4 (GPT)
 - GPT 기능 회귀 재검증 [7fee7fa](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/7fee7fa47a16dd268f9a68db01911db64b3b8824) / [CI 49991691975](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49991691975) 4/4 job SUCCESS. 고정 e65a10f 전체 기존 테스트 Windows 63 PASS+4 SKIP, Ubuntu 54 PASS+4 SKIP 및 race/vet PASS, 기존 JS 보드/어댑터 13/13, P5 561c92c 실제 합성 프로세스 USB/dual·USB-only 2/2 PASS(위 skip 두 개 별도 실행). Hosted Private Relay/Sealed Peer opt-in 두 개 미실행, 물리 ADB·학교 V3·운영 Supabase 미시험. 기능별 검증은 정상 동작 회귀이며 탐지 시험 아님. 테스트 전용 CI, 배포 artifact 없음, 운영/후보 바이너리 및 APK 변경 없음. 사용자: 정식 코드서명 인증서 없음, 유료 구매 필수로 삼지 않음. B1/B2 정상 보안 관문 HOLD.
 - 공급망 검토와 기능 검증을 구분. 기존 Windows launcher smoke 증거 재확인; 신규 물리/endpoint 보안 판정 없음. 상세 [출시 관문 §7](HOJA_BROKER_RELEASE_GATE_20261217.md#7-기존-기능-회귀-검증-2026-12-17).
