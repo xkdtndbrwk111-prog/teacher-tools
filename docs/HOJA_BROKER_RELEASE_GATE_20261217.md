@@ -43,3 +43,9 @@
 - 정본 stable/native-v2/latest.json (1.66.75) payload 읽기: file entry 34개, EXE/DLL 6개(Setup.exe, launcher, server, WebView2 Core/WinForms/Loader), ADB 항목 0. payload/signature envelope 존재를 확인했으나 이번에는 서명값 자체나 개별 파일 인증서를 검증하지 않았다. 기존 manifest 서명과 Windows Authenticode는 서로 다른 검증 관문. embedded broker 포함 모든 실행 구성요소 및 설치/업데이트/rollback의 최종 서명/해시와 승인된 signer inventory 필요.
 - Google 공식 Platform-Tools 배포 및 라이선스 https://developer.android.com/tools/releases/platform-tools : SDK 약관 3 및 각 오픈소스 구성요소 라이선스 확인 필요. 기존 사용자 별도 설치 ADB 경로 유지. 공식 ZIP 전체 재배포 권리·정확한 구성요소 라이선스/NOTICE·Windows 서명 및 해시 승인 미확인 → 내장 보류. 서명 자격/정상 학교 보안 판정 없이 현재 후보를 서명 완료/실행 가능으로 표시 금지.
 - 후속 판단: 검증 도구 CI는 PASS, 실제 HOJA 승인 서명/정상 endpoint 판정은 HOLD. 사용자/권한 있는 운영자의 코드서명 자격 및 학교 정책에 맞는 정상 보안 판정 없이는 B1/B2 종료 불가. 기존 키·계정 탐색/변경, 자체 신뢰 인증서 등록 또는 외부 샘플 전송 없음.
+
+## 6. 공식 코드서명 자격 확인 (2026-12-17)
+- GitHub repository metadata public; main 루트 LICENSE, LICENSE.md, LICENSE.txt, COPYING 네 경로 조회 404. 공개 저장소라는 사실만으로 OSS 라이선스/전체 구성요소 배포 권리를 확정하지 않는다. 라이선스 변경 금지(별도 PO 승인).
+- Microsoft Artifact Signing [공식 quickstart](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart): Public Trust 한국 조직 지원, 개인 개발자는 미국/캐나다 한정. 한국 개인사업자 등 구체 법적 자격은 별도 심사. [공식 가격 안내](https://azure.microsoft.com/ko-kr/products/artifact-signing/) Basic USD 9.99/월, 실제 계약/환율/세금 확인 필요. 현재 사용자 조직 자격 및 승인 여부 미확인. 등록/구매/결제하지 않음.
+- [SignPath Foundation 조건](https://signpath.org/terms): 무료 OSS는 전 구성요소 OSI 라이선스 등 조건 충족 필요. 현재 프로젝트 적격성 미확인, 무료라고 확정 불가. 특정 CA의 개인 코드서명 발급 가능 여부는 신청 국가/상품/신원확인 조건에 따라 확인 필요. 예: [Sectigo 개인 심사 안내](https://support.sectigo.com/ES_KnowledgeDetailPage?Id=kA01N000000zFOf). 신청하지 않음.
+- 다음 결정을 PO에게 확인: (A) 기존 승인된 Windows 코드서명 인증서 사용 가능 여부 (B) 한국 소재 승인된 조직 명의 서명 자격 보유 여부 (C) 개인 CA 발급 및 비용 검토 여부. 신분증/키/비밀번호를 대화에서 요청하지 않음. 어떠한 서명도 V3 정상 판정의 대체가 아니므로 B2는 독립 HOLD. 해당 결정을 받기 전 새로운 HOJA 실행물 변경/생성/서명/설치/배포 없음. 기존 운영판, QR, 시험 핀 유지.

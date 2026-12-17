@@ -1,5 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-17 — B1 실제 서명 자격/서비스 검토 (GPT)
+- GPT B1 서명 자격 확인: teacher-tools GitHub metadata public, root LICENSE/LICENSE.md/LICENSE.txt/COPYING 없음(해당 경로 한정). Microsoft 공식 Artifact Signing Public Trust는 한국 조직 신청 가능, 한국 개인 개발자는 대상 아님(2026-12-17 공식 quickstart), 기본 안내 USD 9.99/월. 무료 SignPath는 전 구성요소 OSI 라이선스 등 요건 때문에 현재 적격성 미확인. 기존 정식 코드서명 인증서/승인된 조직 자격/별도 CA 개인 발급 가능 여부 사용자 결정 필요. 구매·계정·키·라이선스 변경·서명·실행 없음. 서명만으로 V3 격리 해결 보장 불가. B1/B2 HOLD.
+- Microsoft/SignPath 공식 정책 및 저장소 라이선스 경로 확인. 실제 자격은 PO 승인/신원 절차 필요. 현재 프로젝트 수정/구매/계정/키 사용 없음. B2 정상 보안 판단 독립 유지.
+
 ## 2026-12-17 — B1 Windows 파일 신뢰 검증 도구 합성 CI PASS (GPT)
 - GPT B1 Windows 파일 신뢰 감사 후보 [506ede5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/506ede5809ddd3ba863abfce3ae3f2eb95e3af1d), [CI 49982130425](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49982130425) SUCCESS: 실제 Windows PowerShell 5.1/7 각 6/6 (파일 SHA 불일치·미서명·디렉터리·상대경로·서명자 SHA 불일치 HOLD, 기존 Windows 서명 파일 identity PASS). 승인된 외부 pin과 Windows Authenticode 확인만 수행, 파일 실행/수정/서명/배포 없음. 기존 native-v2 latest.json 1.66.75 manifest 34개 중 EXE/DLL 6개, ADB 항목 0 확인(서명 envelope 존재와 파일 Authenticode/재배포 권한은 별개). 실제 HOJA 서명 자격·승인 pin·ADB 라이선스 미확인, B1/B2 HOLD 지속. [세부 관문](HOJA_BROKER_RELEASE_GATE_20261217.md).
 - 공식 Microsoft Authenticode 검증 문서 및 Google Platform-Tools SDK 라이선스 확인. 승인 기록의 final SHA256·signer DER SHA256 일치가 필요한 단일 파일 검증만 추가. 정확한 운영 signer/ADB 재배포 및 학교 endpoint 미확인. 기존 QR/학교 키트/운영판/게임센터 불변.
