@@ -1,5 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-17 — native QR 등록 독립 후보 착수 (GPT)
+- `candidate/teacher-native-qr-20261217` source [5b3fcca](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/5b3fcca79b0aa24c5bd18cf49327b3be96ecba88) 기준 c2ad11c. Native QR correlation session: crypto/rand 256-bit, 90초 TTL(후보 선택), mutex 단일 소비·취소·불일치 차단, exact approved setup identity, 기존 8자리 승인/단일 claim delegate 보존. QR 내 신뢰정보/자격/학생 정보 없음. 실제 승인 setup provider/인증된 scan 교환/native QR 화면/Android scanner/relay 등록 미구현. [규격과 관문](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/5b3fcca79b0aa24c5bd18cf49327b3be96ecba88/tools/teacher-connection-candidate/NATIVE_QR_CANDIDATE.md).
+- [CI 49970176590](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49970176590): Ubuntu 기존/신규 등록 USB 회귀 step SUCCESS 확인, Windows/race 진행 중 시점 기록. 로컬 Go 도구 부재 및 Git clone TLS 실패로 GitHub connector/CI 사용. 실제 학교 실행/배포/ADB 배포/V3 재검증 없음. 기존 운영/브로커/APK/핀/보안 정책 그대로. V3 HOLD 유지. 실제 launcher는 기존 embedded resource를 디스크로 materialize하는 구조이며 genuine in-process 변경은 아직 미실시. 다음은 독립 신뢰 setup 획득 및 실제 native/Android 연동. 단일폰 22인 출시 관문 유지.
+
 ## 2026-12-17 — PO 서버폰 로드맵 확정
 - 최신 PO 결정(2026-12-17): 최초 등록은 호자보드 QR을 서버폰 앱에서 스캔하고 대상 확인·승인하는 방식 우선, 기존 8자리 코드는 예비 수단. QR은 일회용·유효기간 제한, 영구 비밀 제외, 기존 신뢰 검증 및 OS RSA 승인 유지. 1단계는 학급당 서버폰 1대(메인+게임), 학생 22명 실제 교실 운영 및 정식 배포 최우선. 기기 ID·보드 ID·학급 ID·기기별 인증을 분리하되 다중 등록 UI·자동 역할 배정·부하 분산은 2단계, 학교 공유 서버풀은 3단계, 학급 간 대전은 4단계로 보류.
 - 기존 USB 우선/Supabase 최소 자동 전환, V3 HOLD 및 동결 핀 유지. 이번 변경은 문서만이며 구현·실기·배포 없음.
