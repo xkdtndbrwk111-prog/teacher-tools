@@ -1,7 +1,7 @@
 name: Teacher enrollment candidate
 on:
   push:
-    branches: ['candidate/teacher-connection-state-20261217']
+    branches: ['candidate/teacher-connection-state-20261217', 'candidate/teacher-native-qr-20261217']
     paths:
       - 'tools/hockey-board-candidate/native-broker/internal/nativeboard/teacher_enrollment*.go'
       - 'tools/teacher-connection-candidate/TeacherEnrollmentDialog.cs'
@@ -26,6 +26,9 @@ jobs:
           cache: false
       - name: Candidate and existing USB regression tests
         run: go test ./internal/nativeboard -run 'TestTeacherEnrollment|TestUSBOnly|TestBoardLink' -count=1 -v
+      - name: Concurrent QR replay race test (Ubuntu)
+        if: runner.os == 'Linux'
+        run: go test -race ./internal/nativeboard -run 'TestTeacherEnrollmentQR' -count=1 -v
       - name: Compile isolated native teacher dialog (Windows)
         if: runner.os == 'Windows'
         shell: powershell
