@@ -1,5 +1,10 @@
 # HOJA CURRENT — 현재 작업 상태
-갱신: 2026-12-17 KST · 브로커 V3 진단명 및 오탐 검토 근거 반영.
+갱신: 2026-12-17 KST · GPT 독립 브로커 재현성 감사 PASS, V3 판정·현장 HOLD.
+
+## 2026-12-17 — GPT 브로커 출처 재현 감사 PASS / V3 판정 HOLD
+- 원본 CI 49922289438 로그와 e65a10f 고정 소스 검토. [독립 감사 CI 49947340677](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49947340677)에서 같은 runner image, Go 1.23.12, 동일 checkout/flags로 두 번 컴파일: 두 SHA256 모두 `c38a143d061984faf4188d3891e142ef3ecf2b471f002e79430e19e360ff846c`, 8,809,472 B. 기존 V3 격리 대상과 바이트 단위 일치 PASS. 고정 source checkout 최초 clean, 추가 checkout 후 git status는 `?? launcher-source/`, `?? p5-source/`만, tracked/staged diff 없음, vcs.modified=true 재현. 원본 CI 자체의 당시 git status 미기록은 구분.
+- 673fc4f..e65a10f 비테스트 8파일 +345/-2 및 기존 보안 helper 검토: USB-only 분리·인증 fence·복귀 재검증에 해당, 새 악성 행위의 근거 발견하지 못함(전체 보안 감사/악성 여부 확정 아님). 원본 CI P5 synthetic regressions PASS. 세부 [GPT 교차 검토](HOJA_BROKER_V3_FP_REVIEW_20261217.md) (fa16bb6).
+- 감사 브랜치 `audit/hoja-broker-build-provenance-20261217` (70d3355): 컴파일 전용, 결과물 실행·업로드·배포 없이 삭제. 학교 PC 및 운영 코드/데이터, APK, 기기, V3 설정 변경 없음. V3 오탐과 학교 실행 승인 미확정, AhnLab 공식 분석/학교 IT 정상 절차 필요. 외부 샘플/해시 제출 안 함. 현장 재격리 추정 유지, APK 설치·페어링·두 경기·USB 전환/복귀·결과/ACK NOT TESTED / HOLD.
 
 ## 2026-12-17 — 브로커 V3 진단명 확인 / 오탐 검토 근거 확보 (HOLD)
 - 사용자가 V3 검역소에서 확인: 진단명 `Trojan/Win.Ekocit.C5537895`, 대상 `hoja-board-dual-provision.exe`, 09:41:19. 이후 **사용자가 검역소에서 강제 복원함**(사용자 조치·보고). 에이전트는 복원·예외·백신 비활성화 하지 않음. 복원 파일 위치·SHA256 미확인 → 실행 전 `c38a143d…846c` 재확인 필수.
