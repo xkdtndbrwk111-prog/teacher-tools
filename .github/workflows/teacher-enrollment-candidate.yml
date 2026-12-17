@@ -1,0 +1,27 @@
+name: Teacher enrollment candidate
+on:
+  push:
+    branches: ['candidate/teacher-connection-state-20261217']
+    paths:
+      - 'tools/hockey-board-candidate/native-broker/internal/nativeboard/teacher_enrollment_candidate*.go'
+      - '.github/workflows/teacher-enrollment-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: tools/hockey-board-candidate/native-broker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Candidate and existing USB regression tests
+        run: go test ./internal/nativeboard -run 'TestTeacherEnrollmentCandidate|TestUSBOnly|TestBoardLink' -count=1 -v
