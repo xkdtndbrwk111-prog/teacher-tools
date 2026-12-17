@@ -2,6 +2,7 @@ package nativeboard
 
 import (
 	"context"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -26,20 +27,64 @@ const (
 // reservation, including restart, cancellation after request, and lost reply.
 // An administrator must reconcile P5 and the local profile before clearing it.
 // A fresh profile and its exclusive native lock are prerequisites.
-func reserveTeacherEnrollment(profile string) bool {
-	if !filepath.IsAbs(profile) || !strings.EqualFold(filepath.Base(profile), "usb-only-native-profile") {
+const teacherProfileName = "teacher-usb-native-profile"
+const teacherMarkerName = "teacher-enrollment-attempt"
+const teacherSealName = "teacher-enrollment.dat"
+
+func teacherProfileDir(profile string) bool {
+	if !filepath.IsAbs(profile) || !strings.EqualFold(filepath.Base(profile), teacherProfileName) {
 		return false
 	}
 	canonical, err := filepath.EvalSymlinks(profile)
-	if err != nil || filepath.Clean(canonical) != filepath.Clean(profile) {
+	return err == nil && strings.EqualFold(filepath.Clean(canonical), filepath.Clean(profile))
+}
+
+// Legacy modes must never adopt teacher-candidate profiles, including
+// incomplete enrollment. The name check covers a missing/deleted marker.
+func teacherProfileReserved(profile string) bool {
+	if strings.EqualFold(filepath.Base(profile), teacherProfileName) {
+		return true
+	}
+	if canonical, err := filepath.EvalSymlinks(profile); err == nil && strings.EqualFold(filepath.Base(canonical), teacherProfileName) {
+		return true
+	}
+	for _, name := range []string{teacherMarkerName, teacherSealName} {
+		if _, err := os.Lstat(filepath.Join(profile, name)); !os.IsNotExist(err) {
+			return true
+		}
+	}
+	return false
+}
+
+func teacherMarker(profile string) string {
+	path := filepath.Join(profile, teacherMarkerName)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 32 {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil { return "" }
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 33))
+	if err != nil { return "" }
+	return string(raw)
+}
+
+func teacherProfileFresh(profile string) bool {
+	if !teacherProfileDir(profile) {
 		return false
 	}
-	for _, name := range []string{"board.dat", "usb.dat", "dual.dat", "intent.dat", "transition.dat", "p5-session.json"} {
+	for _, name := range []string{"board.dat", "usb.dat", "dual.dat", "intent.dat", "transition.dat", "p5-session.json", teacherSealName, teacherMarkerName} {
 		if _, err := os.Lstat(filepath.Join(profile, name)); !os.IsNotExist(err) {
 			return false
 		}
 	}
-	f, err := os.OpenFile(filepath.Join(profile, "teacher-enrollment-attempt"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	return true
+}
+
+func reserveTeacherEnrollment(profile string) bool {
+	if !teacherProfileFresh(profile) {return false}
+	f, err := os.OpenFile(filepath.Join(profile, teacherMarkerName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return false
 	}
@@ -55,9 +100,8 @@ func reserveTeacherEnrollment(profile string) bool {
 // does not consume this candidate marker; do not wire the candidate to it
 // without also adding that startup gate.
 func finishTeacherEnrollment(profile string) bool {
-	path := filepath.Join(profile, "teacher-enrollment-attempt")
-	raw, err := os.ReadFile(path)
-	if err != nil || string(raw) != "reserved\n" {
+	path := filepath.Join(profile, teacherMarkerName)
+	if teacherMarker(profile) != "reserved\n" {
 		return false
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
@@ -75,12 +119,16 @@ func finishTeacherEnrollment(profile string) bool {
 // P5 independently enforces its own approval. No claim polling: the pinned
 // P5 maps pending approval, binding conflict and storage error to HTTP 403,
 // which cannot distinguish a safe retry from an uncertain mutation.
-func teacherPairOnce(ctx context.Context, profile string, q usbOnlyPairInput, expectedBoot string, link boardLink, confirm func(context.Context, string, string) bool, commit usbOnlyCommit) teacherEnrollmentState {
+func validTeacherPairInputs(q usbOnlyPairInput, expectedBoot string) bool {
 	c := Credential{Endpoint: q.Endpoint, Pin: q.Pin, BoardID: q.BoardID}
 	_, port, _ := net.SplitHostPort(q.Endpoint)
-	if !validCredential(c, false) || port != "28864" || !validClassID(q.ClassID) ||
-		len(q.Code) != 8 || strings.Trim(q.Code, "0123456789") != "" ||
-		!validADBConfig(q.ADB) || !hexN(expectedBoot, 48) || link == nil || confirm == nil || commit == nil {
+	return validCredential(c,false) && port=="28864" && validClassID(q.ClassID) &&
+		len(q.Code)==8 && strings.Trim(q.Code,"0123456789")=="" && validADBConfig(q.ADB) && hexN(expectedBoot,48)
+}
+
+func teacherPairOnce(ctx context.Context, profile string, q usbOnlyPairInput, expectedBoot string, link boardLink, confirm func(context.Context, string, string) bool, commit usbOnlyCommit, seal func(Credential, usbOnlyProfile, string) error) teacherEnrollmentState {
+	c := Credential{Endpoint: q.Endpoint, Pin: q.Pin, BoardID: q.BoardID}
+	if !validTeacherPairInputs(q,expectedBoot) || link == nil || confirm == nil || commit == nil || seal == nil {
 		return teacherSetupRequired
 	}
 	if ctx.Err() != nil {
@@ -127,8 +175,18 @@ func teacherPairOnce(ctx context.Context, profile string, q usbOnlyPairInput, ex
 	}
 	// Registration is not operational readiness; the normal broker must
 	// separately establish its transport fence and reconcile receipts.
-	if !finishTeacherEnrollment(profile) {
+	if seal(claimed, p, expectedBoot) != nil || !finishTeacherEnrollment(profile) {
 		return teacherRecovery
 	}
 	return teacherRegistered
+}
+
+// The legacy USB-only route passes an empty expected boot. The teacher
+// candidate must prove its enrolled boot; a phone restart requires a
+// separate approved recovery rather than automatic re-enrollment.
+func teacherStartupHealth(h usbHealth, expectedBoot string) usbHealth {
+	if expectedBoot != "" && h.kind == usbAvailable && h.state.Boot != expectedBoot {
+		return usbHealth{kind: usbUnverified}
+	}
+	return h
 }

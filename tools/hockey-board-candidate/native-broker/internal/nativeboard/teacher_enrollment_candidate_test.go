@@ -35,6 +35,7 @@ func TestTeacherEnrollmentCandidate(t *testing.T) {
 		{"commit failure", "commit", teacherRecovery, 1, 1, 1},
 		{"me failure", "me", teacherRecovery, 1, 1, 1},
 		{"wrong boot", "boot", teacherRecovery, 1, 1, 1},
+		{"seal failure", "seal", teacherRecovery, 1, 1, 1},
 		{"existing profile", "existing", teacherRecovery, 0, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,7 +73,7 @@ func TestTeacherEnrollmentCandidate(t *testing.T) {
 			s.TLS=&tls.Config{Certificates:[]tls.Certificate{cert}};s.StartTLS();defer s.Close()
 			link:=&testBoardLink{server:s.Listener.Addr().String()}
 			root,e:=filepath.EvalSymlinks(t.TempDir());if e!=nil{t.Fatal(e)}
-			profile:=filepath.Join(root,"usb-only-native-profile");if e=os.Mkdir(profile,0700);e!=nil{t.Fatal(e)}
+			profile:=filepath.Join(root,teacherProfileName);if e=os.Mkdir(profile,0700);e!=nil{t.Fatal(e)}
 			if tc.failure=="existing" {if e=os.WriteFile(filepath.Join(profile,"board.dat"),[]byte("sentinel"),0600);e!=nil{t.Fatal(e)}}
 			if tc.failure=="no-boot"{boot=""}
 			if tc.failure=="pin"{q.Pin=strings.Repeat("0",64)}
@@ -88,7 +89,8 @@ func TestTeacherEnrollmentCandidate(t *testing.T) {
 				if c.Token!=token || !p.valid(c){t.Fatal("invalid protected-commit input")}
 				if tc.failure=="commit"{return errors.New("fixture failure")};return nil
 			}
-			got:=teacherPairOnce(ctx,profile,q,boot,link,confirm,commit)
+			seal:=func(c Credential,p usbOnlyProfile,b string)error{if c.Token!=token || !p.valid(c) || b!=boot {t.Fatal("invalid seal input")};if tc.failure=="seal"{return errors.New("fixture seal failure")};return nil}
+			got:=teacherPairOnce(ctx,profile,q,boot,link,confirm,commit,seal)
 			if got!=tc.want || requests.Load()!=tc.requests || claims.Load()!=tc.claims || commits.Load()!=tc.commits {
 				t.Fatalf("state=%s request=%d claim=%d commit=%d",got,requests.Load(),claims.Load(),commits.Load())
 			}
@@ -100,8 +102,19 @@ func TestTeacherEnrollmentCandidate(t *testing.T) {
 				if e!=nil || string(marker)!=wantMarker {t.Fatal("incorrect durable attempt marker")}
 				// Simulated new invocation/restart on the same directory. The
 				// reservation prevents a second request even after a lost reply.
-				if teacherPairOnce(context.Background(),profile,q,boot,link,confirm,commit)!=teacherRecovery || requests.Load()!=tc.requests || claims.Load()!=tc.claims {t.Fatal("attempt was replayed")}
+				if teacherPairOnce(context.Background(),profile,q,boot,link,confirm,commit,seal)!=teacherRecovery || requests.Load()!=tc.requests || claims.Load()!=tc.claims {t.Fatal("attempt was replayed")}
 			}
 		})
+	}
+}
+
+func TestTeacherEnrollmentStartupBootFence(t *testing.T) {
+	approved:=strings.Repeat("a",48)
+	health:=usbHealth{kind:usbAvailable,state:transportState{Boot:approved}}
+	if teacherStartupHealth(health,approved).kind!=usbAvailable {t.Fatal("exact boot refused")}
+	if teacherStartupHealth(health,strings.Repeat("b",48)).kind!=usbUnverified {t.Fatal("changed boot accepted")}
+	if teacherStartupHealth(health,"").kind!=usbAvailable {t.Fatal("legacy behavior changed")}
+	for _,kind:=range []usbHealthKind{usbUnavailable,usbUnverified}{
+		if teacherStartupHealth(usbHealth{kind:kind},approved).kind!=kind {t.Fatal("loss classification changed")}
 	}
 }

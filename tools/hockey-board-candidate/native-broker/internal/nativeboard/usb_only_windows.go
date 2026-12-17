@@ -39,7 +39,7 @@ func loadUSBOnly(profile string)(Credential,usbOnlyProfile,error){
 // Caller holds the profile lock. Fresh profile only; the approved teacher
 // confirms the displayed board ID on the phone. Stdin is consumed up front.
 func ProvisionUSBOnlyPair(profile string,in io.Reader,out io.Writer)error{
- if usbOnlyProfileDir(profile)!=nil{return errUSBOnlyProfile}
+ if usbOnlyProfileDir(profile)!=nil||teacherProfileReserved(profile){return errUSBOnlyProfile}
  for _,name:=range []string{"board.dat","usb.dat","intent.dat"}{if _,e:=os.Lstat(filepath.Join(profile,name));!os.IsNotExist(e){return errUSBOnlyProfile}}
  q,e:=parseUSBOnlyPair(in);if e!=nil{return e}
  ctx,cancel:=context.WithTimeout(context.Background(),usbOnlyClaimWindow+30*time.Second);defer cancel()
@@ -54,8 +54,12 @@ func ProvisionUSBOnlyPair(profile string,in io.Reader,out io.Writer)error{
 
 // Caller holds the profile lock. No cloud factory, relay or minimal client.
 func OpenUSBOnlyBroker(profile string)(*Broker,error){
- if usbOnlyProfileDir(profile)!=nil{return nil,errUSBOnlyProfile}
+ if usbOnlyProfileDir(profile)!=nil||teacherProfileReserved(profile){return nil,errUSBOnlyProfile}
  c,p,e:=loadUSBOnly(profile);if e!=nil{return nil,e}
+ return openUSBOnlyBrokerWithProfile(profile,c,p,"")
+}
+
+func openUSBOnlyBrokerWithProfile(profile string,c Credential,p usbOnlyProfile,expectedBoot string)(*Broker,error){
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
  owner,e:=newPinnedWindowsOwner(ctx,p.ADBPID,p.ADBPort,p.ADBPath,p.ADBPin);if e!=nil{return nil,errUSBOnlyProfile}
  runner,e:=newADBSocketRunner(p.ADBPort,owner.check);if e!=nil{owner.close();return nil,errUSBOnlyProfile}
@@ -74,7 +78,7 @@ func OpenUSBOnlyBroker(profile string)(*Broker,error){
   observe:func(ctx context.Context)usbHealth{
    // An exited/replaced ADB owner is not a cable absence at startup.
    if owner.check(ctx,p.ADBPort)!=nil{return usbHealth{kind:usbUnverified}}
-   return o.observe(ctx)
+   return teacherStartupHealth(o.observe(ctx),expectedBoot)
   },
   activate:func(ctx context.Context,health usbHealth)error{
    if health.client==nil||health.client.credential!=c{return errUSBOnlyProfile}

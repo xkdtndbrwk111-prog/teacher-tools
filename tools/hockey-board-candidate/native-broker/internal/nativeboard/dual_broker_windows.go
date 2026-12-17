@@ -7,6 +7,7 @@ import("context";"path/filepath";"time")
 // Caller must hold the profile lock. No provisioner is implied: board.dat and
 // dual.dat must already have been approved and DPAPI-protected out of band.
 func OpenDualBroker(profile string)(*Broker,error){
+ if teacherProfileReserved(profile){return nil,errDualProfile}
  c,e:=LoadCredential(filepath.Join(profile,"board.dat"));if e!=nil||c.Token==""{return nil,errDualProfile}
  d,e:=loadDualProfile(filepath.Join(profile,"dual.dat"),c);if e!=nil{return nil,e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()

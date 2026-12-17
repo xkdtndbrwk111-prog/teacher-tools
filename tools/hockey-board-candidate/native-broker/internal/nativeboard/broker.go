@@ -28,6 +28,7 @@ type Broker struct {
  stopDual func()
 }
 func OpenBroker(profile string)(*Broker,error){
+ if teacherProfileReserved(profile){return nil,errUSBOnlyProfile}
  b:=&Broker{path:filepath.Join(profile,"board.dat"),journalPath:filepath.Join(profile,"intent.dat")}
  c,e:=LoadCredential(b.path);if errors.Is(e,os.ErrNotExist){return b,nil};if e!=nil{return nil,e}
  if e=b.install(c);e!=nil{return nil,e};return b,nil
