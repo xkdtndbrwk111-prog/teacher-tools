@@ -1,0 +1,72 @@
+name: Broker build provenance audit (no execution or artifact)
+on:
+  push:
+    branches: ['audit/hoja-broker-build-provenance-20261217']
+permissions:
+  contents: read
+jobs:
+  provenance:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: e65a10f71f81846a0d679018923fa6aacebee24f
+          persist-credentials: false
+      - name: Record original source status
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          git status --porcelain
+          if(git status --porcelain){throw 'Initial source checkout not clean'}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1e4f826a9c364d7a7e342259dd3e1206fa9426e8
+          path: launcher-source
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 94de67d93da9a783f8cd250651eab05e8af3b775
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Compare two compilation-only repetitions to original fixed hash
+        shell: pwsh
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: |
+          $ErrorActionPreference='Stop'
+          git status --porcelain
+          git diff --exit-code
+          if($LASTEXITCODE -ne 0){throw 'Tracked source changed'}
+          git diff --cached --exit-code
+          if($LASTEXITCODE -ne 0){throw 'Staged source changed'}
+          go version
+          go env GOOS GOARCH GOAMD64 CGO_ENABLED
+          $d=Join-Path $env:RUNNER_TEMP 'hoja-hockey-overlay'
+          New-Item -ItemType Directory -Path $d -Force|Out-Null
+          $exe=Join-Path $d 'hoja-board-hockey-candidate.exe'
+          $expected='c38a143d061984faf4188d3891e142ef3ecf2b471f002e79430e19e360ff846c'
+          $hashes=@()
+          try {
+            for($i=1;$i -le 2;$i++){
+              go build -trimpath -o "$exe" ./cmd/boardnative
+              if($LASTEXITCODE -ne 0){throw 'go build failed'}
+              $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
+              $hashes+= $hash
+              Write-Host "BUILD $i SHA256 $hash SIZE $((Get-Item -LiteralPath $exe).Length)"
+              go version -m "$exe"
+              if($LASTEXITCODE -ne 0){throw 'build metadata read failed'}
+              Remove-Item -LiteralPath $exe -Force
+            }
+            if($hashes[0] -ne $hashes[1]){throw 'Repetitions differ'}
+            Write-Host 'PASS repeated compilation identical'
+            if($hashes[0] -ne $expected){throw 'Original pinned binary not reproduced'}
+            Write-Host 'PASS original pinned SHA256 reproduced'
+          } finally {
+            if(Test-Path -LiteralPath $exe){Remove-Item -LiteralPath $exe -Force}
+          }
+          git status --porcelain
+          Write-Host 'No broker execution, artifact upload, or deployment.'
