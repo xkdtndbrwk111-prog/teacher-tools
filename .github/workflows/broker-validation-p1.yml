@@ -1,0 +1,177 @@
+name: HOJA broker P1 validation - test only, no deployment
+# Test-only CI. Pinned product sources are checked out read-only; validation
+# test files from this branch are copied into the checkout at run time. No
+# artifact upload, no release, no product binary leaves the runner.
+# Outcome lines: HOJA_RESULT <ID> <REPRODUCED|NOT_REPRODUCED|PASS|FAIL|OBSERVED> <detail>
+# A failing job (red) means a CI/harness error, never an expected defect.
+on:
+  push:
+    branches: ['claude/broker-validation-plan-20261217']
+    paths:
+      - '.github/workflows/broker-validation-p1.yml'
+      - 'tools/broker-validation/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  BROKER_REF: e65a10f71f81846a0d679018923fa6aacebee24f
+  P5_REF: 561c92cee96c26d9f00e019027c33b10ad91cf09
+  BUBBLE_REF: 94de67d93da9a783f8cd250651eab05e8af3b775
+jobs:
+  windows-repro:
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - D1ADBRestartUSBOnly
+          - D1ADBRestartDual
+          - D3P5RestartDual
+          - D4JWTExpiry
+          - D5StartWithoutUSB
+          - D6TransientStates
+          - D7LossDebounce
+          - D8StaleForward
+          - T10LockAcrossProcesses
+          - T02CorruptProfile
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BROKER_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Keep the synthetic relay host off the network
+        shell: pwsh
+        run: |
+          Add-Content -LiteralPath "$env:WINDIR\System32\drivers\etc\hosts" -Value "`n127.0.0.1 hojavalidationfake01.supabase.co"
+          ipconfig /flushdns | Out-Null
+      - name: Copy test-only files into pinned package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp validation/tools/broker-validation/nativeboard/p1_validation_test.go validation/tools/broker-validation/nativeboard/p1_validation_windows_test.go tools/hockey-board-candidate/native-broker/internal/nativeboard/
+      - name: Reproduce ${{ matrix.test }}
+        shell: bash
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: |
+          set +e
+          go test -count=1 -v -timeout 15m -run '^TestP1${{ matrix.test }}$' ./internal/nativeboard 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          if ! grep -q 'HOJA_RESULT' "$RUNNER_TEMP/out.txt" && [ "$rc" -eq 0 ]; then echo "::error title=win-${{ matrix.test }} HARNESS::no result lines (test skipped or not found)"; rc=2; fi
+          bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "win-${{ matrix.test }}" "$rc"
+          exit $rc
+
+  existing-suite-with-p1-files:
+    # Guards that the copied test files do not disturb the pinned suite.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BROKER_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Pinned suite plus T01 entry-point checks
+        shell: bash
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: |
+          set +e
+          cp "$GITHUB_WORKSPACE"/validation/tools/broker-validation/nativeboard/*.go internal/nativeboard/
+          cp "$GITHUB_WORKSPACE"/validation/tools/broker-validation/boardnative/p1_main_test.go cmd/boardnative/
+          go vet ./... ; v=$?
+          go test -count=1 -v -timeout 15m -skip '^TestP1D|^TestP1T' ./... 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          [ "$v" -ne 0 ] && rc=3
+          echo "HOJA_RESULT SUITE-${{ runner.os }} $([ "$rc" -eq 0 ] && echo PASS || echo FAIL) pinned suite with copied P1 files: $(grep -c -- '--- PASS' "$RUNNER_TEMP/out.txt") pass, $(grep -c -- '--- FAIL' "$RUNNER_TEMP/out.txt") fail, vet=$v" >> "$RUNNER_TEMP/out.txt"
+          bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "suite-${{ runner.os }}" "$rc"
+          exit $rc
+
+  linux-real-p5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BROKER_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.P5_REF }}
+          path: matched-p5
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Actual P5 restart keeps registration, changes boot (D3 precondition)
+        shell: bash
+        run: |
+          set +e
+          testbin="$RUNNER_TEMP/matched-p5"
+          (cd matched-p5/tools/serverpool-p5 && go build -tags windowsfieldpair -trimpath -o "$testbin" .) || { echo "::error title=real-p5 HARNESS::P5 build failed"; exit 2; }
+          cp validation/tools/broker-validation/nativeboard/p1_validation_test.go tools/hockey-board-candidate/native-broker/internal/nativeboard/
+          cd tools/hockey-board-candidate/native-broker
+          HOJA_SYNTHETIC_P5_BIN="$testbin" go test -race -count=1 -v -run '^TestP1D3RealP5BootRestart$' ./internal/nativeboard 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          rm -f "$testbin"
+          bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "real-p5" "$rc"
+          exit $rc
+
+  bubble-broker-suite:
+    # Bubble broker shipped by the school kit (P5 repo 94de67d cmd/boardnative).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUBBLE_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Existing bubble broker suite, vet and race
+        shell: bash
+        working-directory: tools/serverpool-p5
+        run: |
+          set +e
+          go vet ./internal/nativeboard/... ./cmd/boardnative/... ; v=$?
+          go test -count=1 -v ./internal/nativeboard/... ./cmd/boardnative/... 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          r=0
+          if [ "$RUNNER_OS" = "Linux" ]; then go test -race -count=1 ./internal/nativeboard/... ./cmd/boardnative/... >> "$RUNNER_TEMP/out.txt" 2>&1; r=$?; fi
+          [ "$v" -ne 0 ] && rc=3; [ "$r" -ne 0 ] && rc=4
+          echo "HOJA_RESULT BUBBLE-SUITE-${{ runner.os }} $([ "$rc" -eq 0 ] && echo PASS || echo FAIL) 94de67d nativeboard+boardnative: $(grep -c -- '--- PASS' "$RUNNER_TEMP/out.txt") pass, $(grep -c -- '--- FAIL' "$RUNNER_TEMP/out.txt") fail, vet=$v race=$r" >> "$RUNNER_TEMP/out.txt"
+          bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "bubble-${{ runner.os }}" "$rc"
+          exit $rc
