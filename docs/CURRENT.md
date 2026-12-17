@@ -1,2 +1,5 @@
 # Candidate-only CURRENT (2026-12-17 KST)
-GPT / teacher enrollment candidate, pinned broker e65a10f and P5 561c92c. Parent 1e1f83c. Native-only candidate and local TLS tests added; workflow pending. Main CURRENT and school field HOLD unchanged. See tools/teacher-connection-candidate/ENROLLMENT_CANDIDATE.md. No launcher wiring, no physical or production execution.
+GPT / teacher enrollment candidate. Broker e65a10f; P5 561c92c; candidate source aecb37a16f74e56478ee03d4647bfbb3c8a7384f.
+- [CI 49954301759](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49954301759) Windows and Ubuntu SUCCESS; new local TLS cases 14/14 on each, existing USB/board link regressions PASS incl Windows DPAPI test. Prior JS 5/5 local PASS.
+- Private explicit single-claim path and persistent attempt marker; existing launcher/pipe/USB and dual entrypoints unchanged. No actual native UI, DPAPI composition of new path, startup marker gate, trusted boot/pin acquisition, or relay enrollment. Candidate not callable in production. See tools/teacher-connection-candidate/ENROLLMENT_CANDIDATE.md.
+- School HOLD, no physical execution/APK installation/pairing/games/transition/results; no operating data, antivirus, frozen kit changes. Next: native approval UI and trusted setup provider + protected profile startup gate (separate candidate).
