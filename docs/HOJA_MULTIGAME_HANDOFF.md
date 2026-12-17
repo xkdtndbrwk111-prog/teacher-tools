@@ -1,5 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-17 — B1 Windows 파일 신뢰 검증 도구 합성 CI PASS (GPT)
+- GPT B1 Windows 파일 신뢰 감사 후보 [506ede5](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/506ede5809ddd3ba863abfce3ae3f2eb95e3af1d), [CI 49982130425](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49982130425) SUCCESS: 실제 Windows PowerShell 5.1/7 각 6/6 (파일 SHA 불일치·미서명·디렉터리·상대경로·서명자 SHA 불일치 HOLD, 기존 Windows 서명 파일 identity PASS). 승인된 외부 pin과 Windows Authenticode 확인만 수행, 파일 실행/수정/서명/배포 없음. 기존 native-v2 latest.json 1.66.75 manifest 34개 중 EXE/DLL 6개, ADB 항목 0 확인(서명 envelope 존재와 파일 Authenticode/재배포 권한은 별개). 실제 HOJA 서명 자격·승인 pin·ADB 라이선스 미확인, B1/B2 HOLD 지속. [세부 관문](HOJA_BROKER_RELEASE_GATE_20261217.md).
+- 공식 Microsoft Authenticode 검증 문서 및 Google Platform-Tools SDK 라이선스 확인. 승인 기록의 final SHA256·signer DER SHA256 일치가 필요한 단일 파일 검증만 추가. 정확한 운영 signer/ADB 재배포 및 학교 endpoint 미확인. 기존 QR/학교 키트/운영판/게임센터 불변.
+
 ## 2026-12-17 — PO 브로커 블로커 최우선, QR 동결 (GPT)
 - 최신 사용자 결정: 격리 블로커/실제 연결 가능성 먼저, 편의 기능 나중. 기존 QR 후보·운영판·학교 시험 핀 동결. AGENTS/CURRENT 및 [출시 선결 관문](HOJA_BROKER_RELEASE_GATE_20261217.md) 갱신.
 - e65a10f 정확한 native entry, pipe, ADB owner, DPAPI, Windows workflow 및 packager를 정적 재검토. 현재 미서명 시험 overlay의 이중 broker resource와 동일 Hockey provisioning copy, publishReady=false 확인. 기능 보안 경계 유지 필요. 기존 재현 감사 B0 PASS; 서명/공급망·학교 정상 endpoint B1/B2 HOLD; 실제 USB/A11/22인 NOT TESTED. 바이너리 수정·실행·배포·V3 변경·외부 제출 없음. 별도 승인 없는 보안 우회/탐지 최적화 금지. 게임센터 독립 변경 보존.
