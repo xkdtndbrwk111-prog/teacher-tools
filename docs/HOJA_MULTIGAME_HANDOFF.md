@@ -1,5 +1,14 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-18 — 브로커 P1 시험 전용 CI·결함 재현 (Claude Code)
+- 범위: PO 승인 "P1 시험 전용 CI 보강". 브랜치 `claude/broker-validation-plan-20261217`, 커밋 cc9635da…632dbd69(시험 자산 `tools/broker-validation/`, workflow `.github/workflows/broker-validation-p1.yml`). 고정 e65a10f·561c92c·94de67d·1e4f826를 읽기 전용 checkout, 시험 파일만 CI 실행 시 복사. 운영 코드·핀·후보·APK·데이터·V3 설정 불변. 학교 PC에서는 빌드·실행 없음(go·csc·node 미사용).
+- 근거 run: 50003252334, 50003833731, 50005194376, 50181641804, 50183325474, 50183358695, 최종 [50185271196](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50185271196)(23/23 success). harness 오류는 1회차 T10(잠금 helper `select{}` 교착 감지 종료)뿐이며 수정 후 PASS.
+- 재현: D1a/c/d·D1b, D3-REAL(실제 P5)·D3a, D4a/b, D5, D6×3, D7, D8 REPRODUCED. D16 NOT_REPRODUCED(기각). D1은 정적 예측(정상 종료=offline 영구)에 더해 요청 중 종료=종료형 hold(4회 중 3회)로 수정. 진단 D1-DIAG/DIAG2로 관찰자·coordinator 단위 분리 확인.
+- 결과 확인 영향(실제 P5 561c92c, 합성 게임 호스트로 실제 결과·ACK 생성): R1·R2 REPRODUCED(확인 전 해지·재페어링 409), R3 확인 전 새 경기 허용 → 브로커로 옛 결과 확인 불가, R4–R6 PASS(결과 보존·확인 뒤 정상·위조 거절·멱등).
+- 버블 브로커 94de67d: 단위 Win 13/Ubuntu 10 PASS, 실제 P5 94de67d 연동 B01–B36 PASS(B36 기대치는 P5 409 매핑에 맞춰 수정). 신규 D17 open-linked 계층 불일치.
+- 보강: T01 진입점 Win 7/Ubuntu 5, T02 손상 파일 4/4, T10 프로세스 간 잠금 2/2, C# Allowed() 하니스(고정 소스 실제 컴파일) 605 PASS·I1 전 변형 REPRODUCED, 계층 일치 16 op 불일치 30건 관찰, 학교 JS 14/14 PASS, 기존 suite+P1 파일 Win 75/Ubuntu 66 PASS. 미보강: T03 타 계정 DPAPI, T06 실 Supabase, T08 Job 객체, T12 실기기.
+- 다음: 계획 §12 수정 설계(F0–F9) PO·GPT 승인 대기. 구현 미착수.
+
 ## 2026-12-17 — Windows 브로커 검증 시험 설계 (Claude Code, 분석만)
 - 산출: [HOJA_BROKER_VALIDATION_PLAN_20261217.md](HOJA_BROKER_VALIDATION_PLAN_20261217.md). 기준 main f84e41bd(이후 신규 커밋 없음), 정적 읽기: e65a10f native-broker 전체·M76 C#/JS·HL 패치/스크립트, launcher 1e4f826 field-provider-policy, P5 561c92c board_lan/board_result_review/board_revoke_guard/board_pairing/board_current, workflow usb-auto-private-relay-windows.yml·board-functional-regression.yml(7fee7fa). 작업 PC = 학교 Windows 11 Education(비관리자, AhnLab V3 EPP 중앙관리, adb/go/python 없음); 실행 파일 빌드·실행 없음.
 - 근거 요약: 학교 키트 workflow:83 버블 브로커는 p5-source 94de67d `cmd/boardnative`, :85 하키 e65a10f, :93/96 M76 pipe+하키 패치 pipe(dual-webview-pipe.cs 미포함). `confirm-result-review` 부재 위치 M76/native-webview-bootstrap.js:8, native-webview-pipe.cs:36-51, native-room-adapter.js(canOpenNext=phase==="results"); 존재 broker.go:195-201, result_review.go, P5 board_lan.go:75-82, dual-board-candidate dual-bootstrap.js:8/dual-webview-pipe.cs:45,85. P5 사용처 board_revoke_guard.go(boardSettledForDisconnect/boardPairingSafe) → board_pairing.go:75,84,104, 브로커 endpoint_rebind.go:20, retention_audit.go:39; rooms/open 서버 강제 없음.

@@ -37,6 +37,7 @@
    - 런타임에 `%TEMP%` 아래로 미서명 PE를 생성하는 구조를 고정 설치 경로로 바꾼다.
    - 프로비저닝 전용 느슨한 exe를 없애고 네이티브 페어링 대화상자로 일원화한다.
    - 이 두 후보는 **학교 실행 정책 적합성, 인벤토리 검증 가능성, 유지보수**를 근거로 제안한다. 탐지 여부로 효과를 판정하지 않는다. 자세한 내용은 §6.4.
+5. **(2026-12-18 추가) P1 CI 재현 결과: D1·D3·D4·D5·D6·D7·D8과 결과 확인 누락 영향이 실제 시험으로 확정됐고 D16은 기각됐다.** 신규 D17(open-linked)과 R3(확인 전 새 경기 허용 → 브로커로 옛 결과 확인 불가)을 추가로 확인했다. 근거와 수정 설계(F0–F9, 의존성·병렬 작업선)는 §11–§12.
 
 ---
 
@@ -568,13 +569,13 @@ HOLD: 재부팅 뒤 재페어링이 필요하거나, 일시 상태가 종료형 
 |---|---|---|---|
 | P0 | §10 결정 사항 확정 | 결정 | PO·GPT |
 | P1 | 시험 전용 CI 보강(운영 코드 불변): 학교 키트 JS 전체 재실행, C# `Allowed` 하니스, 세 허용 목록 일치 검사, D8·D16 재현 시험, sealed peer 포함, 버블 브로커 94de67d 회귀 | 시험만 | Claude/Codex |
-| P2 | 기능 결함 수정 후보(독립 브랜치): D1, D3, D4, D5, D6, D7, D8 | 코드 | GPT 설계 → 구현 |
+| P2 | 기능 결함 수정 후보(독립 브랜치): D1, D3, D4, D5, D6, D7, D8 — 설계 §12 | 코드 | GPT 설계 → 구현 |
 | P3 | 결과 확인 계약을 학교 계열로 이식(§7.1) | 코드 + UI | GPT·PO(UI) |
 | P4 | 배포 구조 R1~R3, 인벤토리·NOTICE·PowerShell 검증기 | 빌드 | GPT |
 | P5 | 정상 통합 후보 단일 고정 → S1~S5 | 관문 | GPT + 학교 IT |
 | P6 | B3 물리 USB 1대 → B4 2인 → 22인 | 현장 | Codex(Windows) + 사용자 |
 
-P1은 P2보다 먼저 한다. 수정 전 결함을 시험으로 고정하면, 수정 효과를 회귀 시험으로 증명할 수 있다.
+P1은 P2보다 먼저 한다. 수정 전 결함을 시험으로 고정하면, 수정 효과를 회귀 시험으로 증명할 수 있다. **P1은 2026-12-18 완료(§11).**
 
 ## 9. 예상 작업량(에이전트 작업 기준, 현장 대기 제외)
 
@@ -598,3 +599,160 @@ P1은 P2보다 먼저 한다. 수정 전 결함을 시험으로 고정하면, �
 6. 학교 IT에 S0~S5 협조 요청(학교 IT 연락은 사용자가 수행), 그리고 V3 오진 신고 여부(외부 전송).
 7. 이 PC에 남아 있는 미검토 로컬 빌드(`hoja\build-lp`, `hoja\field-usbonly`)와 v016 사본의 처리. 보존 또는 삭제, 삭제는 별도 확인.
 8. 학교망에서 `*.supabase.co` 도달 여부와 프록시 강제 여부를 브라우저 수준에서 조사할지.
+
+---
+
+## 11. P1 재현 시험 결과 (2026-12-18, CI 근거)
+
+### 11.1 실행 근거와 판정 규칙
+
+- 브랜치 `claude/broker-validation-plan-20261217`, workflow `.github/workflows/broker-validation-p1.yml`, 시험 자산 `tools/broker-validation/`.
+- 고정 소스는 읽기 전용으로 checkout하고 시험 파일만 CI 실행 시 복사한다. **운영 코드·고정 후보·APK·데이터 변경 없음. artifact 업로드·배포 없음. 학교 PC에서는 빌드·실행 없음.**
+- 최종 근거 run: [50185271196](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50185271196) (`632dbd69`, 23/23 job success). 이전 run 50003252334(`cc9635da`), 50003833731(`3db7538c`), 50005194376(`14e6c1da`), 50181641804(`d1d30524`), 50183325474(`0af7a78a`), 50183358695(`91524f22`)도 모두 harness 오류 없이 완료(1회차 T10만 harness 오류 → 수정).
+- 판정 규칙: 결과는 `HOJA_RESULT <ID> <결과>` 줄과 notice annotation으로 남긴다.
+  - `REPRODUCED`/`NOT_REPRODUCED`: 결함 재현 여부. **예상된 결함 재현은 job 성공(green)으로 끝난다.**
+  - `PASS`/`FAIL`: 정상 기능 기대치. `OBSERVED`: 판정 없이 관찰값만 기록.
+  - **job 실패(red)는 CI·harness 오류만 뜻한다**(`t.Fatal`, 빌드 실패, 결과 줄 없음).
+- 시험 환경: Windows 결함 재현은 windows-2025 runner. 별도 프로세스로 띄운 **가짜 ADB 서버**(시험 바이너리 사본 `platform-tools\adb.exe`, ADB smart-socket 부분집합 구현, 실제 PID·프로세스 종료·TCP listener 소유·파일 해시 제공)와 고정 인증서를 쓰는 **합성 P5 TLS 서버**를 쓴다. 실제 P5 동작은 Ubuntu에서 **실제 P5 561c92c / 94de67d 프로세스**로 따로 확인한다. Supabase는 접속하지 않는다(합성 호스트를 runner hosts에서 127.0.0.1로 고정).
+- **정상 기능 검증과 V3 보안 판정은 분리한다.** 이 결과는 GitHub runner의 기능 근거이며 학교 PC·V3 판정(§6 S0–S8)을 대신하지 않는다.
+
+### 11.2 결함별 재현 결과
+
+| 결함 | 시험 ID | 결과 | 관찰 |
+|---|---|---|---|
+| D1 adb PID 고정 | D1a | REPRODUCED | adb 재시작 뒤 기존 usb-only 프로필 재기동 실패(`USB-only trial profile unavailable`) |
+| | D1c | REPRODUCED | dual 프로필도 재기동 실패(`approved local process unverified`) |
+| | D1d | REPRODUCED | 실행 중 브로커: adb 정상 종료 → `offline` → 새 adb 기동(같은 경로·해시·포트, 기기 연결) 뒤에도 `offline` 유지. 자동 복구 없음 |
+| | D1-PROBE | PASS | 새 PID로 같은 경로·SHA·포트 소유 검증은 통과. **막는 것은 저장된 PID뿐** |
+| | D1-DIAG / DIAG2 | OBSERVED | 관찰자 단위: 정상 종료는 `lost`, coordinator는 `usb→offline`. 관찰 1회 15–40 ms |
+| | D1b | REPRODUCED(신규 관찰) | **관찰 진행 중 adb가 죽으면 종료형 `hold`**. 4회 중 3회 hold, 1회 offline(타이밍 의존). 정적 분석의 "정상 종료=offline"은 맞지만, 요청 도중 종료는 hold로 떨어지는 경로가 추가로 확인됨 |
+| D3 boot 고정 | D3-REAL | REPRODUCED | **실제 P5 프로세스** 재시작: boot가 바뀌고 기존 보드 자격은 그대로 인증됨 |
+| | D3a | REPRODUCED | 등록 유지 상태에서 dual 프로필 재기동 실패(boot 불일치) |
+| | D3b | OBSERVED | 실행 중 dual 브로커는 P5 재시작 시 `hold` |
+| | D3-PROBE | PASS | 같은 등록의 usb-only 프로필은 재시작 뒤 정상 기동(boot 미고정) |
+| D4 JWT 만료 | D4a | REPRODUCED | 만료 JWT로 dual 기동 실패. **ADB 요청 0, P5 요청 0** — USB는 시도조차 안 함 |
+| | D4b | REPRODUCED | 세션 중 JWT 만료 뒤 일반 USB 단절 → `hold`, USB 복귀 뒤에도 `hold` |
+| | D4c | OBSERVED | 대조: JWT 유효·relay 도달 불가면 `waiting-usb` → USB 복귀 시 `usb` 정상 복귀 |
+| D5 USB 필수 기동 | D5 | REPRODUCED | 승인된 relay 프로필·기기 없음 → dual 기동 실패 |
+| | D5-PROBE / CONTROL | PASS | usb-only는 `usbWaiting`으로 기동. 같은 dual 프로필은 기기 연결 시 기동 |
+| D6 일시 상태 HOLD | D6-offline / unauthorized / two | REPRODUCED | 짧은 offline·unauthorized·기기 2대 뒤 정상 기기로 돌아와도 종료형 `hold`. 종료 뒤 남은 forward 0 |
+| D7 단절 디바운스 없음 | D7 | REPRODUCED | 2.5초 이하 1회 부재로 즉시 `waiting-usb` 전환, fence epoch +1, 재활성화 1회 |
+| D8 잔존 forward | D8 / D8-CONTROL | REPRODUCED / PASS | 죽은 프로세스가 남긴 같은 serial→tcp:28866 forward가 있으면 기동 즉시 hold. 제거하면 정상 |
+| D16 usb-only minimal-* | D16 | NOT_REPRODUCED | Go `runUSBOnly`가 minimal-*를 거절. **정적 우려 해소, 결함에서 제외** |
+
+### 11.3 결과 확인(`confirm-result-review`) 누락의 실제 영향 — 실제 P5 561c92c 프로세스
+
+시험: 실제 P5 + USB-only 브로커 pipe로 open→setup→ready→start, 합성 게임 호스트(P5 HMAC 제어 계약 구현)가 결과 제출, P5가 결과 ACK까지 진행한 뒤 확인 전후를 비교.
+
+| ID | 결과 | 내용 |
+|---|---|---|
+| R0 | 설정 성공 | 실제 흐름으로 결과 생성: `results`, `reviewAvailable=true`, `resultReviewed=false`, 호스트 거절 0 |
+| R1 | REPRODUCED | 확인 전 관리자 해지 → HTTP 409 `unsettled board rooms`, 보드 토큰 유지 |
+| R2 | REPRODUCED | 확인 전 같은 보드 ID 재페어링 승인 거절(409), commit 0, 기존 토큰 유지 |
+| R3 | ALLOWED(위험 확인) | **확인 전 새 경기 개설이 허용된다.** 그 뒤 옛 결과가 current에서 사라지고, **브로커는 옛 방 결과를 더는 확인할 수 없다**(현재 방만 확인 가능). 해지는 계속 409 → 학교 키트 경로로는 해지·재페어링·서버폰 교체가 영구 차단 |
+| R4 | PASS | 결과는 확인 전·P5 재시작·확인 뒤·해지 뒤 모두 보존(유실 없음) |
+| R5 | PASS | 브로커로 확인하면 receipt 1건, P5 재시작 뒤 유지, 같은 ID 재페어링·해지·해지 뒤 재페어링 정상, 이력 유지 |
+| R6 | PASS | 틀린 boot·resultId·digest·토큰·타 학급 보드는 모두 거절, 중복 확인은 멱등(receipt 1건 유지) |
+
+결론: 정적 분석 §7.1(c)가 실제 프로세스에서 확인됐다. 결과 자체는 유실되지 않지만, 학교 키트(확인 기능 없음)로 한 경기라도 마치면 그 보드는 **해지·재페어링·서버폰 교체가 막힌다.** 게다가 R3 때문에 다음 경기를 열면 브로커로는 되돌릴 수도 없다.
+
+### 11.4 버블 브로커 94de67d 회귀(기존 검증 누락분)
+
+- 기존 단위 시험: Windows 13/13, Ubuntu 10/10 PASS, vet·race 통과.
+- 실제 P5 94de67d 프로세스 연동(B00–B36): 페어링 거절 경로·단일 사용 claim·자격 검증·19종 인자 거절·미확정 명령 journal·retry·recover·P5 재시작 뒤 복구·pipe NDJSON·frame 재사용 차단·해지 뒤 차단 **모두 PASS**.
+  - 제약: DPAPI가 Windows 전용이라 Linux에서는 `OpenBroker`·로컬 저장 단계는 OBSERVED로 기록하고, 같은 패키지의 Broker를 메모리 저장소로 구성해 pipe 경로를 시험했다. Windows 저장 경로는 기존 Windows 단위 시험이 담당.
+  - B14 OBSERVED: claim 뒤 로컬 저장이 실패하면 그 토큰은 되찾을 수 없고 재페어링이 필요(단일 사용 claim 설계상 정상, 운영 안내 필요).
+  - B36: 해지된 보드의 `current`는 403이 아닌 409로 거절된다(P5 94de67d의 오류 매핑). 차단은 정상, 시험 기대치를 수정함.
+- **신규 불일치 D17**: 학교 키트 기본 모드에서 C# pipe와 UI는 `open-linked`(명부 연동 버블 방)를 허용·호출하지만, 실제로 들어가는 버블 브로커 94de67d에는 `open-linked`가 없다(I4.BUBBLE-LINKED). 해당 경로는 브로커에서 "unknown operation"으로 끝난다.
+
+### 11.5 나머지 T01–T12 보강 결과
+
+| 범위 | 결과 |
+|---|---|
+| T01 진입점 인자·잠금 단계 | Windows 7/7, Ubuntu 5/5 PASS |
+| T02 손상·부분 보호 파일 | 4/4 fail-closed PASS, 원자 저장 뒤 임시 파일 0 |
+| T10 프로세스 간 프로필 잠금 | 다른 프로세스가 잡은 잠금 거절, 강제 종료 시 OS가 해제 PASS |
+| T09 C# `Allowed()` (고정 launcher 1e4f826 + 패치 생성본을 실제 csc로 컴파일, 리플렉션 호출) | 계약 605건 PASS, FAIL 0. **I1 REPRODUCED: 학교·하키·usb-only 모든 pipe 변형(L/D/H/HD/UL/UD/U)이 Go 기준 유효 인자의 `confirm-result-review`를 거절.** I2: 모든 변형이 `transport-status` 거절(페이지가 전송 모드를 조회 못 함). I3: 학교 키트는 usb-only 패치를 적용하지 않음, dual 플래그 시 minimal-* 허용(설계대로). 생성 소스 SHA는 annotation에 기록 |
+| T09 계층 일치(UI/bootstrap/C#/Go/버블 16 op) | 경로별 불일치 30건 OBSERVED(review·transport-status·open-linked·retry/recover 등). 상세는 run annotation |
+| 학교 키트 JS(M76·하키 14파일) | 14/14 PASS. 브라우저·실호스트 e2e 5종은 의도적으로 제외(기존 Windows e2e 담당) |
+| 기존 고정 suite + P1 파일 동시 실행 | Windows 75, Ubuntu 66 PASS, vet 0 — 시험 파일이 기존 시험을 방해하지 않음 |
+
+미보강(이번 단계 범위 밖, 이유 명시): T03 DPAPI 다른 계정 복호 불가(별도 사용자 세션 필요), T06 실제 Supabase(운영 자원·키 사용 금지), T08 C# Job 객체·고아 프로세스(런처 실행 필요), T12 물리 기기·학교 PC(B3/B4 현장 관문).
+
+### 11.6 정적 분석 재검토
+
+- **확정**: D1, D3, D4, D5, D6, D7, D8, 결과 확인 영향(§7.1 c).
+- **수정**: D1의 실행 중 거동은 "정상 종료=offline(영구)"에 더해 "요청 중 종료=종료형 hold"가 있다(D1b). 수정 설계는 두 경로 모두 다룬다.
+- **기각**: D16(Go가 거절).
+- **추가**: D17(open-linked 불일치), R3(확인 전 새 경기 개설 허용 → 브로커 확인 불가).
+
+---
+
+## 12. 결함별 수정 설계·의존성·병렬 범위 (P2 착수 전 제출, 구현 미착수)
+
+원칙: 아래는 설계 제안이다. 담당 배정과 착수는 PO·GPT 승인 뒤. 모든 수정은 **인증·권한·fence·receipt·중복 정산 방지 규칙을 약화하지 않는다.** 각 수정의 수용 기준은 §11의 `REPRODUCED` 시험을 `PASS` 기대치로 뒤집은 회귀 시험이다(같은 workflow에 추가).
+
+### 12.1 요구사항 ↔ 수정 항목
+
+| 요구사항 | 수정 항목 | 근거 결함 |
+|---|---|---|
+| PC 재부팅 후 재페어링 없이 복구 | F1 | D1, D2 |
+| ADB 재시작 후 인증 유지·자동 복구 | F1, F2 | D1, D1b |
+| 서버폰 앱 재시작 후 등록 재사용 | F3 | D3 |
+| Supabase 장애·JWT 만료가 USB에 무영향 | F4 | D4 |
+| USB 없이 승인된 Supabase로 시작 | F5 | D5 |
+| USB 연결 시 USB 우선 복귀 | 현행 유지 + F2·F4 회귀 | D4c에서 정상 확인 |
+| 일시 단절과 실제 해제 구분 | F2 | D6, D7 |
+| 비정상 종료 뒤 자원 정리·재연결 | F6, F7 | D8, D9 |
+| 결과 확인 뒤 재등록·서버폰 교체 | F8 | I1, R1–R3 |
+| 모든 복구에서 인증·권한·중복 정산 유지 | 공통 불변식 + R6·fence 회귀 | 전체 |
+
+### 12.2 수정 항목 설계
+
+- **F0 프로필 v2 스키마(선행, 공통).** usb-only·dual 프로필에서 `adbPid`, `boot`를 제거하고 버전 2로 올린다. v1은 읽기 전용 이전(migration): 보드 자격·pin·serial·ADB 경로/SHA만 가져오고 PID·boot는 버린다. 다운그레이드 불가 표시. 변경 파일: `usb_only.go`, `dual_broker.go`, `usb_only_windows.go`, `dual_broker_windows.go`, provision 계열.
+- **F1 ADB 소유자 재해결(D1·D2).** 검증 단위를 "PID"에서 "승인된 경로 + SHA + 127.0.0.1:포트 단일 listener 소유"로 바꾼다. 매 검사에서 현재 listener 소유 PID를 찾아 경로·SHA를 다시 확인하고, 일치하면 새 핸들로 교체한다(교체 사실은 진단 단계명으로만 기록). D2(TOFU): 승인 SHA는 페어링 순간의 5037 점유자에서 채택하지 않고, 승인된 platform-tools 목록(배포 manifest 고정 SHA) 또는 사용자가 확인한 경로의 해시만 허용. **결정 필요: ADB 출처(동봉 vs 사용자 설치)와 허용 SHA 목록 관리 주체.** 변경 파일: `adb_owner_windows.go`, `adb_socket_runner.go`(검사 훅), F0.
+- **F2 단절 분류·디바운스(D1b·D6·D7).** (a) 요청 실패 직후 소유자 검사를 다시 하여 "승인 adb 종료/교체"면 hold가 아닌 `lost`로 분류(D1b). (b) offline·unauthorized·기기 2대·일시 ADB 오류는 "일시 미확인"으로 분류해 제한 시간(예: 10초, 5회 관찰) 안에서만 재시도하고, 초과 시 hold. (c) 단절은 연속 2회 관찰(≈2–4초)로 확정한 뒤 전환(D7). 그동안 명령은 이미 잠겨 있으므로 안전성 손실 없음. **종료형 hold는 신뢰 실패(다른 serial·외부 forward·인증서 불일치·자격 불일치)로 한정.** 변경 파일: `approved_usb_observer.go`, `automatic_coordinator.go`, `usb_only.go`(step).
+- **F3 boot 비고정(D3).** dual 기동 시 boot 일치 대신 "같은 보드 자격으로 `Me` 성공 + 같은 인증서 pin"으로 P5 신원을 확인한다. boot 변경은 정상 사건으로 처리: journal의 이전 boot pending/missing 명령은 기존 P5 receipt API(`abandon`/조회)로 정리하고, 미확정 동안은 읽기 전용, 새 boot에서 epoch 0부터 fence 재활성화. 실행 중 브로커의 boot 변경도 hold 대신 같은 절차로 재활성화(자동 재전송 금지 유지). 변경 파일: `dual_broker_windows.go`, `fenced_usb_transport.go`, `manager.go`(journal 정리), `automatic_coordinator.go`.
+- **F4 relay 지연 검증(D4).** 프로필 로드는 relay 설정의 **구조**만 검사하고 JWT 유효기간은 최소 모드 진입 순간에만 판단한다. 만료면 cloud 불가 → `waiting-usb`(D4c와 같은 경로)이고 hold가 아니다. USB 경로는 relay 상태와 무관. JWT 갱신 경로(재발급 계약)는 별도 설계 — **Supabase 측 계약이라 GPT 승인 필요.** 변경 파일: `dual_broker.go`(valid 분리), `automatic_coordinator.go`(cloud 오류 분류).
+- **F5 USB 없이 기동(D5).** OpenDualBroker가 `usbAvailable`을 요구하지 않는다. 기기 없음이면 `waiting-usb`로 기동하고, 승인된 relay가 유효하면 최소 모드로 진입. P5 신원·boot는 relay 측 확인값을 쓰고, USB가 오면 F3 절차로 USB 우선 복귀. **의존: F0, F3, F4.** 변경 파일: `dual_broker_windows.go`, `automatic_coordinator.go`.
+- **F6 소유 forward 정리(D8).** 생성한 forward의 로컬 포트·serial·transport를 보호 저장소에 기록하고, 다음 기동 때 기록과 정확히 일치하는 forward만 제거한다. 기록과 다른 forward는 지금처럼 hold. 변경 파일: `adb_board_link.go`, `approved_usb_observer.go`, journal 저장.
+- **F7 런처 자식 프로세스 정리(D9).** C# 런처에 Job 객체(KILL_ON_JOB_CLOSE)를 두고 종료 대기 시간을 Go 정리 시간 이상으로 맞춘다. 변경 파일: C# pipe(`native-webview-pipe.cs` 계열). **런처 담당 범위.**
+- **F8 결과 확인 계약 이식(I1·R1–R3).** dual-board-candidate의 계약(JS 투영, UI 버튼, C# 인자 검사 + 네이티브 확인창, 타임아웃 정합)을 학교 계열로 옮긴다. R3 대응은 **PO 결정 ①**이 필요하다: (가) 확인 전 새 경기 개설 금지(UI·P5 정책), 또는 (나) 현재 방이 아닌 미확인 결과도 브로커가 조회·확인할 수 있게 P5에 "미확인 결과 목록" 조회를 추가(P5 = Android 저장소 변경). 이미 막힌 보드의 복구용 관리자 절차도 함께 정의. 변경 파일: M76/하키 JS·UI, C# pipe, (나) 선택 시 P5.
+- **F9 open-linked 정합(D17).** 학교 키트에서 명부 연동 버블 방을 쓸지 결정 뒤, (가) 버블 브로커에 `open-linked` 추가 또는 (나) 학교 pipe·UI에서 제거. **PO·GPT 결정 필요.**
+
+### 12.3 의존성
+
+```
+F0 ─┬─> F1 ──> F2 ──> F6
+    └─> F3 ──┐
+        F4 ──┴─> F5
+F7 (독립, C#)
+F8 (독립, JS/UI/C# [+P5]; PO 결정 ① 선행)
+F9 (독립, PO·GPT 결정 선행)
+```
+
+- F1과 F2는 같은 관찰자·검사 파일을 고치므로 순서대로(같은 담당).
+- F2·F3·F4·F5가 모두 `automatic_coordinator.go`를 건드린다. 이 파일은 한 담당이 순서대로 맡는다(F2 → F3 → F4 → F5). F4의 `dual_broker.go` valid 분리, F3의 journal 정리는 coordinator와 별개로 먼저 진행할 수 있다.
+- F6은 F1(새 소유자 모델)과 F2(분류) 뒤.
+
+### 12.4 병렬 작업 범위
+
+| 작업선 | 내용 | 파일 경계 | 다른 작업선과 동시 진행 |
+|---|---|---|---|
+| A. Go 전송·소유자 | F0 → F1 → F2 → F6 | `adb_*`, `approved_usb_observer.go`, `usb_only*.go`, 프로필 | B와 `automatic_coordinator.go` 공유 → 이 파일만 순서 조정 |
+| B. Go dual 기동 | F3(journal 정리 먼저) → F4 → F5 | `dual_broker*.go`, `fenced_usb_transport.go`, `manager.go` | A의 F0 완료 뒤 착수 |
+| C. C# 런처 | F7 + F8의 C# 부분(+F9 결정 시) | C# pipe·launcher | A·B와 완전 병렬 |
+| D. JS/UI | F8의 JS 투영·버튼(UI 문구는 PO 승인) | M76·하키 JS | A·B·C와 병렬. C와 op 이름·인자 계약만 공유 |
+| E. P5(선택) | F8 (나) 미확인 결과 조회 | Android 저장소 serverpool-p5 | PO 결정 ① 뒤. 다른 작업선과 병렬 |
+| F. 시험 | §11 재현 시험을 PASS 기대치 회귀로 전환, F3·F5용 실제 P5 재시작 시험 추가 | `tools/broker-validation/` | 모든 작업선과 병렬로 먼저 작성 가능 |
+
+권장 순서: F(회귀 기대치) → A·C·D 동시 → B(F0 뒤) → 통합 후보 1개 고정 → §6 학교 관문(S1–S5)·B3/B4. 예상 규모는 §9와 같다(P2 3–4일, P3 1–2일). 담당 제안은 AGENTS 기본 역할 기준: Go 브로커 설계 GPT, Windows 구현·실기 Codex, P5(Android) Claude Code — 사용자 개별 위임이 우선.
+
+### 12.5 착수 전 결정이 필요한 사항
+
+1. F1: ADB 출처(동봉 vs 사용자 설치)와 허용 SHA 목록 관리 주체.
+2. F2: 일시 상태 재시도 제한값(제안: 10초·5회)과 단절 확정 관찰 횟수(제안: 2회).
+3. F4: JWT 갱신 계약(Supabase 측) — 이번 수정에서는 "만료 시 USB 무영향"까지만 하고 갱신은 별도로 할지.
+4. F8: PO 결정 ①(확인 전 새 경기 개설 금지 vs P5 미확인 결과 조회 추가), 이미 막힌 보드의 관리자 복구 절차.
+5. F9: 학교 키트의 `open-linked` 존치 여부.
+6. 프로필 v1→v2 이전 정책(자동 이전 vs 재프로비저닝 1회 허용).
