@@ -1,0 +1,74 @@
+name: HOJA board functional regression - no deployment
+on:
+  push:
+    branches: ['audit/board-functional-regression-20261217']
+    paths: ['.github/workflows/board-functional-regression.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e65a10f71f81846a0d679018923fa6aacebee24f
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Run complete existing native unit suite without deployment
+        shell: bash
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: |
+          set -euo pipefail
+          go test -count=1 -v ./...
+          go vet ./...
+      - name: Race regression on Ubuntu
+        if: runner.os == 'Linux'
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: go test -race -count=1 ./...
+  board-adapter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e65a10f71f81846a0d679018923fa6aacebee24f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing board and JS adapter unit suite
+        run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs
+  pinned-process-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e65a10f71f81846a0d679018923fa6aacebee24f
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 561c92cee96c26d9f00e019027c33b10ad91cf09
+          path: matched-p5
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Existing synthetic P5 process integration, ephemeral fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          testbin="$RUNNER_TEMP/matched-p5"
+          trap 'rm -f "$testbin"' EXIT
+          (cd matched-p5/tools/serverpool-p5 && go build -tags windowsfieldpair -trimpath -o "$testbin" .)
+          cd tools/hockey-board-candidate/native-broker
+          HOJA_SYNTHETIC_P5_BIN="$testbin" go test -race -count=1 -v -run '^TestPinnedP5ProcessUSB(Only)?$' ./internal/nativeboard
