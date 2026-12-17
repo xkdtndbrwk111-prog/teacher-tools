@@ -842,7 +842,7 @@ func TestP1BubbleP5Process(t *testing.T) {
 		}
 		_, e1 := call(b2, "identity", "{}")
 		_, e2 := call(b2, "current", "{}")
-		check("B36", bubbleStatus(e1) == 403 && bubbleStatus(e2) == 403, "revoked board refused identity "+bubbleErr(e1)+" current "+bubbleErr(e2))
+		check("B36", bubbleStatus(e1) == 403 && (bubbleStatus(e2) == 403 || bubbleStatus(e2) == 409), "revoked board refused (P5 94de67d maps current auth failure to 409 state-unavailable) identity "+bubbleErr(e1)+" current "+bubbleErr(e2))
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		t.Fatal("HARNESS overall timeout")
