@@ -1,0 +1,45 @@
+  bubble-p5-process:
+    # Bubble broker (94de67d internal/nativeboard) against the actual pinned
+    # P5 process. Test-only: no artifact upload, no deployment, no Supabase.
+    # P5 94de67d only binds the board LAN API to a private IPv4, so a /32
+    # private address is added to the loopback interface; nothing leaves the
+    # runner. A red job means a harness error; product results are the
+    # HOJA_RESULT lines (PASS/FAIL/OBSERVED) turned into notices.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HOJA_BUBBLE_BOARD_IP: 10.254.77.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 94de67d93da9a783f8cd250651eab05e8af3b775
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Loopback-only private board address
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo ip addr add "$HOJA_BUBBLE_BOARD_IP/32" dev lo
+          ip -4 addr show dev lo
+      - name: Bubble broker against actual pinned P5 process
+        shell: bash
+        working-directory: tools/serverpool-p5
+        run: |
+          set +e
+          p5bin="$RUNNER_TEMP/p5-bubble"
+          go build -trimpath -o "$p5bin" . || { echo "::error title=bubble-p5 HARNESS::P5 build failed"; exit 2; }
+          cp "$GITHUB_WORKSPACE/validation/tools/broker-validation/bubble/p1_bubble_process_test.go" internal/nativeboard/ || { echo "::error title=bubble-p5 HARNESS::test copy failed"; exit 2; }
+          HOJA_BUBBLE_P5_BIN="$p5bin" go test -count=1 -v -timeout 10m -run '^TestP1BubbleP5Process$' ./internal/nativeboard 2>&1 | tee "$RUNNER_TEMP/bubble.out"
+          rc=${PIPESTATUS[0]}
+          rm -f "$p5bin"
+          cd "$GITHUB_WORKSPACE"
+          bash validation/tools/broker-validation/annotate.sh "$RUNNER_TEMP/bubble.out" bubble-p5 "$rc"
+          exit $rc
