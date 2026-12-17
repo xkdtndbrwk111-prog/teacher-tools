@@ -304,7 +304,7 @@ func TestP1D1ADBRestartUSBOnly(t *testing.T){
  m1,_:=p1WaitMode(b,func(m string)bool{return m!="usb"},8*time.Second)
  m2,seen:=p1WaitMode(b,func(m string)bool{return m=="usb"},14*time.Second)
  b.Close()
- p1Result(t,"D1b",p1Outcome(m2!="usb"),fmt.Sprintf("running broker after ADB restart (same exe/port, device present): loss=%s final=%s modes=%v",m1,m2,seen))
+ p1Result(t,"D1b",p1Outcome(m2!="usb"),fmt.Sprintf("ADB killed+restarted right after activation, concurrent with the first coordinator step (same exe/port, device present): loss=%s final=%s modes=%v",m1,m2,seen))
  _,e:=OpenUSBOnlyBroker(dir)
  p1Result(t,"D1a",p1Outcome(e!=nil),fmt.Sprintf("re-open existing usb-only profile after ADB restart: error=%v",e))
  ctx,c:=context.WithTimeout(context.Background(),10*time.Second);defer c()
@@ -320,13 +320,14 @@ func TestP1D1ADBStopThenStartUSBOnly(t *testing.T){
  p:=p1StartP5(t);a:=p1StartADB(t,p.port())
  dir:=p1USBProfile(t,p,a)
  b:=p1ActivateUSBOnly(t,dir)
+ time.Sleep(3*time.Second) // let the immediate first coordinator step finish (clean, not in-flight)
  a.kill()
  m1,s1:=p1WaitMode(b,func(m string)bool{return m!="usb"},10*time.Second)
  time.Sleep(3*time.Second)
  a.start()
  m2,s2:=p1WaitMode(b,func(m string)bool{return m=="usb"},14*time.Second)
  b.Close()
- p1Result(t,"D1d",p1Outcome(m2!="usb"),fmt.Sprintf("ADB stopped (loss classified) then new ADB server started: afterStop=%s %v afterStart=%s %v",m1,s1,m2,s2))
+ p1Result(t,"D1d",p1Outcome(m2!="usb"),fmt.Sprintf("ADB stopped >=3s after activation (no in-flight step) then new ADB server started: afterStop=%s %v afterStart=%s %v",m1,s1,m2,s2))
 }
 
 func TestP1D1ADBRestartDual(t *testing.T){
