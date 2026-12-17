@@ -1,6 +1,11 @@
 # HOJA CURRENT — 현재 작업 상태
 갱신: 2026-12-16 KST · PO 최신 역할 분리 반영.
 
+## 2026-12-17 — 현장 검증 재개 준비: 입력 파일 대기
+- Windows 및 Android 기존 ZIP은 작업 폴더에서 확인. 지시서 최신 복구 항목은 Windows 33개 `payload/`와 root dual 2개, 보충 ZIP SHA `df25975b40a9f4a0bdca1dc0a103f2bba2474138f9dc8405d6b7c64719ce6fae` 및 보충 7/7을 명시함.
+- 요청된 `verify_school_windows_kit.py`와 새 pairing supplement ZIP은 작업 폴더·Downloads·Desktop·Codex 경로 검색 및 저장소 트리 확인에서 찾지 못함. 파일 부재로 검증 스크립트 실행하지 않음. 일반 Windows PowerShell Python 3.11 이상도 사용자 결과 대기. 신규 현장 35/35 및 7/7 검증 NOT TESTED, 기존 APK 서명 PASS 유지.
+- 학교 실기 및 기기 조작 HOLD. 재다운로드/재빌드, agent 측 ADB, 운영 파일·학생 데이터·인증키 변경, 개인 화면 캡처 없음. 다음: 사용자에게 검증 스크립트와 보충 ZIP의 정확한 위치 및 일반 PowerShell Python 결과 확인.
+
 ## 2026-12-17 — 현장 파일·서명 확인 및 인벤토리 검사 중단
 - 사용자가 school ZIP 두 개를 Windows 작업 폴더에 제공. Codex 현장 파일 SHA256: Windows `8c0c0b5b03b67b0a3b2c81126932fcc20ea26eaa22dd30efaed5ae0d75a33277`, Android `344dc030298adf5be17b2c015f79ee6824ad9308121d6cb8f4be0b43d39344ca`, 지시서와 일치. 추출 APK SHA256 `3bc5e63fa49c9852a00572ba7744cffcba823feb8e945a285a89c7bf33d6cc11` 일치. 로컬 apksigner 36 verify PASS v2, 단일 Android Debug signer 인증서 SHA256 `27a66b5d4984fbe3404f96058c66c667e76155bfe9184af2e9681a31ef3acca1`, 제공된 build report 값과 일치. 테스트용 서명, 배포 승인 아님.
 - Windows 현장 inventory 검사 시 Codex 자체 검사 코드가 33 payload 항목에 필요한 `payload/` 접두사를 누락하여 2/35만 찾고 검사 실패. ZIP 목록에서 실제 파일의 `payload/` 경로를 확인하여 검사 코드 오류임을 식별. 현장 35개 개별 해시 재검증은 NOT TESTED, 자동 재시도하지 않음. 전체 ZIP 고정 해시 일치 및 과거 별도 35/35 PASS는 유지하되 이번 개별 검증으로 오인 금지.
