@@ -1,5 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-17 — 고정 브로커 정상 기능 회귀 4/4 (GPT)
+- GPT 기능 회귀 재검증 [7fee7fa](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/7fee7fa47a16dd268f9a68db01911db64b3b8824) / [CI 49991691975](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49991691975) 4/4 job SUCCESS. 고정 e65a10f 전체 기존 테스트 Windows 63 PASS+4 SKIP, Ubuntu 54 PASS+4 SKIP 및 race/vet PASS, 기존 JS 보드/어댑터 13/13, P5 561c92c 실제 합성 프로세스 USB/dual·USB-only 2/2 PASS(위 skip 두 개 별도 실행). Hosted Private Relay/Sealed Peer opt-in 두 개 미실행, 물리 ADB·학교 V3·운영 Supabase 미시험. 기능별 검증은 정상 동작 회귀이며 탐지 시험 아님. 테스트 전용 CI, 배포 artifact 없음, 운영/후보 바이너리 및 APK 변경 없음. 사용자: 정식 코드서명 인증서 없음, 유료 구매 필수로 삼지 않음. B1/B2 정상 보안 관문 HOLD.
+- 공급망 검토와 기능 검증을 구분. 기존 Windows launcher smoke 증거 재확인; 신규 물리/endpoint 보안 판정 없음. 상세 [출시 관문 §7](HOJA_BROKER_RELEASE_GATE_20261217.md#7-기존-기능-회귀-검증-2026-12-17).
+
 ## 2026-12-17 — B1 실제 서명 자격/서비스 검토 (GPT)
 - GPT B1 서명 자격 확인: teacher-tools GitHub metadata public, root LICENSE/LICENSE.md/LICENSE.txt/COPYING 없음(해당 경로 한정). Microsoft 공식 Artifact Signing Public Trust는 한국 조직 신청 가능, 한국 개인 개발자는 대상 아님(2026-12-17 공식 quickstart), 기본 안내 USD 9.99/월. 무료 SignPath는 전 구성요소 OSI 라이선스 등 요건 때문에 현재 적격성 미확인. 기존 정식 코드서명 인증서/승인된 조직 자격/별도 CA 개인 발급 가능 여부 사용자 결정 필요. 구매·계정·키·라이선스 변경·서명·실행 없음. 서명만으로 V3 격리 해결 보장 불가. B1/B2 HOLD.
 - Microsoft/SignPath 공식 정책 및 저장소 라이선스 경로 확인. 실제 자격은 PO 승인/신원 절차 필요. 현재 프로젝트 수정/구매/계정/키 사용 없음. B2 정상 보안 판단 독립 유지.

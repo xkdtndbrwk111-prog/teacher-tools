@@ -49,3 +49,17 @@
 - Microsoft Artifact Signing [공식 quickstart](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart): Public Trust 한국 조직 지원, 개인 개발자는 미국/캐나다 한정. 한국 개인사업자 등 구체 법적 자격은 별도 심사. [공식 가격 안내](https://azure.microsoft.com/ko-kr/products/artifact-signing/) Basic USD 9.99/월, 실제 계약/환율/세금 확인 필요. 현재 사용자 조직 자격 및 승인 여부 미확인. 등록/구매/결제하지 않음.
 - [SignPath Foundation 조건](https://signpath.org/terms): 무료 OSS는 전 구성요소 OSI 라이선스 등 조건 충족 필요. 현재 프로젝트 적격성 미확인, 무료라고 확정 불가. 특정 CA의 개인 코드서명 발급 가능 여부는 신청 국가/상품/신원확인 조건에 따라 확인 필요. 예: [Sectigo 개인 심사 안내](https://support.sectigo.com/ES_KnowledgeDetailPage?Id=kA01N000000zFOf). 신청하지 않음.
 - 다음 결정을 PO에게 확인: (A) 기존 승인된 Windows 코드서명 인증서 사용 가능 여부 (B) 한국 소재 승인된 조직 명의 서명 자격 보유 여부 (C) 개인 CA 발급 및 비용 검토 여부. 신분증/키/비밀번호를 대화에서 요청하지 않음. 어떠한 서명도 V3 정상 판정의 대체가 아니므로 B2는 독립 HOLD. 해당 결정을 받기 전 새로운 HOJA 실행물 변경/생성/서명/설치/배포 없음. 기존 운영판, QR, 시험 핀 유지.
+
+## 7. 기존 기능 회귀 검증 (2026-12-17)
+- PO: 정식 코드서명 인증서 보유 없음. 구매를 선행 작업으로 강제하지 않는다. 기존 보안 및 정책 관문 유지.
+- 감사 브랜치 audit/board-functional-regression-20261217 [7fee7fa](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/7fee7fa47a16dd268f9a68db01911db64b3b8824), [CI 49991691975](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49991691975). Workflow만 추가, e65a10f 고정 소스 및 P5 561c92c 그대로 사용. 배포용 빌드·artifact upload·V3 시험·학교 설치 없음. P5 합성 프로세스 임시 빌드는 기존 통합 회귀용이며 runner에서 정리.
+| 기능 | 결과 및 범위 |
+|---|---|
+| Windows DPAPI/프로필 | CurrentUser 저장/교체, journal 재시작·타 owner 거절, 단일 profile, USB-only DPAPI 복원/거절 PASS |
+| ADB | 고정 link, owner 및 TCP table, 합성 loopback, 거절·재연결 PASS; 물리 USB 미시험 |
+| TLS | 고정 인증서/만료/신뢰 불일치·fallback 방지 PASS |
+| relay | 최소 요청·응답, private realtime 합성 on-demand/denial PASS; 운영 cloud 미시험 |
+| WebView | JS board/adapter 13/13 PASS(승인·boot·scope/명부/최종 결과); 실제 C# 재실행 안 함, 이전 CI 49922289438 launcher smoke PASS 재확인 |
+| 전환/복구 | 단일 loss, 동일 boot/fence, 미확정 요청 재전송 차단, 실제 합성 P5 process 2/2 PASS |
+- 정확한 로그: Windows job 154096629418 상위 Test 함수 63 PASS, 4 SKIP; Ubuntu job 154096629411 54 PASS, 4 SKIP 및 race/vet PASS; board job 154096629011 13/13; P5 job 154096629346 TestPinnedP5ProcessUSB / USBOnly 2/2 PASS. 일반 suite의 skip 4개 중 위 두 integration은 별도 통과; TestHostedPrivateRelayOptIn/TestPinnedP5SealedPeer 미실행 유지. Windows/Ubuntu 수치는 중복 테스트 포함, 합산 고유 시험으로 주장하지 않음.
+- 판정: 기능 정상 동작 회귀 PASS. 물리 기기 및 V3 판정 아님; B1/B2 HOLD 및 22인 미검증, QR 편의 동결. 보안 정책을 준수하는 실행 적합성 검토가 별도 필요. 테스트 기능 분리로 탐지 원인을 추정하거나 보안 시스템을 통과할 변형을 생성하지 않음.
