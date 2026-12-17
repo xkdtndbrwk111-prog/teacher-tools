@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — GPT 독립 V3 탐지 출처·코드 교차 검토
+- 기존 Windows CI run 49922289438, jobs 153863817293/153863817883 로그 확보. Windows broker suite/smoke, pinned P5 USB/USBOnly test 및 go test -race/go vet PASS. 원본 로그에 git status 없음.
+- 별도 audit/hoja-broker-build-provenance-20261217 브랜치 workflow commit 70d33553e30c14ada61a938b35d76f2cbab5bcd6; [감사 run 49947340677](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49947340677) job 153950242014 성공. e65a10f 고정 checkout 최초 clean, 보조 checkout launcher-source/와 p5-source/만 untracked, tracked/staged diff 없음. 원래 runner image·Go 1.23.12·flags 동일. 컴파일 2회 모두 8,809,472 B, SHA256 c38a143d061984faf4188d3891e142ef3ecf2b471f002e79430e19e360ff846c, vcs.modified=true. 원본 해시 재현 PASS이며 해당 dirty 표시 원인은 보조 checkout으로 설명됨. 원본 당시 전체 상태를 직접 기록한 것은 아님. 감사에선 생성 exe 실행·아티팩트 업로드 없이 삭제.
+- 673fc4f..e65a10f native-broker 비테스트 8파일(+345/-2) 및 기존 ADB, TLS pin, DPAPI, fence 경로 검토. 새 Windows API/외부 목적지/임의 파일 수집·지속성·권한 상승 등의 추가 근거 없음. 범위 한정 정적 결론, 전체 보안 감사 및 V3 오탐 확정 아님. [상세 근거](HOJA_BROKER_V3_FP_REVIEW_20261217.md), fa16bb61388f3600f7ec94ca6f228d5828f9ce45.
+- 정책: AhnLab 공식 분석과 학교 IT 승인 전 격리 대상 실행·복원/예외 설정 불가, 탐지 변화 목적의 바이너리 수정 미추진. 학교 PC 직접 재확인/설정 변경, 외부 제출, APK 설치, 페어링, 경기, 전환/복귀 및 저장/ACK 없음. 기존 HOLD 유지. 운영판/키트/소스 변경 없음.
+
 ## 2026-12-17 — 브로커 V3 진단명 / 오탐 검토 정적 분석
 - 사용자 V3 검역소 확인: `Trojan/Win.Ekocit.C5537895`, `hoja-board-dual-provision.exe`, 2026-12-17 09:41:19. 사용자가 이후 검역소에서 강제 복원(사용자 보고). 에이전트 복원·예외·비활성화 없음. 키트 폴더 및 사용자 문서/다운로드/바탕화면 검색에서 복원 파일 미발견, 위치·해시 미확인.
 - 근거 수집(실행 없음, ZIP에서 메모리로 읽어 PE 분석, 디스크 재추출 없음): 대상 SHA256 `c38a143d061984faf4188d3891e142ef3ecf2b471f002e79430e19e360ff846c` = 인벤토리. buildinfo vcs.revision e65a10f, go1.23.12, `-trimpath`, CGO_ENABLED=1, vcs.modified=true. go.mod require 없음. 이전 673fc4f 빌드 `542061e2…955d`(8,748,544 B)는 12-15 폴더에 남아 미격리, 툴체인·섹션·DLL 문자열 동일. 소스 diff `native-broker` 13파일 +832/−3, 비테스트는 USB-only 모드와 복귀 펜스 재확인뿐. 휴리스틱 요인 목록과 GPT 확인 항목은 [오탐 검토 근거](HOJA_BROKER_V3_FP_REVIEW_20261217.md).
