@@ -80,3 +80,39 @@ func TestTeacherQRHTTP(t *testing.T){
  call(usb,"/board/v1/pair/claim",claimBody,false,s.cfg.Bind,200)
  call(usb,"/board/v1/pair/claim",claimBody,false,s.cfg.Bind,403)
 }
+
+func TestTeacherQRSetupLocalReadOnly(t *testing.T){
+ m,_,_,payload:=qrFixture(t)
+ s:=&boardService{m:m,cfg:boardConfig{Bind:"192.168.1.2:28864",USBLoopback:true,DualTransport:true,TeacherQR:true},clients:make(chan struct{},16)}
+ const path="/v1/board/pair/qr/setup"
+ request:=func(h http.Handler,method,p string,auth bool,origin string,body io.Reader,want int)map[string]string{
+  t.Helper();r:=httptest.NewRequest(method,"https://"+s.cfg.Bind+p,body)
+  if auth{r.Header.Set("Authorization","Bearer "+m.cfg.AdminToken)}
+  if origin!=""{r.Header.Set("Origin",origin)}
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r)
+  if w.Code!=want{t.Fatalf("status %d want %d",w.Code,want)}
+  if w.Header().Get("Cache-Control")!="no-store"{t.Fatal("missing no-store")}
+  var out map[string]string;_ = json.Unmarshal(w.Body.Bytes(),&out);return out
+ }
+ admin:=m.handler()
+ request(admin,"GET",path,false,"",nil,403)
+ request(admin,"GET",path,true,"https://example.invalid",nil,403)
+ request(admin,"POST",path,true,"",nil,400)
+ request(admin,"GET",path+"?x=1",true,"",nil,400)
+ request(admin,"GET",path,true,"",strings.NewReader("{}"),400)
+ request(s.fencedUSBHandler(),"GET",path,true,"",nil,403)
+ // Dual LAN denies before the admin handler; it does not expose setup.
+ requestLAN:=httptest.NewRecorder();s.lanBoardHandler().ServeHTTP(requestLAN,httptest.NewRequest("GET","https://"+s.cfg.Bind+path,nil))
+ if requestLAN.Code!=403{t.Fatal("LAN setup exposed")}
+ m.teacherQREnabled=false;request(admin,"GET",path,true,"",nil,404);m.teacherQREnabled=true
+ m.storageFault=true;request(admin,"GET",path,true,"",nil,409);m.storageFault=false
+ out:=request(admin,"GET",path,true,"",nil,200)
+ if len(out)!=1||out["p5Boot"]!=m.boardBoot||m.pairing!=nil||len(m.teacherQRSeen)!=0||len(m.data.Boards)!=0{t.Fatal("setup projection or mutation")}
+ if e:=m.openTeacherQR("class-1","1반",payload);e!=nil{t.Fatal(e)}
+ prior:=*m.pairing
+ out=request(admin,"GET",path,true,"",nil,200)
+ if out["p5Boot"]!=m.boardBoot||*m.pairing!=prior||len(m.teacherQRSeen)!=1{t.Fatal("read changed active pairing")}
+ n,e:=openMain(m.path,m.cfg);if e!=nil{t.Fatal(e)};n.teacherQREnabled=true
+ fresh:=request(n.handler(),"GET",path,true,"",nil,200)
+ if fresh["p5Boot"]!=n.boardBoot||fresh["p5Boot"]==out["p5Boot"]{t.Fatal("boot not refreshed")}
+}

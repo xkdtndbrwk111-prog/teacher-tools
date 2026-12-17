@@ -40,8 +40,17 @@ func(m *Main) requestTeacherQR(proof,board,class,boot string)(string,string,erro
 }
 // Existing admin bearer and origin checks run before this local handler.
 func(m *Main) serveTeacherQRAdmin(w http.ResponseWriter,r *http.Request)bool{
- if r.URL.Path!="/v1/board/pair/qr/open"{return false}
+ if r.URL.Path!="/v1/board/pair/qr/open"&&r.URL.Path!="/v1/board/pair/qr/setup"{return false}
  if !m.teacherQREnabled{http.NotFound(w,r);return true}
+ // Initial boot identity is readable only at the authenticated phone-local
+ // administrator boundary, before any binding exists. This is not an
+ // approval, pairing window, credential, or network discovery mechanism.
+ if r.URL.Path=="/v1/board/pair/qr/setup"{
+  if r.Method!="GET"||r.URL.RawQuery!=""||r.ContentLength!=0||len(r.TransferEncoding)!=0{http.Error(w,"invalid request",400);return true}
+  m.mu.RLock();defer m.mu.RUnlock()
+  if m.storageFault||!hex48(m.boardBoot){http.Error(w,"QR setup unavailable",409);return true}
+  boardJSON(w,map[string]string{"p5Boot":m.boardBoot});return true
+ }
  if r.Method!="POST"||r.URL.RawQuery!=""{http.Error(w,"invalid request",400);return true}
  var q struct{ClassID string `json:"classId"`;ClassLabel string `json:"classLabel"`;Payload string `json:"payload"`}
  if !boardDecode(w,r,[]string{"classId","classLabel","payload"},&q){http.Error(w,"invalid request",400);return true}
