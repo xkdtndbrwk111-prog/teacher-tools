@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — 현장 파일·서명 확인 및 인벤토리 검사 중단
+- 사용자가 school ZIP 두 개를 Windows 작업 폴더에 제공. Codex 현장 파일 SHA256: Windows `8c0c0b5b03b67b0a3b2c81126932fcc20ea26eaa22dd30efaed5ae0d75a33277`, Android `344dc030298adf5be17b2c015f79ee6824ad9308121d6cb8f4be0b43d39344ca`, 지시서와 일치. 추출 APK SHA256 `3bc5e63fa49c9852a00572ba7744cffcba823feb8e945a285a89c7bf33d6cc11` 일치. 로컬 apksigner 36 verify PASS v2, 단일 Android Debug signer 인증서 SHA256 `27a66b5d4984fbe3404f96058c66c667e76155bfe9184af2e9681a31ef3acca1`, 제공된 build report 값과 일치. 테스트용 서명, 배포 승인 아님.
+- Windows 현장 inventory 검사 시 Codex 자체 검사 코드가 33 payload 항목에 필요한 `payload/` 접두사를 누락하여 2/35만 찾고 검사 실패. ZIP 목록에서 실제 파일의 `payload/` 경로를 확인하여 검사 코드 오류임을 식별. 현장 35개 개별 해시 재검증은 NOT TESTED, 자동 재시도하지 않음. 전체 ZIP 고정 해시 일치 및 과거 별도 35/35 PASS는 유지하되 이번 개별 검증으로 오인 금지.
+- Codex 환경 `python` WindowsApps alias 실행 불가, 일반 PowerShell Python 3.11 이상은 미확인. 별도 학교 pairing supplement 17007000790도 확보 및 검사 미확인. 학교 지시서의 `WINDOWS_FIELD_RUN.md` 및 최신 학교 문서를 기준으로 하고 오래된 DUAL_FIELD_README의 Mac APK 정보는 사용 금지.
+- 실패 후 설치·페어링·실경기·USB 전환·저장/ACK 진행 중지/HOLD. 이 세션에서 APK 추출 및 서명 확인만 실시; 운영 데이터·기존 앱·가정 시험·보안 설정 변경, 개인 화면 캡처 없음.
+
 ## 2026-12-17 — 학교 통합 실기 재개 사전 준비 HOLD
 - 사용자는 학교 Wi-Fi에서 서버폰·호자보드·학생 기기 및 승인된 Supabase 최소 중계 사용 허가와, 실제 학교 현장의 Windows 호자보드·S25·학생 기기 2대·두 조작자 준비를 확인함. 사용자 보고이며 현장 장치·네트워크 독립 확인은 아직 없음.
 - 학교 실기 지시서 기준 Windows artifact 17057071384 및 Android artifact 17013212097을 GitHub 연결로 요청해 파일 참조를 받았으나, Codex 실행 환경에서 두 ZIP의 실제 바이트를 로컬로 받는 과정이 authentication failed로 실패함. 인증 오류의 세부 원인 미확정. 해당 파일의 이번 세션 실제 해시·APK 서명·키트 내부 지시서 확인 NOT TESTED. 기존의 독립 무결성 PASS는 과거 보고로 보존.
