@@ -528,3 +528,32 @@ func TestP1D1ObserverDiagnostic(t *testing.T){
  pr,c:=context.WithTimeout(ctx,usbHealthTimeout);h:=o.observe(pr);c()
  p1Result(t,"D1-DIAG","OBSERVED",fmt.Sprintf("steady observe durations=%v (interval %s, timeout %s); after clean exit: check=%v stoppedSentinel=%v observe=%s",durs,usbHealthInterval,usbHealthTimeout,ce,errors.Is(ce,errApprovedADBStopped),kinds[h.kind]))
 }
+
+// D1-DIAG2: the usb-only broker wiring (observer -> openUSBOnlyManager ->
+// usbOnlyCoordinator.step) rebuilt in the test with a logging observer, so
+// the per-step classification after an ADB exit is visible.
+func TestP1D1CoordinatorDiagnostic(t *testing.T){
+ p:=p1StartP5(t);a:=p1StartADB(t,p.port())
+ ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second);defer cancel()
+ owner,e:=newPinnedWindowsOwner(ctx,a.pid(),a.port,a.exe,a.pin);if e!=nil{t.Fatal("owner",e)}
+ defer owner.close()
+ runner,e:=newADBSocketRunner(a.port,owner.check);if e!=nil{t.Fatal(e)}
+ o:=&approvedUSBObserver{credential:p.cred,serial:p1Serial,serverPort:a.port,run:runner.run,check:owner.check}
+ defer o.close(context.Background())
+ kinds:=map[usbHealthKind]string{usbUnverified:"hold",usbAvailable:"available",usbUnavailable:"lost"}
+ var mu sync.Mutex;var log []string
+ logged:=func(c context.Context)usbHealth{
+  ce:=owner.check(c,a.port);h:=o.observe(c)
+  mu.Lock();log=append(log,fmt.Sprintf("%s(check=%v)",kinds[h.kind],ce));mu.Unlock()
+  return h
+ }
+ h:=logged(ctx);if h.kind!=usbAvailable{t.Fatal("initial observe",kinds[h.kind])}
+ m,e:=openUSBOnlyManager(ctx,h,&memoryJournal{});if e!=nil{t.Fatal("manager",e)}
+ c,e:=newUSBOnlyCoordinator(m,logged);if e!=nil{t.Fatal("coordinator",e)}
+ var modes []string
+ for i:=0;i<2;i++{md,_:=c.step(ctx);modes=append(modes,md)}
+ a.kill();time.Sleep(300*time.Millisecond)
+ for i:=0;i<3;i++{md,_:=c.step(ctx);modes=append(modes,md)}
+ mu.Lock();defer mu.Unlock()
+ p1Result(t,"D1-DIAG2","OBSERVED",fmt.Sprintf("modes=%v observations=%v",modes,log))
+}

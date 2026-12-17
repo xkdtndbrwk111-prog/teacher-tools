@@ -27,6 +27,7 @@ jobs:
           - D1ADBRestartDual
           - D1ADBStopThenStartUSBOnly
           - D1ObserverDiagnostic
+          - D1CoordinatorDiagnostic
           - D3P5RestartDual
           - D4JWTExpiry
           - D5StartWithoutUSB
