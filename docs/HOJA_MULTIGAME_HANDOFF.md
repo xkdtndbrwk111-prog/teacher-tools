@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — PowerShell 현장 인벤토리 PASS / 보충 ZIP 부재 HOLD
+- 사용자報告: 일반 Windows PowerShell에서도 `py` 인식 불가. 설치 요구 없이 PowerShell/.NET 읽기 전용 검증기로 현장 Windows ZIP SHA PASS 및 `payload/` 33개 + 최상위 dual 2개 크기/SHA256 35/35 PASS. Android ZIP SHA 및 내부 APK SHA PASS. 기존 APK v2 서명·인증서 지문 PASS 유지. ZIP CRC 별도 수행했다고 주장하지 않음; 고정 전체 ZIP SHA 비교 수행.
+- 보충 ZIP `windows-pair-supplement.zip`이 작업 폴더에 없어 검증 중 즉시 중단: 현장 보충 7/7 NOT TESTED. 사용자에게 파일 필요. 기존 ZIP 재다운로드/재빌드 없음, agent ADB 실행 없음.
+- `provision_pair_local.py` 소스 분석: Python은 JSON 세 입력 형식·범위·중복키 및 private path, 지정 broker SHA 검증 후 기밀 JSON을 native broker `--dual-provision-pair` stdin으로 전달하는 어댑터이며 broker 자체가 Python인지 확인된 바 없음. 설계상 PowerShell/.NET 대체 가능하나 유효성·경로·중복키·비밀 처리·타임아웃 동등성 및 별도 통합 검증 전 실행 가능한 동등 대체물 PASS 아님. 승인된 격리 입력/보충 절차 확인 필요. Python 설치 불필요하다고 실제 페어링 전체를 판정하지 않음.
+- 기기 설치·페어링·게임·전환/결과 시험 NOT TESTED 및 HOLD. 운영 파일·학생 데이터·인증키·보안 정책 변경 및 화면 캡처 없음.
+
 ## 2026-12-17 — 현장 검증 재개 준비: 입력 파일 대기
 - Windows 및 Android 기존 ZIP은 작업 폴더에서 확인. 지시서 최신 복구 항목은 Windows 33개 `payload/`와 root dual 2개, 보충 ZIP SHA `df25975b40a9f4a0bdca1dc0a103f2bba2474138f9dc8405d6b7c64719ce6fae` 및 보충 7/7을 명시함.
 - 요청된 `verify_school_windows_kit.py`와 새 pairing supplement ZIP은 작업 폴더·Downloads·Desktop·Codex 경로 검색 및 저장소 트리 확인에서 찾지 못함. 파일 부재로 검증 스크립트 실행하지 않음. 일반 Windows PowerShell Python 3.11 이상도 사용자 결과 대기. 신규 현장 35/35 및 7/7 검증 NOT TESTED, 기존 APK 서명 PASS 유지.
