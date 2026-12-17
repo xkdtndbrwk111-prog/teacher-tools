@@ -29,5 +29,5 @@
 
 ## 배포·기록
 - 정식 수동 설치판(보리꼬리 공작소)과 자동 업데이트를 함께 검증·배포. 서명·해시·실행/rollback·교실 자료 보존 필수. 승인되지 않은 후보 기본 OFF.
-- 작업 시작/종료 시 담당·핀·상태·다음 작업을 [CURRENT](docs/CURRENT.md)에 갱신하고, 변경 SHA·시험 근거·미완료·정리 상태를 [날짜별 이력](docs/HOJA_MULTIGAME_HANDOFF.md)에 추가한다. 완료/차단/미실시와 CI/실기기 근거를 구분한다. 다른 담당 작업과 동시 편집 시 최신 head 재확인·충돌 병합. AGENTS.md에는 버전·진행률·일시적 실험 조건을 누적하지 않는다.
+- 작업 시작/종료 시 담당·핀·상태·다음 작업을 [CURRENT](docs/CURRENT.md)에 갱신하고, 변경 SHA·시험 근거·미완료·정리 상태를 [날짜별 이력](docs/HOJA_MULTIGAME_HANDOFF.md)에 추가한다. 완료/차단/미실시와 CI/실기기 근거를 구분한다. 다른 담당 작업과 동시 편집 시 최신 head 재확인·충돌 병합. AGENTS.md에는 버전·진행률·일시적 실험 조건을 누적하지 않는다. CURRENT는 담당별 최신 상태를 교체하고 상세 시험 일지를 누적하지 않는다. 과거 상세 기록은 날짜별 이력/보관본에 보존하고 필요한 경우에만 읽는다. 세 저장소는 공통 CURRENT를 사용하며 별도 중복 CURRENT를 만들지 않는다.
 - 상세 규격: [Notion 통합 개발 계획](https://app.notion.com/p/433db6acf1ea81bd9bfbc8d0b4d0f985) · [방/결과](preview/multigame76-review/MATCH_RESULTS_CONTRACT.md) · [렌더링](preview/multigame76-review/RENDER_SURFACE_CONTRACT.md).
