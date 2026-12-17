@@ -1,6 +1,6 @@
 package main
 import("bytes";"crypto/tls";"crypto/x509";"encoding/json";"errors";"fmt";"io";"net";"net/http";"os";"strings";"time")
-type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`;DualTransport bool `json:"dualTransport,omitempty"`;USBSessionEvidence bool `json:"usbSessionEvidence,omitempty"`;Relay *relayStandbyConfig `json:"relay,omitempty"`}
+type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`;TeacherQR bool `json:"teacherQR,omitempty"`;DualTransport bool `json:"dualTransport,omitempty"`;USBSessionEvidence bool `json:"usbSessionEvidence,omitempty"`;Relay *relayStandbyConfig `json:"relay,omitempty"`}
 type boardService struct {m *Main;cfg boardConfig;ln net.Listener;srv *http.Server;usbLn net.Listener;usbSrv *http.Server;clients chan struct{};standby *relayStandby}
 func openBoard(m *Main,file string)(*boardService,error){
  raw,e:=os.ReadFile(file);if e!=nil||len(raw)>16384{return nil,errors.New("board config unavailable")}
@@ -22,11 +22,13 @@ func openBoard(m *Main,file string)(*boardService,error){
   s.standby=st;m.usbStandby=st
  }
  m.usbEvidenceEnabled=c.USBSessionEvidence
+ m.teacherQREnabled=c.TeacherQR
  return s,nil
 }
 func decodeBoardConfig(raw []byte)(boardConfig,error){
  var c boardConfig;d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields();if d.Decode(&c)!=nil||d.Decode(new(any))!=io.EOF||!exactPrivate(c.Bind)||c.Cert==""||c.Key==""{return boardConfig{},errors.New("invalid board TLS config")}
  if c.USBSessionEvidence&&!c.DualTransport{return boardConfig{},errors.New("USB session evidence requires dual transport")}
+ if c.TeacherQR&&(!c.DualTransport||!c.USBLoopback){return boardConfig{},errors.New("teacher QR requires dual USB")}
  if c.DualTransport&&!c.USBLoopback{return boardConfig{},errors.New("dual transport requires USB loopback")}
  if c.Relay!=nil&&!c.DualTransport{return boardConfig{},errors.New("relay standby requires dual transport")}
  return c,nil

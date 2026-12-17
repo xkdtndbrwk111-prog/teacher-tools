@@ -107,6 +107,8 @@ type Main struct {
 	boardBoot string
 	boardReadRevision uint64
 	pairing *pairingWindow
+ teacherQREnabled bool
+ teacherQRSeen map[string]bool
 	cfg Config
 	path string
 	data persisted

@@ -24,6 +24,7 @@ type BoardBinding struct {
 }
 type pairingWindow struct {
  Code string
+ QRCommit string
  ClassID string
  ClassLabel string
  Expires time.Time
@@ -51,6 +52,7 @@ func equalBoardSecret(a,b string)bool{return subtle.ConstantTimeCompare([]byte(a
 func (m *Main) startBoardPairing(classID,label string)(string,error){
  m.mu.Lock();defer m.mu.Unlock()
  if m.storageFault||!validID(classID)||!validBoardLabel(label){return "",errors.New("invalid pairing scope")}
+ if m.pairing!=nil&&m.pairing.QRCommit!=""&&m.now().Before(m.pairing.Expires){return "",errors.New("QR pairing in progress")}
  n,e:=rand.Int(rand.Reader,big.NewInt(100000000));if e!=nil{return "",e}
  code:=fmt.Sprintf("%08d",n.Int64())
  m.pairing=&pairingWindow{Code:code,ClassID:classID,ClassLabel:label,Expires:m.now().Add(120*time.Second)}
@@ -59,7 +61,7 @@ func (m *Main) startBoardPairing(classID,label string)(string,error){
 func (m *Main) requestBoardPairing(code,boardID string)(string,string,error){
  m.mu.Lock();defer m.mu.Unlock()
  p:=m.pairing
- if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID!=""||p.Failures>=5{return "","",errors.New("pairing unavailable")}
+ if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID!=""||p.QRCommit!=""||p.Failures>=5{return "","",errors.New("pairing unavailable")}
  if !hex48(boardID)||!equalBoardSecret(code,p.Code){p.Failures++;if p.Failures>=5{m.pairing=nil};return "","",errors.New("pairing unavailable")}
  id,e:=randomControlID();if e!=nil{return "","",e};claim,e:=boardSecret();if e!=nil{return "","",e}
  p.RequestID=id;p.BoardID=boardID;p.ClaimHash=boardHash(claim);p.Code=""

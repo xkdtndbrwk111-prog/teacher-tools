@@ -21,6 +21,8 @@ func(s *boardService)fencedUSBHandler()http.Handler{
   ticket:=s.m.captureUSBEvidence()
   // Pairing/identity bootstrap is USB-only; existing explicit local approval.
   switch r.Method+" "+r.URL.Path{
+  case "POST /board/v1/pair/qr/request":
+   s.serveTeacherQRRequest(w,r);return
   case "POST /board/v1/pair/request","POST /board/v1/pair/claim","GET /board/v1/me":
    legacy.ServeHTTP(w,r);return
   }
