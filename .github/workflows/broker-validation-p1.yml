@@ -101,7 +101,7 @@ jobs:
           cp "$GITHUB_WORKSPACE"/validation/tools/broker-validation/nativeboard/*.go internal/nativeboard/
           cp "$GITHUB_WORKSPACE"/validation/tools/broker-validation/boardnative/p1_main_test.go cmd/boardnative/
           go vet ./... ; v=$?
-          go test -count=1 -v -timeout 15m -skip '^TestP1D|^TestP1T' ./... 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          go test -count=1 -v -timeout 15m -skip '^TestP1D|^TestP1T02|^TestP1T10' ./... 2>&1 | tee "$RUNNER_TEMP/out.txt"
           rc=${PIPESTATUS[0]}
           [ "$v" -ne 0 ] && rc=3
           echo "HOJA_RESULT SUITE-${{ runner.os }} $([ "$rc" -eq 0 ] && echo PASS || echo FAIL) pinned suite with copied P1 files: $(grep -c -- '--- PASS' "$RUNNER_TEMP/out.txt") pass, $(grep -c -- '--- FAIL' "$RUNNER_TEMP/out.txt") fail, vet=$v" >> "$RUNNER_TEMP/out.txt"
