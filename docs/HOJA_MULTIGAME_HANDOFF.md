@@ -1,6 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — CURRENT 간소화 및 상세 기록 보존
+- 사용자 지시: 최신 상태만 CURRENT에 유지하고 과거 상세 기록은 HISTORY로 이관. 기존 CURRENT 전체 148,747자는 [날짜별 상세 이력 보관본](CURRENT_ARCHIVE_20261217.md)에 원문 그대로 보존 (blob `9589f6894fac2d8fe0fff35e081748f10b4ec4b6`, [고정 보관 커밋](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/fe4066b01e72c3385c634c3a243fe35c6897211d/docs/CURRENT_ARCHIVE_20261217.md)). 기존 HISTORY와 중복되는 내용을 다시 복제하지 않고 보관본을 상세 이력의 일부로 연결한다. 과거 지시는 현재 작업 지시가 아니다. 운영 코드·APK·시험 핀 변경 없음.
+
 ## 2026-12-17 — 교사 무설정 연결: 신뢰 설정/등록 코드 분리 CI PASS (GPT)
 - 사용자 결정: V3 별도 조치를 요청하지 않고 개발 가능한 범위를 진행. 격리 실행 파일·보안 정책·탐지 목적의 바이너리 변경 없이 기존 현장 HOLD 유지.
 - 후보 `candidate/teacher-connection-state-20261217` source [c2ad11c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c2ad11cb1641ccb182a8593f70cc55cf1c44c01f), 이전 protected startup/UI 503403a. Private orchestration separates 8-digit code from independently trusted native setup provider; malformed endpoint/pin/board/class/boot/ADB, missing provider, error/cancel deny before pairing, no retry. [CI 49956576250](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49956576250) Windows/Ubuntu SUCCESS, logs confirm new 17/17 each, previous pairing 15/15 each, protected startup Windows 10/10, existing USB/board-link regression and isolated WinForms compile PASS. Synthetic only; actual approved setup acquisition, native launcher/dialog integration, dual relay enrollment and school trial remain unimplemented/unverified. No executable distribution or execution at school, no production/kit/APK/security changes. [후보 CURRENT](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/teacher-connection-state-20261217/docs/CURRENT.md).
