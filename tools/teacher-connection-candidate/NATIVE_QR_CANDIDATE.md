@@ -15,3 +15,6 @@ Independent branch based on c2ad11c. Production and existing broker/ADB artifact
 4. Windows authorized physical device, V3 active, ordinary account, P5 TLS/fence/receipts and zero relay traffic in USB steady state. If blocked, log and HOLD, no policy workaround. One phone 22 students first; multiple phones/server pool follow current roadmap.
 
 No operational activation, binary artifact, Android code, QR rendering, real protocol exchange, actual phone pairing or V3 retest completed by this increment.
+
+## Second increment: offline QR rendering and native display candidate
+Reuse existing vendored QRCode encoder with its license notices, exact teacher prefix, M correction and 4-module quiet zone. No QR generation service or external runtime request. Windows native candidate paints a matrix, hides it on expiry or closure, calls the native cancellation delegate exactly once; renderer must supply the exact matrix and authoritative remaining lifetime from current offer. No actual source-to-render native launcher adapter yet. The dialog does not approve/claim or mark registered. CI decodes synthetic QR pixels using independent jsQR at two scales and verifies Windows bitmap pixels from same matrix. Android scan mode follows in separate candidate. No distribution/activation.

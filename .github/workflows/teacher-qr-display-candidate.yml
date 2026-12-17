@@ -1,0 +1,35 @@
+name: Teacher QR display candidate
+on:
+  push:
+    branches: ['candidate/teacher-native-qr-20261217']
+    paths:
+      - 'tools/teacher-connection-candidate/**'
+      - '.github/workflows/teacher-qr-display-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline vendor encoding and independent decoder
+        shell: bash
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix tools/teacher-connection-candidate jsqr@1.4.0
+          node tools/teacher-connection-candidate/teacher-qr-matrix.test.mjs "$RUNNER_TEMP/teacher-qr-matrix.txt"
+      - name: Native dialog compile and bitmap test
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $src = "tools/teacher-connection-candidate"
+          & $compiler /nologo /target:exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /out:"$env:RUNNER_TEMP\TeacherQrBitmapTest.exe" "$src\TeacherQrDisplayDialog.cs" "$src\TeacherQrBitmapTest.cs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\TeacherQrBitmapTest.exe" "$env:RUNNER_TEMP\teacher-qr-matrix.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
