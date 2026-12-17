@@ -1,0 +1,54 @@
+  # P1 result-review gate against the actual matched P5 process (CI only, NOT RELEASE).
+  # Paste under `jobs:` of the validation workflow. Never builds or runs on a school PC.
+  p1-result-review-p5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e65a10f71f81846a0d679018923fa6aacebee24f
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 561c92cee96c26d9f00e019027c33b10ad91cf09
+          path: matched-p5
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Verify pinned sources
+        run: |
+          test "$(git rev-parse HEAD)" = e65a10f71f81846a0d679018923fa6aacebee24f
+          test "$(git -C matched-p5 rev-parse HEAD)" = 561c92cee96c26d9f00e019027c33b10ad91cf09
+      - name: Build matched P5 561c92c (windowsfieldpair, same tags as the field kit)
+        working-directory: matched-p5/tools/serverpool-p5
+        run: go build -tags windowsfieldpair -trimpath -o "$RUNNER_TEMP/hoja-p5-561c92c" .
+      - name: Inject validation test into pinned e65a10f nativeboard package (no product file changed)
+        run: |
+          cp validation/tools/broker-validation/p5-review/p1_result_review_p5_test.go tools/hockey-board-candidate/native-broker/internal/nativeboard/
+          git status --porcelain
+      - name: Result review vs revoke / re-pair / new room against actual P5 process
+        working-directory: tools/hockey-board-candidate/native-broker
+        run: |
+          set -o pipefail
+          status=0
+          HOJA_SYNTHETIC_P5_BIN="$RUNNER_TEMP/hoja-p5-561c92c" go test -count=1 -v -run '^TestP1ResultReview' ./internal/nativeboard 2>&1 | tee "$RUNNER_TEMP/p1-result-review.log" || status=$?
+          grep '^.*HOJA_RESULT' "$RUNNER_TEMP/p1-result-review.log" | sed 's/^.*HOJA_RESULT //' | while read -r id rest; do
+            echo "::notice title=$id::$rest"
+          done
+          # Non-zero only for harness/CI errors (t.Fatal); defect outcomes are HOJA_RESULT lines.
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p1-result-review-p5-log
+          path: ${{ runner.temp }}/p1-result-review.log
+          retention-days: 14

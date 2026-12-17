@@ -260,3 +260,39 @@ jobs:
           rc=${PIPESTATUS[0]}
           bash validation/tools/broker-validation/annotate.sh "$RUNNER_TEMP/out.txt" school-js "$rc"
           exit $rc
+
+  p5-result-review:
+    # Missing confirm-result-review in host pipe: impact on the actual pinned P5 process.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BROKER_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.P5_REF }}
+          path: matched-p5
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Result review gates on actual P5 process
+        shell: bash
+        run: |
+          set +e
+          testbin="$RUNNER_TEMP/matched-p5"
+          (cd matched-p5/tools/serverpool-p5 && go build -tags windowsfieldpair -trimpath -o "$testbin" .) || { echo "::error title=p5-review HARNESS::P5 build failed"; exit 2; }
+          cp validation/tools/broker-validation/nativeboard/p1_validation_test.go validation/tools/broker-validation/p5-review/p1_result_review_p5_test.go tools/hockey-board-candidate/native-broker/internal/nativeboard/
+          cd tools/hockey-board-candidate/native-broker
+          HOJA_SYNTHETIC_P5_BIN="$testbin" go test -count=1 -v -timeout 15m -run '^TestP1ResultReview' ./internal/nativeboard 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          rm -f "$testbin"
+          bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "p5-review" "$rc"
+          exit $rc
