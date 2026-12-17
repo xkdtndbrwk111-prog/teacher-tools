@@ -1,6 +1,12 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 현재 작업의 단일 상태표는 [CURRENT.md](CURRENT.md). 이 파일은 과거 시험·결정·변경의 근거를 날짜별로 보존한다. 과거의 '최신', '다음 작업', 후보/핀은 해당 기록 시점의 정보이며 현재 지시가 아니다. 필수 원칙은 [AGENTS.md](../AGENTS.md).
 
+## 2026-12-17 — 현장 보충 ZIP 검증 PASS / Python 대체 분석
+- 사용자가 제공한 Windows 보충 ZIP을 PowerShell/.NET으로 현장 검증: 고정 SHA256 `df25975b40a9f4a0bdca1dc0a103f2bba2474138f9dc8405d6b7c64719ce6fae` PASS, SHA256SUMS 내 7/7 PASS. 기존 Windows 33 payload + 2 root 35/35, Windows/Android ZIP 및 APK SHA PASS 재확인. CRC 별도 검사라고 주장하지 않음. 기존 실제 APK v2 서명/지문 PASS 유지.
+- 확인된 보충 절차는 `Start-FieldPair.ps1`→`field_pair.py`→`hoja-fieldpair.exe`, `prepare_auth.py`의 synthetic Auth 준비, 기존 `provision_pair_local.py`의 native broker 입력까지 Python 세 어댑터를 사용. field_pair는 1회 코드 비공개 입력, 랜덤 board ID 및 stdin, ACL 검사; prepare_auth는 제한된 기존 합성 사용자 Auth, 세션/만료 검증, 분리된 scoped membership SQL 및 비밀 파일 준비. 원장/운영 데이터 쓰기 아님을 실기에서 확인해야 하며 scoped membership 적용은 별도 명시 승인. 키트 문서 역사적 패키지 핀은 학교 최신 문서로 대체.
+- Python을 브로커 자체 필수로 단정할 근거 없음. PowerShell/.NET 포팅 가능하나 세 어댑터 전체에 대해 비밀 보호·중복키/입력 검증·ACL·TLS/redirect·세션/만료 및 실패 원자성 동등성, 격리 시험이 아직 없음. 검증 전 미승인 대체 구현으로 실제 비밀/SQL/기기 조작 금지. Python 설치 요청 없음.
+- 사용자의 학교 네트워크 및 기기·실기 승인 보고 유지. 기기 설치·페어링·시험은 NOT TESTED 및 HOLD. agent 측 ADB 실행, 운영·학생 데이터/기존 인증키 변경, 개인 화면 캡처 없음.
+
 ## 2026-12-17 — PowerShell 현장 인벤토리 PASS / 보충 ZIP 부재 HOLD
 - 사용자報告: 일반 Windows PowerShell에서도 `py` 인식 불가. 설치 요구 없이 PowerShell/.NET 읽기 전용 검증기로 현장 Windows ZIP SHA PASS 및 `payload/` 33개 + 최상위 dual 2개 크기/SHA256 35/35 PASS. Android ZIP SHA 및 내부 APK SHA PASS. 기존 APK v2 서명·인증서 지문 PASS 유지. ZIP CRC 별도 수행했다고 주장하지 않음; 고정 전체 ZIP SHA 비교 수행.
 - 보충 ZIP `windows-pair-supplement.zip`이 작업 폴더에 없어 검증 중 즉시 중단: 현장 보충 7/7 NOT TESTED. 사용자에게 파일 필요. 기존 ZIP 재다운로드/재빌드 없음, agent ADB 실행 없음.
