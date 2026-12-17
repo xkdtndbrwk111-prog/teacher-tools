@@ -4,6 +4,7 @@
 현재 상태만 기록한다. [AGENTS](../AGENTS.md) · [통합 지도](HOJA_INTEGRATION_MAP.md) · [HISTORY](HOJA_MULTIGAME_HANDOFF.md) · [12/17 상세 이력 원문](CURRENT_ARCHIVE_20261217.md) · [12/16 보관본](CURRENT_ARCHIVE_20261216.md). 과거 기록의 다음 작업은 현재 지시가 아니다.
 
 ## 1. 최신 작업 — APK/USB
+- GPT 담당 신규 독립 후보 `candidate/teacher-native-qr-20261217` (기준 c2ad11c): 일회용 QR 등록 세션 및 native 연결 경계 개발 착수. 기존 브로커/운영판/학교 V3 HOLD 그대로; 실제 ADB 내장 배포는 라이선스·서명·해시 관문 유지. 게임센터 작업과 분리.
 - **PO 최신 로드맵:** 최신 PO 결정(2026-12-17): 최초 등록은 호자보드 QR을 서버폰 앱에서 스캔하고 대상 확인·승인하는 방식 우선, 기존 8자리 코드는 예비 수단. QR은 일회용·유효기간 제한, 영구 비밀 제외, 기존 신뢰 검증 및 OS RSA 승인 유지. 1단계는 학급당 서버폰 1대(메인+게임), 학생 22명 실제 교실 운영 및 정식 배포 최우선. 기기 ID·보드 ID·학급 ID·기기별 인증을 분리하되 다중 등록 UI·자동 역할 배정·부하 분산은 2단계, 학교 공유 서버풀은 3단계, 학급 간 대전은 4단계로 보류. QR 등록은 신규 구현 대기; 기존 8자리 후보 CI는 그대로 보존. 운영 HOLD 유지.
 - 교사 무설정 연결 후보 `candidate/teacher-connection-state-20261217` [c2ad11c](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c2ad11cb1641ccb182a8593f70cc55cf1c44c01f): 8자리 코드와 신뢰 설정 분리, 잘못된 설정/인증 차단, 불확실한 claim 자동 재전송 금지. [CI 49956576250](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49956576250) Windows/Ubuntu SUCCESS, 신규 17/17, 등록 15/15, Windows 보호 10/10, USB 회귀 및 native dialog 컴파일 PASS. 합성 시험.
 - 다음: QR 등록 계약 및 신뢰된 설정 교환 → 기존 인증 재사용 및 native launcher/Android 스캔 연결 → USB·Supabase 공통 등록 → Windows 실제 통합 → 명부·전광판·원장 → 단일폰 22인 실기·발열/절전/복구 → 별도 출시 승인. [후보 CURRENT](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/candidate/teacher-connection-state-20261217/docs/CURRENT.md).
