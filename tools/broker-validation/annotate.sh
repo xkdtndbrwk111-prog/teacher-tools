@@ -6,6 +6,11 @@
 set -u
 out="$1"; label="$2"; rc="$3"
 mapfile -t lines < <(grep -o 'HOJA_RESULT .*' "$out" | sed 's/^HOJA_RESULT //')
+if [ "${#lines[@]}" -gt 54 ]; then
+  npass=0; keep=()
+  for l in "${lines[@]}"; do case "$l" in *" PASS "*|*" PASS") npass=$((npass+1));; *) keep+=("$l");; esac; done
+  lines=("${keep[@]}" "PASSCOUNT ${npass} PASS lines omitted from annotations (full list in job log)")
+fi
 echo "$label: ${#lines[@]} result lines, test exit code $rc"
 per=$(( (${#lines[@]} + 8) / 9 )); [ "$per" -lt 6 ] && per=6
 chunk=""; count=0; idx=0
