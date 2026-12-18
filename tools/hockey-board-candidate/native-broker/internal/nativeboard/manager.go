@@ -118,6 +118,7 @@ func(m *Manager)openGameRoom(ctx context.Context,game string,seats,duration int,
  m.mu.Lock();defer m.mu.Unlock()
  if m.intent!=nil{return State{Unresolved:true},errors.New("previous command unresolved")}
  s,e:=m.read(ctx);if e!=nil||!s.ControlReady||s.AdmissionOpen!=nil&&!*s.AdmissionOpen{if e==nil{e=errors.New("control unavailable or admission paused")};return State{},e}
+ if resultReviewPending(s){return State{},errResultReviewRequired}
  id,e:=ID();if e!=nil{return State{},e}
  return m.begin(ctx,Intent{Boot:s.P5Boot,Action:"open",Open:&Open{id,s.ExpectedRevision,game,"individual","private",seats,duration,roster}})
 }

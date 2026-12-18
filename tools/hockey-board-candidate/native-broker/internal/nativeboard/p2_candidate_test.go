@@ -188,3 +188,20 @@ func TestP2F6ForwardCleanupAndD1bRace(t *testing.T){
  if v:=o3.observe(ctx);v.kind!=usbUnavailable{t.Fatal("verified replacement not adopted (device absent => loss)",v.kind)}
  p2Result(t,"D1-F1-OBSERVER","PASS","exit=loss, unverified replacement=hold, verified replacement adopted")
 }
+
+type reviewStub struct{blockedTransport;room string;opens int;rev uint64}
+func(r *reviewStub)Current(context.Context)(Current,error){
+ r.rev++
+ return Current{Kind:"board-current-v1",P5Boot:strings.Repeat("d",48),Revision:r.rev,ExpectedRevision:r.rev,ControlReady:true,Room:json.RawMessage(r.room)},nil
+}
+func(r *reviewStub)Open(context.Context,Open)(Receipt,error){r.opens++;return Receipt{},errors.New("stub")}
+func TestP3F8BrokerRefusesOpenBeforeReview(t *testing.T){
+ ctx:=context.Background();j:=&memoryJournal{}
+ st:=&reviewStub{room:`{"phase":"results","reviewAvailable":true,"resultReviewed":false}`}
+ m,e:=newManager(st,j);if e!=nil{t.Fatal(e)}
+ if _,e=m.OpenGameRoom(ctx,"puzzle-bubble",2,30000);!errors.Is(e,errResultReviewRequired)||st.opens!=0||j.i!=nil{t.Fatal("open before review",e,st.opens,j.i)}
+ st.room=`{"phase":"results","reviewAvailable":true,"resultReviewed":true}`
+ _,_ = m.OpenGameRoom(ctx,"puzzle-bubble",2,30000)
+ if st.opens!=1{t.Fatal("reviewed result must allow the open attempt",st.opens)}
+ p2Result(t,"F8-BROKER","PASS","unreviewed result: open refused before journaling; after review the open proceeds to P5")
+}

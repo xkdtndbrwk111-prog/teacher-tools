@@ -1,6 +1,6 @@
 package nativeboard
 
-import("context";"errors";"strings")
+import("context";"errors";"strings";"time")
 
 var errApprovedADBStopped=errors.New("approved ADB server stopped")
 type approvedUSBObserver struct{
@@ -31,7 +31,12 @@ func transientHealth(fallback usbHealthKind)usbHealth{return usbHealth{kind:usbT
 func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
  lost:=usbHealth{kind:usbUnavailable};hold:=usbHealth{kind:usbUnverified}
  if e:=o.check(ctx,o.serverPort);e!=nil{
-  if !errors.Is(e,errApprovedADBStopped){return hold}
+  if !errors.Is(e,errApprovedADBStopped){
+   // A terminating server can drop its listener before the process
+   // handle signals. Re-check once shortly; only a proven exit is loss.
+   select{case <-ctx.Done():return hold;case <-time.After(150*time.Millisecond):}
+   if e=o.check(ctx,o.serverPort);!errors.Is(e,errApprovedADBStopped){return hold}
+  }
   if o.reacquire==nil{return lost}
   r:=o.reacquire(ctx)
   if errors.Is(r,errApprovedADBStopped){return lost}
@@ -89,16 +94,25 @@ func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
    if o.client!=nil{o.client.Close();o.client=nil};o.link=nil
    l,e:=newADBBoardLink(ctx,o.serial,o.run,o.check)
    if l!=nil&&o.recordForward!=nil&&o.recordForward(l.local)!=nil{o.link=l;return hold}
-   if e!=nil||l==nil{o.link=l;return hold};o.link=l
+   if e!=nil||l==nil{o.link=l;return o.exited(hold)};o.link=l
    c,e:=newBoardLinkClient(o.credential,l);if e!=nil{return hold};o.client=c
   }
   break
  }
  if o.client==nil{return hold}
- if e=o.link.validate(ctx);e!=nil{return hold}
+ if e=o.link.validate(ctx);e!=nil{return o.exited(hold)}
  s,e:=o.client.readTransportState(ctx)
- if e!=nil{if errors.Is(e,errP5Reachability){return lost};return hold}
+ if e!=nil{if errors.Is(e,errP5Reachability){return lost};return o.exited(hold)}
  return usbHealth{kind:usbAvailable,client:o.client,state:s}
+}
+// A failure on the USB path is a trust failure UNLESS the approved ADB
+// server is proven to have exited meanwhile (D1b in-flight race): the
+// forwarded stream or mapping vanishes with the server. Loss then; the
+// replacement is re-verified by reacquire before any further use.
+func(o *approvedUSBObserver)exited(h usbHealth)usbHealth{
+ ctx,cancel:=context.WithTimeout(context.Background(),usbHealthTimeout);defer cancel()
+ if errors.Is(o.check(ctx,o.serverPort),errApprovedADBStopped){o.dropLink();return usbHealth{kind:usbUnavailable}}
+ return h
 }
 func(o *approvedUSBObserver)dropLink(){if o.client!=nil{o.client.Close();o.client=nil};o.link=nil}
 func(o *approvedUSBObserver)close(ctx context.Context){
