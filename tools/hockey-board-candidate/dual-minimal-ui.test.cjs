@@ -41,7 +41,8 @@ test('dual trial permits 22 Bubble students, not 23, and preserves ordinary pilo
  try{
   globalThis.__hojaReleasePilot=true;globalThis.__hojaDualTransportTrial=false;
   let a=M.create(identity,req,{rosterTools:R,readRoster:async()=>roster});
-  assert.equal(a.supports(cfg),false);await assert.rejects(a.open(a.board,cfg));
+  // P3 policy: school default (non-dual) Puzzle Bubble also allows the 22-student class (Go accepts; reviewable <=22).
+  assert.equal(a.supports(cfg),true);assert.equal(a.supports({...cfg,expected:23}),false);await assert.rejects(a.open(a.board,{...cfg,expected:23}));assert.equal(calls.length,0);
   globalThis.__hojaDualTransportTrial=true;
   a=M.create(identity,req,{rosterTools:R,readRoster:async()=>roster});
   assert.equal(a.supports(cfg),true);assert.equal(a.supports({...cfg,expected:23}),false);assert.equal(a.supports({...cfg,game:'air-hockey'}),false);
