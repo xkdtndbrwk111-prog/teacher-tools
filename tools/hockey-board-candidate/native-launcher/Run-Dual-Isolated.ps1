@@ -147,5 +147,7 @@ try{
 }finally{
  StopOwned $board 'native-launch.stop';StopOwned $server 'native-read-server.stop'
  $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot
+ # Owned run markers only (same as Run-USBOnly-Isolated), so a later Run can restart from the same paired profile.
+ foreach($name in @('native-launch.ready','native-read-server.ready','native-launch.stop','native-read-server.stop')){$f=Join-Path $root $name;if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f -Force}}
  Write-Host 'Trial root retained privately; stop phone, revoke scoped membership and remove trial secrets after evidence review.'
 }
