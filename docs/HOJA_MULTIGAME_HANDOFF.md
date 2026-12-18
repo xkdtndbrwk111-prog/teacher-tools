@@ -1,5 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-18 — P4 최종 후보·가정 실기 인수인계 문서 정비 (GPT)
+- Claude P4: Windows ddfae72f / CI 50239621656 6/6, Android 0d82db26 / CI 50235011044 success, P5 6d8d4ede, game 6e34cc8. 단일 브로커, 네이티브 수동 페어링, APK 신원, 브로커 재현성 CI PASS. 런처 46바이트 차이 미해결, 실제 ADB 승인 목록 비어 있음. [P4 상세](HOJA_P4_KIT_INTEGRATION_20261218.md).
+- [가정 인수인계](HOJA_HOME_FIELD_HANDOFF_20261218.md) 확인. GitHub artifact metadata의 ID/크기/digest/head SHA/만료 확인: Windows 17200669485 (2027-01-01 15:28 KST), APK 17199516698 (2026-12-25 14:52 KST; 이전 추정 정정). 실제 artifact 다운로드/실행/설치/압축 검사 미실시.
+- PO 요청에 따라 AGENTS 우선순위 및 CURRENT APK/USB 최신 상태만 갱신. 이전 상세 CURRENT는 [고정 스냅샷](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/db61cdf3d4d6d3fb481432061556ce1804d2a60a/docs/CURRENT.md) 보존. 게임센터·공통 계약 유지. 가정 기능 시험 우선, 단계별 승인/ADB 신뢰 관문 및 학교 V3 정상 정책 관문 유지. 운영 코드·동결 후보·APK·데이터·main 변경 없음. 실기/V3/정식 배포 미검증.
+
 ## 2026-12-18 — 배포 후보 확정 전 후속 (Claude Code)
 - broker eac6ca5b(기동 일시 상태 창·재부팅 시험), P5 6d8d4ede(확인 불가 옛 방 영구 차단 해소), e2e/integration a4898e8f(F8·F9 실 P5 끝까지). 설계·배포 준비: 검증 계획 §14–15, HOJA_BROKER_DEPLOY_PREP_20261218.md.
 
