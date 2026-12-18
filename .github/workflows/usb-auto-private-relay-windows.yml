@@ -160,6 +160,8 @@ jobs:
             if($LASTEXITCODE -eq 0 -or !(($o -join ' ') -match 'Android APK match pending')){Fail 'KIT.PENDING_GATE' 'Run stage did not refuse a pending Android match'}
             if(Test-Path -LiteralPath "$trial/native-launch.ready"){Fail 'KIT.PENDING_GATE' 'board started'}
             Write-Output 'HOJA_RESULT KIT.PENDING_GATE PASS run_refused_without_android_digest'
+            # The refusal above is an expected non-zero exit; do not let it become the step result.
+            $global:LASTEXITCODE=0
           }
           $oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT;$srv=$null
           try {
@@ -181,6 +183,7 @@ jobs:
           $launcherSha=(Get-FileHash -LiteralPath "$d/field-kit/payload/bin/HOJA-Native-Launch-Lab.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           $invSha=(Get-FileHash -LiteralPath "$d/field-kit/field-inventory.json" -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Output ("::notice title=HOJA_KIT::commit={0} launcherSha256={1} brokerResourceSha256={2} fieldInventorySha256={3} p5={4} android={5} apkSha256={6} nativePairing=true looseExe=0 python=0" -f $env:GITHUB_SHA,$launcherSha,$brokerSha,$invSha,$env:P5_COMMIT,$env:ANDROID_COMMIT,$(if($pending){'PENDING'}else{$env:ANDROID_APK_SHA256}))
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: windows-school-kit-p4-TEST-NOT-RELEASE
