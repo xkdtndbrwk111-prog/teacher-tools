@@ -812,3 +812,55 @@ F9 (독립, PO·GPT 결정 선행)
 6. 좌석 상한 22로 통일(기존 비-dual 20), C# 이름 검사는 Go보다 엄격(U+FFFD·lone surrogate·미할당 문자 거부).
 7. 학교 키트 구성 변경(버블도 e65a10f 계열 브로커 사용), 실제 배포 단일 후보 선정, 학교 V3 보안 검사, 실기기 시험은 **별도 승인 단계**. 학교 배포 미승인.
 8. PC 재부팅 직후 ADB 미기동 상태로 기동(지연 소유자)은 구현했으나 전용 수용 시험은 없음.
+
+## 14. 후속 설계: USB 없는 기동의 클라우드 신원 검증, 클라우드 모드 중 서버폰 재시작 (2026-12-18, 설계만·미구현)
+
+### 14.1 현재 제약 (소스 근거)
+- P5 예비 경로 세션은 **부팅마다 묶여 있다**. 휴대폰의 세션 파일 `Boot`가 현재 부팅과 다르면 수신기를 거부하고(`board_private_realtime.go:159`), 봉인 relay도 같은 부팅만 받는다(`board_sealed_relay.go:48`). AAD는 `HOJA-P5-SEALED-RELAY-V2/<board>/<boot>/<session>`(`board_sealed_relay.go:55`, 브로커 `minimal_relay_client.go:69`).
+- 그래서 서버폰 앱이 재시작하면 예비 경로가 USB로 재프로비저닝될 때까지 영구히 끊긴다. 이전 부팅의 cloud fence로는 수신기가 깨어나지 않고, 이전 부팅 명의의 변경도 거부된다(`board_standby_restart_fence_test.go:11`). **안전하지만 복구가 없다.**
+- 브로커 v2 프로필은 boot를 저장하지 않으므로(F0) 저장 boot로 접속하는 방식은 원천적으로 불가능하다. 이 성질은 유지한다.
+- 구현하려면 휴대폰 쪽 P5(APK)를 바꿔야 한다. 현재 승인 범위(APK 변경 금지)를 넘으므로 **설계만 제출**하고, 구현은 별도 승인을 받는다.
+
+### 14.2 공통 구성요소: 실시간 부팅 증명(live-boot attestation, relay v3)
+1. **신원 근거**: board.dat에 고정된 P5 TLS 인증서 공개키(USB 페어링 때 고정, 기존 신뢰 근거와 같다). Supabase JWT는 채널 입장권일 뿐 신뢰 근거가 아니다.
+2. **장기 relay 비밀 RK**: 기존 relay Key(32B)·session ID를 부팅과 분리해 USB 경로에서만 프로비저닝·교체한다. 휴대폰은 DPAPI 대신 앱 전용 저장소에 둔다(현 세션 파일과 같은 위치·권한).
+3. **증명 교환 (명령 아님, 상태 변경 없음)**:
+   - 브로커 → `hello{board, session, Nb(32B 난수)}`, RK에서 파생한 handshake 키로 봉인, AAD `V3-HELLO/<board>/<session>`.
+   - P5 → `attest{liveBoot, fence(board), revision, Np, Nb}`. P5 TLS 개인키로 **서명**하고 RK로 봉인한다.
+   - 브로커는 ① 고정 공개키 서명, ② Nb 일치(재생 방지), ③ board·session 일치, ④ fence 형식을 검증한다. 하나라도 실패하면 보안 실패로 보고 **hold**한다(일시 장애로 취급하지 않음).
+   - 이후 세션 키 = HKDF(RK, Nb‖Np‖liveBoot), AAD `V3/<board>/<liveBoot>/<session>/<Nb>`. 부팅마다, 세션마다 새로 만든다.
+4. **회전**: 증명마다 Nb/Np가 새로 생기므로 이전 세션 패킷은 복호화되지 않는다. 기존 epoch fence의 CAS는 그대로 둔다.
+
+### 14.3 항목 2 — USB 없이 시작할 때 (cold cloud start)
+전제: 프로필 v2와 board.dat를 검증한다(F0). ADB는 없거나 단절 상태이고, JWT는 미만료여야 한다. 자동 갱신은 하지 않는다(정책 3). JWT가 만료됐으면 cold start를 시도하지 않고 현재처럼 실행 불가 상태로 USB를 기다린다.
+
+| 단계 | 동작 | 실패 시 |
+|---|---|---|
+| C1 | identity만 허용하는 기존 startup 게이트 유지. current/open/명령 차단 | — |
+| C2 | Supabase 채널 입장 1회(재시도는 정해진 횟수만, 무한 재시도 없음) | waiting-usb + 사유 표시 |
+| C3 | 14.2 증명으로 liveBoot 획득 | 서명·nonce 불일치 → hold |
+| C4 | 서버 fence 확인: `{path:"usb", boot:any, epoch:E}`이고 마지막 요청 ID가 intent/전이 저널의 것과 일치해야 한다. 휴대폰은 fence를 영속 저장하므로 PC만 재부팅한 경우에도 남아 있다 | 불일치·유실 → hold (F3-WIPED와 동일 원칙) |
+| C5 | 미확정 intent: boot가 liveBoot와 다르면 재전송 없이 은퇴. 같으면 receipt 조회만 | 조회 실패 → 해당 intent 미해결 표시, 명령 차단 |
+| C6 | `activate{path:"supabase", expectedEpoch:E, requestID:새 ID}` CAS → E+1 | 실패 → 읽기 전용(waiting-usb) |
+| C7 | 성공 후에만 읽기·명령 허용(minimal 모드 기능 범위). 결과 확인 게이트(F8)는 P5 쪽에서 그대로 강제 | — |
+| C8 | USB가 나중에 오면 기존 return 경로로 USB 복귀(liveBoot 일치 확인) | — |
+
+- 저장 boot는 쓰지 않는다. liveBoot는 매번 서명된 증명으로만 얻는다.
+- 교사 화면: "USB 없음, 예비 경로 확인 중 → 예비 경로로 연결됨(제한 기능)" 순서로 표시. C2~C6 중에는 명령 버튼을 비활성화한다.
+
+### 14.4 항목 3 — 클라우드 모드 중 서버폰 앱 재시작
+| 단계 | 브로커 | P5 (재시작 후) |
+|---|---|---|
+| R1 | relay 무응답·복호 실패 → `checking-cloud`, 명령 즉시 차단 | 영속 fence `{supabase, oldBoot, E, reqID}` 유지 |
+| R2 | 정해진 간격으로 hello 재증명(예: 5초 간격 최대 6회 = 30초, 설정 가능하나 보안 실패는 조정 대상 아님) | fence가 supabase이고 RK가 있으면 수신기를 **증명 전용 모드**로 기동: hello/attest/rebind만 받고 명령·읽기는 거부 (현 `TestStandbyPreviousBootCloudFenceDoesNotWakeReceiver`는 이 계약에 맞게 바꾼다) |
+| R3 | attest.liveBoot ≠ 세션 boot → 재시작 확인. 서버 fence가 정확히 자기 것(oldBoot, E, 자기 reqID)일 때만 진행 | — |
+| R4 | `rebind{expectedEpoch:E, requestID:새 ID}` → 새 fence `{supabase, liveBoot, E+1}` | 기존 activate와 같은 CAS. 이전 부팅 명의의 지연 패킷은 epoch/AAD로 거부 |
+| R5 | 미확정 명령은 **재전송하지 않는다**. receipt로 committed/missing만 판정하고, missing은 교사의 명시적 Retry/Recover로만 처리 | receipt 영속(기존) |
+| R6 | 횟수를 넘기거나, JWT가 만료됐거나, fence가 불일치·유실되면 → waiting-usb(명령 차단). 보안 검증 실패는 hold | — |
+| R7 | USB 복귀 시 liveBoot 기준 F3식 CAS로 USB 재활성화(현 `returnFromMinimal`의 `state.Boot!=h.client.boot` 조건을 "증명된 liveBoot + 자기 fence"로 대체) | — |
+
+### 14.5 구현 단위와 승인 필요 사항
+- 브로커: relay v3 클라이언트, cold-start 상태기, checking-cloud 상태(`automatic_coordinator.go` 단일 담당).
+- P5(APK 포함): 서명 증명, RK 저장·교체, 증명 전용 수신기 모드, rebind. **APK 변경 승인 필요.**
+- 합성 시험 계획: 서명 위조·nonce 재생·이전 부팅 패킷·fence 유실·JWT 만료·재증명 초과·미확정 명령 비재전송·USB 복귀 CAS.
+- 하위 호환: v2 relay를 쓰는 기존 휴대폰과 짝지으면 v3 기능을 끄고 현재 동작(재시작 시 hold/waiting-usb)을 유지한다.
