@@ -34,8 +34,7 @@ func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
   if !errors.Is(e,errApprovedADBStopped){
    // A terminating server can drop its listener before the process
    // handle signals. Re-check once shortly; only a proven exit is loss.
-   select{case <-ctx.Done():return hold;case <-time.After(150*time.Millisecond):}
-   if e=o.check(ctx,o.serverPort);!errors.Is(e,errApprovedADBStopped){return hold}
+   if !o.provenExit(){return hold}
   }
   if o.reacquire==nil{return lost}
   r:=o.reacquire(ctx)
@@ -48,7 +47,8 @@ func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
  // A request error races with an ADB exit (D1b): re-check the owner first,
  // so an approved-server exit is loss and not a trust failure.
  failed:=func()usbHealth{
-  if e:=o.check(ctx,o.serverPort);errors.Is(e,errApprovedADBStopped){o.dropLink();return lost}else if e!=nil{return hold}
+  if o.provenExit(){o.dropLink();return lost}
+  if o.check(ctx,o.serverPort)!=nil{return hold}
   return transientHealth(usbUnverified)
  }
  raw,e:=o.run(ctx,"devices","-l");if e!=nil{return failed()};if len(raw)>65536{return hold}
@@ -110,9 +110,19 @@ func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
 // forwarded stream or mapping vanishes with the server. Loss then; the
 // replacement is re-verified by reacquire before any further use.
 func(o *approvedUSBObserver)exited(h usbHealth)usbHealth{
- ctx,cancel:=context.WithTimeout(context.Background(),usbHealthTimeout);defer cancel()
- if errors.Is(o.check(ctx,o.serverPort),errApprovedADBStopped){o.dropLink();return usbHealth{kind:usbUnavailable}}
+ if o.provenExit(){o.dropLink();return usbHealth{kind:usbUnavailable}}
  return h
+}
+// Bounded poll: a terminating server may drop its listener (check error)
+// before its process handle signals. Only a signalled exit counts.
+func(o *approvedUSBObserver)provenExit()bool{
+ for i:=0;i<4;i++{
+  ctx,cancel:=context.WithTimeout(context.Background(),usbHealthTimeout);e:=o.check(ctx,o.serverPort);cancel()
+  if errors.Is(e,errApprovedADBStopped){return true}
+  if e==nil{return false}
+  time.Sleep(150*time.Millisecond)
+ }
+ return false
 }
 func(o *approvedUSBObserver)dropLink(){if o.client!=nil{o.client.Close();o.client=nil};o.link=nil}
 func(o *approvedUSBObserver)close(ctx context.Context){

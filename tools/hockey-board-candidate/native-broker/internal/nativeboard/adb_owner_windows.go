@@ -14,6 +14,7 @@ import (
  "strings"
  "sync"
  "syscall"
+ "time"
  "unsafe"
 )
 
@@ -143,9 +144,28 @@ func adbListenerOwner(port int)(uint32,error){
 func newApprovedWindowsOwner(ctx context.Context,port int,path,pin string)(*adbWindowsOwner,error){
  if !adbHashApproved(pin){return nil,errADBNotApproved}
  if !strings.EqualFold(filepath.Base(path),"adb.exe"){return nil,errors.New("approved ADB configuration required")}
- pid,e:=adbListenerOwner(port);if e!=nil{return nil,e}
- o,e:=newPinnedWindowsOwner(ctx,pid,port,path,pin);if e!=nil{return nil,errADBForeignOwner}
- o.path,o.pin=path,pin;return o,nil
+ // The TCP table can briefly still list a terminating server. A listener
+ // whose process has exited is not an owner; retry (bounded) instead of
+ // treating it as foreign. A LIVE process that fails path/digest checks
+ // while still owning the port is a foreign owner (security hold).
+ last:=errApprovedADBStopped
+ for attempt:=0;attempt<4;attempt++{
+  if attempt>0{select{case <-ctx.Done():return nil,errApprovedADBStopped;case <-time.After(200*time.Millisecond):}}
+  pid,e:=adbListenerOwner(port)
+  if errors.Is(e,errApprovedADBStopped){return nil,e}
+  if e!=nil{last=errADBForeignOwner;continue}
+  o,e:=newPinnedWindowsOwner(ctx,pid,port,path,pin)
+  if e==nil{o.path,o.pin=path,pin;return o,nil}
+  if errors.Is(e,errApprovedADBStopped)||adbPIDExited(pid){last=errApprovedADBStopped;continue}
+  if again,e2:=adbListenerOwner(port);e2==nil&&again==pid&&!adbPIDExited(pid){return nil,errADBForeignOwner}
+  last=errADBForeignOwner
+ }
+ return nil,last
+}
+func adbPIDExited(pid uint32)bool{
+ h,e:=syscall.OpenProcess(0x00100000,false,pid);if e!=nil{return true}
+ defer syscall.CloseHandle(h)
+ rc,_,_:=adbWaitProcess.Call(uintptr(h),0);return rc==0
 }
 // After the approved server exited (reboot, adb kill-server, crash), adopt
 // a replacement only after full independent re-verification. No listener yet
