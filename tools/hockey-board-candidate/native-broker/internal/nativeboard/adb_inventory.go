@@ -7,10 +7,13 @@ import("errors";"sync")
 // listed here. Developer-managed; a new platform-tools version is added only
 // after a separate explicit approval with its provenance recorded in the
 // release notes. Never auto-installed or auto-learned from the machine
-// (no trust-on-first-use). Intentionally empty in this candidate: no digest
-// has been approved yet, so field use stays HOLD until one is added.
+// (no trust-on-first-use). H1 (PO approval 2026-12-18): one entry for the
+// official Android SDK Platform-Tools 37.0.3 Windows adb.exe, downloaded by
+// the PO from dl.google.com and Authenticode-signed by Google LLC; provenance
+// in docs/HOJA_HOME_ARTIFACT_VERIFY_20261218.md (validation branch).
 var approvedADBInventory=map[string]string{
  // "<64 lowercase hex sha256>": "platform-tools <version> (approved <date>, <approver>)",
+ "bae5ce98846b19caa74a34900850caa8b21d01976932b2ad83baeb5de5651aee": "platform-tools 37.0.3 (approved 2026-12-18, PO)",
 }
 var approvedADBInventoryMu sync.RWMutex
 var errADBNotApproved=errors.New("ADB digest is not in the approved inventory")
