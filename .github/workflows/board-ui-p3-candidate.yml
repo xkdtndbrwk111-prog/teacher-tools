@@ -70,7 +70,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          function Fail([string]$id,[string]$detail){ Write-Output ("HOJA_RESULT {0} FAIL {1}" -f $id,($detail -replace ' ','_')); exit 1 }
+          function Fail([string]$id,[string]$detail){ Write-Output ("HOJA_RESULT {0} FAIL {1}" -f $id,($detail -replace " ","_")); Write-Output ("::error title={0}::{1}" -f $id,$detail); exit 1 }
+          function Show([string]$id,$out){ @($out) | Select-Object -First 40 | ForEach-Object { Write-Output ("::error title={0}::{1}" -f $id,($_ -replace "[\r\n]"," ")) } }
           function Pass([string]$id,[string]$detail){ Write-Output ("HOJA_RESULT {0} PASS {1}" -f $id,($detail -replace ' ','_')) }
           $d=Join-Path $env:RUNNER_TEMP 'hoja-board-ui-p3'
           if(Test-Path -LiteralPath $d){ Remove-Item -LiteralPath $d -Recurse -Force }
@@ -85,14 +86,14 @@ jobs:
           $hk=Join-Path $env:GITHUB_WORKSPACE 'tools/hockey-board-candidate/native-launcher'
 
           # 1. Generate exactly as usb-auto-private-relay-windows.yml (+ usb-only-board.yml for the usb-only copy).
-          python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
-          if($LASTEXITCODE -ne 0){ Fail 'GEN.NATIVE_LAUNCHER' 'patch_native_launcher.py' }
+          $o=@(python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs" 2>&1)
+          if($LASTEXITCODE -ne 0){ Show "py-native" $o; Fail 'GEN.NATIVE_LAUNCHER' 'patch_native_launcher.py' }
           Pass 'GEN.NATIVE_LAUNCHER' 'patch_native_launcher.py'
-          python "$hk/patch_hockey_launcher.py" "$d/native-launch.candidate.cs" "$d/cs"
-          if($LASTEXITCODE -ne 0){ Fail 'GEN.HOCKEY_PIPE' 'patch_hockey_launcher.py anchors' }
+          $o=@(python "$hk/patch_hockey_launcher.py" "$d/native-launch.candidate.cs" "$d/cs" 2>&1)
+          if($LASTEXITCODE -ne 0){ Show "py-hockey" $o; Fail 'GEN.HOCKEY_PIPE' 'patch_hockey_launcher.py anchors' }
           Pass 'GEN.HOCKEY_PIPE' 'patch_hockey_launcher.py anchors'
-          python "$hk/patch_usbonly_launcher.py" "$d/cs" "$m76/native-webview-pipe.cs"
-          if($LASTEXITCODE -ne 0){ Fail 'GEN.USBONLY_PIPE' 'patch_usbonly_launcher.py anchors' }
+          $o=@(python "$hk/patch_usbonly_launcher.py" "$d/cs" "$m76/native-webview-pipe.cs" 2>&1)
+          if($LASTEXITCODE -ne 0){ Show "py-usbonly" $o; Fail 'GEN.USBONLY_PIPE' 'patch_usbonly_launcher.py anchors' }
           Pass 'GEN.USBONLY_PIPE' 'patch_usbonly_launcher.py anchors'
 
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
@@ -113,8 +114,8 @@ jobs:
           foreach($k in $kits.Keys){
             $sources=@($kits[$k] | ForEach-Object { (Get-Item -LiteralPath $_).FullName })
             $outLib=Join-Path $d ("build/launcher-compile-check-{0}.dll" -f $k.ToLowerInvariant())
-            & $csc /nologo /codepage:65001 "/define:$defines" /target:library /platform:x64 "/out:$outLib" "/reference:$core" "/reference:$forms" "/resource:$d/build/placeholder-bubble.bin,Hoja.NativeBoard.Broker" "/resource:$d/build/placeholder-hockey.bin,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
-            if($LASTEXITCODE -ne 0){ Fail ("BUILD.{0}_LAUNCHER" -f $k) 'csc full launcher source set' }
+            $o=@(            & $csc /nologo /codepage:65001 "/define:$defines" /target:library /platform:x64 "/out:$outLib" "/reference:$core" "/reference:$forms" "/resource:$d/build/placeholder-bubble.bin,Hoja.NativeBoard.Broker" "/resource:$d/build/placeholder-hockey.bin,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources 2>&1)
+            if($LASTEXITCODE -ne 0){ Show ("csc-{0}" -f $k) ($o | Where-Object { $_ -match "error" }); Fail ("BUILD.{0}_LAUNCHER" -f $k) 'csc full launcher source set' }
             Remove-Item -LiteralPath $outLib -Force
             Pass ("BUILD.{0}_LAUNCHER" -f $k) 'csc full launcher source set compiles (library, not kept)'
           }
@@ -131,12 +132,13 @@ jobs:
             Copy-Item -LiteralPath $core -Destination $outDir -Force
             $exe=Join-Path $outDir "hoja-pipe-harness-$v.exe"
             $sources=@($harness)+@($variants[$v] | ForEach-Object { (Get-Item -LiteralPath $_).FullName })
-            & $csc /nologo /codepage:65001 "/define:$defines" /target:exe /platform:x64 "/out:$exe" "/reference:$core" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
-            if($LASTEXITCODE -ne 0){ Fail ("BUILD.HARNESS_{0}" -f $v) 'csc harness' }
+            $o=@(            & $csc /nologo /codepage:65001 "/define:$defines" /target:exe /platform:x64 "/out:$exe" "/reference:$core" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources 2>&1)
+            if($LASTEXITCODE -ne 0){ Show ("csc-harness-{0}" -f $v) ($o | Where-Object { $_ -match "error" }); Fail ("BUILD.HARNESS_{0}" -f $v) 'csc harness' }
             Pass ("BUILD.HARNESS_{0}" -f $v) 'csc harness with pipe sources and job object P/Invoke'
             $lines=@(& $exe $v)
             $rc=$LASTEXITCODE
             $lines | ForEach-Object { Write-Output $_ }
+            Show ("harness-{0}" -f $v) ($lines | Where-Object { $_ -match " FAIL " })
             if(@($lines | Where-Object { $_ -like "HOJA_RESULT SUMMARY.$v *" }).Count -ne 1){ Fail ("HARNESS.{0}" -f $v) ("summary missing rc=$rc") }
             if($rc -ne 0){ Write-Output ("HOJA_RESULT HARNESS.{0} FAIL exit={1}" -f $v,$rc); $failed++ } else { Pass ("HARNESS.{0}" -f $v) 'all cases' }
           }
