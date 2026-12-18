@@ -8,6 +8,8 @@
 ---
 
 ## 0. 먼저 읽을 것 (순서)
+> **2026-12-18 추가:** P4 결과는 [HOJA_P4_KIT_INTEGRATION_20261218.md](HOJA_P4_KIT_INTEGRATION_20261218.md)에 있다.
+
 1. 이 문서
 2. [검증 계획](HOJA_BROKER_VALIDATION_PLAN_20261217.md)
    - §11: P1 재현 결과
