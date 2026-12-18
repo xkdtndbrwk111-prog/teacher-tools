@@ -1,5 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-19 — 교사 UX 독립 후보 검증 및 주말 CURRENT 정비 (GPT)
+- PO 결정: 주말 기능/편의성 개선·가정 실기를 우선하고 12/21 학교에서 최신 고정 후보를 정상 V3 환경으로 확인. 차단 시 중단·증거 보존 및 공식 오진 분석 요청 검토. 탐지 회피, 학교 정책 변경, 운영 배포 없음.
+- Claude 보고: Windows UX 11ba5e0a, P5 보드 교체 ef1932b4(코드 9a7f06a2), Android UX d5f1ddbc, 중계 발급 0c2ff730/P5 81321bec. GPT가 GitHub Actions 50410319751/50409661182/50411878883/50411029000/50411028963/50410367674/50409834345의 21개 job success 확인. 통합 CI나 최신 물리 실기 결과 아님.
+- [CURRENT](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/87b706b9ab88b6c7bf67e1253f814c94fe9fdfde/docs/CURRENT.md) APK/USB 절 갱신: 독립 핀과 미연결 발급/P5 병합, 정상 등록의 토큰 복구(회수·해제 제외), 교사 무설정 및 다음 날 자동 인증 합격 기준, Supabase 시험 정책/학교 검사 HOLD. 게임센터 절 보존. main·AGENTS·운영 코드·기존 후보·APK·DB 변경 없음. 문서만 갱신; 구현/통합/실기 수행하지 않음.
+
 ## 2026-12-18 — P4 최종 후보·가정 실기 인수인계 문서 정비 (GPT)
 - Claude P4: Windows ddfae72f / CI 50239621656 6/6, Android 0d82db26 / CI 50235011044 success, P5 6d8d4ede, game 6e34cc8. 단일 브로커, 네이티브 수동 페어링, APK 신원, 브로커 재현성 CI PASS. 런처 46바이트 차이 미해결, 실제 ADB 승인 목록 비어 있음. [P4 상세](HOJA_P4_KIT_INTEGRATION_20261218.md).
 - [가정 인수인계](HOJA_HOME_FIELD_HANDOFF_20261218.md) 확인. GitHub artifact metadata의 ID/크기/digest/head SHA/만료 확인: Windows 17200669485 (2027-01-01 15:28 KST), APK 17199516698 (2026-12-25 14:52 KST; 이전 추정 정정). 실제 artifact 다운로드/실행/설치/압축 검사 미실시.
