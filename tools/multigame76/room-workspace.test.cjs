@@ -7,6 +7,8 @@ for(const bad of [{...c,scope:"public"},{...c,mode:"class"},{...c,mode:"team",fo
 assert.deepEqual(W.teamCounts(21),[11,10,1]);
 const h=x=>W.openHint({hasApi:true,connected:true,controlReady:true,selectionReady:true,supported:false,needsExpected:false,...x});
 assert.equal(h({supported:true}),"");assert.match(h({needsExpected:true}),/예상 인원/);assert.match(h({connected:false,needsExpected:true}),/메인 서버 연결/);assert.match(h({hasApi:false}),/운영 서버/);assert.match(h({}),/엔진 연결 준비/);assert.doesNotMatch(h({needsExpected:true}),/엔진/);
+// Expected participants come from the class roster selection; the typed-count hint is only the no-roster fallback.
+assert.match(h({rosterLoading:true,needsExpected:true,selectionReady:false}),/학급 명부에서 참가 인원/);assert.match(h({needsExpected:true,selectionReady:false}),/예상 인원/);assert.match(h({rosterLoading:true,connected:false}),/메인 서버 연결/);
 const live={id:"room-x",round:1,phase:"playing",revision:8};
 assert.equal(W.acceptSnapshot(live,{id:"room-x",round:1,phase:"waiting",revision:9}),live,"same-round phase regression must be ignored");
 assert.equal(W.acceptSnapshot(live,{id:"room-x",round:1,phase:"playing",revision:7}),live,"older revision must be ignored");
