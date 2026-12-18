@@ -25,9 +25,10 @@ env:
   ANDROID_COMMIT: '0d82db263dbf235d1794446bdd5427533266ed2e'
   ANDROID_PACKAGE: 'kr.hoja.classroom.usbrelayreviewlab'
   # Filled only from the Android candidate CI run (HOJA_APK annotation).
-  ANDROID_RUN: ''
-  ANDROID_ARTIFACT: ''
-  ANDROID_APK_SHA256: ''
+  # Read from HOJA-CLASSROOM-ANDROID run 50235011044 (success), HOJA_APK annotation.
+  ANDROID_RUN: '50235011044'
+  ANDROID_ARTIFACT: '17199516698'
+  ANDROID_APK_SHA256: 'fd4c5e6c696e326726faddb07cabba1df51394fb9af2633ecbfd89b0d60eb884'
 jobs:
   broker-suite:
     uses: ./.github/workflows/broker-p2-candidate.yml
