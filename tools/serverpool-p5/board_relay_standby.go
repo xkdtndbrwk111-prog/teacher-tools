@@ -78,6 +78,7 @@ type relayStandbyStatus struct {
 	Failures       uint64 `json:"failures"`
 	LastFailureStage string `json:"lastFailureStage"`
 	LastStartMs    int64  `json:"lastStartLatencyMs"`
+	PhoneUSBAuto   string `json:"phoneUsbAuto"`
 	ReceivingSince int64  `json:"receivingSinceUnixMs"`
 }
 
@@ -94,6 +95,8 @@ type relayStandby struct {
 	link      string
 	seq       uint64
 	lostAt    time.Time
+	auto      string    // phone-side USB debugging auto-management state (display only)
+	autoAt    time.Time
 	usbSeen   time.Time // last authenticated board request on the USB listener
 	silence   time.Duration
 	startedAt time.Time
@@ -147,6 +150,33 @@ func (s *relayStandby) report(state string, seq uint64) error {
 	s.mu.Unlock()
 	s.poke()
 	return nil
+}
+
+// Phone USB debugging auto-management state, shown to the board for the
+// teacher. Display only: never moves a fence, starts a receiver or authorizes.
+var phoneUSBAutoStates = map[string]bool{"ready": true, "on": true, "adopted": true, "not-ready": true, "paused": true, "manual-off": true}
+
+func (s *relayStandby) reportAuto(state string) error {
+	if s == nil || !phoneUSBAutoStates[state] {
+		return errStandbyDenied
+	}
+	s.mu.Lock()
+	s.auto, s.autoAt = state, s.now()
+	s.mu.Unlock()
+	return nil
+}
+
+// autoState is "unknown" when the phone has not reported for 15 s.
+func (s *relayStandby) autoState() string {
+	if s == nil {
+		return "unknown"
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.auto == "" || s.now().Sub(s.autoAt) > 15*time.Second {
+		return "unknown"
+	}
+	return s.auto
 }
 
 func (s *relayStandby) poke() {
@@ -203,6 +233,10 @@ func (s *relayStandby) status() relayStandbyStatus {
 	defer s.mu.Unlock()
 	v := s.st
 	v.USBLink, v.Seq, v.CloudFence, v.Receiving, v.USBSilent = s.link, s.seq, cloud, s.cancel != nil, s.silentLocked()
+	v.PhoneUSBAuto = "unknown"
+	if s.auto != "" && s.now().Sub(s.autoAt) <= 15*time.Second {
+		v.PhoneUSBAuto = s.auto
+	}
 	return v
 }
 
@@ -340,12 +374,28 @@ func (s *relayStandby) stopReceiver() {
 //
 //	POST /v1/usb-link {"state":"present"|"lost","seq":N}
 //	GET  /v1/usb-link  -> relayStandbyStatus (no secrets, no student data)
+//	POST /v1/usb-auto {"state":"ready"|"on"|"adopted"|"not-ready"|"paused"|"manual-off"}
 func (s *relayStandby) serveAdmin(w http.ResponseWriter, r *http.Request) bool {
-	if r.URL.Path != "/v1/usb-link" {
+	if r.URL.Path != "/v1/usb-link" && r.URL.Path != "/v1/usb-auto" {
 		return false
 	}
 	if s == nil {
 		http.Error(w, "relay standby disabled", 409)
+		return true
+	}
+	if r.URL.Path == "/v1/usb-auto" {
+		var q struct {
+			State string `json:"state"`
+		}
+		if r.Method != "POST" {
+			http.Error(w, "method not allowed", 405)
+		} else if !boardDecode(w, r, []string{"state"}, &q) {
+			http.Error(w, "invalid request", 400)
+		} else if s.reportAuto(q.State) != nil {
+			http.Error(w, "invalid state", 409)
+		} else {
+			boardJSON(w, map[string]bool{"ok": true})
+		}
 		return true
 	}
 	switch r.Method {

@@ -71,7 +71,7 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
   if !boardDecode(w,r,[]string{"requestId","claim"},&q){http.Error(w,"invalid request",400);return}
   token,b,e:=s.m.claimBoardPairing(q.RequestID,q.Claim);if e!=nil{http.Error(w,"pairing unavailable",403);return};boardJSON(w,map[string]any{"token":token,"boardId":b.BoardID,"classId":b.ClassID,"classLabel":b.ClassLabel})
  case r.Method=="GET"&&r.URL.Path=="/board/v1/current":
-  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};out,e:=s.m.boardCurrent(id,token);if e!=nil{http.Error(w,"state unavailable",409);return};boardJSON(w,out)
+  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};out,e:=s.m.boardCurrent(id,token);if e!=nil{http.Error(w,"state unavailable",409);return};if s.m.usbStandby!=nil{out["phoneUsbAuto"]=s.m.usbStandby.autoState()};boardJSON(w,out)
  case r.Method=="POST"&&r.URL.Path=="/board/v1/result/review":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q struct{RoomID string `json:"roomId"`}
   if !boardDecode(w,r,[]string{"roomId"},&q){http.Error(w,"invalid request",400);return}

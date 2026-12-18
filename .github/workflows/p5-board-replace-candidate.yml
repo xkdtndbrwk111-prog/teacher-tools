@@ -26,7 +26,7 @@ jobs:
           cache: false
       - run: go mod verify
       - name: New - board replace and phone error bodies (A11-P01..P04)
-        run: go test -race -count=1 -v -run 'TestBoardReplaceRevokesThenIssuesCode|TestBoardPairingErrorBodiesForPhoneCodes' .
+        run: go test -race -count=1 -v -run 'TestBoardReplaceRevokesThenIssuesCode|TestBoardPairingErrorBodiesForPhoneCodes|TestPhoneUSBAutoStateReachesBoard' .
       - name: Field regression - pairing request/claim/approve, revoke guard
         run: go test -race -count=1 -v -run 'TestBoardPairingApprovalClaimRestartAndRevoke|TestBoardPairingExpiryAttemptsAndConcurrentClaim|TestBoardLANPairingRoutesAndIsolation|TestBoardRotationClaimRechecksUnsettledState' .
       - name: Field regression - USB auth, fence, reconnect/standby
