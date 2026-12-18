@@ -25,7 +25,7 @@ func newMemFiles()*memFiles{return &memFiles{m:map[string][]byte{},failSave:map[
 func(f *memFiles)files()protectedFiles{
  return protectedFiles{
   load:func(p string)([]byte,error){if f.unreadable[p]{return nil,errors.New("dpapi failure")};v,ok:=f.m[p];if !ok{return nil,os.ErrNotExist};return bytes.Clone(v),nil},
-  save:func(p string,raw []byte)error{f.writes=append(f.writes,p);if f.failSave[p]{return errors.New("disk full")};f.m[p]=bytes.Clone(raw);return nil},
+  save:func(p string,raw []byte)error{f.writes=append(f.writes,p);if f.failSave[p]{return errors.New("disk full")};f.m[p]=bytes.Clone(raw);delete(f.unreadable,p);return nil},
  }
 }
 func withApprovedADB(t *testing.T,pin string){

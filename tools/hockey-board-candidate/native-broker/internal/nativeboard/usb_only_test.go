@@ -65,7 +65,6 @@ func TestUSBOnlyBootIdentityAndTrustFailuresHold(t *testing.T){
  ctx:=context.Background()
  cases:=map[string]func(Credential,string,transportFence,func()*Client)usbHealth{
   "boot":func(c Credential,b string,f transportFence,mk func()*Client)usbHealth{nb:=strings.Repeat("e",48);f2:=f;f2.Boot=nb;return usbHealth{kind:usbAvailable,client:mk(),state:transportState{Boot:nb,Fence:f2}}},
-  "boot-only":func(c Credential,b string,f transportFence,mk func()*Client)usbHealth{return usbHealth{kind:usbAvailable,client:mk(),state:transportState{Boot:strings.Repeat("e",48),Fence:f}}},
   "token":func(c Credential,b string,f transportFence,mk func()*Client)usbHealth{x:=mk();x.credential.Token=strings.Repeat("9",64);return usbHealth{kind:usbAvailable,client:x,state:transportState{Boot:b,Fence:f}}},
   "board":func(c Credential,b string,f transportFence,mk func()*Client)usbHealth{x:=mk();x.credential.BoardID=strings.Repeat("8",48);return usbHealth{kind:usbAvailable,client:x,state:transportState{Boot:b,Fence:f}}},
   "class":func(c Credential,b string,f transportFence,mk func()*Client)usbHealth{x:=mk();x.credential.ClassID="other-class";return usbHealth{kind:usbAvailable,client:x,state:transportState{Boot:b,Fence:f}}},
@@ -168,4 +167,18 @@ func TestUSBOnlyHasNoCloudConnector(t *testing.T){
   f,e:=parser.ParseFile(token.NewFileSet(),name,nil,parser.SkipObjectResolution);if e!=nil{t.Fatal(e)}
   ast.Inspect(f,func(n ast.Node)bool{if id,ok:=n.(*ast.Ident);ok&&forbidden[id.Name]{t.Fatal(name,"references",id.Name)};return true})
  }
+}
+
+// F3 (P2): a new boot whose server fence is still exactly ours is a verified
+// P5 restart candidate (formerly "boot-only" hold). Until a fresh epoch is
+// confirmed by CAS, every operation stays blocked and nothing is journaled.
+func TestUSBOnlyBootRestartCandidateStaysBlocked(t *testing.T){
+ ctx:=context.Background();_,_,fence,_,mk:=usbOnlyFixture(t)
+ j:=&memoryJournal{}
+ m,e:=newManager(&fencedUSBTransport{client:mk(),fence:fence},j);if e!=nil{t.Fatal(e)}
+ h:=usbHealth{kind:usbAvailable,client:mk(),state:transportState{Boot:strings.Repeat("e",48),Fence:fence}}
+ a,e:=newUSBOnlyCoordinator(m,func(context.Context)usbHealth{return h});if e!=nil{t.Fatal(e)}
+ if v,_:=a.step(ctx);v=="usb"{t.Fatal("unconfirmed restart adopted")}
+ if _,e=m.Refresh(ctx);!errors.Is(e,errAutoHold){t.Fatal("controls during restart recovery",e)}
+ if j.i!=nil||a.fence!=fence{t.Fatal("journal or fence changed")}
 }

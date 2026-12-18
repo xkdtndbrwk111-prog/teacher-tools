@@ -42,8 +42,13 @@ jobs:
         run: |
           set +e
           ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
-          testbin="$RUNNER_TEMP/matched-p5$ext"
-          (cd matched-p5/tools/serverpool-p5 && go build -tags windowsfieldpair -trimpath -o "$testbin" .) || { echo "::error title=p2 HARNESS::P5 build failed"; exit 2; }
+          testbin=""
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # P5 (windowsfieldpair) is a Linux/Android-side binary; real-P5
+            # process tests run on Linux, Windows runs the ADB/DPAPI scenarios.
+            testbin="$RUNNER_TEMP/matched-p5"
+            (cd matched-p5/tools/serverpool-p5 && go build -tags windowsfieldpair -trimpath -o "$testbin" .) || { echo "::error title=p2 HARNESS::P5 build failed"; exit 2; }
+          fi
           cd tools/hockey-board-candidate/native-broker
           go vet ./... 2>&1 | tee "$RUNNER_TEMP/vet.txt"; v=${PIPESTATUS[0]}
           race=""; [ "$RUNNER_OS" = "Linux" ] && race="-race"
