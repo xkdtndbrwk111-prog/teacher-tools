@@ -1,5 +1,8 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-18 — 배포 후보 확정 전 후속 (Claude Code)
+- broker eac6ca5b(기동 일시 상태 창·재부팅 시험), P5 6d8d4ede(확인 불가 옛 방 영구 차단 해소), e2e/integration a4898e8f(F8·F9 실 P5 끝까지). 설계·배포 준비: 검증 계획 §14–15, HOJA_BROKER_DEPLOY_PREP_20261218.md.
+
 ## 2026-12-18 — 브로커 P2·P3 후보 구현 (Claude Code)
 - PO 승인 범위: 독립 후보 브랜치 구현·커밋·푸시·CI. main·e65a10f·정식 보드·APK 무변경, 학교 PC 실행 없음.
 - 브랜치: `candidate/broker-p2-20261218`(c4747328), `candidate/board-ui-p3-20261218`(ce862e10), `candidate/p5-review-gate-20261218`(ea3d3c3c), `integration/p2-p3-20261218`(0bc80184).

@@ -864,3 +864,40 @@ F9 (독립, PO·GPT 결정 선행)
 - P5(APK 포함): 서명 증명, RK 저장·교체, 증명 전용 수신기 모드, rebind. **APK 변경 승인 필요.**
 - 합성 시험 계획: 서명 위조·nonce 재생·이전 부팅 패킷·fence 유실·JWT 만료·재증명 초과·미확정 명령 비재전송·USB 복귀 CAS.
 - 하위 호환: v2 relay를 쓰는 기존 휴대폰과 짝지으면 v3 기능을 끄고 현재 동작(재시작 시 hold/waiting-usb)을 유지한다.
+
+## 15. 배포 후보 확정 전 후속 작업 결과 (2026-12-18, 독립 후보·CI·설계만)
+
+### 15.1 브랜치·커밋
+| 브랜치 | 최종 | 변경 |
+|---|---|---|
+| `candidate/broker-p2-20261218` | eac6ca5b | 기동 대기에도 일시 상태 창 적용, 재부팅·ADB 지연 기동 회귀 시험 |
+| `candidate/p5-review-gate-20261218` | 6d8d4ede | 결과 확인 관문을 "확인 가능한 결과"로 한정, 확인할 수 없는 옛 방은 차단하지 않고 읽기 전용 보고 |
+| `candidate/e2e-p3-20261218` | a4898e8f | F8·F9 끝까지 연결 시험(JS→C#→Go→실 P5), 계단·협동 범위 문서 |
+| `integration/p2-p3-20261218` | a4898e8f | 위 전부 통합. 실 P5 공정 시험은 6d8d4ede 사용 |
+
+### 15.2 항목별 결과
+1. **재부팅 직후 ADB 미기동 상태로 시작** — PASS (Windows 실 별도 ADB 프로세스):
+   - `D1-BOOT-USB`: ADB 없이 기동하면 identity만 대기하고 current/open을 차단하며 P5 요청은 0건이다. ADB가 새 PID로 늦게 뜨면 재등록 없이 복구된다(board.dat·usb.dat 바이트 무변경, epoch 증가).
+   - `D1-BOOT-AUTHORIZING`: ADB 직후 휴대폰이 authorizing 상태여도 대기를 유지한다.
+   - `D1-BOOT-DUAL`: dual도 동일하다.
+   - `D1-BOOT-PERSIST`: 기동 시 unauthorized가 창(10초·5회)을 넘기면 hold다(무한 대기 없음).
+   - `D1-BOOT-GATE`: 단위 시험.
+   - **발견·수정**: 이전 후보는 기동 대기 중 authorizing/connecting을 즉시 영구 hold로 처리했다. 그래서 재부팅 직후 휴대폰이 인증 중이면 보드를 다시 시작해야 했다. 기동 대기에도 운영 중과 같은 일시 상태 창을 적용했다.
+2. **USB 없는 기동의 클라우드 신원 검증** — 설계 제출(§14.2·14.3). P5 고정 인증서 키 서명 + nonce 기반 실시간 부팅 증명. 저장 boot 미사용, JWT 만료 시 시도 없음. APK 변경이 필요해 구현은 별도 승인 대상이다.
+3. **클라우드 모드 중 서버폰 재시작** — 설계 제출(§14.4). 증명 전용 수신기, 자기 fence CAS rebind, 미확정 명령 비재전송, 재시도 상한. 구현은 별도 승인 대상이다.
+4. **F8·F9 끝까지 연결** — PASS:
+   - JS 어댑터 출력 = 단일 fixture = C# `Allowed()` 허용 = Go 엄격 디코더 수용(`E2E-CHAIN-JS-*`, `CHAIN.*`, `E2E-CHAIN-GO-*`, 변조 10종 거부 `E2E-CHAIN-GO-STRICT-CONTROLS`).
+   - 실 P5(6d8d4ede) 공정 시험, 버블·하키 각각:
+     - `E2E-F9-*-OPEN-LINKED/ROSTER-FROZEN/NEXT-OPEN`: 명부 고정이 게임 호스트까지 전달된다.
+     - `E2E-F8-*-RESULT-ACKED/BROKER-OPEN-REFUSED/P5-OPEN-REFUSED`: UI 우회 직접 API는 409.
+     - `E2E-F8-*-RESTART-STILL-REQUIRED/STALE-BOOT-REFUSED/CONFIRM/RECEIPT-DURABLE/NO-LEDGER-CHANGE`
+   - 구 P5(561c92c) → 신 P5 교체 시의 막힌 보드 복구: `E2E-F8-STUCK-*`(가장 오래된 미확인부터 투영, 확인 후 개설, 삭제 0).
+   - **계단·협동**: 결과 확인·명부 대상이 아니다(P5 `rosterGame`=버블·하키, 학교 키트 pipe는 개설 자체를 거부). 확인 관문 밖에 두기를 권고한다. 근거: [HOJA_STAIRS_COOP_REVIEW_SCOPE_20261218.md](HOJA_STAIRS_COOP_REVIEW_SCOPE_20261218.md). 단, 미확인 버블·하키 결과가 있으면 계단·협동 개설도 막힌다.
+5. **서버폰 1대 기본 구성·기존 명부/원장 호환** — 정적 감사 결과 유지된다([배포 준비 §4](HOJA_BROKER_DEPLOY_PREP_20261218.md)). 결과 확인은 확인 receipt만 기록하고 코인·원장을 건드리지 않는다(`E2E-F8-*-NO-LEDGER-CHANGE`). 프로필 이전은 board.dat·intent.dat를 바꾸지 않는다.
+   - **발견·수정**: 개설 관문이 확인 증거 조건보다 넓어서, 증거를 만들 수 없는 옛 완료 방이 보드를 영구 차단할 수 있었다. 6d8d4ede에서 해소했다(`TestBoardReviewGateLegacyUnreviewableDoesNotBlockForever`).
+
+### 15.3 배포 준비 (문서: [HOJA_BROKER_DEPLOY_PREP_20261218.md](HOJA_BROKER_DEPLOY_PREP_20261218.md))
+- 키트 구성: 현재 학교 키트 workflow는 아직 통합 후보를 가리키지 않는다. 필요한 workflow 수정 W1–W7은 제안만 했고 미적용이다.
+- ADB SHA256 승인 절차 A1–A8: 학교 PC 밖에서 2인이 확인하고, 항목당 PR 하나, CI 재계산, 버전마다 별도 승인. 브로커는 해시를 학습·자동 등록하지 않는다.
+- 설치 경로·프로필 파일 인벤토리·출처 확인 체크리스트 P1–P9. V3 판정은 기록만 하고 우회하지 않는다.
+- **배포 순서 제약**: 새 APK(P5 결과 확인 관문)를 확인 UI가 없는 구 Windows 키트보다 먼저 배포하면 안 된다. Windows 키트를 먼저 또는 동시에 배포한다.
