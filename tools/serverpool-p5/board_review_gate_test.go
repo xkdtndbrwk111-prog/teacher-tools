@@ -177,3 +177,26 @@ func TestBoardReviewGateSurvivesRestart(t *testing.T){
  q.ExpectedRevision=x.revision;if _,e=x.openPrivateBoardRoom(board,token,q);e!=nil{t.Fatal("reviewed board blocked after restart",e)}
  if !bytes.Equal(x.data.Results[res.ID].Payload,res.Payload)||x.retentionAudit().DeletionAuthorized{t.Fatal("evidence changed")}
 }
+
+// (h) Legacy rooms whose acknowledged result can never produce review
+// evidence must not block the board forever. They are not gated, not
+// deleted, not marked reviewed and not settled; they are reported read-only.
+// Confirmable rooms stay gated alongside them.
+func TestBoardReviewGateLegacyUnreviewableDoesNotBlockForever(t *testing.T){
+ m,_,_,_,_,_,_,_:=newControlFixture(t,reviewGateCaps)
+ board:=strings.Repeat("a",48);token:=reviewGatePair(t,m,board,"class-a","가상학급")
+ bad,badRes:=reviewGateBubbleRoom(board,"class-a","가상학급",7,0)
+ badRes.GameDigest=strings.Repeat("0",64) // evidence can never match
+ good,goodRes:=reviewGateBubbleRoom(board,"class-a","가상학급",8,1)
+ reviewGateInject(t,m,bad,badRes,good,goodRes)
+ b,_:=m.boardAuthLocked(board,token)
+ if u:=boardUnreviewableRooms(m.data,b);len(u)!=1||u[0]!=bad.ID{t.Fatal("unreviewable report",u)}
+ call:=reviewGateClient(t,m,board,token)
+ q:=boardOpen{strings.Repeat("c",48),m.revision,boundGame,"individual","private",2,30000,nil}
+ if code,raw:=call("POST","/board/v1/rooms/open",q);code!=409||strings.TrimSpace(string(raw))!="result review required"{t.Fatal("confirmable room must still gate",code,string(raw))}
+ reviewGateBrokerConfirm(t,call,m.boardBoot,good.ID)
+ q.ExpectedRevision=m.revision
+ if _,e:=m.openPrivateBoardRoom(board,token,q);e!=nil{t.Fatal("legacy unreviewable room blocked the board",e)}
+ if _,ok:=m.data.BoardResultReviews[bad.ID];ok{t.Fatal("unreviewable room marked reviewed")}
+ if !bytes.Equal(m.data.Results[badRes.ID].Payload,badRes.Payload)||!m.data.Rooms[bad.ID].Complete||m.data.Rooms[bad.ID].BoardRoom.Roster==nil{t.Fatal("legacy evidence changed")}
+}

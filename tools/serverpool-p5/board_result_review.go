@@ -15,11 +15,28 @@ func boardResultReviewed(d persisted,r Room)bool{
 // Completed own-class room whose acknowledged result lacks a matching review
 // receipt. Quarantined rooms (result not presented to the board) and games
 // without a board review contract (non-roster games) are not gated here.
-// Unverifiable acknowledged evidence fails closed: it stays "unreviewed".
+// The gate covers exactly the rooms the board can actually confirm (review
+// evidence is producible) plus rooms whose own board receipt is still pending
+// (temporary; resolves through the receipt flow). A legacy room whose evidence
+// can never be produced (e.g. digest mismatch, missing final, multi-class) is
+// NOT gated: otherwise the board would be blocked forever with no confirm
+// path. It is never deleted, settled or marked reviewed; it stays unreviewed
+// evidence, reported read-only by boardUnreviewableRooms.
 func boardRoomNeedsReview(d persisted,r Room,b BoardBinding)bool{
+ if !boardRoomAwaitsReview(d,r,b){return false}
+ if _,_,ok:=resultReviewEvidence(d,r);ok{return true}
+ for _,x:=range d.BoardReceipts{if x.RoomID==r.ID&&x.Pending{return true}}
+ return false
+}
+func boardRoomAwaitsReview(d persisted,r Room,b BoardBinding)bool{
  if !ownBoardRoom(r,b)||!r.Complete||r.Quarantined||!rosterGame(r.Game){return false}
  res,ok:=d.Results[r.ResultID];if !ok||!res.Acked{return false}
  return !boardResultReviewed(d,r)
+}
+// Acknowledged, unreviewed and permanently unconfirmable (read-only report).
+func boardUnreviewableRooms(d persisted,b BoardBinding)[]string{
+ out:=[]string{};for _,r:=range d.Rooms{if boardRoomAwaitsReview(d,r,b)&&!boardRoomNeedsReview(d,r,b){out=append(out,r.ID)}}
+ sort.Strings(out);return out
 }
 func boardReviewPending(d persisted,b BoardBinding)bool{
  for _,r:=range d.Rooms{if boardRoomNeedsReview(d,r,b){return true}}
