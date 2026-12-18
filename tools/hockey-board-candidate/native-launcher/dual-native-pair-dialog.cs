@@ -182,7 +182,10 @@ internal static class HojaBoardSetup {
    default:return "등록하지 못했습니다. 휴대폰에서 새 코드를 받아 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.";
   }
  }
- internal static string GroupId(string id){var sb=new StringBuilder();for(int i=0;i<id.Length;i+=8){if(i>0)sb.Append(' ');sb.Append(id.Substring(i,Math.Min(8,id.Length-i)));}return sb.ToString();}
+ // Phone approval (P5 35ddccb1 / Android cc16b10): the teacher types the last
+ // 8 hex characters of this board's ID on the phone. Shown as "abcd 1234";
+ // the phone accepts case, space and hyphen variants.
+ internal static string ConfirmCode(string id){string t=id.Substring(id.Length-8);return t.Substring(0,4)+" "+t.Substring(4);}
 }
 
 internal sealed class HojaDualNativePairDialog : Form {
@@ -249,7 +252,7 @@ internal sealed class HojaDualNativePairDialog : Form {
     Directory.CreateDirectory(profile);HojaBoardSetup.Plain(profile);
     var run=await HojaBoardSetup.RunBroker(exe,"--dual-native-pair --profile \""+profile+"\"",frame,PairTimeoutMs,line=>{
      if(line.StartsWith("DUAL_NATIVE_PAIR_REQUESTED boardId=",StringComparison.Ordinal)&&line.Length>=83&&line.Substring(35,48)==id){
-      BeginInvoke((Action)(()=>status.Text="휴대폰에 연결 요청이 떴습니다. 휴대폰에 보이는 보드 번호가 아래와 같으면 '승인'을 눌러 주세요(2분 이내).\r\n\r\n"+HojaBoardSetup.GroupId(id)));
+      BeginInvoke((Action)(()=>status.Text="휴대폰에 연결 요청이 떴습니다. 휴대폰에 아래 확인 코드를 입력하고 '승인'을 눌러 주세요(2분 이내).\r\n\r\n확인 코드:  "+HojaBoardSetup.ConfirmCode(id)));
       HojaBoardSetup.Log(root,"pair: requested, waiting for phone approval");
      }else if(line=="DUAL_NATIVE_PAIR_COMMITTED classId="+cls)committed=true;
     });

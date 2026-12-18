@@ -20,7 +20,7 @@ def section(start, end):
     return cs[i:j]
 
 teacher = section("internal sealed class HojaDualNativePairDialog", "internal sealed class HojaBoardDiagnosticsDialog")
-messages = section("internal static string Message(string stage)", "internal static string GroupId")
+messages = section("internal static string Message(string stage)", "internal static string ConfirmCode")
 fail = []
 if teacher.count("new TextBox()") != 1:
     fail.append("teacher dialog must have exactly one TextBox (the code)")
