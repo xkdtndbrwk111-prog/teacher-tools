@@ -1,5 +1,9 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-18 — P4 후보 및 가정 실기 준비 (GPT, 공통 문서 동기화)
+- Claude 독립 후보 P1–P4 진행 및 CI 결과: Windows ddfae72f(50239621656 6/6), Android 0d82db26(50235011044 success), P5 6d8d4ede. [P4 상세 기록](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/68e0807178226e6bf5da42fe8155595af45887c7/docs/HOJA_P4_KIT_INTEGRATION_20261218.md) · [가정 인수인계](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/68e0807178226e6bf5da42fe8155595af45887c7/docs/HOJA_HOME_FIELD_HANDOFF_20261218.md) · [P1–P3 결함·수정](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/68e0807178226e6bf5da42fe8155595af45887c7/docs/HOJA_BROKER_VALIDATION_PLAN_20261217.md). 학교 V3·실기·정식 배포 미승인, ADB 승인 인벤토리 비어 있음, 런처 재현성 미해결. 실제 장치 검증 미실시.
+- GitHub metadata 확인: Windows artifact 17200669485(2027-01-01 15:28 KST), APK 17199516698(2026-12-25 14:52 KST). 원본 다운로드·해시 검사·실행 미실시. 집에서 승인된 정상 기능 검증 먼저, 이후 학교 보안 관문. 학교 실행/보안 우회 금지. 이전 공통 CURRENT는 [고정 스냅샷](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/f84e41bd58af0dbceb0139dccae1a9e1f23652cd/docs/CURRENT.md) 보존. 공통 문서만 수정하며 게임센터·운영 코드·데이터·동결 핀 보존.
+
 ## 2026-12-17 — Windows/P5 기능 소유권 정적 감사 (GPT)
 - GPT Windows/P5 기능 소유권 정적 감사: 고정 e65a10f/561c92c source 기준, Windows는 로컬 USB/DPAPI/독점 profile/신뢰·intent/IPC·원장, P5는 방·학급 인증·receipt/fence·결과, 게임 호스트는 판정. 중복 권한 이관 근거 없음; C# Allowed에 Go/P5 `confirm-result-review` 경로가 없는 정적 불일치 발견(실제 호출/ACK 영향 미검증). [소유권 감사](HOJA_WINDOWS_P5_OWNERSHIP_AUDIT_20261217.md). 다음: 정상 기능 계약 검토 및 B1/B2 승인 관문, 이후 실제 USB/2인/22인. 운영·고정 핀·APK·바이너리 불변, 신규 CI·실기·V3 시험 없음, QR/확장 PAUSED.
 - 공통 AGENTS/CURRENT/HISTORY 및 교차 저장소 AGENTS, 실제 Windows/P5 고정 source와 현행 TTCoins source 비교. 로컬 intent vs 서버 receipt, 로컬 직렬화 vs P5 fence, 명부 정본 vs 방별 snapshot, UI allowlist vs 서버 권한 모두 독립 목적. review 확인은 실제 원장/결과 ACK와 구분. 학교 정책 검토 및 B1/B2 HOLD 유지; 변경 소스 및 실행물 없음.
