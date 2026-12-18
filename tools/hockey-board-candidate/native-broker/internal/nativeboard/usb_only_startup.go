@@ -10,6 +10,11 @@ type usbOnlyStartup struct{
  observe usbObserver
  activate func(context.Context,usbHealth)error
  held bool
+ // filter, when set, applies the transient window to the startup wait: a
+ // phone that is still authorizing/connecting after a PC reboot keeps the
+ // wait (no activation, no command) until the window is exhausted, then
+ // the fallback applies (ordinary absence keeps waiting, otherwise hold).
+ filter *healthFilter
 }
 func(s *usbOnlyStartup)step(ctx context.Context,q pipeRequest)(data any,ready bool,err error){
  var empty struct{}
@@ -18,6 +23,14 @@ func(s *usbOnlyStartup)step(ctx context.Context,q pipeRequest)(data any,ready bo
  probe,cancel:=context.WithTimeout(ctx,8*time.Second)
  h:=s.observe(probe);cancel()
  if ctx.Err()!=nil{s.held=true;return nil,false,errAutoHold}
+ if s.filter!=nil&&h.kind==usbTransient{
+  switch s.filter.classify(h){
+  case decSuspend:return map[string]bool{"usbWaiting":true},false,nil
+  case decLost:s.filter.reset();return map[string]bool{"usbWaiting":true},false,nil
+  default:s.held=true;return nil,false,errAutoHold
+  }
+ }
+ if s.filter!=nil&&h.kind==usbUnavailable{s.filter.reset()}
  switch h.kind{
  case usbUnavailable:
   return map[string]bool{"usbWaiting":true},false,nil
