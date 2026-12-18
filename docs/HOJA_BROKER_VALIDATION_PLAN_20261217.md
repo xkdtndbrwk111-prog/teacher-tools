@@ -756,3 +756,59 @@ F9 (독립, PO·GPT 결정 선행)
 4. F8: PO 결정 ①(확인 전 새 경기 개설 금지 vs P5 미확인 결과 조회 추가), 이미 막힌 보드의 관리자 복구 절차.
 5. F9: 학교 키트의 `open-linked` 존치 여부.
 6. 프로필 v1→v2 이전 정책(자동 이전 vs 재프로비저닝 1회 허용).
+
+## 13. P2·P3 구현 결과 (2026-12-18, PO 승인 범위: 독립 후보 브랜치 구현·CI만, 학교 배포 미승인)
+
+### 13.1 브랜치·커밋 (main, e65a10f, 정식 보드, APK 무변경)
+| 브랜치 | 기준 | 커밋 | 내용 |
+|---|---|---|---|
+| `candidate/broker-p2-20261218` | e65a10f | 57373900 → 3d08a582 → df10bd04 → c4747328 | Go 브로커 F0–F6, 브로커 측 F8 사전 차단, 수용 시험 |
+| `candidate/board-ui-p3-20261218` | e65a10f | c1dabf93 → 8c75fb8c → ce862e10 | F7 Job object·정상 종료, F8 결과 확인 UI·C# 승인, F9 open-linked 계약 |
+| `candidate/p5-review-gate-20261218` | 561c92c | ea3d3c3c | F8 P5 서버 권한 경계, 미확인 결과 보드 복구 투영 |
+| `integration/p2-p3-20261218` | e65a10f | b24b9f96(병합) → becba0ff → 0bc80184 | 브로커+UI 병합, 실 P5 공정 시험은 ea3d3c3c 사용 |
+
+`automatic_coordinator.go`는 Claude Code 단일 담당으로 순차 수정했다(다른 작업자 미수정).
+
+### 13.2 CI 근거 (GitHub runner 합성 환경, 학교 PC 실행 없음)
+- 통합: 브로커 [50223851847](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50223851847) success (ubuntu 74 PASS/0 FAIL·vet 0, windows success), UI [50223851907](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50223851907) success (node-units, windows-host-pipe).
+- 개별 후보: 브로커 [50222831413](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50222831413), UI [50222824955](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50222824955), P5 [50190717895](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50190717895) 모두 success.
+- 중간 실패와 처리(정상 결함 판정과 CI 오류 구분):
+  - 50190712923: Windows에서 P5(windowsfieldpair) 빌드 불가(Unix 전용 syscall) → **CI 구성 오류**, P5 공정 시험을 Linux로 한정.
+  - 같은 실행 Linux 2건 실패: 기존 시험 "boot-only hold"는 F3 정책 변경으로 기대값 변경 대상(전용 F3 시험으로 대체), 마이그레이션 시험 메모리 저장소 결함(**시험 코드 결함**) → 수정.
+  - 50191234380·50192646152: Windows D1b가 여전히 hold → **제품 결함**. 원인은 종료 중인 ADB의 listener 행이 남아 재획득이 "외부 소유자"로 오판하는 경합. 종료 확정 폴링·종료된 PID 판별을 추가해 해소(c4747328).
+  - UI 50192119154·50193476791: 첫 실행은 로그 비공개로 원인 미표시 → 워크플로에 주석 출력 추가, 다음 실행에서 C# 이름 검사가 lone surrogate를 허용하는 **제품 결함** 확인 → 수정(ce862e10).
+
+### 13.3 P1 재현 결함 → 신규 후보 PASS (Windows 실제 별도 fake-ADB 프로세스 + 핀 고정 TLS 합성 P5)
+| 결함 | P1 | 신규 후보 결과 ID (모두 PASS) |
+|---|---|---|
+| D1 ADB 재시작·PC 재부팅 | 재현 | D1a(새 PID로 재기동), D1b(진행 중 단계와 경합), D1c(dual), D1d(정지 후 새 서버), F1-UNAPPROVED(인벤토리 외 해시 → hold), D1-F1-OBSERVER, D1b-RACE |
+| D3 서버폰 재시작 | 재현 | D3b(실행 중 새 boot·새 epoch, 재전송 없음), D3a(재기동), F3-WIPED(fence 유실 시 hold); 실 P5 공정 시험에서 "F3 P5 restart recovered with fresh epoch, no resend" |
+| D4 JWT 만료 | 재현 | D4a(만료 JWT로 USB 정상 기동), D4b(단절 시 waiting-usb·명령 차단, 복귀 시 usb), D4-F4(손실 구간당 1회 시도, 무한 재시도 없음) |
+| D5 USB 없이 시작 | 재현 | D5(identity만 대기, current/open 차단, P5 요청 0), D5-ARRIVE |
+| D6 일시 상태 | 재현 | D6-offline/-unauthorized/-two(즉시 차단 후 복귀, forward 잔존 0), D6-PERSIST(10초·5회 초과 시 hold) |
+| D7 단절 디바운스 | 재현 | D7(1.5초 단절: epoch·활성화 변화 0, checking 중 명령 차단) |
+| D8 잔존 forward | 재현 | D8(기록된 자기 잔존만 제거 후 활성화, 종료 시 기록 삭제), D8-FOREIGN(미기록 잔존은 건드리지 않고 거부) |
+| F0 프로필 이전 | — | F0-OPEN-MIGRATED, F0-MIGRATE-USB/DUAL, F0-RECOVERY(백업 후 중단·쓰기 실패·원본 손상·백업 불일치·타 보드·미지 버전), F0-HOLD(신뢰 불명 시 HOLD, 파일 무변경) |
+| F8 결과 확인 | R1–R3 재현 | P5: 직접 API 우회 open 409 "result review required"·영수증 미생성, 미확인 결과 가장 오래된 것부터 투영(복구), 보드·학급 격리, 재시작 내구성, 하키 / 브로커: F8-BROKER(저널 기록 전 차단) / UI·C#: 승인 대화상자 시험 seam 포함 하네스 통과 |
+| F9 명부 연동 | I4·D17 | UI·C# open-linked 형태를 Go 계약과 일치, 하키·버블 22석, 하네스 통과 |
+| F7 C# 자식 프로세스 | — | Job object kill-on-close, stdin 종료 후 6초 대기·강제 종료 하네스 통과 |
+
+판정 원칙: 합성 환경 PASS는 기능 정상 동작 근거이며, **V3 보안 판정·실기기 시험이 아니다.**
+
+### 13.4 정책 반영 요약
+- ADB: 별도 설치 유지, 자동 설치 없음. 실제 포트 소유 PID를 찾고 경로·파일 SHA256(승인 인벤토리)·listener 소유·기기 serial/transport를 독립 확인한 뒤에만 신뢰. 인벤토리는 `adb_inventory.go`에서 개발자가 관리하며 **현재 비어 있음**.
+- 단절: 첫 미확인 관찰에서 즉시 명령 차단, 연속 2회 손실 확인 후 전환, 일시 상태 10초·5회 창. `transport-tuning.json`(선택, 잘못되면 기동 거부)으로 현장 조정. 보안 실패는 조정 대상이 아니며 즉시 hold.
+- Supabase: JWT 자동 갱신 미구현. 만료 시 예비 경로만 비활성, USB 정상. 실패를 숨기는 재시도 없음.
+- 결과 확인: UI·브로커·P5 3단 강제. 기존 미확인 결과 보드는 P5 투영으로 기존 확인 흐름에서 해소. 코인 지급과 분리, 삭제·정산 없음.
+- 프로필: v1→v2 자동 이전, 백업·무결성·중단 복구, 불명확 시 HOLD. board.dat·intent.dat·운영 데이터 무변경.
+- 실행 중 boot·epoch·receipt 검증 유지, 미확정 명령 자동 재전송 없음.
+
+### 13.5 잔여 HOLD·제한
+1. **ADB 승인 해시 인벤토리 비어 있음**: 실제 platform-tools adb.exe 해시를 별도 승인 후 추가하기 전에는 현장 페어링·기동·이전이 HOLD(의도된 동작).
+2. 클라우드(minimal) 모드 중 P5 재시작은 자동 복구하지 않고 hold. USB 모드 재시작만 F3 대상.
+3. USB 없이 시작 시 클라우드 단독 냉시동은 제공하지 않음(저장 boot를 신뢰하지 않으므로). USB 확인 전까지 실행 불가 상태 유지.
+4. forward 할당 직후·기록 직전에 강제 종료되면 미기록 잔존이 남아 다음 기동이 hold(D8-FOREIGN 경로). 수동 정리 필요.
+5. P5 Supabase minimal 투영은 가장 오래된 미확인 결과를 보여주지 않음(개설 차단은 적용). 계단·협동 게임은 결과 확인 계약 없음.
+6. 좌석 상한 22로 통일(기존 비-dual 20), C# 이름 검사는 Go보다 엄격(U+FFFD·lone surrogate·미할당 문자 거부).
+7. 학교 키트 구성 변경(버블도 e65a10f 계열 브로커 사용), 실제 배포 단일 후보 선정, 학교 V3 보안 검사, 실기기 시험은 **별도 승인 단계**. 학교 배포 미승인.
+8. PC 재부팅 직후 ADB 미기동 상태로 기동(지연 소유자)은 구현했으나 전용 수용 시험은 없음.

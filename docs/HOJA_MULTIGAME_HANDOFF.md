@@ -1,5 +1,10 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-18 — 브로커 P2·P3 후보 구현 (Claude Code)
+- PO 승인 범위: 독립 후보 브랜치 구현·커밋·푸시·CI. main·e65a10f·정식 보드·APK 무변경, 학교 PC 실행 없음.
+- 브랜치: `candidate/broker-p2-20261218`(c4747328), `candidate/board-ui-p3-20261218`(ce862e10), `candidate/p5-review-gate-20261218`(ea3d3c3c), `integration/p2-p3-20261218`(0bc80184).
+- 결과·잔여 HOLD: [검증 계획 §13](HOJA_BROKER_VALIDATION_PLAN_20261217.md).
+
 ## 2026-12-18 — 브로커 P1 시험 전용 CI·결함 재현 (Claude Code)
 - 범위: PO 승인 "P1 시험 전용 CI 보강". 브랜치 `claude/broker-validation-plan-20261217`, 커밋 cc9635da…632dbd69(시험 자산 `tools/broker-validation/`, workflow `.github/workflows/broker-validation-p1.yml`). 고정 e65a10f·561c92c·94de67d·1e4f826를 읽기 전용 checkout, 시험 파일만 CI 실행 시 복사. 운영 코드·핀·후보·APK·데이터·V3 설정 불변. 학교 PC에서는 빌드·실행 없음(go·csc·node 미사용).
 - 근거 run: 50003252334, 50003833731, 50005194376, 50181641804, 50183325474, 50183358695, 최종 [50185271196](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50185271196)(23/23 success). harness 오류는 1회차 T10(잠금 helper `select{}` 교착 감지 종료)뿐이며 수정 후 PASS.
