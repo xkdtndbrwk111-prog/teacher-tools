@@ -16,7 +16,7 @@
 
 | 저장소 | 브랜치 | 기준 | 커밋 | 내용 |
 |---|---|---|---|---|
-| teacher-tools | `candidate/windows-kit-p4-20261218` | 통합 `a4898e8f` | `fd14f15e` → `e6f23bd9` | 키트 workflow 재지정(W1–W7), 네이티브 페어링(R2), ADB 인벤토리 관리 |
+| teacher-tools | `candidate/windows-kit-p4-20261218` | 통합 `a4898e8f` | `fd14f15e` → `e6f23bd9` → `e596fcdf` → `ddfae72f` | 키트 workflow 재지정(W1–W7), 네이티브 페어링(R2), ADB 인벤토리 관리 |
 | HOJA-CLASSROOM-ANDROID | `candidate/p5-review-apk-20261218` | 학교 현장 APK 소스 `c9387c4` | `0d82db26` | P5 `6d8d4ede` 내장 시험 APK 후보, 별도 패키지 `kr.hoja.classroom.usbrelayreviewlab` |
 
 로컬 worktree: `...\hoja\cand-p4`(teacher-tools), `...\hoja\apk-p4`(Android).
@@ -91,6 +91,19 @@ P4 시험 ID (모두 PASS):
 
 Android APK 후보(`candidate/p5-review-apk-20261218` 0d82db26): push 완료. 저장소가 비공개라 익명 API·미로그인 브라우저로 CI 결과를 볼 수 없어 **CI 결과 미확인**이다. 확인되면 `HOJA_APK` annotation 값을 키트 workflow env(ANDROID_RUN·ANDROID_ARTIFACT·ANDROID_APK_SHA256)에 넣어 다시 빌드한다.
 
+## 4A. APK 확정·패키지 신원·재현성 (최종 run)
+
+Android 시험 APK CI(로그인 후 직접 확인, PO도 같은 값을 확인): [run 50235011044](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/50235011044) **success**, 커밋 `0d82db26`, artifact `usb-relay-p5-review-TEST-NOT-RELEASE`(ID 17199516698), APK `fd4c5e6c696e326726faddb07cabba1df51394fb9af2633ecbfd89b0d60eb884`, `libhoja_p5.so` `a1e75715fe42b95f5e479fdd8d4e075cf46903b1f33f67b6fa3647165ea2107a`, 서명 인증서 `ee497c6146af09c988873e20a59a2d2ee70d1dca665e9c726be8370a4d6f920b`(CI 디버그 서명, 정식 서명 아님).
+
+키트 workflow env에 run·artifact·APK SHA를 반영했다(`e596fcdf`). `ddfae72f`에서 검사 두 가지를 추가했다.
+
+[run 50239621656](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50239621656) (`ddfae72f`): **6개 job 전부 success**.
+- `KIT.PACKAGE_IDENTITY` PASS: 키트 `matchedCandidate` = 패키지 `kr.hoja.classroom.usbrelayreviewlab`, Android `0d82db26`, run 50235011044, artifact 17199516698, APK `fd4c5e6c…`, P5 `6d8d4ede`, 게임 `6e34cc8`.
+- `KIT.REPRO_BROKER` PASS: 같은 커밋에서 GOCACHE를 분리한 독립 빌드 2회의 브로커 SHA가 같다(`54e1bb6d3c4737b3201517e80fb258de77f1e4b8957d995bf4ef79d5e402a5ad`). 커밋마다 브로커 SHA가 달라지는 것은 Go가 VCS 커밋을 바이너리에 넣기 때문이다(소스 무변경 run 간 차이의 원인).
+- `KIT.REPRO_LAUNCHER` **다름(기록, 차단 아님)**: `db85c062…` vs `056c611e…`. 길이 같음, 46바이트 차이, 첫 위치 0x11397b3, PE 타임스탬프는 두 빌드가 같았다(같은 초). 원인 추정: 구형 csc(v4.0.30319)는 `/deterministic`이 없어 모듈 MVID GUID 등 메타데이터가 컴파일마다 바뀐다. 46바이트 전부를 항목별로 귀속하지는 않았다(미확인). 소스·내장 브로커 리소스는 동일하다. 따라서 런처는 "재빌드 해시 일치"로 검증할 수 없고, **CI 산출물 자체의 SHA(키트 인벤토리)로 고정**해야 한다.
+- 최종 키트: 런처 `db85c0625a51320ada4556388c9d7c2ef9630ae37a762c2749cb3c8c1fd3b516`, 브로커 리소스 `54e1bb6d…`, field-inventory.json `745a19da32fa296ac383dc3ce89b58b9c7ea32caaeb8ec94adf62538836ec926`, nativePairing=true, 느슨한 exe 0, Python 0.
+- APK 값이 들어갔으므로 `KIT.PENDING_GATE`는 이 run에서 돌지 않는다(대기 키트의 Run 거부는 run 50237692362에서 PASS).
+
 ## 5. 잔여 HOLD (배포 준비 §5 기준 갱신)
 
 | # | 상태 |
@@ -98,7 +111,7 @@ Android APK 후보(`candidate/p5-review-apk-20261218` 0d82db26): push 완료. �
 | H1 | **유지**. 인벤토리 비어 있음. 형식 시험·TOFU 금지 시험·수동 검증 job은 준비됨. 실제 해시 등록은 별도 승인(A1–A7). |
 | H2 | 유지. DLL 해시는 검증 job이 기록만 함. 확장 여부·설치 위치 정책은 GPT·PO 결정. |
 | H3 | **해소(후보 브랜치)**. 키트 workflow가 이 커밋·P5 6d8d4ede를 가리키고, 키트와 시험 근거가 한 run에 묶임. 브로커 커밋 메타데이터 수정. |
-| H4 | **부분**. 시험 APK 후보 소스·workflow 준비·push. CI 결과 미확인(비공개 저장소). 키트의 APK SHA는 PENDING. |
+| H4 | **해소(시험 후보)**. APK CI success, 키트와 패키지 신원 일치 검증. 설치·실기·정식 서명은 별도 승인. |
 | H5 | 유지. 배포 순서(Windows 키트 먼저) 승인 필요. |
 | H6 | 유지. 운영 사본 점검·안내 UI 미결. |
 | H7 | **해소(후보)**. 네이티브 페어링, 키트에 느슨한 exe·Python 없음. 실기 페어링은 미시험. |
@@ -108,5 +121,5 @@ Android APK 후보(`candidate/p5-review-apk-20261218` 0d82db26): push 완료. �
 | H11 | 유지. 클라우드 복구 구현은 별도 승인. |
 | H12 | **해소(후보)**. README 핀 갱신. |
 | H13 | 유지. adbPin 교체 절차 미설계. |
-| H14 (신규) | 같은 커밋 독립 재빌드 2회 SHA 일치(P2) 미확인. |
+| H14 (신규) | 브로커 재현성 PASS. **런처는 재빌드 비결정적**(구형 csc). 해제 조건: deterministic 지원 컴파일러로 전환할지, CI 산출물 SHA 고정으로 갈지 GPT·PO 결정. 46바이트 차이 항목별 귀속은 미확인. |
 | H15 (신규) | 네이티브 페어링의 교사 입력(주소·지문·학급 ID)은 휴대폰 화면 값을 손으로 옮긴다. QR 방식(PO 2026-12-17 결정)은 이번 범위 밖. |
