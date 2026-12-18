@@ -3,6 +3,7 @@ package main
 import (
  "os"
  "path/filepath"
+ "runtime"
  "strings"
  "testing"
 )
@@ -20,12 +21,13 @@ func withStdin(t *testing.T,data string,f func()){
 // single PROFILE_OPEN; the output format (NATIVE_BOARD_UNAVAILABLE <stage>)
 // and the other modes are unchanged.
 func TestNativePairStageOutput(t *testing.T){
- root:=t.TempDir()
+ if runtime.GOOS!="windows"{t.Skip("profile lock and native pairing are Windows-only")}
+ root,e:=filepath.EvalSymlinks(t.TempDir());if e!=nil{t.Fatal(e)}
  used:=filepath.Join(root,"dual-native-profile");if e:=os.Mkdir(used,0700);e!=nil{t.Fatal(e)}
  if e:=os.WriteFile(filepath.Join(used,"board.dat"),[]byte("x"),0600);e!=nil{t.Fatal(e)}
  var got string
  withStdin(t,"{}",func(){got=run([]string{"--dual-native-pair","--profile",used})})
- if !strings.HasPrefix(got,"PAIR_")||got=="PROFILE_OPEN"{t.Fatal("stage",got)}
+ if got!="PAIR_ALREADY_PAIRED"{t.Fatal("stage",got)}
  if b,_:=os.ReadFile(filepath.Join(used,"board.dat"));string(b)!="x"{t.Fatal("existing profile changed")}
  if run([]string{"--dual-native-pair"})!="PROFILE_ARGUMENT"||run([]string{"--dual-native-pair","--usb-only-pair","--profile",used})!="PROFILE_ARGUMENT"{t.Fatal("argument stage")}
  t.Log("HOJA_RESULT UX-BROKER-STAGE-OUTPUT PASS",got)

@@ -50,16 +50,19 @@ func ProvisionDualNativePair(profile string,in io.Reader,out io.Writer)error{
   o=&approvedUSBObserver{credential:c,serial:a.Serial,serverPort:a.Port,run:runner.run,check:owner.check}
   return o.observe(ctx)
  }
- commit:=func(c Credential,d dualProfile,p p5PairCredentials)error{
-  raw,e:=json.Marshal(d);if e!=nil{return errDualNativePair};defer clear(raw)
-  phone,e:=json.Marshal(p);if e!=nil{return errDualNativePair};defer clear(phone)
-  // Same commit order as --dual-provision-pair: the dual record is the
-  // startup commit point; a partial commit leaves no startable profile.
-  handoff:=filepath.Join(profile,"p5-session.json")
-  if writePairHandoff(handoff,phone)!=nil{return errDualNativePair}
-  if SaveCredential(filepath.Join(profile,"board.dat"),c)!=nil||saveProtected(filepath.Join(profile,"dual.dat"),raw)!=nil{_ = os.Remove(handoff);return errDualNativePair}
-  return nil
- }
+ commit:=func(c Credential,d dualProfile,p p5PairCredentials)error{return commitDualNativePair(profile,c,d,p)}
  _,e=pairDualNative(ctx,q,link,observe,commit,out,nil,time.Now)
  return e
+}
+// Same commit order as --dual-provision-pair (field-verified 2026-12-18):
+// phone handoff first (create-new, owner-only), then board.dat, then the
+// dual record, which is the startup commit point. A failure removes the
+// handoff, so a partial commit leaves no startable profile.
+func commitDualNativePair(profile string,c Credential,d dualProfile,p p5PairCredentials)error{
+ raw,e:=json.Marshal(d);if e!=nil{return errDualNativePair};defer clear(raw)
+ phone,e:=json.Marshal(p);if e!=nil{return errDualNativePair};defer clear(phone)
+ handoff:=filepath.Join(profile,"p5-session.json")
+ if writePairHandoff(handoff,phone)!=nil{return errDualNativePair}
+ if SaveCredential(filepath.Join(profile,"board.dat"),c)!=nil||saveProtected(filepath.Join(profile,"dual.dat"),raw)!=nil{_ = os.Remove(handoff);return errDualNativePair}
+ return nil
 }

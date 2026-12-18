@@ -9,27 +9,36 @@ No use of actual student data, operational activation or deployment.
    folder with private ACL. Run Windows PowerShell 5.1:
    .\Run-Dual-Isolated.ps1 -Stage Prepare
    This creates a fresh restricted trial root, not a process. Record its path.
-2. Native pairing (P4, no Python, no loose executable). Approved adb.exe
-   (digest in the broker approved inventory; empty inventory = HOLD) runs as
-   the single 127.0.0.1:5037 server, phone RSA-approved, one USB device only.
+2. Native pairing, teacher UX (2026-12-18): the teacher types ONLY the
+   8-digit code from the phone and approves on the phone. Before the run the
+   operator places, in the kit folder: the approved platform-tools adb.exe
+   under platform-tools\ (digest must be in the broker approved inventory;
+   the launcher starts it only after the broker confirms the digest), and
+   the trial relay JSON as relay-trial.json (internal input, automatic
+   issuance pending). Phone RSA-approved, one USB device only.
    .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>"
-   (first run, unpaired). Tray > 멀티게임 메인 서버 연결 opens the native
-   pairing dialog: P5 address:28864, certificate SHA-256, board ID (random,
-   or the existing one to re-pair), class ID/label, one-time code, adb.exe
-   location and the approved trial relay JSON (only five fields are used).
+   (first run, unpaired). Tray > 멀티게임 메인 서버 연결 opens the pairing
+   dialog: code field and 등록 시작 only. Address and certificate pin are
+   read over the approved USB link; class comes from the board's class
+   setting (seating.json), field fallback win-field-20261216a.
 3. The launcher runs its own embedded, digest-verified broker with
-   --dual-native-pair. Compare the displayed board ID on the phone and approve
-   within 115 s. The broker verifies the ADB owner/path/digest, redeems the
-   code over USB, reads the live P5 boot, DPAPI-stores board.dat/dual.dat and
-   writes p5-session.json once (owner-only). Nothing secret is displayed.
+   --dual-native-pair. Compare the displayed board number on the phone and
+   approve within 115 s. The broker verifies the ADB owner/path/digest, redeems
+   the code over USB, reads the live P5 boot, DPAPI-stores board.dat/dual.dat
+   and writes p5-session.json once (owner-only). Failures show a plain Korean
+   action message; the stage code is in Tray > 관리자 진단 (read-only).
 4. Import p5-session.json using Android's in-app picker via approved private
-   local file transfer, NOT ADB shell/files. Confirm live boot match with cable
-   attached, then press 가져오기 완료 (deletes only that temporary file).
+   local file transfer, NOT ADB shell/files (전달 파일 위치 열기 shows it).
+   Confirm live boot match with cable attached, then press 휴대폰에서 가져오기
+   완료 (deletes only that temporary file and records the confirmation).
 5. Close the board, then
-   .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>" -PhoneImportConfirmed
-   Explicit dual flags only, no separate hockey flag. UI readiness is not
-   connection proof. Verify authenticated USB, same P5 boot/class, no new cloud
-   application exchange. No actual classroom roster.
+   .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>"
+   (-PhoneImportConfirmed still accepted; the dialog confirmation is enough).
+   Later starts need only USB + 교실 서버 시작 on the phone; the approved ADB
+   server is started in the background. Explicit dual flags only, no separate
+   hockey flag. UI readiness is not connection proof. Verify authenticated
+   USB, same P5 boot/class, no new cloud application exchange. No actual
+   classroom roster.
 6. Two synthetic participants per game first: Bubble and Hockey, then separate
    22-participant runs (Hockey 11 matches) only under a separate approved capacity trial. Check exact P5 room/boot/fence,
    disconnect cable/ADB silence, minimum teacher messages only, game continues,

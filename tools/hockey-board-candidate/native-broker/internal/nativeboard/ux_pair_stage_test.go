@@ -39,7 +39,7 @@ func TestUXPairStageMapping(t *testing.T){
  all:=[]string{PairStageInput,PairStageRelay,PairStageAlready,PairStageADBStopped,PairStageADBNotApproved,PairStageADBForeign,PairStageUSBDevice,PairStageP5,PairStageCode,PairStageApproval,PairStageClass,PairStageUSBLost,PairStageSave,PairStageFailed}
  seen:=map[string]bool{}
  for _,s:=range all{
-  if seen[s]||!strings.HasPrefix(s,"PAIR_")||strings.Trim(s,"ABCDEFGHIJKLMNOPQRSTUVWXYZ_")!=""{t.Fatal("stage name",s)}
+  if seen[s]||!strings.HasPrefix(s,"PAIR_")||strings.Trim(s,"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")!=""{t.Fatal("stage name",s)}
   seen[s]=true
   if strings.Contains(pairStage(s).Error(),"PROFILE_OPEN"){t.Fatal("generic name")}
  }

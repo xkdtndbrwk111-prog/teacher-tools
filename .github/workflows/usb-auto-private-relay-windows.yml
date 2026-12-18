@@ -84,6 +84,8 @@ jobs:
           if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'hockey launcher patch'}
           python "$hk/patch_dual_native_pair.py" "$d/cs"
           if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'native pairing launcher patch'}
+          python "$hk/check_teacher_dialog.py"
+          if($LASTEXITCODE -ne 0){Fail 'UX-TEACHER-DIALOG' 'teacher pairing dialog shows technical input or wording'}
           python "$hk/build-hockey-pilot.py" $zip "$d/html"
           if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'dashboard build'}
           Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
@@ -200,6 +202,9 @@ jobs:
             $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot
           }
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'KIT.SERVER' 'listener survived dual root smoke'}
+          # Teacher UX regression: phone-import gate, confirmed restart, run-marker cleanup (synthetic placeholder profile).
+          & (Join-Path $hk 'dual-restart-smoke.ps1') -Kit "$d/field-kit" -Trial $trial
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'UX-RESTART' 'listener survived restart smoke'}
           Remove-Item -LiteralPath $trial -Recurse -Force
           & (Join-Path $d 'field-kit/Run-Hockey-Isolated.ps1') -CiSmoke
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'KIT.SMOKE' 'field kit listener survived'}

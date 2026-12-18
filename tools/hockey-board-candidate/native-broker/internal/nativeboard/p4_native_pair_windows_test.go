@@ -16,7 +16,9 @@ import (
 // adb.exe digest outside the approved inventory, writing nothing.
 func TestP4NativePairWindowsRefusals(t *testing.T){
  input:=func()*bytes.Reader{b,_:=json.Marshal(nativePairFixture(t,time.Now()));return bytes.NewReader(b)}
- root:=t.TempDir()
+ // Canonical (long-name) temp root: the entry point refuses a profile path
+ // that differs from its canonical form before any other check.
+ root,e0:=filepath.EvalSymlinks(t.TempDir());if e0!=nil{t.Fatal(e0)}
  wrong:=filepath.Join(root,"usb-only-native-profile");if e:=os.Mkdir(wrong,0700);e!=nil{t.Fatal(e)}
  if ProvisionDualNativePair(wrong,input(),&bytes.Buffer{})==nil{p2Result(t,"P4-NATIVE-PAIR-PROFILE","FAIL","misnamed profile");t.Fatal("misnamed")}
  used:=filepath.Join(root,"a","dual-native-profile");if e:=os.MkdirAll(used,0700);e!=nil{t.Fatal(e)}
@@ -60,4 +62,28 @@ func TestUXDescribeProfileNoSecrets(t *testing.T){
  }
  for _,secret:=range []string{token,key,jwt}{if strings.Contains(lines,secret){p2Result(t,"UX-DIAG-NO-SECRET","FAIL","secret shown");t.Fatal("secret")}}
  p2Result(t,"UX-DIAG-NO-SECRET","PASS","technical_fields_only")
+}
+
+// Field-verified commit order: handoff, board.dat, then dual.dat (startup
+// commit point). A failed dual record leaves no handoff and no dual.dat; an
+// existing handoff is never overwritten.
+func TestUXCommitOrderDualNativePair(t *testing.T){
+ c:=Credential{"192.168.1.2:28864",strings.Repeat("a",64),strings.Repeat("b",48),strings.Repeat("7",64),"class-a","1반"}
+ d:=dualProfile{Version:2,ADBPort:5037,ADBPath:`C:\platform-tools\adb.exe`,ADBPin:strings.Repeat("d",64),Serial:"R5CX",Board:c.BoardID,Key:strings.Repeat("9",64)}
+ p:=p5PairCredentials{Board:c.BoardID,Token:c.Token,Boot:strings.Repeat("e",48),Key:d.Key}
+ ok:=filepath.Join(t.TempDir(),"dual-native-profile");if e:=os.Mkdir(ok,0700);e!=nil{t.Fatal(e)}
+ if e:=commitDualNativePair(ok,c,d,p);e!=nil{p2Result(t,"UX-PAIR-COMMIT-ORDER","FAIL","commit");t.Fatal(e)}
+ for _,n:=range []string{"p5-session.json","board.dat","dual.dat"}{if _,e:=os.Stat(filepath.Join(ok,n));e!=nil{t.Fatal("missing",n)}}
+ if back,e:=LoadCredential(filepath.Join(ok,"board.dat"));e!=nil||back!=c{t.Fatal("board.dat round trip")}
+ // dual.dat cannot be written: handoff removed, no startable profile.
+ bad:=filepath.Join(t.TempDir(),"dual-native-profile");if e:=os.MkdirAll(filepath.Join(bad,"dual.dat","x"),0700);e!=nil{t.Fatal(e)}
+ if commitDualNativePair(bad,c,d,p)==nil{t.Fatal("partial commit accepted")}
+ if _,e:=os.Stat(filepath.Join(bad,"p5-session.json"));!os.IsNotExist(e){p2Result(t,"UX-PAIR-COMMIT-ORDER","FAIL","handoff left after failed commit");t.Fatal("handoff left")}
+ // Existing handoff (import pending): nothing is overwritten or added.
+ pending:=filepath.Join(t.TempDir(),"dual-native-profile");if e:=os.Mkdir(pending,0700);e!=nil{t.Fatal(e)}
+ if e:=os.WriteFile(filepath.Join(pending,"p5-session.json"),[]byte("previous"),0600);e!=nil{t.Fatal(e)}
+ if commitDualNativePair(pending,c,d,p)==nil{t.Fatal("handoff overwritten")}
+ if b,_:=os.ReadFile(filepath.Join(pending,"p5-session.json"));string(b)!="previous"{t.Fatal("handoff changed")}
+ if _,e:=os.Stat(filepath.Join(pending,"board.dat"));!os.IsNotExist(e){t.Fatal("board.dat written without handoff")}
+ p2Result(t,"UX-PAIR-COMMIT-ORDER","PASS","handoff_board_dual_order_failed_commit_not_startable")
 }

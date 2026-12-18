@@ -90,7 +90,7 @@ if($Stage -eq 'Prepare'){
  Write-Host "TRIAL ROOT: $root"
  Write-Host "PROFILE: $(Join-Path $root 'dual-native-profile')"
  if($native){
-  Write-Host 'Prepare complete. No process started. Next: -Stage Run; pair from the tray item, import on phone, confirm in the dialog, restart with -PhoneImportConfirmed.'
+  Write-Host 'Prepare complete. No process started. Next: -Stage Run; pair from the tray item (code only), import on phone, confirm in the dialog, then Run again (no extra switch).'
  }else{
   Write-Host "BROKER: $(Join-Path $kit 'hoja-board-dual-provision.exe')"
   Write-Host "BROKER SHA256: $(@($meta.dualFiles | Where-Object {$_.path -ceq 'hoja-board-dual-provision.exe'})[0].sha256)"
@@ -114,14 +114,17 @@ if($native -and $paired -eq 0){
  foreach($name in @('usb.dat','intent.dat','transition.dat','forward.dat')){if(Test-Path -LiteralPath (Join-Path $profile $name)){throw 'Partial profile; inspect trial root'}}
 }else{
  if($paired -ne 2){throw 'Partial profile; inspect trial root (no file is deleted)'}
- if(!$PhoneImportConfirmed){throw 'Explicit phone import confirmation required'}
+ # Teacher UX: the import confirmation given once in the pairing dialog
+ # (phone-import-confirmed.flag, written only after the handoff is removed)
+ # stands in for -PhoneImportConfirmed on every later start.
+ if(!$PhoneImportConfirmed -and !(Test-Path -LiteralPath (Join-Path $root 'phone-import-confirmed.flag'))){throw 'Explicit phone import confirmation required'}
  foreach($name in @('board.dat','dual.dat')){CheckPrivate (Join-Path $profile $name)}
 }
 if(Test-Path -LiteralPath (Join-Path $profile 'p5-session.json')){throw 'Remove temporary phone handoff after verified import'}
 foreach($name in @('multigame-candidate.flag','dual-transport-trial.flag')){if((Get-Content -LiteralPath (Join-Path $root $name) -Raw) -cne 'isolated-dual-trial'){throw 'Missing trial flag'}}
 foreach($name in @('usb-only-trial.flag','hockey-candidate.flag','native-launch.ready','native-read-server.ready','native-launch.stop','native-read-server.stop')){if(Test-Path -LiteralPath (Join-Path $root $name)){throw 'Conflicting flag or previous run; inspect trial root'}}
 if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'Port occupied; close board normally'}
-$oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT
+$oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT;$oldKit=$env:HOJA_KIT_DIR
 $server=$null;$board=$null
 function Ready($p,$file,[int]$seconds){
  $t=[Diagnostics.Stopwatch]::StartNew()
@@ -133,11 +136,15 @@ function StopOwned($p,$flag){
 }
 try{
  $env:LOCALAPPDATA=Join-Path $root 'local';$env:HOJA_LAB_ROOT=$root
+ # Kit folder: where the approved adb.exe (platform-tools) and the internal relay input are placed.
+ $env:HOJA_KIT_DIR=$kit
  $server=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Server.exe') -ArgumentList '--lab-coin-server' -WorkingDirectory $root -PassThru -NoNewWindow
  Ready $server (Join-Path $root 'native-read-server.ready') 30
  $owner=@(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 17439 -State Listen)
  if($owner.Count -ne 1 -or $owner[0].OwningProcess -ne $server.Id -or (Get-Content -LiteralPath (Join-Path $root 'native-read-server.ready') -Raw).Trim() -ne "$($server.Id)"){throw 'Server identity mismatch'}
  $board=Start-Process -FilePath (Join-Path $root 'bin/HOJA-Native-Launch-Lab.exe') -ArgumentList "--lab-launch $Mode" -WorkingDirectory $root -PassThru
+ # Keep the process handle so ExitCode is available after a normal close.
+ $null=$board.Handle
  Ready $board (Join-Path $root 'native-launch.ready') 240
  $ready=(Get-Content -LiteralPath (Join-Path $root 'native-launch.ready') -Raw).Trim().Split(' ')
  if($ready.Count -ne 3 -or $ready[0] -ne $Mode -or $ready[1] -ne "$($board.Id)"){throw 'Board identity mismatch'}
@@ -146,7 +153,7 @@ try{
  if($board.ExitCode -ne 0){throw 'Board exited with error'}
 }finally{
  StopOwned $board 'native-launch.stop';StopOwned $server 'native-read-server.stop'
- $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot
+ $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot;$env:HOJA_KIT_DIR=$oldKit
  # Owned run markers only (same as Run-USBOnly-Isolated), so a later Run can restart from the same paired profile.
  foreach($name in @('native-launch.ready','native-read-server.ready','native-launch.stop','native-read-server.stop')){$f=Join-Path $root $name;if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f -Force}}
  Write-Host 'Trial root retained privately; stop phone, revoke scoped membership and remove trial secrets after evidence review.'
