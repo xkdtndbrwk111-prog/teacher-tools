@@ -80,7 +80,8 @@ func TestRelayGrantStrict(t *testing.T) {
 func TestRelayBindingHidesBoardID(t *testing.T) {
 	id := strings.Repeat("c", 48)
 	b := relayBinding(id)
-	if !hexN(b, 64) || strings.Contains(b, id) || b == relayBinding(strings.Repeat("d", 48)) {
+	// Fixed vector shared with the P5 suite (TestP5RelayBindingMatchesBroker).
+	if b != "96e05adc60e6eda97c2b766b0b164c5247ee13da8008f19c2ca17d20242338ec" || strings.Contains(b, id) || b == relayBinding(strings.Repeat("d", 48)) {
 		t.Fatal("binding")
 	}
 }
@@ -345,3 +346,71 @@ func TestRelayUpkeepStopsWithContext(t *testing.T) {
 	}
 }
 
+
+type fakeP5Link struct {
+	statuses  []p5RelayStatusReply
+	provided  []p5RelayProvisionBody
+	statusErr error
+}
+
+func (f *fakeP5Link) p5RelayStatus(context.Context) (p5RelayStatusReply, error) {
+	if f.statusErr != nil {
+		return p5RelayStatusReply{}, f.statusErr
+	}
+	v := f.statuses[0]
+	if len(f.statuses) > 1 {
+		f.statuses = f.statuses[1:]
+	}
+	return v, nil
+}
+func (f *fakeP5Link) provisionP5Relay(_ context.Context, q p5RelayProvisionBody) error {
+	f.provided = append(f.provided, q)
+	return nil
+}
+
+type ticketAPI struct {
+	fakeRelayAPI
+	tickets int
+}
+
+func (a *ticketAPI) Ticket(context.Context, relayGrant) (string, error) {
+	a.tickets++
+	return strings.Repeat("f", 64), nil
+}
+
+func TestEnsureP5RelayDeliversTicketOverUSB(t *testing.T) {
+	now := time.Now()
+	g := testGrant(now.Add(14*time.Minute), now.Add(14*24*time.Hour))
+	d := dualProfile{Session: g.Session, Key: strings.Repeat("9", 64)}
+	api := &ticketAPI{}
+	src := newRelayTokenSource(g, api, nil)
+	// Already ready for this session: nothing sent, no cloud call.
+	link := &fakeP5Link{statuses: []p5RelayStatusReply{{"ready", g.Session}}}
+	if e := ensureP5Relay(context.Background(), link, src, d, "", time.Millisecond); e != nil || len(link.provided) != 0 || api.tickets != 0 {
+		t.Fatal("ready P5 re-provisioned", e)
+	}
+	// Ready for an OLD session (board replaced / re-paired): new ticket, provision, wait.
+	link = &fakeP5Link{statuses: []p5RelayStatusReply{{"ready", strings.Repeat("c", 48)}, {"pending", g.Session}, {"ready", g.Session}}}
+	if e := ensureP5Relay(context.Background(), link, src, d, "", time.Millisecond); e != nil || api.tickets != 1 || len(link.provided) != 1 {
+		t.Fatal("provision", e, api.tickets)
+	}
+	p := link.provided[0]
+	if p.Session != g.Session || p.Key != d.Key || p.Ticket != strings.Repeat("f", 64) || p.Endpoint != g.Endpoint || p.Publishable != g.Publishable {
+		t.Fatal("provision body", p)
+	}
+	// First ticket from pairing is used as is.
+	link = &fakeP5Link{statuses: []p5RelayStatusReply{{"none", ""}, {"ready", g.Session}}}
+	if e := ensureP5Relay(context.Background(), link, src, d, strings.Repeat("e", 64), time.Millisecond); e != nil || api.tickets != 1 || link.provided[0].Ticket != strings.Repeat("e", 64) {
+		t.Fatal("first ticket", e)
+	}
+	// P5 offline/refused: not ready, retried at next contact.
+	link = &fakeP5Link{statuses: []p5RelayStatusReply{{"none", ""}, {"refused", g.Session}}}
+	if e := ensureP5Relay(context.Background(), link, src, d, "", time.Millisecond); !errors.Is(e, errP5RelayNotReady) {
+		t.Fatal("refused treated as ready", e)
+	}
+	// USB call failure is returned, nothing provisioned.
+	link = &fakeP5Link{statusErr: errors.New("usb")}
+	if e := ensureP5Relay(context.Background(), link, src, d, "", time.Millisecond); e == nil || len(link.provided) != 0 {
+		t.Fatal("usb failure")
+	}
+}
