@@ -56,6 +56,20 @@ func (m *Main) startBoardPairing(classID,label string)(string,error){
  m.pairing=&pairingWindow{Code:code,ClassID:classID,ClassLabel:label,Expires:m.now().Add(120*time.Second)}
  return code,nil
 }
+// Teacher "replace board" path: the same admin-only revoke (and its unsettled
+// guard) runs before the new code is issued, because revoke cancels any pending
+// pairing for that class. No new credential or bypass: approve/claim unchanged.
+func (m *Main) openBoardPairing(classID,label string,replace bool)(string,error){
+ if replace{
+  m.mu.RLock();valid:=!m.storageFault&&validID(classID)&&validBoardLabel(label);bound:=""
+  for id,b:=range m.data.Boards{if b.ClassID==classID{bound=id}}
+  settled:=bound==""||boardSettledForDisconnect(m.data,bound);m.mu.RUnlock()
+  if !valid{return "",errors.New("invalid pairing scope")}
+  if !settled{return "",errors.New("existing board history or unsettled room")}
+  if bound!=""{if e:=m.revokeBoard(bound);e!=nil{if e.Error()=="unsettled board rooms"{return "",errors.New("existing board history or unsettled room")};return "",e}}
+ }
+ return m.startBoardPairing(classID,label)
+}
 func (m *Main) requestBoardPairing(code,boardID string)(string,string,error){
  m.mu.Lock();defer m.mu.Unlock()
  p:=m.pairing

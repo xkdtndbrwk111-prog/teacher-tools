@@ -14,7 +14,7 @@ const gameId='puzzle-bubble',seats=2,duration=10000;
 const ip=Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address))?.address;
 assert.ok(ip,'private IPv4 required');
 const dir=await mkdtemp(join(tmpdir(),'p5-gate-b-')),token=()=>randomBytes(24).toString('hex'),secret=randomBytes(32),controlKey=randomBytes(32),admin=token(),server='game-1',network='isolated';
-let id;const boardEP=ip+':28864',boardID=token();let boardToken,activeBoardBoot;
+let id;const boardEP=ip+':28864';let boardID=token();let boardToken,activeBoardBoot;
 const studentEP=ip+':28862',controlEP=ip+':28863',student='http://'+studentEP,mainEP='127.0.0.1:28780';
 const cert=join(dir,'cert.pem'),key=join(dir,'key.pem'),pool=join(dir,'pool.json'),control=join(dir,'control.json'),config=join(dir,'p5.json'),boardConfig=join(dir,'board.json'),state=join(dir,'p5-state.json'),resultDir=join(dir,'results');
 execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=isolated-test','-addext','subjectAltName=IP:'+ip,'-keyout',key,'-out',cert],{stdio:'ignore'});
@@ -83,5 +83,19 @@ try{
  const final=await until(async()=>{const v=await must(()=>board('current'));return v.room.phase==='results'?v:null},40000);
  assert.deepEqual(final.room.roster,roster);assert.deepEqual(final.room.final.students.map(x=>x.number),[3,25]);
  await stop(main);main=null;await startP5();const restored=await must(()=>board('current'));assert.deepEqual(restored.room.roster,roster);assert.deepEqual(restored.room.final,final.room.final);
- console.log('P5_LINKED_BUBBLE_PASS authenticated board roster, canonical command retry, restart, sparse names, forged nickname ignored, two real WS, signed display, result ACK and restore');
+ // Teacher board replace (phone "기존 호자보드를 교체"): refused while the result is unreviewed, then allowed.
+ activeBoardBoot=restored.p5Boot;
+ const unsettled=await p5('board/pair/open',{classId:'class-1',classLabel:'가상학급',replace:true});
+ assert.equal(unsettled.status,409);assert.deepEqual(unsettled.data,{error:'existing board history or unsettled room'});
+ assert.equal((await board('current')).status,200,'refused replace must keep the old board');
+ const review=await must(()=>board('result/review',{roomId:id}));
+ await must(()=>board('result/confirm',{roomId:id,resultId:restored.room.resultId,reviewDigest:review.reviewDigest,p5Boot:activeBoardBoot}));
+ const oldID=boardID,oldToken=boardToken;
+ const rcode=await must(()=>p5('board/pair/open',{classId:'class-1',classLabel:'가상학급',replace:true}));
+ assert.equal((await board('current')).status,403,'replaced board token must be revoked');
+ boardID=token();const rclaim=await must(()=>board('pair/request',{code:rcode.code,boardId:boardID},false));
+ await must(()=>p5('board/pair/approve',{requestId:rclaim.requestId,boardId:boardID,classId:'class-1'}));
+ boardToken=(await must(()=>board('pair/claim',rclaim,false))).token;assert.notEqual(boardToken,oldToken);assert.notEqual(boardID,oldID);
+ assert.equal((await must(()=>board('current'))).p5Boot,activeBoardBoot);
+ console.log('P5_LINKED_BUBBLE_PASS authenticated board roster, canonical command retry, restart, sparse names, forged nickname ignored, two real WS, signed display, result ACK and restore, board replace after review');
 }finally{for(const p of peers)p.ws.terminate();for(const p of [...children])await stop(p);await rm(dir,{recursive:true,force:true})}

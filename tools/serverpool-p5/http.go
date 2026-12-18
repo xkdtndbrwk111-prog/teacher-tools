@@ -37,6 +37,7 @@ type apiRequest struct {
 	ClassID string `json:"classId"`
 	ClassLabel string `json:"classLabel"`
 	RequestID string `json:"requestId"`
+	Replace bool `json:"replace"`
 }
 
 func (m *Main) handler() http.Handler {
@@ -140,7 +141,7 @@ func (m *Main) handler() http.Handler {
 		proof:=bindingProof{Server:q.Server,Boot:q.ServerBoot,Session:q.GameSessionID}
 		switch r.URL.Path {
 		case "/v1/board/pair/open":
-			code,err:=m.startBoardPairing(q.ClassID,q.ClassLabel);e=err;if e==nil{output,_=json.Marshal(map[string]any{"code":code,"expiresIn":120})}
+			code,err:=m.openBoardPairing(q.ClassID,q.ClassLabel,q.Replace);e=err;if e==nil{output,_=json.Marshal(map[string]any{"code":code,"expiresIn":120})}
 		case "/v1/board/pair/pending":
 			output,e=m.pendingBoardPairing()
 		case "/v1/board/pair/approve":
