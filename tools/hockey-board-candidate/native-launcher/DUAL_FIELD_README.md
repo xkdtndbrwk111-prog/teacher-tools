@@ -2,27 +2,31 @@
 Synthetic only. Codex owns device/ADB. Use the approved dedicated phone and
 normal RSA authorization; no shell/files/install via ADB, no wireless or TCP
 debugging, no policy changes. Keep other phones disconnected for first trial.
-Match Android `kr.hoja.classroom.usbautorelay16klab` candidate `89fe3ad56df28950c7ab3364c55a439e9f6e2653`, P5 `1667e5c61692c2a95660c470569e022ab84eff0f`, game `6e34cc8b7b66d7ccac8f2731b22993daf4123386` (Android CI 49736812606). Old frozen kits remain unchanged. Mac physical tests passed with this exact APK (air hockey live handoff, bubble finish during relay, committed reply loss). Windows CI proves preparation and synthetic compatibility only; physical Windows remains NOT TESTED. APK SHA256 75891f979dcca9b13fac262d563ce079d6bde67e825fc723a90a5587a3364391. Reuse installed exact package after verifying signature/hash; no reinstall unless separately approved. USB rearm requires fresh in-app approval after automatic OFF; do not silently enable debugging.
+P4 kit (NOT RELEASE): match the Android test APK, P5 and game recorded in this kit's `field-inventory.json` `matchedCandidate` (P5 `6d8d4ede` result-review gate, package `kr.hoja.classroom.usbrelayreviewlab`). Earlier pins in older kits (Android 89fe3ad/c9387c4, P5 1667e5c/561c92c) are not this kit's match. Install or reuse of any APK needs separate approval; deploy the Windows kit before or together with this P5 (result-review UI first). Physical Windows and phone runs remain NOT TESTED.
 No use of actual student data, operational activation or deployment.
 
 1. Verify archive and manifest from approved Actions run, use a local unsynced
    folder with private ACL. Run Windows PowerShell 5.1:
    .\Run-Dual-Isolated.ps1 -Stage Prepare
    This creates a fresh restricted trial root, not a process. Record its path.
-2. Start synthetic P5 on phone; teacher approves board pairing using approved
-   health client. Exit client, remove only its exact forward. Do not run two
-   health senders. Record approved ADB owner metadata and authenticated class
-   scope. Fresh Auth probe credentials and exact membership approval only
-   after both runners ready. Do not change project settings without approval.
-3. Use bundled provision_pair_local.py --help (Python 3.11+). Supply approved
-   local pairing/probe/ADB metadata paths, class ID/label, printed profile,
-   broker and SHA256. Check private ACL of each input and output. The broker
-   independently authenticates USB, generates both sides, DPAPI stores board
-   profile; temporary phone JSON is not output to terminal. No secrets in chat.
+2. Native pairing (P4, no Python, no loose executable). Approved adb.exe
+   (digest in the broker approved inventory; empty inventory = HOLD) runs as
+   the single 127.0.0.1:5037 server, phone RSA-approved, one USB device only.
+   .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>"
+   (first run, unpaired). Tray > 멀티게임 메인 서버 연결 opens the native
+   pairing dialog: P5 address:28864, certificate SHA-256, board ID (random,
+   or the existing one to re-pair), class ID/label, one-time code, adb.exe
+   location and the approved trial relay JSON (only five fields are used).
+3. The launcher runs its own embedded, digest-verified broker with
+   --dual-native-pair. Compare the displayed board ID on the phone and approve
+   within 115 s. The broker verifies the ADB owner/path/digest, redeems the
+   code over USB, reads the live P5 boot, DPAPI-stores board.dat/dual.dat and
+   writes p5-session.json once (owner-only). Nothing secret is displayed.
 4. Import p5-session.json using Android's in-app picker via approved private
    local file transfer, NOT ADB shell/files. Confirm live boot match with cable
-   attached. Remove temporary source copies including Windows handoff.
-5. .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>" -PhoneImportConfirmed
+   attached, then press 가져오기 완료 (deletes only that temporary file).
+5. Close the board, then
+   .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>" -PhoneImportConfirmed
    Explicit dual flags only, no separate hockey flag. UI readiness is not
    connection proof. Verify authenticated USB, same P5 boot/class, no new cloud
    application exchange. No actual classroom roster.

@@ -1,41 +1,53 @@
-name: Windows matched school network candidate (NOT RELEASE)
+name: Windows school kit P4 candidate (NOT RELEASE)
+# P4 (deploy prep §1.4 W1-W7). One run binds the kit to its test evidence:
+# the broker P2/E2E suite (Windows + Linux with the real P5 6d8d4ede), the
+# board UI P3 suite, and the isolated kit built from this commit only.
+# - W1: own candidate branch, never main or the frozen e65a10f school branch.
+# - W2: no p5-source@94de67d bubble broker. One broker build from this
+#       commit is embedded as BOTH resources (dual mode uses the hockey one;
+#       the non-dual path stays startable with the same audited bytes).
+# - W3: overlay/field inventory record the real broker commit and each
+#       embedded resource SHA-256.
+# - W4: matched P5 6d8d4ede / Android test APK candidate. The Android CI
+#       digest is recorded only when read from that run; until then it is
+#       null (pending) and the kit's Run stage refuses to start.
+# - W6: native pairing (R2): no loose provisioning exe, no Python helper.
+# - W7: artifact name stays TEST-NOT-RELEASE; this is not a release build.
 on:
   push:
-    branches: ['candidate/windows-school-matched-20261217']
+    branches: ['candidate/windows-kit-p4-20261218']
+  workflow_dispatch:
 permissions:
   contents: read
+env:
+  P5_COMMIT: '6d8d4ede16b7dfa32ee99bb73745f3c731303d99'
+  GAME_COMMIT: '6e34cc8b7b66d7ccac8f2731b22993daf4123386'
+  ANDROID_COMMIT: '0d82db263dbf235d1794446bdd5427533266ed2e'
+  ANDROID_PACKAGE: 'kr.hoja.classroom.usbrelayreviewlab'
+  # Filled only from the Android candidate CI run (HOJA_APK annotation).
+  ANDROID_RUN: ''
+  ANDROID_ARTIFACT: ''
+  ANDROID_APK_SHA256: ''
 jobs:
+  broker-suite:
+    uses: ./.github/workflows/broker-p2-candidate.yml
+  board-ui:
+    uses: ./.github/workflows/board-ui-p3-candidate.yml
   units:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: '561c92cee96c26d9f00e019027c33b10ad91cf09'
-          path: matched-p5
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.23.x'
-          cache: false
       - run: node --test tools/hockey-board-candidate/hockey-board.test.cjs tools/hockey-board-candidate/hockey-native-adapter.test.cjs
-      - name: Build exact Android P5 source for synthetic compatibility
-        run: go build -tags windowsfieldpair -trimpath -o "$RUNNER_TEMP/matched-p5" .
-        working-directory: matched-p5/tools/serverpool-p5
-      - name: Pinned P5 process USB and dual transport regressions
-        run: HOJA_SYNTHETIC_P5_BIN="$RUNNER_TEMP/matched-p5" go test -race -count=1 -v -run '^TestPinnedP5ProcessUSB(Only)?$' ./internal/nativeboard
-        working-directory: tools/hockey-board-candidate/native-broker
-      - run: go test -race ./... && go vet ./...
-        working-directory: tools/hockey-board-candidate/native-broker
       - run: python3 tools/hockey-board-candidate/native-launcher/build-hockey-pilot.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip /tmp/hockey-web
   hockey-launcher:
+    needs: [broker-suite, board-ui, units]
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,25 +57,18 @@ jobs:
           ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
           path: launcher-source
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: '94de67d93da9a783f8cd250651eab05e8af3b775'
-          path: p5-source
-          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.23.x'
+          go-version: '1.23.12'
           cache: false
-      - name: Windows broker suite
-        working-directory: tools/hockey-board-candidate/native-broker
-        run: go test -count=1 ./... ; if($LASTEXITCODE -ne 0){throw 'windows go test'}
-      - name: Build isolated hockey launcher overlay, never an installer
+      - name: Build isolated school kit, never an installer
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
+          function Fail([string]$id,[string]$detail){ Write-Output ("::error title={0}::{1}" -f $id,$detail); throw $id }
           $d=Join-Path $env:RUNNER_TEMP 'hoja-hockey-overlay'
           $zip=Join-Path $env:GITHUB_WORKSPACE 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
-          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){throw 'baseline drift'}
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){Fail 'KIT.BASELINE' 'baseline drift'}
           Expand-Archive -LiteralPath $zip -DestinationPath "$d/base"
           $base=Join-Path $d 'base/payload'
           $bin=Join-Path $base 'bin'
@@ -73,21 +78,24 @@ jobs:
           $hk=Join-Path $env:GITHUB_WORKSPACE 'tools/hockey-board-candidate/native-launcher'
           New-Item -ItemType Directory "$out/bin","$out/local/TeacherToolsLocal","$d/html","$d/cs" -Force|Out-Null
           python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
-          if($LASTEXITCODE -ne 0){throw '76 launcher source drift'}
+          if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' '76 launcher source drift'}
           python "$hk/patch_hockey_launcher.py" "$d/native-launch.candidate.cs" "$d/cs"
-          if($LASTEXITCODE -ne 0){throw 'hockey launcher patch'}
+          if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'hockey launcher patch'}
+          python "$hk/patch_dual_native_pair.py" "$d/cs"
+          if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'native pairing launcher patch'}
           python "$hk/build-hockey-pilot.py" $zip "$d/html"
-          if($LASTEXITCODE -ne 0){throw 'dashboard build'}
+          if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'dashboard build'}
           Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"
-          Push-Location p5-source/tools/serverpool-p5
-          try{go build -trimpath -o "$d/hoja-board-native-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'bubble broker build'}}finally{Pop-Location}
+          # W2: one broker build from this commit for both embedded resources.
           Push-Location tools/hockey-board-candidate/native-broker
-          try{go build -trimpath -o "$d/hoja-board-hockey-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){throw 'hockey broker build'}}finally{Pop-Location}
+          try{go build -trimpath -o "$d/hoja-board-hockey-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){Fail 'KIT.BROKER' 'broker build'}}finally{Pop-Location}
+          Copy-Item -LiteralPath "$d/hoja-board-hockey-candidate.exe" -Destination "$d/hoja-board-native-candidate.exe"
+          $brokerSha=(Get-FileHash -LiteralPath "$d/hoja-board-hockey-candidate.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER,NATIVE_HOCKEY_CANDIDATE'
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER,NATIVE_HOCKEY_CANDIDATE,NATIVE_DUAL_NATIVE_PAIR'
           $sources=@(
             (Join-Path $src 'host.cs'),
-            (Join-Path $d 'cs/native-launch.hockey.cs'),
+            (Join-Path $d 'cs/native-launch.dualpair.cs'),
             (Join-Path $src 'native-share-input.cs'),
             (Join-Path $src 'field-provider-policy.cs'),
             (Join-Path $m76 'native-webview-pipe.cs'),
@@ -95,16 +103,27 @@ jobs:
             (Join-Path $m76 'native-embedded-broker.cs'),
             (Join-Path $d 'cs/hockey-webview-pipe.cs'),
             (Join-Path $d 'cs/hockey-pair-dialog.cs'),
-            (Join-Path $d 'cs/hockey-embedded-broker.cs')
+            (Join-Path $d 'cs/hockey-embedded-broker.cs'),
+            (Join-Path $hk 'dual-native-pair-dialog.cs')
           ) | ForEach-Object { (Get-Item -LiteralPath $_).FullName }
           $output=Join-Path (Join-Path $out 'bin') 'HOJA-Native-Launch-Lab.exe'
           $ico=(Get-Item -LiteralPath (Join-Path $base 'local/TeacherToolsLocal/hoja.ico')).FullName
           $core=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
           $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
-          & $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
-          if($LASTEXITCODE -ne 0){throw 'full launcher compile'}
-          python "$hk/hockey_overlay_inventory.py" $base $out "teacher-tools@$($env:GITHUB_SHA)/tools/hockey-board-candidate/native-broker"
-          if($LASTEXITCODE -ne 0){throw 'inventory'}
+          $o=@(& $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources 2>&1)
+          if($LASTEXITCODE -ne 0){@($o|Where-Object{$_ -match 'error'})|Select-Object -First 30|ForEach-Object{Write-Output ("::error title=KIT.CSC::{0}" -f ($_ -replace '[\r\n]',' '))};Fail 'KIT.CSC' 'full launcher compile'}
+          # P3/H8: embedded resource digests, read back from the built launcher (not run).
+          $probe=@'
+          param($exe)
+          $a=[Reflection.Assembly]::LoadFile($exe)
+          foreach($n in 'Hoja.NativeBoard.Broker','Hoja.NativeBoard.HockeyBroker'){$s=$a.GetManifestResourceStream($n);if(!$s){throw "missing $n"};$h=[Security.Cryptography.SHA256]::Create();"$n "+([BitConverter]::ToString($h.ComputeHash($s)).Replace('-','').ToLowerInvariant());$s.Dispose()}
+          '@
+          Set-Content -LiteralPath "$d/resource-probe.ps1" -Value $probe -Encoding UTF8
+          $res=@(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d/resource-probe.ps1" $output)
+          if($LASTEXITCODE -ne 0 -or $res.Count -ne 2){Fail 'KIT.RESOURCES' ('resource readback '+($res -join ' '))}
+          foreach($r in $res){if(($r -split ' ')[1] -cne $brokerSha){Fail 'KIT.RESOURCES' "embedded resource differs from the broker build: $r"}}
+          python "$hk/hockey_overlay_inventory.py" $base $out "teacher-tools@$($env:GITHUB_SHA)/tools/hockey-board-candidate/native-broker" $env:GITHUB_SHA "Hoja.NativeBoard.Broker=$d/hoja-board-native-candidate.exe" "Hoja.NativeBoard.HockeyBroker=$d/hoja-board-hockey-candidate.exe"
+          if($LASTEXITCODE -ne 0){Fail 'KIT.INVENTORY' 'overlay inventory'}
           Write-Host '--- hockey default off (and Puzzle Bubble default off) ---'
           & (Join-Path $hk 'hockey-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
           Write-Host '--- hockey on, unpaired broker on separate channel ---'
@@ -112,43 +131,59 @@ jobs:
           Write-Host '--- unchanged 76 Puzzle Bubble smokes against this launcher ---'
           & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out -DefaultOff
           & (Join-Path $m76 'native-overlay-smoke.ps1') -Base $base -Overlay $out
-          python "$hk/package_hockey_field.py" $base $out "$d/field-kit" "$d/hoja-board-hockey-candidate.exe"
-          if($LASTEXITCODE -ne 0){throw 'field kit package'}
+          # W4: matched candidate from workflow env only (null = pending Android CI digest).
+          $pending=[string]::IsNullOrEmpty($env:ANDROID_APK_SHA256)
+          $matched=[ordered]@{androidCommit=$env:ANDROID_COMMIT;androidPackage=$env:ANDROID_PACKAGE;p5Commit=$env:P5_COMMIT;gameCommit=$env:GAME_COMMIT;androidRun=$(if($pending){$null}else{[long]$env:ANDROID_RUN});androidArtifact=$(if($pending){$null}else{[long]$env:ANDROID_ARTIFACT});androidApkSha256=$(if($pending){$null}else{$env:ANDROID_APK_SHA256})}
+          [IO.File]::WriteAllText("$d/matched.json",($matched|ConvertTo-Json -Compress))
+          python "$hk/package_hockey_field.py" $base $out "$d/field-kit" --native-pair "$d/matched.json"
+          if($LASTEXITCODE -ne 0){Fail 'KIT.PACKAGE' 'field kit package'}
+          foreach($loose in 'hoja-board-dual-provision.exe','provision_pair_local.py'){if(Test-Path -LiteralPath "$d/field-kit/$loose"){Fail 'KIT.NATIVE_PAIR' "loose $loose in kit"}}
+          $meta=Get-Content "$d/field-kit/field-inventory.json" -Raw|ConvertFrom-Json
+          if(!$meta.nativePairing -or @($meta.dualFiles).Count -ne 0 -or $meta.brokerCommit -cne $env:GITHUB_SHA -or $meta.publishReady -ne $false){Fail 'KIT.INVENTORY' 'native-pair inventory fields'}
+          if(@($meta.embeddedResources).Count -ne 2 -or @($meta.embeddedResources|Where-Object{$_.sha256 -cne $brokerSha}).Count -ne 0){Fail 'KIT.INVENTORY' 'embedded resource digests'}
+          if($meta.matchedCandidate.p5Commit -cne $env:P5_COMMIT -or $meta.matchedCandidate.androidCommit -cne $env:ANDROID_COMMIT -or $meta.matchedCandidate.androidPackage -cne $env:ANDROID_PACKAGE){Fail 'KIT.INVENTORY' 'candidate pin mismatch'}
           $prep=@(& powershell.exe -NoProfile -File "$d/field-kit/Run-Dual-Isolated.ps1" -Stage Prepare)
-          if($LASTEXITCODE -ne 0){throw 'dual prepare failed'}
+          if($LASTEXITCODE -ne 0){Fail 'KIT.PREPARE' 'dual prepare failed'}
           $prep|Write-Host
           $line=@($prep|Where-Object {$_ -like 'TRIAL ROOT: *'})
-          if($line.Count -ne 1){throw 'dual preparation root missing'}
+          if($line.Count -ne 1){Fail 'KIT.PREPARE' 'dual preparation root missing'}
           $trial=$line[0].Substring(12)
-          if(!(Test-Path -LiteralPath "$trial/dual-transport-trial.flag") -or !(Test-Path -LiteralPath "$trial/dual-native-profile") -or (Test-Path -LiteralPath "$trial/hockey-candidate.flag") -or (Test-Path -LiteralPath "$trial/native-launch.ready")){throw 'dual prepare invariant'}
-          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'prepare started listener'}
-
-          if((Split-Path -Leaf $trial) -cnotmatch '^hoja-webview-lab-[a-f0-9]{32}$'){throw 'prepared root rejected by native server'}
+          if(!(Test-Path -LiteralPath "$trial/dual-transport-trial.flag") -or !(Test-Path -LiteralPath "$trial/dual-native-profile") -or (Test-Path -LiteralPath "$trial/hockey-candidate.flag") -or (Test-Path -LiteralPath "$trial/native-launch.ready")){Fail 'KIT.PREPARE' 'dual prepare invariant'}
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'KIT.PREPARE' 'prepare started listener'}
+          if((Split-Path -Leaf $trial) -cnotmatch '^hoja-webview-lab-[a-f0-9]{32}$'){Fail 'KIT.PREPARE' 'prepared root rejected by native server'}
           $school=Get-Content -LiteralPath "$trial/local/TeacherToolsLocal/school.json" -Raw -Encoding UTF8|ConvertFrom-Json
-          if($school.office -cne 'Z00' -or $school.code -cne '0000000' -or $school.grade -cne '6' -or $school.cls -cne '1' -or $school.sheet -ne ''){throw 'synthetic school missing'}
-          foreach($flag in 'neis-live.flag','neis-fixture.flag','usb-only-trial.flag'){if(Test-Path -LiteralPath (Join-Path $trial $flag)){throw 'unexpected flag'}}
-          $meta=Get-Content "$d/field-kit/field-inventory.json" -Raw|ConvertFrom-Json
-          if($meta.matchedCandidate.p5Commit -cne '561c92cee96c26d9f00e019027c33b10ad91cf09' -or $meta.matchedCandidate.androidCommit -cne 'c9387c4fb08c6b596dcadcdb0fe0eea781674c0a'){throw 'candidate pin mismatch'}
+          if($school.office -cne 'Z00' -or $school.code -cne '0000000' -or $school.grade -cne '6' -or $school.cls -cne '1' -or $school.sheet -ne ''){Fail 'KIT.PREPARE' 'synthetic school missing'}
+          foreach($flag in 'neis-live.flag','neis-fixture.flag','usb-only-trial.flag'){if(Test-Path -LiteralPath (Join-Path $trial $flag)){Fail 'KIT.PREPARE' 'unexpected flag'}}
+          if($pending){
+            # Run stage must refuse a kit whose Android match is not CI-verified (no process started).
+            $o=@(& powershell.exe -NoProfile -File "$d/field-kit/Run-Dual-Isolated.ps1" -Stage Run -TrialRoot $trial 2>&1)
+            if($LASTEXITCODE -eq 0 -or !(($o -join ' ') -match 'Android APK match pending')){Fail 'KIT.PENDING_GATE' 'Run stage did not refuse a pending Android match'}
+            if(Test-Path -LiteralPath "$trial/native-launch.ready"){Fail 'KIT.PENDING_GATE' 'board started'}
+            Write-Output 'HOJA_RESULT KIT.PENDING_GATE PASS run_refused_without_android_digest'
+          }
           $oldLocal=$env:LOCALAPPDATA;$oldRoot=$env:HOJA_LAB_ROOT;$srv=$null
           try {
             $env:LOCALAPPDATA="$trial/local";$env:HOJA_LAB_ROOT=$trial
             $srv=Start-Process -FilePath "$trial/bin/HOJA-Native-Server.exe" -ArgumentList '--lab-coin-server' -WorkingDirectory $trial -PassThru -NoNewWindow
             $sw=[Diagnostics.Stopwatch]::StartNew()
-            while(!(Test-Path -LiteralPath "$trial/native-read-server.ready")){if($srv.HasExited -or $sw.Elapsed.TotalSeconds -gt 30){throw 'native server readiness failed'};Start-Sleep -Milliseconds 200}
+            while(!(Test-Path -LiteralPath "$trial/native-read-server.ready")){if($srv.HasExited -or $sw.Elapsed.TotalSeconds -gt 30){Fail 'KIT.SERVER' 'native server readiness failed'};Start-Sleep -Milliseconds 200}
             $scope=Invoke-RestMethod -Uri 'http://127.0.0.1:17439/api/school' -TimeoutSec 5
-            if($scope.school.code -cne '0000000' -or $scope.school.office -cne 'Z00'){throw 'school API mismatch'}
+            if($scope.school.code -cne '0000000' -or $scope.school.office -cne 'Z00'){Fail 'KIT.SERVER' 'school API mismatch'}
             Write-Host 'PASS isolated dual root and synthetic school API'
           } finally {
             if($srv -and !$srv.HasExited){[IO.File]::WriteAllText("$trial/native-read-server.stop",'stop');if(!$srv.WaitForExit(20000)){$srv.Kill();$srv.WaitForExit();throw 'native server stop timeout'}}
             $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot
           }
-          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'listener survived dual root smoke'}
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'KIT.SERVER' 'listener survived dual root smoke'}
           Remove-Item -LiteralPath $trial -Recurse -Force
           & (Join-Path $d 'field-kit/Run-Hockey-Isolated.ps1') -CiSmoke
-          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){throw 'field kit listener survived'}
+          if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'KIT.SMOKE' 'field kit listener survived'}
+          $launcherSha=(Get-FileHash -LiteralPath "$d/field-kit/payload/bin/HOJA-Native-Launch-Lab.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $invSha=(Get-FileHash -LiteralPath "$d/field-kit/field-inventory.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Output ("::notice title=HOJA_KIT::commit={0} launcherSha256={1} brokerResourceSha256={2} fieldInventorySha256={3} p5={4} android={5} apkSha256={6} nativePairing=true looseExe=0 python=0" -f $env:GITHUB_SHA,$launcherSha,$brokerSha,$invSha,$env:P5_COMMIT,$env:ANDROID_COMMIT,$(if($pending){'PENDING'}else{$env:ANDROID_APK_SHA256}))
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-school-matched-TEST-NOT-RELEASE
+          name: windows-school-kit-p4-TEST-NOT-RELEASE
           path: ${{ runner.temp }}/hoja-hockey-overlay/field-kit/
           if-no-files-found: error
           retention-days: 14

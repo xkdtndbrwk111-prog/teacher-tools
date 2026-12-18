@@ -17,9 +17,10 @@
 - 끄기: 트레이 항목을 Shift+클릭 → 확인 → 호자보드 재시작.
 
 ## 서버 짝
-- P5: teacher-tools `7bbbde4`, `-tags hockeyclass` 빌드.
-- 게임 호스트: hoja-minigames `1d45f90`, `serve-hockey-class-pool` + `HOJA_HOCKEY_CLASS_POOL_CANDIDATE=1`.
-- 브로커: teacher-tools `e6c1902`의 `tools/hockey-board-candidate/native-broker` (런처에 리소스로 포함, SHA256 확인 후 추출).
+- P5: teacher-tools `6d8d4ede` (결과 확인 관문), Android 시험 APK(`kr.hoja.classroom.usbrelayreviewlab`)에 `-tags "hockeyclass windowsfieldpair"`로 내장. 정확한 Android 커밋·APK SHA256은 키트의 `field-inventory.json` `matchedCandidate`가 정본이다.
+- 게임 호스트: hoja-minigames `6e34cc8` (APK 내장).
+- 브로커: 키트를 만든 teacher-tools 커밋(`field-inventory.json` `hockeyBrokerSource`)의 `tools/hockey-board-candidate/native-broker`. 버블·하키 리소스 모두 같은 소스에서 한 번 빌드하며, 리소스별 SHA256은 `embeddedResources`에 기록된다(런처가 SHA256 확인 후 추출).
+- (P4 이전 기록: P5 `7bbbde4`, 게임 `1d45f90`, 브로커 `e6c1902` — 더 이상 이 키트의 짝이 아니다.)
 
 ## 범위
 번호만 표시한다(이름·학급 색·토너먼트는 서버 계약 전이라 비활성). 가상 학생만 사용한다.

@@ -11,9 +11,11 @@ func run(args []string)string{
  pair:=fs.Bool("dual-provision-pair",false,"explicit paired synthetic profile and phone handoff from stdin")
  usbOnly:=fs.Bool("usb-only-trial",false,"explicit isolated USB-only trial, no cloud connector")
  usbPair:=fs.Bool("usb-only-pair",false,"explicit USB-only pairing; non-secret inputs from stdin, DPAPI commit")
+ nativePair:=fs.Bool("dual-native-pair",false,"explicit launcher-owned dual pairing over the approved ADB link; non-secret stage output only")
  if fs.Parse(args)!=nil||*profile==""||!filepath.IsAbs(*profile)||fs.NArg()!=0{return "PROFILE_ARGUMENT"}
- selected:=0;for _,v:=range []bool{*dual,*provision,*pair,*usbOnly,*usbPair}{if v{selected++}};if selected>1{return "PROFILE_ARGUMENT"}
+ selected:=0;for _,v:=range []bool{*dual,*provision,*pair,*usbOnly,*usbPair,*nativePair}{if v{selected++}};if selected>1{return "PROFILE_ARGUMENT"}
  release,e:=nativeboard.LockProfile(*profile);if e!=nil{return "PROFILE_LOCK"};defer release()
+ if *nativePair{if nativeboard.ProvisionDualNativePair(*profile,os.Stdin,os.Stdout)!=nil{return "PROFILE_OPEN"};return ""}
  if *usbPair{if nativeboard.ProvisionUSBOnlyPair(*profile,os.Stdin,os.Stdout)!=nil{return "PROFILE_OPEN"};return ""}
  if *pair{if nativeboard.ProvisionDualPair(*profile,os.Stdin)!=nil{return "PROFILE_OPEN"};return ""}
  if *provision{if nativeboard.ProvisionDualProfile(*profile,os.Stdin)!=nil{return "PROFILE_OPEN"};return ""}

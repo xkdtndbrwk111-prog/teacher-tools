@@ -20,11 +20,17 @@ foreach($f in $meta.files){
  $seen[$f.path]=$true;MatchFile (Plain (Join-Path $base $f.path)) $f
 }
 if(@(Get-ChildItem -LiteralPath $base -Recurse -File -Force).Count -ne $seen.Count){throw 'Unexpected payload'}
+$native=($meta.nativePairing -eq $true)
+if($native){
+ # P4 (R2): pairing runs inside the launcher; no loose executable or Python helper.
+ if(@($meta.dualFiles).Count -ne 0 -or (Test-Path -LiteralPath (Join-Path $kit 'hoja-board-dual-provision.exe')) -or (Test-Path -LiteralPath (Join-Path $kit 'provision_pair_local.py'))){throw 'Native-pair kit must not carry loose pairing components'}
+}else{
 foreach($f in $meta.dualFiles){
  if($f.path -cnotmatch '^(hoja-board-dual-provision.exe|provision_pair_local.py)$'){throw 'Invalid dual component'}
  MatchFile (Plain (Join-Path $kit $f.path)) $f
 }
 if(@($meta.dualFiles).Count -ne 2){throw 'Missing dual components'}
+}
 $temp=(Plain ([IO.Path]::GetTempPath())).FullName.TrimEnd('\')
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
 function PrivateDirectory([string]$path){
@@ -83,19 +89,34 @@ if($Stage -eq 'Prepare'){
  [IO.File]::WriteAllText((Join-Path $root 'dual-kit.identity'),$manifestHash)
  Write-Host "TRIAL ROOT: $root"
  Write-Host "PROFILE: $(Join-Path $root 'dual-native-profile')"
- Write-Host "BROKER: $(Join-Path $kit 'hoja-board-dual-provision.exe')"
- Write-Host "BROKER SHA256: $(@($meta.dualFiles | Where-Object {$_.path -ceq 'hoja-board-dual-provision.exe'})[0].sha256)"
- Write-Host 'Prepare complete. No process started. Provision, import on phone, remove temporary handoff, then Run.'
+ if($native){
+  Write-Host 'Prepare complete. No process started. Next: -Stage Run; pair from the tray item, import on phone, confirm in the dialog, restart with -PhoneImportConfirmed.'
+ }else{
+  Write-Host "BROKER: $(Join-Path $kit 'hoja-board-dual-provision.exe')"
+  Write-Host "BROKER SHA256: $(@($meta.dualFiles | Where-Object {$_.path -ceq 'hoja-board-dual-provision.exe'})[0].sha256)"
+  Write-Host 'Prepare complete. No process started. Provision, import on phone, remove temporary handoff, then Run.'
+ }
  return
 }
-if(!$TrialRoot -or !$PhoneImportConfirmed){throw 'Explicit phone import confirmation required'}
+if(!$TrialRoot){throw 'TrialRoot required'}
+if($native -and !$meta.matchedCandidate.androidApkSha256){throw 'Android APK match pending (no CI-verified APK digest in this kit); Run refused'}
+if(!$native -and !$PhoneImportConfirmed){throw 'Explicit phone import confirmation required'}
 $root=[IO.Path]::GetFullPath($TrialRoot).TrimEnd('\')
 if([IO.Path]::GetDirectoryName($root) -ine $temp -or [IO.Path]::GetFileName($root) -cnotmatch '^hoja-webview-lab-[a-f0-9]{32}$'){throw 'Not a prepared trial root'}
 CheckPrivate $root
 if((Get-Content -LiteralPath (Join-Path $root 'dual-kit.identity') -Raw) -cne $manifestHash){throw 'Kit identity mismatch'}
 foreach($f in $meta.files){MatchFile (Plain (Join-Path $root $f.path)) $f}
 $profile=Join-Path $root 'dual-native-profile';CheckPrivate $profile
-foreach($name in @('board.dat','dual.dat')){CheckPrivate (Join-Path $profile $name)}
+$paired=@('board.dat','dual.dat'|Where-Object{Test-Path -LiteralPath (Join-Path $profile $_)}).Count
+if($native -and $paired -eq 0){
+ # First run of a native-pair kit: unpaired profile; pairing happens from the tray dialog.
+ if($PhoneImportConfirmed){throw 'Profile not paired yet; omit -PhoneImportConfirmed'}
+ foreach($name in @('usb.dat','intent.dat','transition.dat','forward.dat')){if(Test-Path -LiteralPath (Join-Path $profile $name)){throw 'Partial profile; inspect trial root'}}
+}else{
+ if($paired -ne 2){throw 'Partial profile; inspect trial root (no file is deleted)'}
+ if(!$PhoneImportConfirmed){throw 'Explicit phone import confirmation required'}
+ foreach($name in @('board.dat','dual.dat')){CheckPrivate (Join-Path $profile $name)}
+}
 if(Test-Path -LiteralPath (Join-Path $profile 'p5-session.json')){throw 'Remove temporary phone handoff after verified import'}
 foreach($name in @('multigame-candidate.flag','dual-transport-trial.flag')){if((Get-Content -LiteralPath (Join-Path $root $name) -Raw) -cne 'isolated-dual-trial'){throw 'Missing trial flag'}}
 foreach($name in @('usb-only-trial.flag','hockey-candidate.flag','native-launch.ready','native-read-server.ready','native-launch.stop','native-read-server.stop')){if(Test-Path -LiteralPath (Join-Path $root $name)){throw 'Conflicting flag or previous run; inspect trial root'}}

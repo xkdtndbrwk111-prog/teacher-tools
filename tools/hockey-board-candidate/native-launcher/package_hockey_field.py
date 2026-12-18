@@ -28,8 +28,29 @@ for name in ("Run-Hockey-Isolated.ps1","HOCKEY_FIELD_README.md"):
 shutil.copyfile(root.parents[1]/"multigame76"/"Run-Isolated-Field.ps1",out/"Run-Isolated-Field.ps1")
 print("Full isolated hockey field payload: "+str(len(files))+" verified files; NOT RELEASE")
 
+# P4 native-pair dual kit (R2): no loose provisioning executable and no Python
+# helper; pairing runs inside the launcher from its embedded broker. The
+# matched Android/P5 identity comes from the workflow (W4), not this file.
+if len(sys.argv)==6 and sys.argv[4]=="--native-pair":
+    matched=json.loads(Path(sys.argv[5]).read_text(encoding="utf-8"))
+    assert set(matched)=={"androidCommit","androidPackage","p5Commit","gameCommit","androidRun","androidArtifact","androidApkSha256"}
+    for k in ("androidCommit","p5Commit","gameCommit"):
+        assert isinstance(matched[k],str) and len(matched[k])==40 and all(c in "0123456789abcdef" for c in matched[k]),k
+    # Android CI identity is recorded only when read from that run (private repo);
+    # until then all three stay null and Run-Dual-Isolated refuses the Run stage.
+    pending=[matched[k] is None for k in ("androidRun","androidArtifact","androidApkSha256")]
+    assert all(pending) or (not any(pending) and isinstance(matched["androidApkSha256"],str) and len(matched["androidApkSha256"])==64 and all(c in "0123456789abcdef" for c in matched["androidApkSha256"]) and type(matched["androidRun"]) is int and type(matched["androidArtifact"]) is int)
+    for name in ("Run-Dual-Isolated.ps1","DUAL_FIELD_README.md","WINDOWS_FIELD_RUN.md"):
+        shutil.copyfile(root/name,out/name)
+    manifest["dualTrial"]=True
+    manifest["nativePairing"]=True
+    manifest["embeddedResources"]=meta["embeddedResources"]
+    manifest["matchedCandidate"]=matched
+    manifest["dualFiles"]=[]
+    (out/"field-inventory.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+    print("Native-pair dual kit: no loose executable, no Python helper; NOT RELEASE")
 # Only dual workflow supplies the exact same executable embedded in launcher.
-if len(sys.argv)==5:
+elif len(sys.argv)==5:
     broker=Path(sys.argv[4])
     shutil.copyfile(broker,out/"hoja-board-dual-provision.exe")
     shutil.copyfile(root.parents[1]/"hoja-private-relay-trial"/"provision_pair_local.py",out/"provision_pair_local.py")

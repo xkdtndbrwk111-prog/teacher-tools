@@ -3,6 +3,9 @@ on:
   push:
     branches: ['candidate/board-ui-p3-20261218','integration/p2-p3-20261218','candidate/e2e-p3-20261218']
   workflow_dispatch:
+  # P4: called from the school kit workflow so the kit and its test evidence
+  # share one run (W5). github.ref_name is the caller's branch there.
+  workflow_call:
 permissions:
   contents: read
 jobs:
