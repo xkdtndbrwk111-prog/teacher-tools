@@ -92,7 +92,7 @@ try{
  await must(()=>board('result/confirm',{roomId:id,resultId:restored.room.resultId,reviewDigest:review.reviewDigest,p5Boot:activeBoardBoot}));
  const oldID=boardID,oldToken=boardToken;
  const rcode=await must(()=>p5('board/pair/open',{classId:'class-1',classLabel:'가상학급',replace:true}));
- assert.equal((await board('current')).status,403,'replaced board token must be revoked');
+ assert.equal((await board('me')).status,403,'replaced board token must be revoked');
  boardID=token();const rclaim=await must(()=>board('pair/request',{code:rcode.code,boardId:boardID},false));
  await must(()=>p5('board/pair/approve',{requestId:rclaim.requestId,boardId:boardID,classId:'class-1'}));
  boardToken=(await must(()=>board('pair/claim',rclaim,false))).token;assert.notEqual(boardToken,oldToken);assert.notEqual(boardID,oldID);
