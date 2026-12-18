@@ -61,7 +61,7 @@ func (f *p1FakeADB)devices(state string)string{
  }
  switch state{
  case "device":return line(p1Serial,"device","1")
- case "unauthorized","offline":return line(p1Serial,state,"1")
+ case "unauthorized","offline","authorizing","connecting":return line(p1Serial,state,"1")
  case "two":return line(p1Serial,"device","1")+line("P1OTHER0002","device","2")
  }
  return ""
