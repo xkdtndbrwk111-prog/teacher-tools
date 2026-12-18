@@ -198,3 +198,26 @@ func openApprovedWindowsOwner(ctx context.Context,port int,path,pin string)(*adb
  if errors.Is(e,errApprovedADBStopped){return newDeferredWindowsOwner(port,path,pin)}
  return o,e
 }
+// Automatic ADB selection for pairing (teacher UX 2026-12-18): the running
+// single loopback listener's own executable. Returns its canonical path and
+// file digest only when that digest is in the approved inventory; callers
+// still pass both to newApprovedWindowsOwner, which re-verifies the owner,
+// path, digest and listener. Nothing is learned or trusted on first use.
+func approvedRunningADB(port int)(string,string,error){
+ pid,e:=adbListenerOwner(port);if e!=nil{return "","",e}
+ h,e:=syscall.OpenProcess(0x1000,false,pid);if e!=nil{return "","",errApprovedADBStopped}
+ defer syscall.CloseHandle(h)
+ buf:=make([]uint16,32768);n:=uint32(len(buf))
+ rc,_,_:=adbProcessImage.Call(uintptr(h),0,uintptr(unsafe.Pointer(&buf[0])),uintptr(unsafe.Pointer(&n)))
+ if rc==0||n==0||int(n)>=len(buf){return "","",errADBForeignOwner}
+ canonical,e:=filepath.EvalSymlinks(syscall.UTF16ToString(buf[:n]));if e!=nil{return "","",errADBForeignOwner}
+ canonical=filepath.Clean(canonical)
+ if !filepath.IsAbs(canonical)||!strings.EqualFold(filepath.Base(canonical),"adb.exe"){return "","",errADBForeignOwner}
+ f,e:=os.Open(canonical);if e!=nil{return "","",errADBForeignOwner};defer f.Close()
+ info,e:=f.Stat();if e!=nil||!info.Mode().IsRegular()||info.Size()<1||info.Size()>64*1024*1024{return "","",errADBForeignOwner}
+ hash:=sha256.New();read,e:=io.Copy(hash,io.LimitReader(f,64*1024*1024+1))
+ if e!=nil||read!=info.Size(){return "","",errADBForeignOwner}
+ pin:=hex.EncodeToString(hash.Sum(nil))
+ if !adbHashApproved(pin){return "","",errADBNotApproved}
+ return canonical,pin,nil
+}

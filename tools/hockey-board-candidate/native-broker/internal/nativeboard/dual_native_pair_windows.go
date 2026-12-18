@@ -16,25 +16,32 @@ import (
 // Fresh dual-native-profile only; stdin is consumed up front; stdout carries
 // fixed stage markers and the board ID for on-phone comparison only.
 func ProvisionDualNativePair(profile string,in io.Reader,out io.Writer)error{
- if !filepath.IsAbs(profile)||!strings.EqualFold(filepath.Base(profile),"dual-native-profile"){return errDualNativePair}
- canonical,e:=filepath.EvalSymlinks(profile);if e!=nil||!strings.EqualFold(filepath.Clean(canonical),filepath.Clean(profile)){return errDualNativePair}
- for _,name:=range []string{"board.dat","dual.dat","usb.dat","intent.dat","transition.dat","forward.dat","p5-session.json"}{if _,e=os.Lstat(filepath.Join(profile,name));!os.IsNotExist(e){return errDualNativePair}}
+ if !filepath.IsAbs(profile)||!strings.EqualFold(filepath.Base(profile),"dual-native-profile"){return pairStage(PairStageInput)}
+ canonical,e:=filepath.EvalSymlinks(profile);if e!=nil||!strings.EqualFold(filepath.Clean(canonical),filepath.Clean(profile)){return pairStage(PairStageInput)}
+ for _,name:=range []string{"board.dat","dual.dat","usb.dat","intent.dat","transition.dat","forward.dat","p5-session.json"}{if _,e=os.Lstat(filepath.Join(profile,name));!os.IsNotExist(e){return pairStage(PairStageAlready)}}
  q,e:=parseDualNativePair(in,time.Now());if e!=nil{return e}
  ctx,cancel:=context.WithTimeout(context.Background(),usbOnlyClaimWindow+60*time.Second);defer cancel()
+ // Automatic ADB: the running server's own executable, adopted only if its
+ // digest is in the approved inventory (newApprovedWindowsOwner re-checks
+ // path, digest and the single loopback listener). No TOFU, no scan.
+ if q.autoADB(){
+  path,pin,e:=approvedRunningADB(q.ADB.Port);if e!=nil{return pairStageOf(e,PairStageADBStopped)}
+  q.ADB.Path,q.ADB.Pin=path,pin
+ }
  a:=q.ADB
  // Approved inventory digest, exact path and single loopback listener owner.
- owner,e:=newApprovedWindowsOwner(ctx,a.Port,a.Path,a.Pin);if e!=nil{return errDualNativePair};defer owner.close()
+ owner,e:=newApprovedWindowsOwner(ctx,a.Port,a.Path,a.Pin);if e!=nil{return pairStageOf(e,PairStageADBForeign)};defer owner.close()
  q.ADB.PID=owner.pid
- runner,e:=newADBSocketRunner(a.Port,owner.check);if e!=nil{return errDualNativePair}
+ runner,e:=newADBSocketRunner(a.Port,owner.check);if e!=nil{return pairStageOf(e,PairStageADBStopped)}
  // No serial supplied: exactly one authorized USB device of this approved
  // server (-d get-serialno + devices -l). The teacher still compares the
  // board ID on the phone before approving.
- if q.ADB.Serial==""{s,_,e:=adbUSBIdentity(ctx,runner.run);if e!=nil{return errDualNativePair};q.ADB.Serial=s}
+ if q.ADB.Serial==""{s,_,e:=adbUSBIdentity(ctx,runner.run);if e!=nil{return pairStageOf(e,PairStageUSBDevice)};q.ADB.Serial=s}
  a=q.ADB
  link,e:=newADBBoardLink(ctx,a.Serial,runner.run,owner.check)
  closeLink:=func(){if link!=nil{cleanup,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop();_ = link.Close(cleanup);link=nil}}
  defer closeLink()
- if e!=nil||link==nil{return errDualNativePair}
+ if e!=nil||link==nil{return pairStageOf(e,PairStageUSBDevice)}
  var o *approvedUSBObserver
  defer func(){if o!=nil{cleanup,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop();o.close(cleanup)}}()
  observe:=func(ctx context.Context,c Credential)usbHealth{

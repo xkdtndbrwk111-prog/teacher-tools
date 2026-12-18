@@ -24,3 +24,7 @@ func adbHashApproved(pin string)bool{
  approvedADBInventoryMu.RLock();defer approvedADBInventoryMu.RUnlock()
  _,ok:=approvedADBInventory[pin];return ok
 }
+// ADBDigestApproved lets the launcher decide, before starting the kit's
+// adb.exe server, that its file digest is in the approved inventory. The
+// broker re-verifies the running owner independently in every mode.
+func ADBDigestApproved(pin string)bool{return adbHashApproved(pin)}
