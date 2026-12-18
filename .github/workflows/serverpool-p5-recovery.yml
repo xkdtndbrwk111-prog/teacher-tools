@@ -1,0 +1,107 @@
+name: P5 recovery Gate B candidate
+on:
+  push:
+    branches: ['candidate/p5-recovery-gate-b-20261213','candidate/p6-extra-games-p5-20261213']
+permissions:
+  contents: read
+jobs:
+  p5-recovery:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: gofmt -w *.go cmd/p6bridge/*.go cmd/simserver/*.go cmd/boardnative/*.go internal/nativeboard/*.go
+        working-directory: tools/serverpool-p5
+      - run: go test -race -v ./...
+        working-directory: tools/serverpool-p5
+      - run: go vet ./...
+        working-directory: tools/serverpool-p5
+      - run: |
+          mkdir -p "$RUNNER_TEMP/p5-recovery"
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$RUNNER_TEMP/p5-recovery/p5-android-arm64" .
+          go build -trimpath -o "$RUNNER_TEMP/p5-recovery/p5-linux-amd64" .
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/p5-recovery/p6bridge-windows-amd64.exe" ./cmd/p6bridge
+          go build -trimpath -o "$RUNNER_TEMP/p5-recovery/p6bridge-linux-amd64" ./cmd/p6bridge
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/p5-recovery/hoja-board-native-candidate.exe" ./cmd/boardnative
+          cd "$RUNNER_TEMP/p5-recovery"
+          sha256sum * > SHA256SUMS
+        working-directory: tools/serverpool-p5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p5-recovery-GATE-B-TEST-ONLY
+          path: ${{ runner.temp }}/p5-recovery
+  actual-host-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: ceb1a64dc1d3950827fb52455c0ab0945f3608c8
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: |
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/p6-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -trimpath -o /tmp/p6-main .
+        working-directory: tools/serverpool-p5
+      - run: npm install --prefix /tmp/p6-ws --no-save --ignore-scripts ws@8.18.3
+      - run: HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=infinite-stairs HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=fish-bread HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=fish-bread HOJA_TEST_SEATS=4 HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - run: HOJA_TEST_GAME=dance HOJA_P5=/tmp/p6-main HOJA_GAME=/tmp/p6-game HOJA_TEST_WS=/tmp/p6-ws/node_modules/ws node tools/serverpool-p5/p5-recovery-e2e.mjs
+      - name: Build both exact Android field candidates only after actual host E2E passes
+        if: github.ref_name == 'candidate/p5-recovery-gate-b-20261213'
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/hoja-field-phone-pair"
+          mkdir -p "$d"
+          (cd tools/serverpool-p5 && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/p5-android-arm64" .)
+          (cd game-source/multiplayer/go-engine-probe && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/game-android-arm64" .)
+          printf '%s\n' "$GITHUB_SHA" > "$d/P5_SOURCE_COMMIT"
+          git -C game-source rev-parse HEAD > "$d/GAME_SOURCE_COMMIT"
+          printf '%s\n' 'TEST ONLY: isolated Android shell binaries, not APKs or a release. No credentials included.' > "$d/NOT-RELEASE.txt"
+          (cd "$d" && sha256sum p5-android-arm64 game-android-arm64 P5_SOURCE_COMMIT GAME_SOURCE_COMMIT NOT-RELEASE.txt > SHA256SUMS)
+          (cd tools/serverpool-p5 && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o "$d/field-admin-android-arm64" ./cmd/fieldadmin)
+          cp tools/serverpool-p5/FIELD_LAN_TEST_PLAN.md "$d/"
+          node --check tools/serverpool-p5/field-lan-setup.mjs
+          cp tools/serverpool-p5/field-lan-setup.mjs "$d/"
+          (cd "$d" && sha256sum field-admin-android-arm64 FIELD_LAN_TEST_PLAN.md field-lan-setup.mjs >> SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'candidate/p5-recovery-gate-b-20261213'
+        with:
+          name: hoja-p5-game-android-pair-NOT-RELEASE
+          path: ${{ runner.temp }}/hoja-field-phone-pair/
+          if-no-files-found: error
+          retention-days: 14
+  native-board-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -v ./internal/nativeboard
+        working-directory: tools/serverpool-p5
+      - run: go build -trimpath -o "$env:RUNNER_TEMP/hoja-board-native-candidate.exe" ./cmd/boardnative
+        working-directory: tools/serverpool-p5
+      - run: ./tools/serverpool-p5/native-board-pipe-smoke.ps1
+        shell: pwsh

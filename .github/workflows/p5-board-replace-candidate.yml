@@ -1,0 +1,124 @@
+name: P5 teacher board replace + field regression candidate (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/p5-board-replace-20261218']
+    paths:
+      - 'tools/serverpool-p5/**'
+      - 'docs/HOJA_PHONE_P5_UX_20261218.md'
+      - '.github/workflows/p5-board-replace-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/serverpool-p5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - run: go mod verify
+      - name: New - board replace and phone error bodies (A11-P01..P04)
+        run: go test -race -count=1 -v -run 'TestBoardReplaceRevokesThenIssuesCode|TestBoardPairingErrorBodiesForPhoneCodes|TestPhoneUSBAutoStateReachesBoard' .
+      - name: Field regression - pairing request/claim/approve, revoke guard
+        run: go test -race -count=1 -v -run 'TestBoardPairingApprovalClaimRestartAndRevoke|TestBoardPairingExpiryAttemptsAndConcurrentClaim|TestBoardLANPairingRoutesAndIsolation|TestBoardRotationClaimRechecksUnsettledState' .
+      - name: Field regression - USB auth, fence, reconnect/standby
+        run: go test -race -count=1 -v -run 'TestUSBBoardLoopbackTLSIsolation|TestFencedUSBHTTPRejectsOldEpochAndLAN|TestUSBEvidence|TestStandby|TestUnifiedStandbyUSBLease|TestBoardTransportFence' .
+      - name: Field regression - result review gate (Bubble + Hockey)
+        run: go test -race -count=1 -v -tags hockeyclass -run 'TestBoardReviewGate|TestBoardOpenRequiresResultReview|TestBoardResultReviewDurable|TestHockeyClass' .
+      - name: vet + test, no tags
+        run: go vet ./... && go test -race -count=1 ./...
+      - name: vet + test, windowsfieldpair
+        run: go vet -tags windowsfieldpair ./... && go test -race -count=1 -tags windowsfieldpair ./...
+      - name: vet + test, hockeyclass
+        run: go vet -tags hockeyclass ./... && go test -race -count=1 -tags hockeyclass ./...
+      - name: vet + test, hockeyclass windowsfieldpair
+        run: go vet -tags 'hockeyclass windowsfieldpair' ./... && go test -race -count=1 -tags 'hockeyclass windowsfieldpair' ./...
+  bubble-e2e-with-replace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 1a387aa4c181a25f9acb4556602af0b2b85ee413
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/hockey-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -tags hockeyclass -trimpath -o /tmp/hockey-main .
+        working-directory: tools/serverpool-p5
+      - run: npm install --prefix /tmp/hockey-ws --no-save --ignore-scripts ws@8.18.3
+      - run: HOJA_P5=/tmp/hockey-main HOJA_GAME=/tmp/hockey-game HOJA_TEST_WS=/tmp/hockey-ws/node_modules/ws node tools/serverpool-p5/common-roster-bubble-e2e.mjs
+  hockey-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: b8e0d19e30cecf724a64caa182264060ad1cb5f4
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - run: go mod tidy && go mod verify && go build -trimpath -o /tmp/hockey-game .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - run: go build -tags hockeyclass -trimpath -o /tmp/hockey-main .
+        working-directory: tools/serverpool-p5
+      - run: npm install --prefix /tmp/hockey-ws --no-save --ignore-scripts ws@8.18.3
+      - run: HOJA_P5=/tmp/hockey-main HOJA_GAME=/tmp/hockey-game HOJA_TEST_WS=/tmp/hockey-ws/node_modules/ws node tools/serverpool-p5/common-roster-hockey-e2e.mjs
+  windows-nativeboard:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/serverpool-p5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - run: go test -count=1 ./internal/nativeboard/...

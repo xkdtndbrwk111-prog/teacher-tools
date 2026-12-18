@@ -1,0 +1,20 @@
+name: P5 standby restart fence candidate
+on:
+  push:
+    branches: ['candidate/p5-standby-restart-fence-20261216']
+permissions:
+  contents: read
+jobs:
+  p5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race -v ./...
+        working-directory: tools/serverpool-p5
+      - run: go test -race -count=5 -run 'TestStandbyPreviousBootCloudFenceDoesNotWakeReceiver|TestStandbyRepeatedSealedHandoffPreservesReceipt' ./...
+        working-directory: tools/serverpool-p5

@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {procTicks,cpuPercent} from './p2-cpu.mjs';
+test('process CPU window uses utime+stime and a one-core scale',()=>{const fields=['S',...Array(10).fill('0'),'120','30',...Array(5).fill('0')];assert.equal(procTicks('123 (server with space) '+fields.join(' ')),150);assert.equal(cpuPercent({ticks:100,uptime:10},{ticks:250,uptime:13},100),50);assert.equal(cpuPercent({ticks:200,uptime:10},{ticks:100,uptime:13},100),null);});

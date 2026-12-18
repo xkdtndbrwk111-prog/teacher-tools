@@ -1,0 +1,19 @@
+name: Common private board roster candidate (NOT ENABLED)
+on:
+  push:
+    branches: ['candidate/p6-common-board-roster-20261214']
+permissions:
+  contents: read
+jobs:
+  roster:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./... && go vet ./... && go test -race -tags hockeyclass ./...
+        working-directory: tools/serverpool-p5
+      - run: GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildmode=pie -o /tmp/p5-android .
+        working-directory: tools/serverpool-p5

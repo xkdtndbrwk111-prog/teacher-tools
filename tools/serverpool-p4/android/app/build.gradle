@@ -1,0 +1,8 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'kr.hoja.serverpool.p4'
+ compileSdk 36
+ defaultConfig { applicationId 'kr.hoja.serverpool.p4'; minSdk 26; targetSdk 36; versionCode 1; versionName '0.1-test' }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libhoja_server.so'] } }
+}

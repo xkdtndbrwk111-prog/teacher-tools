@@ -1,0 +1,54 @@
+name: P5 result review gate candidate (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/p5-review-gate-20261218']
+    paths:
+      - 'tools/serverpool-p5/**'
+      - '.github/workflows/p5-review-gate-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/serverpool-p5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - run: go mod verify
+      - name: Focused review gate tests (default tags)
+        run: go test -race -count=1 -v -run 'TestBoardOpenRequiresResultReview|TestBoardCurrentProjectsOldestUnreviewedResult|TestBoardReviewGateIsolatedPerBoard|TestBoardReviewGateSurvivesRestart|TestBoardResultReviewDurable|TestBoardRotationClaimRechecksUnsettledState' .
+      - name: Focused review gate tests (hockeyclass)
+        run: go test -race -count=1 -v -tags hockeyclass -run 'TestBoardReviewGate|TestBoardOpenRequiresResultReview|TestBoardCurrentProjectsOldestUnreviewedResult|TestBoardResultReviewDurable' .
+      - name: vet + test, no tags
+        run: go vet ./... && go test -race -count=1 ./...
+      - name: vet + test, windowsfieldpair
+        run: go vet -tags windowsfieldpair ./... && go test -race -count=1 -tags windowsfieldpair ./...
+      - name: vet + test, hockeyclass
+        run: go vet -tags hockeyclass ./... && go test -race -count=1 -tags hockeyclass ./...
+      - name: vet + test, hockeyclass windowsfieldpair
+        run: go vet -tags 'hockeyclass windowsfieldpair' ./... && go test -race -count=1 -tags 'hockeyclass windowsfieldpair' ./...
+  windows-nativeboard:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/serverpool-p5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      # P5 main uses unix-only syscall.Rusage; only the native board package runs here.
+      - run: go test -count=1 ./internal/nativeboard/...

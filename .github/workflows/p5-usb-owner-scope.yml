@@ -1,0 +1,19 @@
+name: P5 USB owner scope candidate
+on:
+  push:
+    branches: ['candidate/p5-usb-owner-scope-20261215']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race -v -run 'TestUSBEvidence' . && go test -race ./... && go vet ./...
+        working-directory: tools/serverpool-p5

@@ -1,0 +1,17 @@
+?   	hoja-p5-main/cmd/simserver	[no test files]
+=== RUN   TestActualP2AdapterProofVector
+--- PASS: TestActualP2AdapterProofVector (0.00s)
+=== RUN   TestProofCapacityAndRecovery
+--- PASS: TestProofCapacityAndRecovery (0.04s)
+=== RUN   TestRejectedProofAndPendingRelease
+--- PASS: TestRejectedProofAndPendingRelease (0.02s)
+=== RUN   TestNewGameBootQuarantinesOutstandingLease
+--- PASS: TestNewGameBootQuarantinesOutstandingLease (0.02s)
+=== RUN   TestEventsSuppressUnchangedAndRejectBadRate
+--- PASS: TestEventsSuppressUnchangedAndRejectBadRate (1.21s)
+=== RUN   TestRatesCommandsAndPersistenceFailure
+--- PASS: TestRatesCommandsAndPersistenceFailure (0.01s)
+=== RUN   TestLiveRateCanBeChangedWithoutReconnect
+--- PASS: TestLiveRateCanBeChangedWithoutReconnect (2.00s)
+PASS
+ok  	hoja-p5-main	4.542s

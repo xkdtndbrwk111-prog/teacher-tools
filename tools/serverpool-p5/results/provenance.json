@@ -1,0 +1,9 @@
+{
+  "test_date_kst": "2026-12-12",
+  "main_android_sha256": "cf1c8fd6cabbca7b038f0d1e8d548f2b175629083086c2172b951ebc974549de",
+  "p4_game_android_sha256": "e656d8d062b8328a31f5ecb8eb4acf60ffed75331be96a0fb0d8b939063cdc5f",
+  "p4_game_source_commit": "151a383b6c66358fa5aab8e21565cd70ce97669d",
+  "candidate_base_commit": "2552f3e",
+  "transport": "ADB forward for S25; loopback for Mac",
+  "interrupted_attempt_cleanup": "Temporary isolated test directory removed after reconnection; retry completed."
+}

@@ -1,0 +1,25 @@
+name: Class22 board result review (NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/class22-board-result-review-20261214']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/serverpool-p5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/serverpool-p5/go.mod
+          cache: false
+      - run: go mod verify
+      - run: go test -race -tags hockeyclass -run 'TestRetentionAuditFailClosed|TestBoardResultReviewDurable' -v .
+      - run: go test -race -tags hockeyclass ./...
+      - run: go vet -tags hockeyclass ./...

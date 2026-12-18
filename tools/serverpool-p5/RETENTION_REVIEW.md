@@ -1,0 +1,15 @@
+# Classroom data lifecycle — proposed, not approved
+Scope: private single-class max22, exact current candidate. No actual student data, no production activation.
+## Findings
+P5 persisted.Rooms includes frozen names, live roster identifiers and binding. Results contain canonical payload/digests; board and control receipts preserve replay protection. P5 snapshot hides frozen names only; this is not deletion. Game host result-store has result JSON + digest ACK, control-receipts stores pending/completed commands, hockey class ledger has manifest and per-duel records. Reusable host requires previous durable exact ACK. Board has local names and DPAPI credential/intent; local reset is not remote revocation.
+## Proposed lifecycle for PO approval
+- Keep the minimum active room roster until authenticated result and recovery settled. No automatic removal of active, incomplete, quarantined or unresolved commands. No silent fallback to an unlinked roster.
+- On explicit teacher end-of-class cleanup, first close admission, verify game host has durable result ACK, P5 has exact digest-bound result, board has consumed and retained any intended local result; distinguish game-to-P5 ACK from board consumption (latter not established by this audit). Refuse cleanup while any dependency is missing or unavailable.
+- Proposed retention: no permanent game-phone name archive; erase transient room names when all required consumers acknowledge, with minimal non-name replay evidence retained under a separately approved bounded policy. Do not mutate authenticated canonical result or digest; if a result contains names, use reviewed retirement of the complete record with replay tombstone rather than editing it. Teacher local history retention separate.
+- Explicit teacher-controlled retirement/revoke after all active games and pending commands settled, and reject old credentials/QR/late result replay. Credential rotation requires peer coordination. No default retention duration or destructive job until PO approval and cross-phone protocol tests.
+- Local PC reset, P5 state, game phone stores, setup transfer copies and backups are distinct scopes. No claims of physical secure erasure on flash.
+## This change
+Authenticated loopback GET /v1/retention/audit returns counts only, no IDs/names/tokens/raw records. LocalReviewReady is a conservative inventory flag, NOT deletion authorization. DeletionAuthorized is always false. No mutation, no delete or revoke API added. Host-side audit/board consumption/retirement protocol and real device tests remain. Branch independent of frozen field/Android artifacts.
+
+## Board review receipt candidate
+Explicit authenticated own-board review and confirm endpoints bind exact final projection, roster and result digest to room/board/class and current P5 boot. Review GET-equivalent POST never writes; confirm is durable/idempotent, pending or unacknowledged/quarantined denied, startup validates receipt. UI not yet wired, no claim of local archival or human acknowledgment. Deletion remains unauthorized. Local audit counts unreviewed completed rooms. Do not activate without teacher UI, policy and cross-device tests.
