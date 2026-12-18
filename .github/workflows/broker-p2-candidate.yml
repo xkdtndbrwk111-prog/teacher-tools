@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 env:
-  P5_REF: ${{ github.ref_name == 'candidate/teacher-integration-20261219' && github.sha || ((github.ref_name == 'integration/p2-p3-20261218' || github.ref_name == 'candidate/e2e-p3-20261218' || github.ref_name == 'candidate/windows-kit-p4-20261218' || github.ref_name == 'candidate/windows-kit-p5-adb-20261218' || github.ref_name == 'candidate/windows-kit-p5-fix-20261218' || github.ref_name == 'candidate/windows-board-ux-20261218') && '6d8d4ede16b7dfa32ee99bb73745f3c731303d99' || '561c92cee96c26d9f00e019027c33b10ad91cf09') }}
+  P5_REF: ${{ (github.ref_name == 'candidate/teacher-integration-20261219' || github.ref_name == 'candidate/integ-regression-20261219') && github.sha || ((github.ref_name == 'integration/p2-p3-20261218' || github.ref_name == 'candidate/e2e-p3-20261218' || github.ref_name == 'candidate/windows-kit-p4-20261218' || github.ref_name == 'candidate/windows-kit-p5-adb-20261218' || github.ref_name == 'candidate/windows-kit-p5-fix-20261218' || github.ref_name == 'candidate/windows-board-ux-20261218') && '6d8d4ede16b7dfa32ee99bb73745f3c731303d99' || '561c92cee96c26d9f00e019027c33b10ad91cf09') }}
   # P5 before the server review gate: source of the stuck-board upgrade state
   # in the E2E process test (legacy -> candidate in place, same state file).
   LEGACY_P5_REF: 561c92cee96c26d9f00e019027c33b10ad91cf09
