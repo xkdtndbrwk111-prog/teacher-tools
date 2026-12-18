@@ -1,0 +1,145 @@
+name: Board UI P3 candidate (result review, open-linked, child job) - NOT RELEASE
+on:
+  push:
+    branches: ['candidate/board-ui-p3-20261218']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node-units:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax of changed page modules
+        shell: bash
+        run: |
+          set -u
+          for f in tools/multigame76/native-webview-bootstrap.js tools/multigame76/native-room-adapter.js tools/multigame76/room-workspace.js tools/hockey-board-candidate/hockey-webview-bootstrap.js tools/hockey-board-candidate/hockey-native-adapter.js tools/hockey-board-candidate/hockey-workspace.js; do
+            if node --check "$f"; then echo "HOJA_RESULT SYNTAX.$(basename "$f") PASS node_check"; else echo "HOJA_RESULT SYNTAX.$(basename "$f") FAIL node_check"; exit 1; fi
+          done
+      - name: Node regression and P3 review/open-linked tests
+        shell: bash
+        run: |
+          set -u
+          tests=(
+            tools/multigame76/result-review.test.cjs
+            tools/multigame76/native-room-adapter.test.cjs
+            tools/multigame76/native-webview-bootstrap.test.cjs
+            tools/multigame76/native-usb-coldstart.test.cjs
+            tools/multigame76/room-workspace.test.cjs
+            tools/multigame76/shared-roster.test.cjs
+            tools/multigame76/bubble-board-projection.test.cjs
+            tools/multigame76/game-modes.test.cjs
+            tools/multigame76/hoja15-display.test.cjs
+            tools/multigame76/hoja15-landscape.test.cjs
+            tools/hockey-board-candidate/hockey-result-review.test.cjs
+            tools/hockey-board-candidate/hockey-board.test.cjs
+            tools/hockey-board-candidate/hockey-native-adapter.test.cjs
+            tools/hockey-board-candidate/linked-roster.test.cjs
+            tools/hockey-board-candidate/participant-workspace.test.cjs
+            tools/hockey-board-candidate/dual-minimal-ui.test.cjs
+            tools/dual-board-candidate/dual-native-adapter.test.cjs
+          )
+          if node --test "${tests[@]}"; then echo "HOJA_RESULT NODE.UNITS PASS files=${#tests[@]}"; else echo "HOJA_RESULT NODE.UNITS FAIL see_test_output"; exit 1; fi
+      - name: Hockey dashboard build keeps bootstrap channel anchors
+        shell: bash
+        run: |
+          set -u
+          if python3 tools/hockey-board-candidate/native-launcher/build-hockey-pilot.py stable/native-v2/HOJA-NativeOnly-1.66.75.zip "$RUNNER_TEMP/hockey-web"; then echo "HOJA_RESULT GEN.HOCKEY_DASHBOARD PASS build-hockey-pilot"; else echo "HOJA_RESULT GEN.HOCKEY_DASHBOARD FAIL build-hockey-pilot"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/hockey-web"
+
+  windows-host-pipe:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '1e4f826a9c364d7a7e342259dd3e1206fa9426e8'
+          path: launcher-source
+          persist-credentials: false
+      - name: Generate pipes like the school kit, compile, run the CI-only pipe harness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          function Fail([string]$id,[string]$detail){ Write-Output ("HOJA_RESULT {0} FAIL {1}" -f $id,($detail -replace ' ','_')); exit 1 }
+          function Pass([string]$id,[string]$detail){ Write-Output ("HOJA_RESULT {0} PASS {1}" -f $id,($detail -replace ' ','_')) }
+          $d=Join-Path $env:RUNNER_TEMP 'hoja-board-ui-p3'
+          if(Test-Path -LiteralPath $d){ Remove-Item -LiteralPath $d -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path "$d/cs","$d/build","$d/harness-school","$d/harness-usbonly" | Out-Null
+          $zip=Join-Path $env:GITHUB_WORKSPACE 'stable/native-v2/HOJA-NativeOnly-1.66.75.zip'
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '25dac8c760533c1ee487f3f36922783d8f08b578b09e99df0062ceca13552eb3'){ Fail 'BASELINE.ZIP' 'baseline drift' }
+          Expand-Archive -LiteralPath $zip -DestinationPath "$d/base"
+          $base=Join-Path $d 'base/payload'
+          $bin=Join-Path $base 'bin'
+          $src=Join-Path $env:GITHUB_WORKSPACE 'launcher-source/tools/webview-lab'
+          $m76=Join-Path $env:GITHUB_WORKSPACE 'tools/multigame76'
+          $hk=Join-Path $env:GITHUB_WORKSPACE 'tools/hockey-board-candidate/native-launcher'
+
+          # 1. Generate exactly as usb-auto-private-relay-windows.yml (+ usb-only-board.yml for the usb-only copy).
+          python "$m76/patch_native_launcher.py" "$src/native-launch.cs" "$d/native-launch.candidate.cs"
+          if($LASTEXITCODE -ne 0){ Fail 'GEN.NATIVE_LAUNCHER' 'patch_native_launcher.py' }
+          Pass 'GEN.NATIVE_LAUNCHER' 'patch_native_launcher.py'
+          python "$hk/patch_hockey_launcher.py" "$d/native-launch.candidate.cs" "$d/cs"
+          if($LASTEXITCODE -ne 0){ Fail 'GEN.HOCKEY_PIPE' 'patch_hockey_launcher.py anchors' }
+          Pass 'GEN.HOCKEY_PIPE' 'patch_hockey_launcher.py anchors'
+          python "$hk/patch_usbonly_launcher.py" "$d/cs" "$m76/native-webview-pipe.cs"
+          if($LASTEXITCODE -ne 0){ Fail 'GEN.USBONLY_PIPE' 'patch_usbonly_launcher.py anchors' }
+          Pass 'GEN.USBONLY_PIPE' 'patch_usbonly_launcher.py anchors'
+
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          if(!(Test-Path -LiteralPath $csc)){ Fail 'BUILD.CSC' 'csc v4.0.30319 missing' }
+          $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER,NATIVE_HOCKEY_CANDIDATE'
+          $core=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.Core.dll')).FullName
+          $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
+          # Compile check only: placeholder bytes stand in for the broker resources and the
+          # launcher is built as a library (no executable). Nothing here is run, packaged or uploaded.
+          [IO.File]::WriteAllText("$d/build/placeholder-bubble.bin",'CI COMPILE CHECK ONLY - NOT A BROKER')
+          [IO.File]::WriteAllText("$d/build/placeholder-hockey.bin",'CI COMPILE CHECK ONLY - NOT A BROKER')
+
+          # 2. Full school-kit and usb-only launcher source sets with the same csc, defines and references.
+          $kits=[ordered]@{
+            'SCHOOL'=@((Join-Path $src 'host.cs'),(Join-Path $d 'cs/native-launch.hockey.cs'),(Join-Path $src 'native-share-input.cs'),(Join-Path $src 'field-provider-policy.cs'),(Join-Path $m76 'native-webview-pipe.cs'),(Join-Path $m76 'native-pair-dialog.cs'),(Join-Path $m76 'native-embedded-broker.cs'),(Join-Path $d 'cs/hockey-webview-pipe.cs'),(Join-Path $d 'cs/hockey-pair-dialog.cs'),(Join-Path $d 'cs/hockey-embedded-broker.cs'));
+            'USBONLY'=@((Join-Path $src 'host.cs'),(Join-Path $d 'cs/native-launch.usbonly.cs'),(Join-Path $src 'native-share-input.cs'),(Join-Path $src 'field-provider-policy.cs'),(Join-Path $d 'cs/usbonly-webview-pipe.cs'),(Join-Path $m76 'native-pair-dialog.cs'),(Join-Path $m76 'native-embedded-broker.cs'),(Join-Path $d 'cs/hockey-webview-pipe.cs'),(Join-Path $d 'cs/hockey-pair-dialog.cs'),(Join-Path $d 'cs/hockey-embedded-broker.cs'))
+          }
+          foreach($k in $kits.Keys){
+            $sources=@($kits[$k] | ForEach-Object { (Get-Item -LiteralPath $_).FullName })
+            $outLib=Join-Path $d ("build/launcher-compile-check-{0}.dll" -f $k.ToLowerInvariant())
+            & $csc /nologo /codepage:65001 "/define:$defines" /target:library /platform:x64 "/out:$outLib" "/reference:$core" "/reference:$forms" "/resource:$d/build/placeholder-bubble.bin,Hoja.NativeBoard.Broker" "/resource:$d/build/placeholder-hockey.bin,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+            if($LASTEXITCODE -ne 0){ Fail ("BUILD.{0}_LAUNCHER" -f $k) 'csc full launcher source set' }
+            Remove-Item -LiteralPath $outLib -Force
+            Pass ("BUILD.{0}_LAUNCHER" -f $k) 'csc full launcher source set compiles (library, not kept)'
+          }
+
+          # 3. CI-only harness: Allowed() contract, native approval gate via test seam, job object, graceful stop.
+          $harness=(Get-Item -LiteralPath (Join-Path $hk 'tests/PipeHarness.cs')).FullName
+          $variants=[ordered]@{
+            'school'=@((Join-Path $m76 'native-webview-pipe.cs'),(Join-Path $m76 'native-embedded-broker.cs'),(Join-Path $d 'cs/hockey-webview-pipe.cs'),(Join-Path $d 'cs/hockey-embedded-broker.cs'));
+            'usbonly'=@((Join-Path $d 'cs/usbonly-webview-pipe.cs'),(Join-Path $m76 'native-embedded-broker.cs'),(Join-Path $d 'cs/hockey-webview-pipe.cs'),(Join-Path $d 'cs/hockey-embedded-broker.cs'))
+          }
+          $failed=0
+          foreach($v in $variants.Keys){
+            $outDir=Join-Path $d "harness-$v"
+            Copy-Item -LiteralPath $core -Destination $outDir -Force
+            $exe=Join-Path $outDir "hoja-pipe-harness-$v.exe"
+            $sources=@($harness)+@($variants[$v] | ForEach-Object { (Get-Item -LiteralPath $_).FullName })
+            & $csc /nologo /codepage:65001 "/define:$defines" /target:exe /platform:x64 "/out:$exe" "/reference:$core" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+            if($LASTEXITCODE -ne 0){ Fail ("BUILD.HARNESS_{0}" -f $v) 'csc harness' }
+            Pass ("BUILD.HARNESS_{0}" -f $v) 'csc harness with pipe sources and job object P/Invoke'
+            $lines=@(& $exe $v)
+            $rc=$LASTEXITCODE
+            $lines | ForEach-Object { Write-Output $_ }
+            if(@($lines | Where-Object { $_ -like "HOJA_RESULT SUMMARY.$v *" }).Count -ne 1){ Fail ("HARNESS.{0}" -f $v) ("summary missing rc=$rc") }
+            if($rc -ne 0){ Write-Output ("HOJA_RESULT HARNESS.{0} FAIL exit={1}" -f $v,$rc); $failed++ } else { Pass ("HARNESS.{0}" -f $v) 'all cases' }
+          }
+          Remove-Item -LiteralPath $d -Recurse -Force
+          if($failed -ne 0){ exit 1 }
+          Pass 'WINDOWS.HOST_PIPE' 'generation, launcher compile and harness'
