@@ -81,9 +81,9 @@ func OpenUSBOnlyBroker(profile string)(*Broker,error){
   observe:func(ctx context.Context)usbHealth{
    // An exited ADB server is re-verified (inventory digest, path, port
    // owner) by the observer; transient device states keep waiting.
-   h:=o.observe(ctx);if h.kind==usbTransient&&h.fallback==usbUnavailable{h.kind=usbUnavailable}
-   return h
+   return o.observe(ctx)
   },
+  filter:newHealthFilter(tuning),
   activate:func(ctx context.Context,health usbHealth)error{
    if health.client==nil||health.client.credential!=c{return errUSBOnlyProfile}
    j,e:=NewJournal(filepath.Join(profile,"intent.dat"),c);if e!=nil{return errUSBOnlyProfile}

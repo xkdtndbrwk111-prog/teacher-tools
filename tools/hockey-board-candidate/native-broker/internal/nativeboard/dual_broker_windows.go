@@ -87,16 +87,15 @@ func OpenDualBroker(profile string)(*Broker,error){
  switch{
  case health.kind==usbAvailable:
   if e=activate(ctx,health);e!=nil{return nil,e}
- case health.kind==usbUnavailable||health.kind==usbTransient&&health.fallback==usbUnavailable:
+ case health.kind==usbUnavailable||health.kind==usbTransient:
   // F5: started without USB. Execution is unavailable (identity probe
   // only, no reads, commands or cloud) until an authenticated USB
   // observation activates the board. A cold cloud-only start is not
   // offered: it would need a stored P5 boot/fence, which v2 never trusts.
   b.usbStartup=&usbOnlyStartup{
-   observe:func(ctx context.Context)usbHealth{
-    h:=o.observe(ctx);if h.kind==usbTransient&&h.fallback==usbUnavailable{h.kind=usbUnavailable};return h
-   },
+   observe:o.observe,
    activate:activate,
+   filter:newHealthFilter(tuning),
   }
  default:
   return nil,errDualProfile
