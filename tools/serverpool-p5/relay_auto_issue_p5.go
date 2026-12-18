@@ -495,8 +495,19 @@ func (s *boardService) relayProvisionHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var q p5RelayProvision
-	if !boardDecode(w, r, []string{"endpoint", "publishable", "session", "key", "ticket"}, &q) || !hex48(q.Session) || !hex64(q.Key) || !hex64(q.Ticket) || !p5RelayEndpointOK(q.Endpoint, q.Publishable) {
+	if !boardDecode(w, r, []string{"endpoint", "publishable", "session", "key", "ticket"}, &q) || !hex48(q.Session) || !hex64(q.Key) || (q.Ticket != "" && !hex64(q.Ticket)) || !p5RelayEndpointOK(q.Endpoint, q.Publishable) {
 		http.Error(w, "invalid request", 400)
+		return
+	}
+	if q.Ticket == "" {
+		// Rebind after a P5 restart: same pairing and Auth session, current
+		// boot. No network; the authenticated USB board supplies the key.
+		if s.m.rebindRelay(c.CredentialsFile, id, token, q) != nil {
+			http.Error(w, "no relay grant for this session", 409)
+			return
+		}
+		setP5ProvisionState(id, q.Session, "ready")
+		boardJSON(w, map[string]string{"relay": "ready"})
 		return
 	}
 	setP5ProvisionState(id, q.Session, "pending")
@@ -529,15 +540,48 @@ func (s *boardService) relayStatusHandler(w http.ResponseWriter, id, token strin
 	p5ProvisionState.Lock()
 	v, ok := p5ProvisionState.m[id]
 	p5ProvisionState.Unlock()
-	if !ok {
+	// Files decide "ready": a grant plus a session file for the running boot.
+	// After a P5 restart the boot differs -> "rebind" (board re-sends the key).
+	if !ok || v[1] == "ready" {
 		v = [2]string{"", "none"}
 		if c := s.cfg.Relay; c != nil && c.CredentialsFile != "" {
-			if g, found := loadP5RelayGrant(c.CredentialsFile); found {
-				v = [2]string{g.Session, "ready"}
-			}
+			v[0], v[1] = s.m.p5FileRelayState(c.CredentialsFile, id)
 		}
 	}
 	boardJSON(w, map[string]string{"relay": v[1], "session": v[0]})
+}
+
+func (m *Main) p5FileRelayState(credentialsFile, board string) (string, string) {
+	g, found := loadP5RelayGrant(credentialsFile)
+	if !found {
+		return "", "none"
+	}
+	raw, e := p5ReadOwnerOnly(credentialsFile)
+	var c privateReceiverCredentials
+	if e != nil || json.Unmarshal(raw, &c) != nil || c.Session != g.Session || c.Board != board || c.Boot != m.boardBoot {
+		clear(raw)
+		return g.Session, "rebind"
+	}
+	clear(raw)
+	return g.Session, "ready"
+}
+
+func (m *Main) rebindRelay(credentialsFile, board, token string, q p5RelayProvision) error {
+	if !filepath.IsAbs(credentialsFile) || !hex48(board) || !hex64(token) || !hex64(q.Key) || !hex48(m.boardBoot) {
+		return errP5RelayUnavailable
+	}
+	p5ProvisionMu.Lock()
+	defer p5ProvisionMu.Unlock()
+	g, ok := loadP5RelayGrant(credentialsFile)
+	if !ok || g.Session != q.Session || g.Endpoint != q.Endpoint || g.Publishable != q.Publishable {
+		return errP5RelayDenied
+	}
+	raw, e := json.Marshal(privateReceiverCredentials{g.Endpoint, g.Publishable, g.AccessToken, g.Session, board, token, m.boardBoot, q.Key})
+	if e != nil {
+		return e
+	}
+	defer clear(raw)
+	return p5WriteOwnerOnly(credentialsFile, raw)
 }
 
 // Read by the admin diagnostics only: no token values.

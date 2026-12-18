@@ -304,3 +304,58 @@ func TestP5RelayHTTPClaimStrict(t *testing.T) {
 type p5RT func(*http.Request) (*http.Response, error)
 
 func (f p5RT) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestP5RebindAfterRestart(t *testing.T) {
+	m, id, token := transportFixture(t)
+	file := filepath.Join(t.TempDir(), "p5-session.json")
+	s := &boardService{m: m, cfg: boardConfig{Relay: &relayStandbyConfig{Mode: "private-realtime-v2", CredentialsFile: file}}}
+	api := &fakeP5API{session: strings.Repeat("a", 48)}
+	q := p5RelayProvision{p5TestEndpoint, p5TestKey, strings.Repeat("a", 48), strings.Repeat("9", 64), strings.Repeat("e", 64)}
+	if e := m.provisionRelay(context.Background(), api, file, id, token, q); e != nil {
+		t.Fatal(e)
+	}
+	status := func() map[string]string {
+		w := httptest.NewRecorder()
+		s.relayStatusHandler(w, id, token)
+		var v map[string]string
+		_ = json.Unmarshal(w.Body.Bytes(), &v)
+		return v
+	}
+	if v := status(); v["relay"] != "ready" {
+		t.Fatal("not ready", v)
+	}
+	// Simulated phone/P5 restart: new boot, in-memory state gone.
+	m.boardBoot = strings.Repeat("7", 48)
+	p5ProvisionState.Lock()
+	delete(p5ProvisionState.m, id)
+	p5ProvisionState.Unlock()
+	if v := status(); v["relay"] != "rebind" || v["session"] != q.Session {
+		t.Fatal("stale boot reported ready", v)
+	}
+	if _, e := readPrivateReceiver(m, file); e == nil {
+		t.Fatal("stale boot accepted by receiver")
+	}
+	// Board re-sends the key without a ticket: no cloud call, file rebound.
+	q.Ticket = ""
+	body, _ := json.Marshal(q)
+	req := httptest.NewRequest("POST", "/board/v1/relay/provision", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.relayProvisionHandler(w, req, id, token)
+	if w.Code != 200 || status()["relay"] != "ready" || len(api.claims) != 1 {
+		t.Fatal("rebind", w.Code, w.Body.String())
+	}
+	if _, e := readPrivateReceiver(m, file); e != nil {
+		t.Fatal("receiver after rebind", e)
+	}
+	// Rebind for an unknown session is refused (board then fetches a ticket).
+	q.Session = strings.Repeat("d", 48)
+	body, _ = json.Marshal(q)
+	req = httptest.NewRequest("POST", "/board/v1/relay/provision", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	s.relayProvisionHandler(w, req, id, token)
+	if w.Code != 409 {
+		t.Fatal("rebind of foreign session", w.Code)
+	}
+}
