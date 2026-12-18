@@ -196,3 +196,8 @@ main, 동결 후보, 기존 운영판·APK, 운영 데이터는 변경하지 않
 비밀정보·기기 시리얼·학생 정보는 문서와 커밋에 넣지 않는다. 검증되지 않은 것은 PASS로 표시하지 않는다.
 작업이 끝나면 커밋·CI·잔여 HOLD를 종합 보고한다.
 ```
+
+## 10. 학교 PC 종료 시점 확보 상태
+
+- 확보함(이동 폴더 `HOJA_HOME_FIELD_20261218`, 학교 PC `Downloads\클로드\hoja\` 아래, ZIP `HOJA_HOME_FIELD_20261218.zip`): 문서 3종, `ARTIFACTS_TO_DOWNLOAD.txt`(주소·ID·만료·SHA256), 키트 스크립트·README(`Run-Dual-Isolated.ps1`, `DUAL_FIELD_README.md`, `WINDOWS_FIELD_RUN.md`, `HOCKEY_FIELD_README.md`, `adb-inventory-verify.yml`, 모두 키트 브랜치 `ddfae72f` 원본), `SHA256SUMS.txt`.
+- **미확보:** Windows 키트 아티팩트, Android APK 아티팩트, Platform-Tools. 학교 PC 내장 브라우저가 재시작되며 github.com 접근이 거부돼 내려받지 못했다. 바이너리는 학교 PC에 받지도, 압축 해제하지도, 실행하지도 않았다. 집에서 §3 주소로 받는다(만료 2027-01-01 전후).
