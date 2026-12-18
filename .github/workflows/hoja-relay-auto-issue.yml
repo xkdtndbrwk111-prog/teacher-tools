@@ -1,0 +1,90 @@
+name: HOJA relay auto-issue candidate (test-only, NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/relay-auto-issue-20261218']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sql:
+    # Local disposable PostgreSQL only; never a hosted project.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+          POSTGRES_DB: relay_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: local_fixture_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Migration + owner-gated Realtime policy + state machine assertions
+        working-directory: tools/hoja-relay-auto-issue
+        run: |
+          psql -h 127.0.0.1 -U postgres -d relay_fixture -v ON_ERROR_STOP=1 \
+            -f test/fixture.sql \
+            -f migrations/20261218120000_hoja_relay_issue_trial.sql \
+            -f realtime_policy_owner_gate.sql \
+            -f test/assertions.sql
+          if psql -h 127.0.0.1 -U postgres -d relay_fixture -v ON_ERROR_STOP=1 -f migrations/20261218120000_hoja_relay_issue_trial.sql; then
+            echo 'ERROR: migration guard allowed reapplication'; exit 1
+          fi
+          if psql -h 127.0.0.1 -U postgres -d relay_fixture -v ON_ERROR_STOP=1 -f realtime_policy_owner_gate.sql; then
+            echo 'ERROR: owner gate allowed reapplication'; exit 1
+          fi
+  edge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Edge Function logic tests (in-memory fakes, no network to Supabase)
+        working-directory: tools/hoja-relay-auto-issue/functions/hoja-relay-issue-trial
+        run: |
+          deno test --no-prompt logic_test.ts
+          deno check index.ts
+      - name: No secret key material in client code
+        run: |
+          set -e
+          if grep -RInE --exclude='*_test.go' 'sb_secret_[A-Za-z0-9]|service_role.*eyJ|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEYS' \
+               tools/hockey-board-candidate/native-broker tools/hockey-board-candidate/native-launcher; then
+            echo 'ERROR: secret key reference in a client'; exit 1
+          fi
+  broker:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: tools/hockey-board-candidate/native-broker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: vet (includes Windows-only relay.dat store on windows)
+        run: go vet ./...
+      - name: relay auto-issue + private realtime + dual profile tests
+        run: go test -count=1 -v -run 'Relay|PrivateRealtime|DualProfile|DualBroker' ./internal/nativeboard

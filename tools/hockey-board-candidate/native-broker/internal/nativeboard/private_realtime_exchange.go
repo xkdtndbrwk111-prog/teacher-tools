@@ -57,6 +57,9 @@ type privateRelayDial func(context.Context,privateRelayConfig)(privateRelaySocke
 type privateRealtimeExchange struct{
  mu sync.Mutex
  cfg privateRelayConfig
+ // Optional automatic credentials (relay_auto_issue.go): a fresh access
+ // token for exactly cfg's endpoint, key and session at each exchange.
+ src relayConfigSource
  dial privateRelayDial
  closed bool
 }
@@ -64,8 +67,21 @@ func newPrivateRealtimeExchange(c privateRelayConfig)(*privateRealtimeExchange,e
  if !c.valid(time.Now()){return nil,errPrivateRelay}
  return &privateRealtimeExchange{cfg:c,dial:dialPrivateRealtime},nil
 }
+func newPrivateRealtimeExchangeFrom(c privateRelayConfig,src relayConfigSource)(*privateRealtimeExchange,error){
+ if src==nil{return newPrivateRealtimeExchange(c)}
+ if !c.validShape(){return nil,errPrivateRelay}
+ return &privateRealtimeExchange{cfg:c,src:src,dial:dialPrivateRealtime},nil
+}
+// The config for one exchange: the stored one, or a fresh token from the
+// source bound to the same endpoint, publishable key and session.
+func(x *privateRealtimeExchange)current(ctx context.Context)(privateRelayConfig,bool){
+ if x.src==nil{return x.cfg,x.cfg.valid(time.Now())}
+ c,e:=x.src.Config(ctx)
+ if e!=nil||c.Endpoint!=x.cfg.Endpoint||c.Publishable!=x.cfg.Publishable||c.Session!=x.cfg.Session||!c.valid(time.Now()){return privateRelayConfig{},false}
+ return c,true
+}
 func(x *privateRealtimeExchange)Close()error{
- x.mu.Lock();defer x.mu.Unlock();x.closed=true;x.cfg=privateRelayConfig{};return nil
+ x.mu.Lock();defer x.mu.Unlock();x.closed=true;x.cfg=privateRelayConfig{};x.src=nil;return nil
 }
 type realtimeMessage struct{
  Topic string `json:"topic"`
@@ -83,13 +99,14 @@ func realtimePacket(event,id string,wire []byte)map[string]any{
 }
 func(x *privateRealtimeExchange)Exchange(parent context.Context,wire []byte)([]byte,error){
  x.mu.Lock();defer x.mu.Unlock()
- if x.closed||x.dial==nil||!x.cfg.valid(time.Now())||len(wire)<=28||len(wire)>minimalPlainLimit+28{return nil,errPrivateRelay}
+ if x.closed||x.dial==nil||len(wire)<=28||len(wire)>minimalPlainLimit+28{return nil,errPrivateRelay}
  ctx,cancel:=context.WithTimeout(parent,15*time.Second);defer cancel()
  if ctx.Err()!=nil{return nil,errPrivateRelay}
- ws,e:=x.dial(ctx,x.cfg);if e!=nil{return nil,errPrivateRelay};defer ws.Close()
+ cfg,ok:=x.current(ctx);if !ok{return nil,errPrivateRelay}
+ ws,e:=x.dial(ctx,cfg);if e!=nil{return nil,errPrivateRelay};defer ws.Close()
  stop:=context.AfterFunc(ctx,func(){_ = ws.Close()});defer stop()
- topic:="realtime:hoja-p5-v2-"+x.cfg.Session
- join:=map[string]any{"config":map[string]any{"broadcast":map[string]bool{"ack":true,"self":false},"presence":map[string]bool{"enabled":false},"postgres_changes":[]any{},"private":true},"access_token":x.cfg.JWT}
+ topic:="realtime:hoja-p5-v2-"+cfg.Session
+ join:=map[string]any{"config":map[string]any{"broadcast":map[string]bool{"ack":true,"self":false},"presence":map[string]bool{"enabled":false},"postgres_changes":[]any{},"private":true},"access_token":cfg.JWT}
  push:=func(event,ref string,p any)error{return ws.Push(map[string]any{"topic":topic,"event":event,"ref":ref,"join_ref":"1","payload":p})}
  if push("phx_join","1",join)!=nil{return nil,errPrivateRelay}
  read:=func()(realtimeMessage,error){

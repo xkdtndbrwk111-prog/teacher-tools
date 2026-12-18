@@ -35,6 +35,8 @@ func OpenDualBroker(profile string)(*Broker,error){
  journal,e:=NewJournal(filepath.Join(profile,"intent.dat"),c);if e!=nil{return nil,e}
  transitions:=newTransitionJournal(filepath.Join(profile,"transition.dat"),c,d,dualLegacyBoot(profile))
  record,e:=transitions.Load();if e!=nil{return nil,e}
+ // Automatic relay credentials (relay.dat), if this pairing has them.
+ relaySrc:=openRelayGrantSource(profile,d)
  b:=&Broker{path:filepath.Join(profile,"board.dat"),journalPath:filepath.Join(profile,"intent.dat"),credential:c}
  var stop context.CancelFunc;var done chan struct{}
  b.stopDual=func(){
@@ -50,7 +52,7 @@ func OpenDualBroker(profile string)(*Broker,error){
   _ = pending // reconciled by receipt in Manager.refresh; never re-sent
   var manager *Manager
   if record!=nil{
-   cloud,e:=d.makeCloud(c,record.Previous.Boot);if e!=nil&&!errors.Is(e,errRelayExpired){return e}
+   cloud,e:=d.makeCloudFrom(c,record.Previous.Boot,relaySrc);if e!=nil&&!errors.Is(e,errRelayExpired){return e}
    if cloud==nil{
     // Expired backup credential: restoration needs no cloud request, so
     // use an inert relay shell bound to the recorded boot (never dialled).
@@ -74,13 +76,14 @@ func OpenDualBroker(profile string)(*Broker,error){
    // Boot of the exact USB fence being handed off (caller holds a.mu).
    manager.mu.Lock();u,ok:=manager.net.(*fencedUSBTransport);manager.mu.Unlock()
    if !ok{return nil,errDualProfile}
-   return d.makeCloud(c,u.fence.Boot)
+   return d.makeCloudFrom(c,u.fence.Boot,relaySrc)
   });if e!=nil{return e}
   a.filter=newHealthFilter(tuning)
   var life context.Context
   life,stop=context.WithCancel(context.Background());done=make(chan struct{})
   b.client=health.client;b.manager=manager;b.dual=a
   go func(){defer close(done);a.Run(life,nil)}()
+  if s,ok:=relaySrc.(*relayTokenSource);ok{go relayUpkeep(life,s,time.Hour)}
   return nil
  }
  health:=o.observe(ctx)

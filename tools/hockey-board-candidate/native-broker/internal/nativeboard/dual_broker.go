@@ -41,11 +41,14 @@ func loadDualProfile(path string,c Credential)(dualProfile,error){
 }
 // boot is the authenticated runtime P5 boot of the USB fence being handed off
 // (or of the last authenticated USB fence for a cold start); never stored.
-func(d dualProfile)makeCloud(c Credential,boot string)(*minimalClient,error){
+func(d dualProfile)makeCloud(c Credential,boot string)(*minimalClient,error){return d.makeCloudFrom(c,boot,nil)}
+// src (automatic relay credentials, may be nil) supplies fresh access tokens
+// for d's session; without it the stored JWT must still be valid.
+func(d dualProfile)makeCloudFrom(c Credential,boot string,src relayConfigSource)(*minimalClient,error){
  if !d.valid(c,time.Now())||!hexN(boot,48){return nil,errDualProfile}
- if !d.relayUsable(time.Now()){return nil,errRelayExpired}
+ if src==nil&&!d.relayUsable(time.Now()){return nil,errRelayExpired}
  key,e:=hex.DecodeString(d.Key);if e!=nil{return nil,errDualProfile};defer clear(key)
- l,e:=newPrivateRealtimeExchange(d.relay());if e!=nil{return nil,e}
+ l,e:=newPrivateRealtimeExchangeFrom(d.relay(),src);if e!=nil{return nil,e}
  v,e:=newMinimalClient(c,boot,d.Session,key,l);if e!=nil{_ = l.Close();return nil,e};return v,nil
 }
 type safeMinimalState struct{
