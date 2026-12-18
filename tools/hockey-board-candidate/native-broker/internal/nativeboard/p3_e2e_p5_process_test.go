@@ -502,11 +502,12 @@ func e2eGameFlow(t *testing.T,bin,game,tag,linkedID,plainID string){
   "broker projection roster equals page roster=%v; game host received frozen roster names=%v (count %d)",projected!=nil&&reflect.DeepEqual(*projected,want),reflect.DeepEqual(hostNames,e2eNames(want)),len(hostNames))
 
  // (b) result acked -> current reviewAvailable && !resultReviewed, final over roster numbers.
- // Final numbers: bubble in final.students, hockey per duel in final.hockey.matches.
+ // Final numbers: bubble in final.students, hockey per duel in final.hockey.matches (mirrored).
  nums:=[]int{}
  if final!=nil{
-  for _,s:=range final.Students{nums=append(nums,s.Number)}
-  if final.Hockey!=nil{for _,m:=range final.Hockey.Matches{for _,s:=range m.Students{nums=append(nums,s.Number)}}}
+  // P5 mirrors hockey match students into final.students (board_final.go:11),
+  // so count the per-duel list only for hockey, final.students otherwise.
+  if final.Hockey!=nil{for _,m:=range final.Hockey.Matches{for _,s:=range m.Students{nums=append(nums,s.Number)}}}else{for _,s:=range final.Students{nums=append(nums,s.Number)}}
  }
  sort.Ints(nums);wantNums:=e2eNumbers(want);sort.Ints(wantNums)
  s,e:=e2eState(ctx,b,"current","{}")
