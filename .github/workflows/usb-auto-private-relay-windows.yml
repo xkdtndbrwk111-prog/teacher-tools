@@ -92,6 +92,14 @@ jobs:
           try{go build -trimpath -o "$d/hoja-board-hockey-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){Fail 'KIT.BROKER' 'broker build'}}finally{Pop-Location}
           Copy-Item -LiteralPath "$d/hoja-board-hockey-candidate.exe" -Destination "$d/hoja-board-native-candidate.exe"
           $brokerSha=(Get-FileHash -LiteralPath "$d/hoja-board-hockey-candidate.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          # P2 reproducibility: independent second broker build (fresh GOCACHE, separate output) at the same commit.
+          New-Item -ItemType Directory "$d/repro" -Force|Out-Null
+          $oldCache=$env:GOCACHE;$env:GOCACHE=Join-Path $env:RUNNER_TEMP 'gocache-repro'
+          Push-Location tools/hockey-board-candidate/native-broker
+          try{go build -trimpath -o "$d/repro/hoja-board-hockey-candidate.exe" ./cmd/boardnative;if($LASTEXITCODE -ne 0){Fail 'KIT.REPRO' 'second broker build'}}finally{Pop-Location;$env:GOCACHE=$oldCache}
+          $brokerSha2=(Get-FileHash -LiteralPath "$d/repro/hoja-board-hockey-candidate.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($brokerSha2 -cne $brokerSha){Fail 'KIT.REPRO_BROKER' "independent broker builds differ: $brokerSha vs $brokerSha2"}
+          Write-Output "::notice title=KIT.REPRO_BROKER PASS::two independent builds at $($env:GITHUB_SHA) = $brokerSha"
           $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $defines='NATIVE_FIELD_PILOT,NATIVE_STORAGE_LAB,NATIVE_SHARE_LAB,NATIVE_DATA_LAB,NATIVE_AUDIO_LAB,NATIVE_PHOTO_LAB,NATIVE_BACKUP_LAB,NATIVE_ONLINE_PILOT,NATIVE_MULTIGAME_CANDIDATE,NATIVE_EMBEDDED_BROKER,NATIVE_HOCKEY_CANDIDATE,NATIVE_DUAL_NATIVE_PAIR'
           $sources=@(
@@ -113,6 +121,17 @@ jobs:
           $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
           $o=@(& $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources 2>&1)
           if($LASTEXITCODE -ne 0){@($o|Where-Object{$_ -match 'error'})|Select-Object -First 30|ForEach-Object{Write-Output ("::error title=KIT.CSC::{0}" -f ($_ -replace '[\r\n]',' '))};Fail 'KIT.CSC' 'full launcher compile'}
+          # Launcher reproducibility: same sources compiled again. Recorded, not gating (csc v4.0.30319 has no /deterministic).
+          New-Item -ItemType Directory "$d/repro" -Force|Out-Null
+          $o2=@(& $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$d/repro/HOJA-Native-Launch-Lab.exe" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources 2>&1)
+          if($LASTEXITCODE -ne 0){Fail 'KIT.REPRO' 'second launcher compile'}
+          $l1=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant();$l2=(Get-FileHash -LiteralPath "$d/repro/HOJA-Native-Launch-Lab.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($l1 -ceq $l2){Write-Output "::notice title=KIT.REPRO_LAUNCHER PASS::identical $l1"}else{
+            $b1=[IO.File]::ReadAllBytes($output);$b2=[IO.File]::ReadAllBytes("$d/repro/HOJA-Native-Launch-Lab.exe");$diff=0;$first=-1
+            if($b1.Length -eq $b2.Length){for($i=0;$i -lt $b1.Length;$i++){if($b1[$i] -ne $b2[$i]){$diff++;if($first -lt 0){$first=$i}}}}
+            $pe=[BitConverter]::ToInt32($b1,0x3c);$ts1=[BitConverter]::ToUInt32($b1,$pe+8);$ts2=[BitConverter]::ToUInt32($b2,$pe+8)
+            Write-Output ("::warning title=KIT.REPRO_LAUNCHER DIFFERS::{0} vs {1}; sameLength={2} differingBytes={3} firstOffset=0x{4:x} peTimestamp {5} vs {6} (legacy csc embeds build timestamp and module MVID GUID; sources and embedded broker resources identical)" -f $l1,$l2,($b1.Length -eq $b2.Length),$diff,$first,$ts1,$ts2)
+          }
           # P3/H8: embedded resource digests, read back from the built launcher (not run).
           $probe=@'
           param($exe)
@@ -143,6 +162,9 @@ jobs:
           if(!$meta.nativePairing -or @($meta.dualFiles).Count -ne 0 -or $meta.brokerCommit -cne $env:GITHUB_SHA -or $meta.publishReady -ne $false){Fail 'KIT.INVENTORY' 'native-pair inventory fields'}
           if(@($meta.embeddedResources).Count -ne 2 -or @($meta.embeddedResources|Where-Object{$_.sha256 -cne $brokerSha}).Count -ne 0){Fail 'KIT.INVENTORY' 'embedded resource digests'}
           if($meta.matchedCandidate.p5Commit -cne $env:P5_COMMIT -or $meta.matchedCandidate.androidCommit -cne $env:ANDROID_COMMIT -or $meta.matchedCandidate.androidPackage -cne $env:ANDROID_PACKAGE){Fail 'KIT.INVENTORY' 'candidate pin mismatch'}
+          # Package identity: the kit names exactly the CI-verified Android test APK (run 50235011044).
+          if(!$pending -and ($meta.matchedCandidate.androidApkSha256 -cne $env:ANDROID_APK_SHA256 -or [string]$meta.matchedCandidate.androidRun -cne $env:ANDROID_RUN -or [string]$meta.matchedCandidate.androidArtifact -cne $env:ANDROID_ARTIFACT -or $meta.matchedCandidate.gameCommit -cne $env:GAME_COMMIT -or $meta.matchedCandidate.androidPackage -cne 'kr.hoja.classroom.usbrelayreviewlab')){Fail 'KIT.PACKAGE_IDENTITY' 'matched Android APK identity mismatch'}
+          if(!$pending){Write-Output ("::notice title=KIT.PACKAGE_IDENTITY PASS::package={0} android={1} run={2} artifact={3} apkSha256={4} p5={5}" -f $meta.matchedCandidate.androidPackage,$meta.matchedCandidate.androidCommit,$meta.matchedCandidate.androidRun,$meta.matchedCandidate.androidArtifact,$meta.matchedCandidate.androidApkSha256,$meta.matchedCandidate.p5Commit)}
           $prep=@(& powershell.exe -NoProfile -File "$d/field-kit/Run-Dual-Isolated.ps1" -Stage Prepare)
           if($LASTEXITCODE -ne 0){Fail 'KIT.PREPARE' 'dual prepare failed'}
           $prep|Write-Host
