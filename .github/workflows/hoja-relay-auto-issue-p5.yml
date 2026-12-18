@@ -1,0 +1,28 @@
+name: HOJA relay auto-issue P5 side (test-only, NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/relay-auto-issue-p5-20261218']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  p5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/serverpool-p5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: vet
+        run: go vet ./...
+      - name: relay auto-issue tests (race)
+        run: go test -race -count=1 -v -run 'P5Relay|P5Provision|P5Receiver|P5TokenSource|PrivateReceiver|RelayStandby|BoardFencedUSB' ./...
+      - name: full P5 suite (race)
+        run: go test -race -count=1 ./...
