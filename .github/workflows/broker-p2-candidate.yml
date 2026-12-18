@@ -1,0 +1,56 @@
+name: HOJA broker P2 candidate (Claude, test-only, NOT RELEASE)
+on:
+  push:
+    branches: ['candidate/broker-p2-20261218']
+    paths: ['.github/workflows/broker-p2-candidate.yml','tools/hockey-board-candidate/native-broker/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  P5_REF: 561c92cee96c26d9f00e019027c33b10ad91cf09
+  VALIDATION_REF: claude/broker-validation-plan-20261217
+jobs:
+  suite:
+    # Full existing Go suite (with deliberate F2/F3 test updates) plus the new
+    # P2 unit tests, against the real P5 binary for the process tests.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.P5_REF }}
+          path: matched-p5
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VALIDATION_REF }}
+          path: validation
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: vet + test
+        shell: bash
+        run: |
+          set +e
+          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          testbin="$RUNNER_TEMP/matched-p5$ext"
+          (cd matched-p5/tools/serverpool-p5 && go build -tags windowsfieldpair -trimpath -o "$testbin" .) || { echo "::error title=p2 HARNESS::P5 build failed"; exit 2; }
+          cd tools/hockey-board-candidate/native-broker
+          go vet ./... 2>&1 | tee "$RUNNER_TEMP/vet.txt"; v=${PIPESTATUS[0]}
+          race=""; [ "$RUNNER_OS" = "Linux" ] && race="-race"
+          HOJA_SYNTHETIC_P5_BIN="$testbin" go test $race -count=1 -v -timeout 20m ./... 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          rc=${PIPESTATUS[0]}
+          [ "$v" -ne 0 ] && { cat "$RUNNER_TEMP/vet.txt" >> "$RUNNER_TEMP/out.txt"; rc=3; }
+          grep -E -- '--- FAIL|^FAIL|cannot|undefined|declared and not used' "$RUNNER_TEMP/out.txt" | head -40 | sed 's/^/HOJA_RESULT FAILLINE FAIL /' >> "$RUNNER_TEMP/out.txt"
+          echo "HOJA_RESULT SUITE-$RUNNER_OS $([ "$rc" -eq 0 ] && echo PASS || echo FAIL) $(grep -c -- '--- PASS' "$RUNNER_TEMP/out.txt") pass, $(grep -c -- '--- FAIL' "$RUNNER_TEMP/out.txt") fail, vet=$v" >> "$RUNNER_TEMP/out.txt"
+          bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "p2-suite-$RUNNER_OS" "$rc"
+          exit $rc

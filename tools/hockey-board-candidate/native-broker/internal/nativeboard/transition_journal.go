@@ -18,23 +18,38 @@ func(t transitionRecord)valid(boot string)bool{
  return t.ReturnExpected==p||t.ReturnExpected==(transportFence{p.Epoch+1,"supabase",boot,t.ActivationID})
 }
 type transitionStore interface{Load()(*transitionRecord,error);Save(*transitionRecord)error}
-type transitionJournal struct{path,owner,boot string}
+// v2 (F0): bound to the exact paired board and sealed session, not to a
+// stored P5 boot. Each record is validated against its own recorded boot,
+// and restoreHandoff requires the authenticated runtime boot to match it.
+// legacyOwner (from the verified v1 backup) only lets a pre-migration v1
+// record be read; any save rewrites it as v2.
+type transitionJournal struct{path,owner,legacyOwner string}
 type transitionDisk struct{Version int `json:"version"`;Owner string `json:"owner"`;Transition *transitionRecord `json:"transition"`}
-func newTransitionJournal(path string,c Credential,d dualProfile)*transitionJournal{
- // Bind profile to the exact paired board and sealed session, not just class.
- b,_:=json.Marshal(struct{Credential Credential;Session,Boot,Key string}{c,d.Session,d.Boot,d.Key})
- sum:=sha256.Sum256(b);clear(b)
- return &transitionJournal{path,hex.EncodeToString(sum[:]),d.Boot}
+func transitionOwner(c Credential,session,boot,key string)string{
+ var b []byte
+ if boot==""{b,_=json.Marshal(struct{Credential Credential;Session,Key string}{c,session,key})}else{b,_=json.Marshal(struct{Credential Credential;Session,Boot,Key string}{c,session,boot,key})}
+ sum:=sha256.Sum256(b);clear(b);return hex.EncodeToString(sum[:])
+}
+func newTransitionJournal(path string,c Credential,d dualProfile,legacyBoot string)*transitionJournal{
+ j:=&transitionJournal{path:path,owner:transitionOwner(c,d.Session,"",d.Key)}
+ if hexN(legacyBoot,48){j.legacyOwner=transitionOwner(c,d.Session,legacyBoot,d.Key)}
+ return j
 }
 func(j *transitionJournal)Load()(*transitionRecord,error){
  raw,e:=loadProtected(j.path);if errors.Is(e,os.ErrNotExist){return nil,nil};if e!=nil{return nil,e};defer clear(raw)
  var d transitionDisk
- if json.Unmarshal(raw,&d)!=nil||d.Version!=1||d.Owner!=j.owner||d.Transition!=nil&&!d.Transition.valid(j.boot){return nil,errMinimal}
+ if json.Unmarshal(raw,&d)!=nil{return nil,errMinimal}
+ switch{
+ case d.Version==2&&d.Owner==j.owner:
+ case d.Version==1&&j.legacyOwner!=""&&d.Owner==j.legacyOwner:
+ default:return nil,errMinimal
+ }
+ if d.Transition!=nil&&!d.Transition.valid(d.Transition.Previous.Boot){return nil,errMinimal}
  return d.Transition,nil
 }
 func(j *transitionJournal)Save(t *transitionRecord)error{
- if t!=nil&&!t.valid(j.boot){return errMinimal}
- raw,e:=json.Marshal(transitionDisk{1,j.owner,t});if e!=nil{return e};defer clear(raw)
+ if t!=nil&&!t.valid(t.Previous.Boot){return errMinimal}
+ raw,e:=json.Marshal(transitionDisk{2,j.owner,t});if e!=nil{return e};defer clear(raw)
  return saveProtected(j.path,raw)
 }
 func(h *minimalHandoff)record()*transitionRecord{return &transitionRecord{h.previous,h.activationID,h.returnExpected,h.returnID}}

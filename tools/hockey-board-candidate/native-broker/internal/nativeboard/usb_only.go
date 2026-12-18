@@ -24,9 +24,11 @@ import(
 // boot + server-issued transport epoch fence, durable intent journal with
 // receipt reconciliation. Loss blocks every teacher operation; a command
 // whose delivery is uncertain is never re-sent automatically.
+// Profile v2 (F0): no stored ADB process ID. The approved server is found
+// from the actual port owner and verified by path, inventory digest and
+// listener ownership on every start and after every ADB restart.
 type usbOnlyProfile struct{
  Version int `json:"version"`
- ADBPID uint32 `json:"adbPid"`
  ADBPort int `json:"adbPort"`
  ADBPath string `json:"adbPath"`
  ADBPin string `json:"adbPin"`
@@ -34,14 +36,15 @@ type usbOnlyProfile struct{
  Board string `json:"board"`
  Class string `json:"class"`
 }
-var usbOnlyProfileKeys=[]string{"version","adbPid","adbPort","adbPath","adbPin","serial","board","class"}
+var usbOnlyProfileKeys=[]string{"version","adbPort","adbPath","adbPin","serial","board","class"}
 var errUSBOnlyProfile=errors.New("USB-only trial profile unavailable")
-func validADBConfig(a pairADB)bool{
- return a.PID!=0&&a.Port>=1024&&a.Port<=65535&&filepath.IsAbs(a.Path)&&strings.EqualFold(filepath.Base(a.Path),"adb.exe")&&hexN(a.Pin,64)&&adbSafeSerial(a.Serial)
+func validADBConfig(a pairADB)bool{return a.PID!=0&&validADBLocation(a)}
+func validADBLocation(a pairADB)bool{
+ return a.Port>=1024&&a.Port<=65535&&filepath.IsAbs(a.Path)&&strings.EqualFold(filepath.Base(a.Path),"adb.exe")&&hexN(a.Pin,64)&&adbSafeSerial(a.Serial)
 }
-func(u usbOnlyProfile)adb()pairADB{return pairADB{u.ADBPID,u.ADBPort,u.ADBPath,u.ADBPin,u.Serial}}
+func(u usbOnlyProfile)adb()pairADB{return pairADB{0,u.ADBPort,u.ADBPath,u.ADBPin,u.Serial}}
 func(u usbOnlyProfile)valid(c Credential)bool{
- return u.Version==1&&validADBConfig(u.adb())&&validCredential(c,false)&&c.Token!=""&&u.Board==c.BoardID&&u.Class==c.ClassID
+ return u.Version==2&&validADBLocation(u.adb())&&validCredential(c,false)&&c.Token!=""&&u.Board==c.BoardID&&u.Class==c.ClassID
 }
 func validClassID(s string)bool{
  if len(s)<1||len(s)>64{return false}
@@ -57,39 +60,69 @@ type usbOnlyCoordinator struct{
  observe usbObserver
  cred Credential
  fence transportFence
- mode string // usb | offline | hold
+ mode string // usb | checking | offline | hold
+ filter *healthFilter
+ // A P5 restart re-activation whose reply may have been lost. Only this
+ // exact server-issued result is accepted later; never a new request ID.
+ rebootID string
+ rebootFrom transportFence
 }
 func newUSBOnlyCoordinator(m *Manager,observe usbObserver)(*usbOnlyCoordinator,error){
  if m==nil||observe==nil{return nil,errAutoHold}
  m.mu.Lock();defer m.mu.Unlock()
  u,ok:=m.net.(*fencedUSBTransport)
  if !ok||u.client==nil||u.fence.Path!="usb"||u.fence.Epoch==0||!hexN(u.fence.Boot,48)||!hexN(u.fence.RequestID,48){return nil,errAutoHold}
- return &usbOnlyCoordinator{m:m,observe:observe,cred:u.client.credential,fence:u.fence,mode:"usb"},nil
+ return &usbOnlyCoordinator{m:m,observe:observe,cred:u.client.credential,fence:u.fence,mode:"usb",filter:newHealthFilter(defaultTransportTuning)},nil
 }
 // Caller holds a.mu. All later reads/writes fail until a verified return.
 func(a *usbOnlyCoordinator)block(mode string){
  a.m.mu.Lock();if u,ok:=a.m.net.(*fencedUSBTransport);ok&&u.client!=nil{u.client.Close()};a.m.net=blockedTransport{};a.m.mu.Unlock()
  a.mode=mode
 }
-// Local USB observer only. Ordinary loss -> offline (reads and writes held).
-// Return is accepted only for the identical credential, P5 boot and the
-// identical server-issued fence (epoch/path/boot/request). Anything else,
-// including a trust/identity failure, is a terminal hold for this broker
-// instance: a restarted, fully re-verified broker is the recovery procedure.
+func(a *usbOnlyCoordinator)adopt(c *Client,f transportFence){
+ a.m.mu.Lock();prev,_:=a.m.net.(*fencedUSBTransport);a.m.net=&fencedUSBTransport{client:c,fence:f};a.m.mu.Unlock()
+ if prev!=nil&&prev.client!=nil&&prev.client!=c{prev.client.Close()}
+ a.fence=f;a.mode="usb"
+}
+// Local USB observer only. The first unverified observation blocks every
+// teacher operation; only a confirmed ordinary loss is reported offline.
+// Return is accepted only for the identical credential and the identical
+// server-issued fence (epoch/path/boot/request). The single exception is a
+// verified P5 restart (F3): same pinned identity, a NEW boot, and the
+// server's persisted fence still exactly ours, which proves no other path
+// or instance activated in between. A fresh epoch is then obtained by CAS
+// from that fence. Durable intents are reconciled by receipt only (never
+// re-sent); commands stay blocked by the manager until reconciled.
+// Anything else, including any trust/identity failure, is a terminal hold.
 func(a *usbOnlyCoordinator)step(ctx context.Context)(string,error){
  a.mu.Lock();defer a.mu.Unlock()
  if a.mode=="hold"||ctx.Err()!=nil{return a.mode,errAutoHold}
  probe,cancel:=context.WithTimeout(ctx,usbHealthTimeout);o:=a.observe(probe);cancel()
  if ctx.Err()!=nil{return a.mode,errAutoHold}
- switch o.kind{
- case usbUnavailable:
+ switch a.filter.classify(o){
+ case decSuspend:
+  if a.mode=="usb"{a.block("checking")}
+  return a.mode,nil
+ case decLost:
   if a.mode!="offline"{a.block("offline")}
   return a.mode,nil
- case usbAvailable:
-  if o.client==nil||o.client.credential!=a.cred||o.state.Boot!=a.fence.Boot||o.state.Fence!=a.fence{a.block("hold");return a.mode,errAutoHold}
-  a.m.mu.Lock();prev,_:=a.m.net.(*fencedUSBTransport);a.m.net=&fencedUSBTransport{client:o.client,fence:a.fence};a.m.mu.Unlock()
-  if prev!=nil&&prev.client!=nil&&prev.client!=o.client{prev.client.Close()}
-  a.mode="usb";return a.mode,nil
+ case decAvailable:
+  if o.client==nil||o.client.credential!=a.cred||!hexN(o.state.Boot,48){a.block("hold");return a.mode,errAutoHold}
+  if o.state.Fence==a.fence&&o.state.Boot==a.fence.Boot{a.adopt(o.client,a.fence);return a.mode,nil}
+  if a.rebootID!=""&&o.state.Fence==(transportFence{a.rebootFrom.Epoch+1,"usb",o.state.Boot,a.rebootID}){
+   a.rebootID="";a.adopt(o.client,o.state.Fence);return a.mode,nil
+  }
+  if o.state.Boot!=a.fence.Boot&&o.state.Fence==a.fence&&a.fence.Epoch!=^uint64(0){
+   if a.mode=="usb"{a.block("checking")}
+   if a.rebootID==""||a.rebootFrom!=a.fence{id,e:=ID();if e!=nil{a.block("hold");return a.mode,errAutoHold};a.rebootID,a.rebootFrom=id,a.fence}
+   act,stop:=context.WithTimeout(ctx,5*time.Second)
+   usb,e:=o.client.activateUSB(act,o.state.Boot,a.rebootID,a.fence.Epoch);stop()
+   // Unknown outcome: stay blocked; the next observation either shows the
+   // exact pending result or the unchanged fence (same request ID retried).
+   if e!=nil{return a.mode,nil}
+   a.rebootID="";a.adopt(o.client,usb.fence);return a.mode,nil
+  }
+  a.block("hold");return a.mode,errAutoHold
  default:
   a.block("hold");return a.mode,errAutoHold
  }
@@ -166,7 +199,7 @@ func pairUSBOnly(ctx context.Context,q usbOnlyPairInput,link boardLink,commit us
   select{case <-window.Done():return Credential{},fail;case <-time.After(usbOnlyClaimPoll):}
  }
  if claimed.BoardID!=q.BoardID||claimed.ClassID!=q.ClassID||claimed.Token==""{return Credential{},fail}
- p:=usbOnlyProfile{1,q.ADB.PID,q.ADB.Port,q.ADB.Path,q.ADB.Pin,q.ADB.Serial,claimed.BoardID,claimed.ClassID}
+ p:=usbOnlyProfile{2,q.ADB.Port,q.ADB.Path,q.ADB.Pin,q.ADB.Serial,claimed.BoardID,claimed.ClassID}
  if !p.valid(claimed){return Credential{},fail}
  // Durable commit precedes any further use of the token.
  if commit(claimed,p)!=nil{return Credential{},fail}

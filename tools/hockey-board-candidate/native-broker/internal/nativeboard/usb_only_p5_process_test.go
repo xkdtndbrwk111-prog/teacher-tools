@@ -164,6 +164,9 @@ func TestPinnedP5ProcessUSBOnly(t *testing.T){
  if _,e=call(b,"open",`{"game":"puzzle-bubble","seats":2,"durationMs":30000}`);e==nil||j.i==nil{t.Fatal("expected unavailable host with retained intent")}
  if _,e=call(b,"open",`{"game":"puzzle-bubble","seats":2,"durationMs":30000}`);e==nil{t.Fatal("second command while unresolved")}
  link.offline.Store(true)
+ // F2: the first loss observation blocks at once; the second confirms it.
+ if v,_:=a.step(ctx);v!="checking"{t.Fatal("first loss not blocked",v)}
+ if _,e=call(b,"current","{}");e==nil{t.Fatal("unconfirmed-loss read allowed")}
  if v,_:=a.step(ctx);v!="offline"{t.Fatal("loss not detected",v)}
  if _,e=call(b,"current","{}");e==nil{t.Fatal("offline read allowed")}
  if _,e=call(b,"recover","{}");e==nil{t.Fatal("offline recover allowed")}
@@ -178,12 +181,16 @@ func TestPinnedP5ProcessUSBOnly(t *testing.T){
  a.m.mu.Lock();a.m.net=&fencedUSBTransport{client:b2.client,fence:a.fence};a.m.mu.Unlock()
  if _,e=a.m.net.Current(ctx);e==nil{t.Fatal("P5 accepted superseded epoch")}
  if v,e:=call(b2,"current","{}");e!=nil{t.Fatal("current instance",v,e)}
- // 10. P5 restart => different boot => hold; a re-verified broker resumes.
+ // 10. P5 restart (F3): same pinned identity, new boot and the server fence
+ //     still exactly ours => fresh epoch on the new boot, nothing re-sent.
+ before:=a2.fence
  p.stop();p.start()
- if v,_:=a2.step(ctx);v!="hold"{t.Fatal("boot change not held",v)}
- if _,e=call(b2,"current","{}");e==nil{t.Fatal("old boot read")}
+ if v,e:=a2.step(ctx);e!=nil||v!="usb"||a2.fence.Boot==before.Boot||a2.fence.Epoch!=before.Epoch+1{t.Fatal("verified P5 restart not recovered",v,e,a2.fence)}
+ if v,e:=call(b2,"current","{}");e!=nil||v.(SafeState).P5Boot!=a2.fence.Boot{t.Fatal("current after restart",v,e)}
+ if j.i!=nil{t.Fatal("journal changed by restart recovery")}
+ t.Log("PASS F3 P5 restart recovered with fresh epoch, no resend")
  b3,_,_:=openBroker()
- if v,e:=call(b3,"current","{}");e!=nil||v.(SafeState).P5Boot==a2.fence.Boot{t.Fatal("re-verified broker after restart",v,e)}
+ if v,e:=call(b3,"current","{}");e!=nil||v.(SafeState).P5Boot==before.Boot{t.Fatal("re-verified broker after restart",v,e)}
  // 11. Clean EOF on the pipe; credential unaffected and reusable.
  var pipe bytes.Buffer
  if e=b3.Serve(strings.NewReader(`{"id":1,"op":"identity","args":{}}`+"\n"),&pipe);e!=nil||!strings.Contains(pipe.String(),`"ok":true`){t.Fatal("pipe",e,pipe.String())}

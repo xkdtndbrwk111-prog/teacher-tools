@@ -16,12 +16,12 @@ func ProvisionDualProfile(profile string,in io.Reader)error{
  }
  c,d,e:=parseDualProvision(in,time.Now());if e!=nil{return e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
- owner,e:=newPinnedWindowsOwner(ctx,d.ADBPID,d.ADBPort,d.ADBPath,d.ADBPin);if e!=nil{return errDualProfile};defer owner.close()
+ owner,e:=newApprovedWindowsOwner(ctx,d.ADBPort,d.ADBPath,d.ADBPin);if e!=nil{return errDualProfile};defer owner.close()
  runner,e:=newADBSocketRunner(d.ADBPort,owner.check);if e!=nil{return errDualProfile}
  o:=&approvedUSBObserver{credential:c,serial:d.Serial,serverPort:d.ADBPort,run:runner.run,check:owner.check}
  defer func(){cleanup,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop();o.close(cleanup)}()
  health:=o.observe(ctx)
- if health.kind!=usbAvailable||health.state.Boot!=d.Boot||health.state.Fence.Epoch!=0&&(health.state.Fence.Path!="usb"||health.state.Fence.Boot!=d.Boot){return errDualProfile}
+ if health.kind!=usbAvailable||!hexN(health.state.Boot,48)||health.state.Fence.Epoch!=0&&(health.state.Fence.Path!="usb"||health.state.Fence.Boot!=health.state.Boot){return errDualProfile}
  // No room or epoch mutation in provisioning; the trial broker activates
  // the USB fence on startup. No export of credentials.
  raw,e:=json.Marshal(d);if e!=nil{return errDualProfile};defer clear(raw)

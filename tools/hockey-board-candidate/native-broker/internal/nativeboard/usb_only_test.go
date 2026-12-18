@@ -38,6 +38,7 @@ func TestUSBOnlyLossBlocksAndOnlyExactFenceReturns(t *testing.T){
  for i:=0;i<3;i++{if v,e:=a.step(ctx);e!=nil||v!="usb"{t.Fatal(v,e)}}
  // Ordinary cable/ADB loss: every read and write is held, nothing journaled.
  health=usbHealth{kind:usbUnavailable}
+ if v,e:=a.step(ctx);e!=nil||v!="checking"{t.Fatal("first loss must block without confirming",v,e)}
  for i:=0;i<3;i++{if v,e:=a.step(ctx);e!=nil||v!="offline"{t.Fatal(v,e)}}
  if _,e=m.Refresh(ctx);!errors.Is(e,errAutoHold){t.Fatal("offline read allowed",e)}
  if _,e=m.OpenGameRoom(ctx,"puzzle-bubble",2,30000);e==nil{t.Fatal("offline open allowed")}
@@ -111,7 +112,7 @@ func TestUSBOnlyPipeSurface(t *testing.T){
  for _,op:=range []string{"pair-request","pair-claim","minimal-refresh","minimal-action"}{
   if _,e=b.run(ctx,pipeRequest{1,op,json.RawMessage(`{}`)});!errors.Is(e,errAutoHold){t.Fatal(op,"allowed",e)}
  }
- health=usbHealth{kind:usbUnavailable};if _,e=a.step(ctx);e!=nil{t.Fatal(e)}
+ health=usbHealth{kind:usbUnavailable};if _,e=a.step(ctx);e!=nil{t.Fatal(e)};if _,e=a.step(ctx);e!=nil{t.Fatal(e)}
  v,e:=b.run(ctx,pipeRequest{2,"transport-status",json.RawMessage(`{}`)})
  if e!=nil||v.(map[string]string)["mode"]!="offline"{t.Fatal(v,e)}
  for _,op:=range []string{"current","identity","retry","recover"}{
@@ -152,7 +153,7 @@ func TestUSBOnlyPairInputStrict(t *testing.T){
 
 func TestUSBOnlyProfileBindsCredential(t *testing.T){
  cred,_,_,_,_:=usbOnlyFixture(t)
- p:=usbOnlyProfile{1,4242,5037,filepath.Join(os.TempDir(),"adb.exe"),strings.Repeat("c",64),"R3CYA04D3LK",cred.BoardID,cred.ClassID}
+ p:=usbOnlyProfile{2,5037,filepath.Join(os.TempDir(),"adb.exe"),strings.Repeat("c",64),"R3CYA04D3LK",cred.BoardID,cred.ClassID}
  if !p.valid(cred){t.Fatal("valid profile rejected")}
  x:=p;x.Board=strings.Repeat("e",48);if x.valid(cred){t.Fatal("other board accepted")}
  x=p;x.Class="other";if x.valid(cred){t.Fatal("other class accepted")}

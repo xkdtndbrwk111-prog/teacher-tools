@@ -6,7 +6,6 @@ import("context";"encoding/hex";"errors";"path/filepath";"strings";"time")
 // WebView or remote input. DPAPI CurrentUser protected configuration only.
 type dualProfile struct{
  Version int `json:"version"`
- ADBPID uint32 `json:"adbPid"`
  ADBPort int `json:"adbPort"`
  ADBPath string `json:"adbPath"`
  ADBPin string `json:"adbPin"`
@@ -16,25 +15,38 @@ type dualProfile struct{
  JWT string `json:"jwt"`
  Session string `json:"session"`
  Board string `json:"board"`
- Boot string `json:"boot"`
  Key string `json:"key"`
 }
+// Profile v2 (F0): no process ID and no P5 boot are stored. The ADB owner is
+// re-verified from the approved path/digest/port at runtime, and the P5 boot,
+// transport epoch and receipts are always taken from authenticated runtime
+// state and re-validated; they are never trusted from a stored profile.
+var dualProfileKeys=[]string{"version","adbPort","adbPath","adbPin","serial","endpoint","publishable","jwt","session","board","key"}
 var errDualProfile=errors.New("dual trial profile unavailable")
+var errRelayExpired=errors.New("backup relay credential expired; USB unaffected")
 func(d dualProfile)relay()privateRelayConfig{return privateRelayConfig{d.Endpoint,d.Publishable,d.JWT,d.Session}}
-func(d dualProfile)valid(c Credential,now time.Time)bool{
- return d.Version==1&&d.ADBPID!=0&&d.ADBPort>=1024&&d.ADBPort<=65535&&filepath.IsAbs(d.ADBPath)&&strings.EqualFold(filepath.Base(d.ADBPath),"adb.exe")&&hexN(d.ADBPin,64)&&adbSafeSerial(d.Serial)&&d.Board==c.BoardID&&hexN(d.Boot,48)&&hexN(d.Key,64)&&d.relay().valid(now)
+// Structural validity only: an expired relay JWT disables just the backup path.
+func(d dualProfile)valid(c Credential,_ time.Time)bool{
+ return d.Version==2&&d.ADBPort>=1024&&d.ADBPort<=65535&&filepath.IsAbs(d.ADBPath)&&strings.EqualFold(filepath.Base(d.ADBPath),"adb.exe")&&hexN(d.ADBPin,64)&&adbSafeSerial(d.Serial)&&d.Board==c.BoardID&&hexN(d.Key,64)&&d.relay().validShape()
+}
+func(d dualProfile)relayUsable(now time.Time)bool{return d.relay().valid(now)}
+func parseDualProfile(raw []byte,c Credential)(dualProfile,error){
+ var d dualProfile
+ if !strictObject(raw,dualProfileKeys,&d)||!d.valid(c,time.Now()){return dualProfile{},errDualProfile}
+ return d,nil
 }
 func loadDualProfile(path string,c Credential)(dualProfile,error){
  raw,e:=loadProtected(path);if e!=nil{return dualProfile{},errDualProfile};defer clear(raw)
- var d dualProfile
- if !strictObject(raw,[]string{"version","adbPid","adbPort","adbPath","adbPin","serial","endpoint","publishable","jwt","session","board","boot","key"},&d)||!d.valid(c,time.Now()){return dualProfile{},errDualProfile}
- return d,nil
+ return parseDualProfile(raw,c)
 }
-func(d dualProfile)makeCloud(c Credential)(*minimalClient,error){
- if !d.valid(c,time.Now()){return nil,errDualProfile}
+// boot is the authenticated runtime P5 boot of the USB fence being handed off
+// (or of the last authenticated USB fence for a cold start); never stored.
+func(d dualProfile)makeCloud(c Credential,boot string)(*minimalClient,error){
+ if !d.valid(c,time.Now())||!hexN(boot,48){return nil,errDualProfile}
+ if !d.relayUsable(time.Now()){return nil,errRelayExpired}
  key,e:=hex.DecodeString(d.Key);if e!=nil{return nil,errDualProfile};defer clear(key)
  l,e:=newPrivateRealtimeExchange(d.relay());if e!=nil{return nil,e}
- v,e:=newMinimalClient(c,d.Boot,d.Session,key,l);if e!=nil{_ = l.Close();return nil,e};return v,nil
+ v,e:=newMinimalClient(c,boot,d.Session,key,l);if e!=nil{_ = l.Close();return nil,e};return v,nil
 }
 type safeMinimalState struct{
  Kind string `json:"kind"`
@@ -54,7 +66,7 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
  if b.usbStartup!=nil{
   v,ready,e:=b.usbStartup.step(ctx,q);if e!=nil||!ready{return v,e}
   b.usbStartup=nil
-  if b.usbOnly==nil{return nil,errAutoHold}
+  if b.usbOnly==nil&&b.dual==nil{return nil,errAutoHold}
  }
  if b.usbOnly!=nil{return b.runUSBOnly(ctx,q)}
  if b.dual==nil{return b.runLegacy(ctx,q)}
@@ -89,3 +101,14 @@ func(b *Broker)run(ctx context.Context,q pipeRequest)(any,error){
  }
 }
 // No credentials exposed in pipe messages, logs or generated default files.
+// Relay shell that never dials: used only to restore a recorded handoff at
+// restart when the backup credential has expired. Restoration needs no
+// cloud request; any attempted exchange fails closed.
+type inertExchange struct{}
+func(inertExchange)Exchange(context.Context,[]byte)([]byte,error){return nil,errRelayExpired}
+func(inertExchange)Close()error{return nil}
+func(d dualProfile)inertCloud(c Credential,boot string)(*minimalClient,error){
+ if !d.valid(c,time.Now())||!hexN(boot,48){return nil,errDualProfile}
+ key,e:=hex.DecodeString(d.Key);if e!=nil{return nil,errDualProfile};defer clear(key)
+ return newMinimalClient(c,boot,d.Session,key,inertExchange{})
+}

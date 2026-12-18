@@ -30,6 +30,8 @@ type adbWindowsOwner struct{
  handle syscall.Handle
  pid uint32
  serverPort int
+ path,pin string // set for inventory-approved owners that may be re-acquired
+ closed bool
 }
 func adbTCPRows(family uintptr)([]byte,error){
  var size uint32
@@ -72,14 +74,14 @@ func(o *adbWindowsOwner)checkPort(port int)error{
 func(o *adbWindowsOwner)check(ctx context.Context,port int)error{
  o.mu.Lock();defer o.mu.Unlock()
  if e:=ctx.Err();e!=nil{return e}
- if o.handle==0{return errors.New("ADB owner closed")}
+ if o.handle==0{if !o.closed&&o.path!=""{return errApprovedADBStopped};return errors.New("ADB owner closed")}
  rc,_,_:=adbWaitProcess.Call(uintptr(o.handle),0)
  if rc==0{return errApprovedADBStopped};if rc!=258{return errors.New("approved ADB process state unknown")}
  if e:=o.checkPort(o.serverPort);e!=nil{return e}
  if port!=o.serverPort{if e:=o.checkPort(port);e!=nil{return e}}
  return ctx.Err()
 }
-func(o *adbWindowsOwner)close(){o.mu.Lock();defer o.mu.Unlock();if o.handle!=0{_ = syscall.CloseHandle(o.handle);o.handle=0}}
+func(o *adbWindowsOwner)close(){o.mu.Lock();defer o.mu.Unlock();o.closed=true;if o.handle!=0{_ = syscall.CloseHandle(o.handle);o.handle=0}}
 
 // The native provisioning layer supplies explicit approved PID, absolute
 // executable path and independently obtained expected digest. It is not a
@@ -105,11 +107,74 @@ func newPinnedWindowsOwner(ctx context.Context,pid uint32,port int,path,pin stri
 }
 func newApprovedWindowsADBLink(ctx context.Context,pid uint32,port int,path,pin,serial string)(*adbWindowsOwner,*adbBoardLink,error){
  if !strings.EqualFold(filepath.Base(path),"adb.exe")||!adbSafeSerial(serial){return nil,nil,errors.New("approved ADB configuration required")}
- owner,e:=newPinnedWindowsOwner(ctx,pid,port,path,pin);if e!=nil{return nil,nil,e}
+ owner,e:=newApprovedWindowsOwner(ctx,port,path,pin);if e!=nil{return nil,nil,e}
+ if owner.pid!=pid{owner.close();return nil,nil,errADBForeignOwner}
  runner,e:=newADBSocketRunner(port,owner.check);if e!=nil{owner.close();return nil,nil,e}
  link,e:=newADBBoardLink(ctx,serial,runner.run,owner.check)
  // On a post-allocation error return the owner/link for exact cleanup.
  // Unknown allocation without a handle is HOLD; never remove-all.
  if link==nil{owner.close();return nil,nil,e}
  return owner,link,e
+}
+
+// The single IPv4 127.0.0.1 listener owner of the approved ADB port. Any
+// non-loopback, duplicate or split ownership is not an ordinary state.
+func adbListenerOwner(port int)(uint32,error){
+ if port<1024||port>65535{return 0,errors.New("invalid TCP listener")}
+ buf,e:=adbTCPRows(2);if e!=nil{return 0,e}
+ if len(buf)<4{return 0,errors.New("invalid TCP table")}
+ n:=uint64(binary.LittleEndian.Uint32(buf[:4]))
+ if n>uint64((len(buf)-4)/24){return 0,errors.New("invalid TCP table")}
+ var pid uint32;found:=0
+ for i:=0;i<int(n);i++{
+  row:=buf[4+i*24:4+(i+1)*24]
+  if int(binary.BigEndian.Uint16(row[8:10]))!=port{continue}
+  if row[4]!=127||row[5]!=0||row[6]!=0||row[7]!=1{return 0,errADBForeignOwner}
+  p:=binary.LittleEndian.Uint32(row[20:24]);if found>0&&p!=pid{return 0,errADBForeignOwner};pid=p;found++
+ }
+ if found==0{return 0,errApprovedADBStopped}
+ if found!=1||pid==0{return 0,errADBForeignOwner}
+ return pid,nil
+}
+// PID-independent approval (D1): the PID is discovered from the actual port
+// owner, then path, file SHA-256 (which must be in the approved inventory)
+// and listener ownership are verified independently. Device identity is
+// verified separately by the observer (serial + USB transport).
+func newApprovedWindowsOwner(ctx context.Context,port int,path,pin string)(*adbWindowsOwner,error){
+ if !adbHashApproved(pin){return nil,errADBNotApproved}
+ if !strings.EqualFold(filepath.Base(path),"adb.exe"){return nil,errors.New("approved ADB configuration required")}
+ pid,e:=adbListenerOwner(port);if e!=nil{return nil,e}
+ o,e:=newPinnedWindowsOwner(ctx,pid,port,path,pin);if e!=nil{return nil,errADBForeignOwner}
+ o.path,o.pin=path,pin;return o,nil
+}
+// After the approved server exited (reboot, adb kill-server, crash), adopt
+// a replacement only after full independent re-verification. No listener yet
+// keeps ordinary loss; a listener that fails verification is a trust failure.
+func(o *adbWindowsOwner)reacquire(ctx context.Context)error{
+ o.mu.Lock();h,path,pin,port,closed:=o.handle,o.path,o.pin,o.serverPort,o.closed;o.mu.Unlock()
+ if closed{return errors.New("ADB owner closed")}
+ if path==""||pin==""{return errApprovedADBStopped}
+ if h!=0{
+  rc,_,_:=adbWaitProcess.Call(uintptr(h),0)
+  if rc==258{return nil};if rc!=0{return errors.New("approved ADB process state unknown")}
+ }
+ n,e:=newApprovedWindowsOwner(ctx,port,path,pin);if e!=nil{return e}
+ o.mu.Lock();defer o.mu.Unlock()
+ if o.closed{n.close();return errors.New("ADB owner closed")}
+ if o.handle!=0{_ = syscall.CloseHandle(o.handle)}
+ o.handle,o.pid=n.handle,n.pid;n.handle=0
+ return nil
+}
+// Start before the approved ADB server is running (school PC boot): the
+// owner holds no process yet, reports ordinary loss, and adopts a server
+// only through reacquire's full verification.
+func newDeferredWindowsOwner(port int,path,pin string)(*adbWindowsOwner,error){
+ if !adbHashApproved(pin){return nil,errADBNotApproved}
+ if port<1024||port>65535||!filepath.IsAbs(path)||!strings.EqualFold(filepath.Base(path),"adb.exe"){return nil,errors.New("approved ADB configuration required")}
+ return &adbWindowsOwner{serverPort:port,path:path,pin:pin},nil
+}
+func openApprovedWindowsOwner(ctx context.Context,port int,path,pin string)(*adbWindowsOwner,error){
+ o,e:=newApprovedWindowsOwner(ctx,port,path,pin)
+ if errors.Is(e,errApprovedADBStopped){return newDeferredWindowsOwner(port,path,pin)}
+ return o,e
 }

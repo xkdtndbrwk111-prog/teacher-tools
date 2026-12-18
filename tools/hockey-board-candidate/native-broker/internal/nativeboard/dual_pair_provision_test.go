@@ -11,7 +11,7 @@ func TestPairedProvisionSameBootAndSeparateTokens(t *testing.T){
  encode:=func(q pairProvision)string{b,_:=json.Marshal(map[string]any{"credential":q.Credential,"adb":q.ADB,"relay":q.Relay});return string(b)}
  got,e:=parsePairProvision(strings.NewReader(encode(q)),now);if e!=nil||got!=q{t.Fatal("valid input denied")}
  s:=transportState{Boot:strings.Repeat("f",48)}
- d,p,e:=q.makePair(s,now);if e!=nil||d.Boot!=s.Boot||p.Boot!=s.Boot||d.Board!=p.Board||d.Key!=p.Key||!hexN(d.Key,64)||d.Session!=p.Session||p.Token!=q.Credential.Token||d.JWT!=q.Relay.BoardJWT||p.JWT!=q.Relay.P5JWT||d.JWT==p.JWT{t.Fatal("peer contract mismatch")}
+ d,p,e:=q.makePair(s,now);if e!=nil||d.Version!=2||p.Boot!=s.Boot||d.Board!=p.Board||d.Key!=p.Key||!hexN(d.Key,64)||d.Session!=p.Session||p.Token!=q.Credential.Token||d.JWT!=q.Relay.BoardJWT||p.JWT!=q.Relay.P5JWT||d.JWT==p.JWT{t.Fatal("peer contract mismatch")}
  d2,_,e:=q.makePair(s,now);if e!=nil||d.Key==d2.Key{t.Fatal("fresh key required")}
  b,_:=json.Marshal(p);var m map[string]any;_ = json.Unmarshal(b,&m);if len(m)!=8||strings.Contains(string(b),q.Relay.BoardJWT){t.Fatal("unexpected phone fields")}
  for _,raw:=range []string{encode(q)+"{}",strings.Replace(encode(q),"\"adbPid\":123","\"adbPid\":123,\"adbPid\":123",1),strings.Replace(encode(q),"\"adbPid\":123","\"adbPid\":123,\"boot\":\"manual\"",1)}{if _,e:=parsePairProvision(strings.NewReader(raw),now);e==nil{t.Fatal("invalid input accepted")}}

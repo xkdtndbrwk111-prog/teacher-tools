@@ -45,7 +45,8 @@ func ProvisionDualPair(profile string,in io.Reader)error{
  q,e:=parsePairProvision(in,time.Now());if e!=nil{return e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
  a:=q.ADB
- owner,e:=newPinnedWindowsOwner(ctx,a.PID,a.Port,a.Path,a.Pin);if e!=nil{return errDualProfile};defer owner.close()
+ owner,e:=newApprovedWindowsOwner(ctx,a.Port,a.Path,a.Pin);if e!=nil{return errDualProfile};defer owner.close()
+ if owner.pid!=a.PID{return errDualProfile}
  runner,e:=newADBSocketRunner(a.Port,owner.check);if e!=nil{return errDualProfile}
  o:=&approvedUSBObserver{credential:q.Credential,serial:a.Serial,serverPort:a.Port,run:runner.run,check:owner.check}
  defer func(){cleanup,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop();o.close(cleanup)}()

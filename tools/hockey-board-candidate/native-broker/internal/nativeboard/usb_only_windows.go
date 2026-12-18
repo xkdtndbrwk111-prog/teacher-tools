@@ -5,6 +5,7 @@ package nativeboard
 import(
  "context"
  "encoding/json"
+ "errors"
  "io"
  "os"
  "path/filepath"
@@ -28,9 +29,13 @@ func commitUSBOnly(profile string)usbOnlyCommit{
   return saveProtected(filepath.Join(profile,"usb.dat"),raw)
  }
 }
+// v1 profiles are migrated to v2 automatically with a verified backup; a
+// migration that cannot prove trust stops with errProfileHold (no re-pair).
 func loadUSBOnly(profile string)(Credential,usbOnlyProfile,error){
  c,e:=LoadCredential(filepath.Join(profile,"board.dat"));if e!=nil||c.Token==""{return Credential{},usbOnlyProfile{},errUSBOnlyProfile}
- raw,e:=loadProtected(filepath.Join(profile,"usb.dat"));if e!=nil{return Credential{},usbOnlyProfile{},errUSBOnlyProfile};defer clear(raw)
+ raw,e:=usbOnlyMigration(filepath.Join(profile,"usb.dat"),c,windowsProtectedFiles).run()
+ if errors.Is(e,errProfileHold){return Credential{},usbOnlyProfile{},e}
+ if e!=nil{return Credential{},usbOnlyProfile{},errUSBOnlyProfile};defer clear(raw)
  var p usbOnlyProfile
  if !strictObject(raw,usbOnlyProfileKeys,&p)||!p.valid(c){return Credential{},usbOnlyProfile{},errUSBOnlyProfile}
  return c,p,nil
@@ -57,9 +62,11 @@ func OpenUSBOnlyBroker(profile string)(*Broker,error){
  if usbOnlyProfileDir(profile)!=nil{return nil,errUSBOnlyProfile}
  c,p,e:=loadUSBOnly(profile);if e!=nil{return nil,e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
- owner,e:=newPinnedWindowsOwner(ctx,p.ADBPID,p.ADBPort,p.ADBPath,p.ADBPin);if e!=nil{return nil,errUSBOnlyProfile}
+ tuning,e:=profileTuning(profile);if e!=nil{return nil,e}
+ stale,e:=loadOwnedForward(profile,p.Serial);if e!=nil{return nil,e}
+ owner,e:=openApprovedWindowsOwner(ctx,p.ADBPort,p.ADBPath,p.ADBPin);if e!=nil{return nil,e}
  runner,e:=newADBSocketRunner(p.ADBPort,owner.check);if e!=nil{owner.close();return nil,errUSBOnlyProfile}
- o:=&approvedUSBObserver{credential:c,serial:p.Serial,serverPort:p.ADBPort,run:runner.run,check:owner.check}
+ o:=&approvedUSBObserver{credential:c,serial:p.Serial,serverPort:p.ADBPort,run:runner.run,check:owner.check,reacquire:owner.reacquire,staleLocal:stale,recordForward:ownedForwardRecorder(profile,p.Serial)}
  // Keep the approved owner alive even when the phone is absent initially.
  // The first identity request (and only that request) may activate the
  // existing manager. Hold is terminal until explicit board restart.
@@ -72,15 +79,17 @@ func OpenUSBOnlyBroker(profile string)(*Broker,error){
  }
  b.usbStartup=&usbOnlyStartup{
   observe:func(ctx context.Context)usbHealth{
-   // An exited/replaced ADB owner is not a cable absence at startup.
-   if owner.check(ctx,p.ADBPort)!=nil{return usbHealth{kind:usbUnverified}}
-   return o.observe(ctx)
+   // An exited ADB server is re-verified (inventory digest, path, port
+   // owner) by the observer; transient device states keep waiting.
+   h:=o.observe(ctx);if h.kind==usbTransient&&h.fallback==usbUnavailable{h.kind=usbUnavailable}
+   return h
   },
   activate:func(ctx context.Context,health usbHealth)error{
    if health.client==nil||health.client.credential!=c{return errUSBOnlyProfile}
    j,e:=NewJournal(filepath.Join(profile,"intent.dat"),c);if e!=nil{return errUSBOnlyProfile}
    m,e:=openUSBOnlyManager(ctx,health,j);if e!=nil{return e}
    a,e:=newUSBOnlyCoordinator(m,o.observe);if e!=nil{return e}
+   a.filter=newHealthFilter(tuning)
    var life context.Context
    life,stop=context.WithCancel(context.Background());done=make(chan struct{})
    b.client=health.client;b.manager=m;b.usbOnly=a

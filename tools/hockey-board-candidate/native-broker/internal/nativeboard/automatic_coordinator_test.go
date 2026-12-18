@@ -26,6 +26,9 @@ func TestAutomaticCoordinatorNoIdleRelayAndSingleLoss(t *testing.T){
  for i:=0;i<5;i++{v,e:=a.step(ctx);if e!=nil||v.Mode!="usb"{t.Fatal(v,e)}}
  if requests!=0||factoryCalls!=0{t.Fatal("idle relay traffic")}
  health=usbHealth{kind:usbUnavailable}
+ // F2: first loss observation blocks without any relay traffic.
+ if v,e:=a.step(ctx);e!=nil||v.Mode!="checking"||requests!=0||factoryCalls!=0{t.Fatal("unconfirmed loss",v,e)}
+ if _,e=m.Refresh(ctx);e==nil{t.Fatal("unconfirmed loss allowed reads")}
  v,e:=a.step(ctx);if e!=nil||v.Mode!="supabase"||v.Minimal==nil||v.Minimal.State.Room!=room{t.Fatal(v,e)}
  if factoryCalls!=1||activations!=1||requests!=3{t.Fatal("unexpected exchanges",factoryCalls,activations,requests)}
  for i:=0;i<5;i++{if _,e=a.step(ctx);e!=nil{t.Fatal(e)}}
@@ -77,6 +80,7 @@ func TestAutomaticCoordinatorDebouncesAuthenticatedReturn(t *testing.T){
   };b,_:=json.Marshal(v);return minimalSeal(cloud.recv,cloud.aad(),b)
  }
  health:=usbHealth{kind:usbUnavailable};a,e:=newAutomaticCoordinator(m,func(context.Context)usbHealth{return health},func(context.Context)(*minimalClient,error){return cloud,nil});if e!=nil{t.Fatal(e)}
+ if v,e:=a.step(ctx);e!=nil||v.Mode!="checking"{t.Fatal(v,e)}
  if v,e:=a.step(ctx);e!=nil||v.Mode!="supabase"{t.Fatal(v,e)}
  health=usbHealth{kind:usbAvailable,client:usb,state:transportState{Boot:boot,Fence:fence}}
  if v,e:=a.step(ctx);e!=nil||v.Mode!="supabase"||activations!=0{t.Fatal("first observation switched",v,e)}

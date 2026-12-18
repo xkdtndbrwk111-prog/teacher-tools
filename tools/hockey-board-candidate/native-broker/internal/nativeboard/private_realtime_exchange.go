@@ -29,18 +29,24 @@ var errPrivateRelay=errors.New("private relay unavailable or unverified")
 type privateRelayConfig struct{
  Endpoint,Publishable,JWT,Session string
 }
-func(c privateRelayConfig)valid(now time.Time)bool{
+func(c privateRelayConfig)valid(now time.Time)bool{exp,ok:=c.shape();return ok&&exp>now.Add(20*time.Second).Unix()}
+// Structure only (F4): endpoint, publishable key, session and an
+// authenticated JWT shape. Expiry is judged only when the relay is used, so an
+// expired backup credential never blocks the USB path.
+func(c privateRelayConfig)validShape()bool{_,ok:=c.shape();return ok}
+func(c privateRelayConfig)shape()(int64,bool){
  u,e:=url.Parse(c.Endpoint)
- if e!=nil||u.Scheme!="https"||u.User!=nil||u.Port()!=""||u.Path!=""||u.RawQuery!=""||u.Fragment!=""||u.ForceQuery||u.Host!=u.Hostname()||!strings.HasSuffix(u.Hostname(),".supabase.co"){return false}
+ if e!=nil||u.Scheme!="https"||u.User!=nil||u.Port()!=""||u.Path!=""||u.RawQuery!=""||u.Fragment!=""||u.ForceQuery||u.Host!=u.Hostname()||!strings.HasSuffix(u.Hostname(),".supabase.co"){return 0,false}
  project:=strings.TrimSuffix(u.Hostname(),".supabase.co")
- if len(project)!=20||strings.Trim(project,"abcdefghijklmnopqrstuvwxyz0123456789")!=""||!strings.HasPrefix(c.Publishable,"sb_publishable_")||len(c.Publishable)>256||!hexN(c.Session,48){return false}
+ if len(project)!=20||strings.Trim(project,"abcdefghijklmnopqrstuvwxyz0123456789")!=""||!strings.HasPrefix(c.Publishable,"sb_publishable_")||len(c.Publishable)>256||!hexN(c.Session,48){return 0,false}
  parts:=strings.Split(c.JWT,".")
- if len(parts)!=3||len(c.JWT)>8192||parts[0]==""||parts[1]==""||parts[2]==""{return false}
- b,e:=base64.RawURLEncoding.DecodeString(parts[1]);if e!=nil{return false}
+ if len(parts)!=3||len(c.JWT)>8192||parts[0]==""||parts[1]==""||parts[2]==""{return 0,false}
+ b,e:=base64.RawURLEncoding.DecodeString(parts[1]);if e!=nil{return 0,false}
  var claims struct{Role string `json:"role"`;Exp int64 `json:"exp"`;Sub string `json:"sub"`}
  // These unverified claims are only a local rejection filter. Realtime
  // verifies signatures and authorization; never infer membership locally.
- return json.Unmarshal(b,&claims)==nil&&claims.Role=="authenticated"&&claims.Sub!=""&&claims.Exp>now.Add(20*time.Second).Unix()
+ if json.Unmarshal(b,&claims)!=nil||claims.Role!="authenticated"||claims.Sub==""||claims.Exp<=0{return 0,false}
+ return claims.Exp,true
 }
 type privateRelaySocket interface{
  Push(any)error

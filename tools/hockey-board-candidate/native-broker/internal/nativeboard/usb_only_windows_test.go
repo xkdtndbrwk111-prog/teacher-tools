@@ -21,7 +21,7 @@ func TestUSBOnlyDPAPICommitRestoreAndRefusals(t *testing.T){
  if e:=os.Mkdir(dir,0700);e!=nil{t.Fatal(e)}
  adb:=filepath.Join(os.TempDir(),"adb.exe")
  cred:=Credential{"192.168.0.20:28864",strings.Repeat("a",64),strings.Repeat("b",48),strings.Repeat("c",64),"field-class","Synthetic"}
- p:=usbOnlyProfile{1,4242,5037,adb,strings.Repeat("d",64),"R3CYA04D3LK",cred.BoardID,cred.ClassID}
+ p:=usbOnlyProfile{2,5037,adb,strings.Repeat("d",64),"R3CYA04D3LK",cred.BoardID,cred.ClassID}
  if e:=usbOnlyProfileDir(dir);e!=nil{t.Fatal("profile dir",e)}
  if e:=usbOnlyProfileDir(filepath.Join(canonTemp(t),"dual-native-profile"));e==nil{t.Fatal("wrong profile name accepted")}
  if e:=commitUSBOnly(dir)(cred,p);e!=nil{t.Fatal(e)}

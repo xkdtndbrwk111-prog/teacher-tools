@@ -14,8 +14,11 @@ func TestDualPipeCachedMinimalNoPoll(t *testing.T){
  if v,e:=b.run(context.Background(),pipeRequest{Op:"transport-status",Args:json.RawMessage("{}")});e!=nil||v.(map[string]string)["mode"]!="returning"{t.Fatal(v,e)}
 }
 func TestDualProfileRequiresBoardBootAndUserJWT(t *testing.T){
+ // v2 (F0): boot is runtime-only; the relay JWT expiry disables only the
+ // backup path (F4) and is checked when the relay is used.
  c:=Credential{BoardID:strings.Repeat("b",48)};rt:=fakeRealtimeConfig()
- d:=dualProfile{Version:1,ADBPID:1,ADBPort:5037,ADBPath:"/approved/adb.exe",ADBPin:strings.Repeat("a",64),Serial:"TEST",Endpoint:rt.Endpoint,Publishable:rt.Publishable,JWT:rt.JWT,Session:rt.Session,Board:c.BoardID,Boot:strings.Repeat("c",48),Key:strings.Repeat("d",64)}
+ d:=dualProfile{Version:2,ADBPort:5037,ADBPath:"/approved/adb.exe",ADBPin:strings.Repeat("a",64),Serial:"TEST",Endpoint:rt.Endpoint,Publishable:rt.Publishable,JWT:rt.JWT,Session:rt.Session,Board:c.BoardID,Key:strings.Repeat("d",64)}
  d.Board=strings.Repeat("f",48);if d.valid(c,time.Now()){t.Fatal("foreign board")}
- d.Board=c.BoardID;d.Boot="";if d.valid(c,time.Now()){t.Fatal("missing boot")}
+ d.Board=c.BoardID;d.Version=1;if d.valid(c,time.Now()){t.Fatal("v1 accepted as v2")}
+ d.Version=2;if _,e:=d.makeCloud(c,"");e==nil{t.Fatal("missing runtime boot")}
 }

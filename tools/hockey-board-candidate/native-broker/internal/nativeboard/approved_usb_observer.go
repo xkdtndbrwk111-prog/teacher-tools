@@ -9,38 +9,90 @@ type approvedUSBObserver struct{
  serverPort int
  run adbRun
  check adbListenerCheck
+ // Optional (F1): re-verify a replacement approved ADB server after the
+ // approved one exited. nil keeps the legacy PID-pinned behaviour.
+ reacquire func(context.Context)error
+ // Optional (F6): durable record of the single forward this broker owns.
+ // staleLocal is a recorded forward left by an earlier instance of this
+ // same profile; only that exact serial/local/remote mapping may be removed.
+ staleLocal string
+ recordForward func(local string)error
  link *adbBoardLink
  client *Client
 }
-// No ADB shell, TCP mode, restart or discovery-based new owner approval.
-// A clean device-list absence, confirmed missing mapping or approved server
-// exit is ordinary loss. Unauthorized/foreign/malformed is a trust hold.
+func transientHealth(fallback usbHealthKind)usbHealth{return usbHealth{kind:usbTransient,fallback:fallback}}
+// No ADB shell, TCP mode, server restart or discovery-based approval: a
+// replacement ADB server is adopted only after inventory digest, path and
+// actual port-owner verification (reacquire). A clean device-list absence,
+// confirmed missing mapping or approved server exit is ordinary loss.
+// Device states that are commonly transient (offline, unauthorized, a second
+// device) block commands immediately and are re-observed within a bounded
+// window by the coordinator; foreign/malformed identity is a trust hold.
 func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
  lost:=usbHealth{kind:usbUnavailable};hold:=usbHealth{kind:usbUnverified}
- if e:=o.check(ctx,o.serverPort);e!=nil{if errors.Is(e,errApprovedADBStopped){return lost};return hold}
- raw,e:=o.run(ctx,"devices","-l");if e!=nil||len(raw)>65536{return hold}
- count:=0;present:=false
+ if e:=o.check(ctx,o.serverPort);e!=nil{
+  if !errors.Is(e,errApprovedADBStopped){return hold}
+  if o.reacquire==nil{return lost}
+  r:=o.reacquire(ctx)
+  if errors.Is(r,errApprovedADBStopped){return lost}
+  if r!=nil{return hold}
+  // New verified server: every forward of the old server is gone.
+  o.dropLink()
+  if e=o.check(ctx,o.serverPort);e!=nil{return hold}
+ }
+ // A request error races with an ADB exit (D1b): re-check the owner first,
+ // so an approved-server exit is loss and not a trust failure.
+ failed:=func()usbHealth{
+  if e:=o.check(ctx,o.serverPort);errors.Is(e,errApprovedADBStopped){o.dropLink();return lost}else if e!=nil{return hold}
+  return transientHealth(usbUnverified)
+ }
+ raw,e:=o.run(ctx,"devices","-l");if e!=nil{return failed()};if len(raw)>65536{return hold}
+ count:=0;present:=false;transient:=false;ownOffline:=false
  for _,line:=range strings.Split(raw,"\n"){
   line=strings.TrimSpace(line);if line==""||line=="List of devices attached"{continue}
-  f:=strings.Fields(line);if len(f)<2{return hold}
-  count++;if f[0]!=o.serial||f[1]!="device"{return hold};present=true
+  f:=strings.Fields(line);if len(f)<2||!adbSafeSerial(f[0]){return hold}
+  count++
+  switch f[1]{
+  case "device":if f[0]==o.serial{present=true}else{transient=true}
+  case "offline","unauthorized","authorizing","connecting":transient=true;if f[0]==o.serial&&f[1]=="offline"{ownOffline=true}
+  default:return hold
+  }
  }
- if count==0&&!present{return lost};if count!=1{return hold}
- serial,transport,e:=adbUSBIdentity(ctx,o.run);if e!=nil||serial!=o.serial{return hold}
- raw,e=o.run(ctx,"forward","--list");if e!=nil||len(raw)>65536{return hold}
- mapping:=false
- for _,line:=range strings.Split(raw,"\n"){
-  f:=strings.Fields(line);if len(f)==0{continue};if len(f)!=3{return hold}
-  if o.link!=nil&&f[1]==o.link.local{
-   if mapping||f[0]!=o.serial||f[2]!=adbBoardRemote||transport!=o.link.transport{return hold};mapping=true
-  }else if f[0]==o.serial&&f[2]==adbBoardRemote{return hold}
+ if count==0{return lost}
+ if transient||count!=1||!present{
+  // Our phone absent but a sole offline entry of it is physical churn;
+  // anything involving another device or authorization falls back to hold.
+  if count==1&&ownOffline{return transientHealth(usbUnavailable)}
+  return transientHealth(usbUnverified)
  }
- if o.link==nil||!mapping{
-  // Exact former allocation is absent. Recreate only on the same approved
-  // serial, verified ADB owner, and newly verified USB transport ID.
-  if o.client!=nil{o.client.Close();o.client=nil};o.link=nil
-  l,e:=newADBBoardLink(ctx,o.serial,o.run,o.check);if e!=nil||l==nil{o.link=l;return hold};o.link=l
-  c,e:=newBoardLinkClient(o.credential,l);if e!=nil{return hold};o.client=c
+ serial,transport,e:=adbUSBIdentity(ctx,o.run);if e!=nil{return failed()};if serial!=o.serial{return hold}
+ for pass:=0;;pass++{
+  raw,e=o.run(ctx,"forward","--list");if e!=nil{return failed()};if len(raw)>65536{return hold}
+  mapping:=false;removed:=false
+  for _,line:=range strings.Split(raw,"\n"){
+   f:=strings.Fields(line);if len(f)==0{continue};if len(f)!=3{return hold}
+   if o.link!=nil&&f[1]==o.link.local{
+    if mapping||f[0]!=o.serial||f[2]!=adbBoardRemote||transport!=o.link.transport{return hold};mapping=true
+   }else if f[0]==o.serial&&f[2]==adbBoardRemote{
+    // F6: only this profile's own recorded leftover, on the verified
+    // current USB transport; never remove-all or a foreign mapping.
+    if pass>0||o.staleLocal==""||f[1]!=o.staleLocal||!adbLocalPort(f[1]){return hold}
+    if _,e:=o.run(ctx,"-t",transport,"forward","--remove",f[1]);e!=nil{return hold}
+    o.staleLocal="";removed=true
+    if o.recordForward!=nil&&o.recordForward("")!=nil{return hold}
+   }
+  }
+  if removed{continue}
+  if o.link==nil||!mapping{
+   // Exact former allocation is absent. Recreate only on the same approved
+   // serial, verified ADB owner, and newly verified USB transport ID.
+   if o.client!=nil{o.client.Close();o.client=nil};o.link=nil
+   l,e:=newADBBoardLink(ctx,o.serial,o.run,o.check)
+   if l!=nil&&o.recordForward!=nil&&o.recordForward(l.local)!=nil{o.link=l;return hold}
+   if e!=nil||l==nil{o.link=l;return hold};o.link=l
+   c,e:=newBoardLinkClient(o.credential,l);if e!=nil{return hold};o.client=c
+  }
+  break
  }
  if o.client==nil{return hold}
  if e=o.link.validate(ctx);e!=nil{return hold}
@@ -48,4 +100,8 @@ func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
  if e!=nil{if errors.Is(e,errP5Reachability){return lost};return hold}
  return usbHealth{kind:usbAvailable,client:o.client,state:s}
 }
-func(o *approvedUSBObserver)close(ctx context.Context){if o.client!=nil{o.client.Close()};if o.link!=nil{_ = o.link.Close(ctx)}}
+func(o *approvedUSBObserver)dropLink(){if o.client!=nil{o.client.Close();o.client=nil};o.link=nil}
+func(o *approvedUSBObserver)close(ctx context.Context){
+ if o.client!=nil{o.client.Close()}
+ if o.link!=nil{if o.link.Close(ctx)==nil&&o.recordForward!=nil{_ = o.recordForward("")}}
+}
