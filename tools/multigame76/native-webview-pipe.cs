@@ -36,7 +36,11 @@ internal sealed class HojaNativePipe : IDisposable {
  // Unassigned code points are refused too (the page already refuses \p{C}). Never weaker than Go.
  internal static bool LinkedName(object o){
   string n=o as string;if(String.IsNullOrWhiteSpace(n)||n.Length>64||n!=n.Trim())return false;
-  for(int i=0;i<n.Length;i+=Char.IsSurrogatePair(n,i)?2:1){switch(CharUnicodeInfo.GetUnicodeCategory(n,i)){case UnicodeCategory.Control:case UnicodeCategory.Format:case UnicodeCategory.PrivateUse:case UnicodeCategory.Surrogate:case UnicodeCategory.OtherNotAssigned:return false;}}
+  for(int i=0;i<n.Length;i+=Char.IsSurrogatePair(n,i)?2:1){
+   // Lone surrogates, and U+FFFD that a JSON decoder may substitute for one,
+   // are refused explicitly (stricter than Go, which keeps U+FFFD).
+   if(n[i]=='\uFFFD'||Char.IsSurrogate(n[i])&&!Char.IsSurrogatePair(n,i))return false;
+   switch(CharUnicodeInfo.GetUnicodeCategory(n,i)){case UnicodeCategory.Control:case UnicodeCategory.Format:case UnicodeCategory.PrivateUse:case UnicodeCategory.Surrogate:case UnicodeCategory.OtherNotAssigned:return false;}}
   return true;
  }
  // Mirrors Go runLegacy open-linked + decodeRoomRoster: exact keys at every level,
