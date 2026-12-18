@@ -1,5 +1,40 @@
 package main
-import("crypto/sha256";"encoding/hex";"encoding/json";"errors")
+import("crypto/sha256";"encoding/hex";"encoding/json";"errors";"sort")
+
+// Stable, distinct refusal text for the board LAN API. A board must confirm
+// every acknowledged result of its own class before opening another room.
+// This is a teacher result-review gate only: it is NOT coin/payment approval
+// and never authorizes deleting or settling results, rooms or ledgers.
+var errBoardResultReviewRequired=errors.New("result review required")
+
+// A review receipt counts only while it still matches the current evidence.
+func boardResultReviewed(d persisted,r Room)bool{
+ v,h,ok:=resultReviewEvidence(d,r);x,found:=d.BoardResultReviews[r.ID]
+ return ok&&found&&x.BoardID==v.BoardID&&x.ClassID==v.ClassID&&x.ResultID==v.ResultID&&x.ReviewDigest==h
+}
+// Completed own-class room whose acknowledged result lacks a matching review
+// receipt. Quarantined rooms (result not presented to the board) and games
+// without a board review contract (non-roster games) are not gated here.
+// Unverifiable acknowledged evidence fails closed: it stays "unreviewed".
+func boardRoomNeedsReview(d persisted,r Room,b BoardBinding)bool{
+ if !ownBoardRoom(r,b)||!r.Complete||r.Quarantined||!rosterGame(r.Game){return false}
+ res,ok:=d.Results[r.ResultID];if !ok||!res.Acked{return false}
+ return !boardResultReviewed(d,r)
+}
+func boardReviewPending(d persisted,b BoardBinding)bool{
+ for _,r:=range d.Rooms{if boardRoomNeedsReview(d,r,b){return true}}
+ return false
+}
+// Oldest first (opened revision, then room ID for legacy rooms without
+// chronology), so stuck boards confirm their backlog in a stable order.
+func unreviewedBoardRooms(d persisted,b BoardBinding)[]Room{
+ out:=[]Room{};for _,r:=range d.Rooms{if boardRoomNeedsReview(d,r,b){out=append(out,r)}}
+ sort.Slice(out,func(i,j int)bool{
+  if out[i].BoardRoom.OpenedRevision!=out[j].BoardRoom.OpenedRevision{return out[i].BoardRoom.OpenedRevision<out[j].BoardRoom.OpenedRevision}
+  return out[i].ID<out[j].ID
+ })
+ return out
+}
 
 // Explicit board review evidence only. It is not a local result archive,
 // proof that a human actually read it, or authorization to delete anything.

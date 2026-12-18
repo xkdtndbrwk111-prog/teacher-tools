@@ -94,7 +94,7 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
  case r.Method=="POST"&&r.URL.Path=="/board/v1/rooms/open":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardOpen
   if !decodeBoardOpen(w,r,&q){http.Error(w,"invalid request",400);return}
-  out,e:=s.m.openPrivateBoardRoom(id,token,q);if e!=nil{http.Error(w,"room unavailable or conflict",409);return};boardJSON(w,out)
+  out,e:=s.m.openPrivateBoardRoom(id,token,q);if errors.Is(e,errBoardResultReviewRequired){http.Error(w,"result review required",409);return};if e!=nil{http.Error(w,"room unavailable or conflict",409);return};boardJSON(w,out)
  case r.Method=="POST"&&(r.URL.Path=="/board/v1/rooms/setup"||r.URL.Path=="/board/v1/rooms/ready"||r.URL.Path=="/board/v1/rooms/start"):
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardRoomCommand
   if !boardDecode(w,r,[]string{"commandId","expectedRevision","roomId"},&q){http.Error(w,"invalid request",400);return}

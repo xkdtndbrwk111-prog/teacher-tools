@@ -151,6 +151,12 @@ try{
   const results=await must(()=>p5('results'));assert.equal(results.length,seq);
   for(const row of results){assert.equal(row.acked,true);if(saved.has(row.id))assert.equal(row.gameDigest,saved.get(row.id));else saved.set(row.id,row.gameDigest)}
   assert.equal(saved.size,seq);
+  // F8: P5 refuses the next room until the teacher confirms this result
+  // (not coin approval, no deletion). Then the normal broker flow confirms it.
+  const blocked=await board('rooms/open',{commandId:token(),expectedRevision:(await must(()=>board('current'))).expectedRevision,game:gameId,mode:'individual',scope:'private',seats:count,durationMs:h.duration,roster});
+  assert.equal(blocked.status,409,'unreviewed result must block the next room');
+  const review=await must(()=>board('result/review',{roomId:id}));assert.equal(review.reviewed,false);assert.equal(review.deletionAuthorized,false);
+  const confirmed=await must(()=>board('result/confirm',{roomId:id,resultId:done.room.resultId,reviewDigest:review.reviewDigest,p5Boot:activeBoardBoot}));assert.equal(confirmed.reviewed,true);assert.equal(confirmed.deletionAuthorized,false);
   prior.set(gameId,{inv,claims,peers:roundPeers});
   assert.equal(main.exitCode,null);assert.equal(main.signalCode,null);
   assert.equal((await must(()=>board('current'))).p5Boot,activeBoardBoot);

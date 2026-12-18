@@ -34,9 +34,15 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  for _,x:=range m.data.Rooms{if ownBoardRoom(x,b){if !x.Complete{if r.ID!=""{m.mu.RUnlock();return nil,errors.New("multiple active rooms")};r=x}else{finished=append(finished,x)}}}
  // Restore the last completed match until a newer room is opened. Old states
  // without chronology are unambiguous only if there is a single match.
+ // F8 recovery: with no incomplete room, an unreviewed acknowledged result of
+ // this board/class takes precedence (oldest first), so a board left behind a
+ // newer room by an earlier version can settle it via the existing
+ // result/review + result/confirm flow. Read-only; nothing is deleted.
  if r.ID==""&&len(finished)>0{
-  sort.Slice(finished,func(i,j int)bool{return finished[i].BoardRoom.OpenedRevision>finished[j].BoardRoom.OpenedRevision})
-  if len(finished)==1||finished[0].BoardRoom.OpenedRevision>finished[1].BoardRoom.OpenedRevision{r=finished[0]}
+  if due:=unreviewedBoardRooms(m.data,b);len(due)>0{r=due[0]}else{
+   sort.Slice(finished,func(i,j int)bool{return finished[i].BoardRoom.OpenedRevision>finished[j].BoardRoom.OpenedRevision})
+   if len(finished)==1||finished[0].BoardRoom.OpenedRevision>finished[1].BoardRoom.OpenedRevision{r=finished[0]}
+  }
  }
  session:=m.sessions[r.Server];epoch:=session.Epoch
  enrolled:=m.eligibleLocked(r.Server);secret:=m.cfg.Servers[r.Server].Secret
