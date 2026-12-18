@@ -67,7 +67,7 @@ CI 아티팩트는 GitHub 로그인 필요. 만료 전에 집에서 직접 받�
 - 이름: `usb-relay-p5-review-TEST-NOT-RELEASE`, Artifact ID **17199516698**, 약 24.7 MB
 - 받는 곳: https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/50235011044/artifacts/17199516698
 - 아티팩트 zip digest: `sha256:d448da202c7821815bec6bb886e2e8256e6ce91c9e808684a37e22e118d4d0d9`
-- 만료: 약 2027-01-01(키트와 같은 시기에 생성, 기본 14일 보존으로 추정. 집에서 Actions 페이지의 만료 표시로 확인)
+- **만료: 2026-12-25T05:52:37Z (2026-12-25 14:52:37 KST)**. 2026-12-18 GitHub Actions artifact metadata에서 직접 확인(기존 추정 정정).
 - APK SHA256 `fd4c5e6c696e326726faddb07cabba1df51394fb9af2633ecbfd89b0d60eb884`
 - `libhoja_p5.so` SHA256 `a1e75715fe42b95f5e479fdd8d4e075cf46903b1f33f67b6fa3647165ea2107a`
 - 서명 인증서 SHA256 `ee497c6146af09c988873e20a59a2d2ee70d1dca665e9c726be8370a4d6f920b` (CI 디버그 서명, 정식 아님)
@@ -200,4 +200,4 @@ main, 동결 후보, 기존 운영판·APK, 운영 데이터는 변경하지 않
 ## 10. 학교 PC 종료 시점 확보 상태
 
 - 확보함(이동 폴더 `HOJA_HOME_FIELD_20261218`, 학교 PC `Downloads\클로드\hoja\` 아래, ZIP `HOJA_HOME_FIELD_20261218.zip`): 문서 3종, `ARTIFACTS_TO_DOWNLOAD.txt`(주소·ID·만료·SHA256), 키트 스크립트·README(`Run-Dual-Isolated.ps1`, `DUAL_FIELD_README.md`, `WINDOWS_FIELD_RUN.md`, `HOCKEY_FIELD_README.md`, `adb-inventory-verify.yml`, 모두 키트 브랜치 `ddfae72f` 원본), `SHA256SUMS.txt`.
-- **미확보:** Windows 키트 아티팩트, Android APK 아티팩트, Platform-Tools. 학교 PC 내장 브라우저가 재시작되며 github.com 접근이 거부돼 내려받지 못했다. 바이너리는 학교 PC에 받지도, 압축 해제하지도, 실행하지도 않았다. 집에서 §3 주소로 받는다(만료 2027-01-01 전후).
+- **미확보:** Windows 키트 아티팩트, Android APK 아티팩트, Platform-Tools. 학교 PC 내장 브라우저가 재시작되며 github.com 접근이 거부돼 내려받지 못했다. 바이너리는 학교 PC에 받지도, 압축 해제하지도, 실행하지도 않았다. 집에서 §3 주소로 받는다. 실제 만료: APK 2026-12-25 14:52 KST, Windows 2027-01-01 15:28 KST. 두 artifact의 ID·digest·크기·head SHA는 2026-12-18 GitHub metadata에서 대조했으며, 실제 파일 다운로드·압축 검사·설치는 아직 미실시.
