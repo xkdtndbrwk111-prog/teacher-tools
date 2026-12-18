@@ -45,7 +45,7 @@ const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 const deps: Deps = {
   now: () => Date.now(),
   random: (n) => crypto.getRandomValues(new Uint8Array(n)),
-  sha256: async (b) => new Uint8Array(await crypto.subtle.digest("SHA-256", b)),
+  sha256: async (b) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(b))),
   issuingEnabled: async () => (await sql`select ${sql(S)}.issuing_enabled() as v`)[0].v === true,
   admitIssue: async (src) => (await sql`select ${sql(S)}.admit_issue(${buf(src)}) as v`)[0].v === true,
   createPairing: async (topic, binding, user, session, th) =>

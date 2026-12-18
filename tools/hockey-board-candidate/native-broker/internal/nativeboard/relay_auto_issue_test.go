@@ -324,7 +324,7 @@ func TestRelayUpkeepStopsWithContext(t *testing.T) {
 	s := newRelayTokenSource(testGrant(now.Add(time.Minute), now.Add(14*24*time.Hour)), api, func(relayGrant) error { return nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { relayUpkeep(ctx, s, time.Hour); close(done) }()
+	go func() { relayUpkeep(ctx, s, time.Hour, nil); close(done) }()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		s.mu.Lock()
@@ -407,6 +407,12 @@ func TestEnsureP5RelayDeliversTicketOverUSB(t *testing.T) {
 	link = &fakeP5Link{statuses: []p5RelayStatusReply{{"none", ""}, {"refused", g.Session}}}
 	if e := ensureP5Relay(context.Background(), link, src, d, "", time.Millisecond); !errors.Is(e, errP5RelayNotReady) {
 		t.Fatal("refused treated as ready", e)
+	}
+	// P5 restarted (new boot): ticketless rebind, no cloud call.
+	link = &fakeP5Link{statuses: []p5RelayStatusReply{{"rebind", g.Session}}}
+	before := api.tickets
+	if e := ensureP5Relay(context.Background(), link, src, d, "", time.Millisecond); e != nil || api.tickets != before || len(link.provided) != 1 || link.provided[0].Ticket != "" || link.provided[0].Key != d.Key {
+		t.Fatal("rebind", e)
 	}
 	// USB call failure is returned, nothing provisioned.
 	link = &fakeP5Link{statusErr: errors.New("usb")}

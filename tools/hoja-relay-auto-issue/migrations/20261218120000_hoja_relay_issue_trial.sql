@@ -25,7 +25,7 @@ create table hoja_relay_issue_trial.settings(
   enabled boolean not null default false,
   global_per_hour int not null default 30 check (global_per_hour between 0 and 1000),
   per_source_per_hour int not null default 4 check (per_source_per_hour between 0 and 100),
-  lease_days int not null default 14 check (lease_days between 1 and 30),
+  lease_days int not null default 60 check (lease_days between 1 and 120),
   ticket_hours int not null default 24 check (ticket_hours between 1 and 72)
 );
 insert into hoja_relay_issue_trial.settings(id) values (1);

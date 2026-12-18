@@ -43,7 +43,9 @@ func (c *Client) provisionP5Relay(ctx context.Context, q p5RelayProvisionBody) e
 	if e := c.call(ctx, "relay/provision", q, true, &v); e != nil {
 		return e
 	}
-	if v.Relay != "pending" {
+	// "pending": P5 claims a ticket in the background; "ready": a ticketless
+	// rebind (same session, P5 restarted) completed at once.
+	if v.Relay != "pending" && !(q.Ticket == "" && v.Relay == "ready") {
 		return errRelayIssueUnavailable
 	}
 	return nil
@@ -74,6 +76,14 @@ func ensureP5Relay(ctx context.Context, link p5RelayLink, src *relayTokenSource,
 	g := src.g
 	api := src.api
 	src.mu.Unlock()
+	if st.Session == d.Session && st.Relay == "rebind" && firstTicket == "" {
+		// P5 restarted (new boot): it still holds this pairing's Auth session;
+		// re-send only the sealed key over USB. No cloud call.
+		if e = link.provisionP5Relay(ctx, p5RelayProvisionBody{g.Endpoint, g.Publishable, g.Session, d.Key, ""}); e == nil {
+			return nil
+		}
+		// P5 lost its grant: fall through to a fresh ticket.
+	}
 	ticket := firstTicket
 	if !hexN(ticket, 64) {
 		if _, e = src.Config(ctx); e != nil { // fresh access token for the ticket call

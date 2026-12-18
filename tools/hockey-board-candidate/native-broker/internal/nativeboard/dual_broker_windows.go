@@ -84,9 +84,11 @@ func OpenDualBroker(profile string)(*Broker,error){
   b.client=health.client;b.manager=manager;b.dual=a
   go func(){defer close(done);a.Run(life,nil)}()
   if s,ok:=relaySrc.(*relayTokenSource);ok{
-   go relayUpkeep(life,s,time.Hour)
-   // Give P5 its own relay access for this pairing if it lacks it.
-   go func(cl *Client){c,cancel:=context.WithTimeout(life,2*time.Minute);defer cancel();_ = ensureP5Relay(c,cl,s,d,"",2*time.Second)}(health.client)
+   // Hourly (and now): keep the refresh chain and lease alive, and make
+   // sure P5 holds relay access for this pairing at its current boot
+   // (first delivery, phone restart, phone replaced). USB only; no teacher.
+   cl:=health.client
+   go relayUpkeep(life,s,time.Hour,func(c context.Context){_ = ensureP5Relay(c,cl,s,d,"",2*time.Second)})
   }
   return nil
  }

@@ -15,7 +15,7 @@ function fake(opts: { enabled?: boolean; admit?: boolean } = {}) {
       n++;
       return new Uint8Array(k).fill(n);
     },
-    sha256: async (b) => new Uint8Array(await crypto.subtle.digest("SHA-256", b)),
+    sha256: async (b) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(b))),
     issuingEnabled: async () => opts.enabled ?? true,
     admitIssue: async () => opts.admit ?? true,
     sweep: async () => [],

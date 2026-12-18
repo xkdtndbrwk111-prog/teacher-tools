@@ -54,7 +54,7 @@ select t_assert(not hoja_relay_issue_trial.admit_issue(h('ip3')), 'global limit'
 select t_assert(not hoja_relay_issue_trial.admit_issue('\x00'::bytea), 'bad source');
 
 -- 3. Pairing A: board issued, P5 ticket outstanding.
-select t_assert(hoja_relay_issue_trial.create_pairing(:tA, h('bind-A'), :b1::uuid, :s1::uuid, h('ticket-A1')) > now() + interval '13 days', 'lease 14 d');
+select t_assert(hoja_relay_issue_trial.create_pairing(:tA, h('bind-A'), :b1::uuid, :s1::uuid, h('ticket-A1')) > now() + interval '59 days', 'lease 60 d');
 select t_assert(t_can(:b1::uuid, :s1::uuid, :tA, false), 'board reads A');
 select t_assert(t_can(:b1::uuid, :s1::uuid, :tA, true), 'board sends A');
 select t_assert(not t_can(:b1::uuid, :sout::uuid, :tA, false), 'board user, wrong session denied');
@@ -87,8 +87,8 @@ update hoja_relay_issue_trial.pairing set lease_until = now() + interval '1 day'
 update hoja_relay_issue_trial.membership set expires_at = now() + interval '1 day' where topic = :tA;
 select t_assert(hoja_relay_issue_trial.renew(:out::uuid, :sout::uuid) is null, 'outsider renew denied');
 select t_assert(hoja_relay_issue_trial.renew(:b1::uuid, :sout::uuid) is null, 'wrong session renew denied');
-select t_assert(hoja_relay_issue_trial.renew(:p1::uuid, :sp1::uuid) > now() + interval '13 days', 'P5 renew');
-select t_assert((select min(expires_at) from hoja_relay_issue_trial.membership where topic = :tA) > now() + interval '13 days', 'both rows extended');
+select t_assert(hoja_relay_issue_trial.renew(:p1::uuid, :sp1::uuid) > now() + interval '59 days', 'P5 renew');
+select t_assert((select min(expires_at) from hoja_relay_issue_trial.membership where topic = :tA) > now() + interval '59 days', 'both rows extended');
 
 -- 8. Phone replaced: new ticket, new P5 claims, old P5 returned for deletion and denied.
 select t_assert(hoja_relay_issue_trial.new_ticket(:b1::uuid, :s1::uuid, h('ticket-A3')) = :tA, 'ticket for new phone');
