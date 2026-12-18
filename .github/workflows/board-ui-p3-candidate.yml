@@ -1,7 +1,7 @@
 name: Board UI P3 candidate (result review, open-linked, child job) - NOT RELEASE
 on:
   push:
-    branches: ['candidate/board-ui-p3-20261218','integration/p2-p3-20261218']
+    branches: ['candidate/board-ui-p3-20261218','integration/p2-p3-20261218','candidate/e2e-p3-20261218']
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,8 +45,16 @@ jobs:
             tools/hockey-board-candidate/participant-workspace.test.cjs
             tools/hockey-board-candidate/dual-minimal-ui.test.cjs
             tools/dual-board-candidate/dual-native-adapter.test.cjs
+            tools/broker-validation-e2e/contract-chain.test.cjs
           )
-          if node --test "${tests[@]}"; then echo "HOJA_RESULT NODE.UNITS PASS files=${#tests[@]}"; else echo "HOJA_RESULT NODE.UNITS FAIL see_test_output"; exit 1; fi
+          set +e
+          node --test "${tests[@]}" 2>&1 | tee "$RUNNER_TEMP/node.txt"; rc=${PIPESTATUS[0]}
+          # Anonymous readers only see annotations: surface failing tests as ::error.
+          if [ "$rc" -ne 0 ]; then grep -E '^not ok|# Subtest|Error|AssertionError|drifted' "$RUNNER_TEMP/node.txt" | head -30 | while IFS= read -r l; do l="${l//%/%25}"; echo "::error title=NODE.UNITS::${l:0:900}"; done; fi
+          chain=$(grep -c 'HOJA_RESULT E2E-CHAIN-JS-[A-Z-]* PASS' "$RUNNER_TEMP/node.txt")
+          [ "$chain" -ge 5 ] || { echo "::error title=E2E-CHAIN-JS::expected 5 contract-chain PASS lines, got $chain"; rc=1; }
+          echo "HOJA_RESULT IDS-node LIST $(grep -o 'HOJA_RESULT [A-Za-z0-9.-]* PASS' "$RUNNER_TEMP/node.txt" | awk '{print $2}' | sort -u | tr '\n' ',')"
+          if [ "$rc" -eq 0 ]; then echo "HOJA_RESULT NODE.UNITS PASS files=${#tests[@]}"; echo "::notice title=NODE.UNITS::PASS files=${#tests[@]} contract-chain=$chain"; else echo "HOJA_RESULT NODE.UNITS FAIL see_test_output"; exit 1; fi
       - name: Hockey dashboard build keeps bootstrap channel anchors
         shell: bash
         run: |
@@ -127,6 +135,9 @@ jobs:
             'usbonly'=@((Join-Path $d 'cs/usbonly-webview-pipe.cs'),(Join-Path $m76 'native-embedded-broker.cs'),(Join-Path $d 'cs/hockey-webview-pipe.cs'),(Join-Path $d 'cs/hockey-embedded-broker.cs'))
           }
           $failed=0
+          # P3 E2E contract chain: the harness also replays the frames of the single-source fixture
+          # (asserted against the real page adapters by contract-chain.test.cjs) through Allowed().
+          $env:HOJA_CONTRACT_FIXTURE=(Get-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'tools/broker-validation-e2e/contract-frames.json')).FullName
           foreach($v in $variants.Keys){
             $outDir=Join-Path $d "harness-$v"
             Copy-Item -LiteralPath $core -Destination $outDir -Force
@@ -140,6 +151,8 @@ jobs:
             $lines | ForEach-Object { Write-Output $_ }
             Show ("harness-{0}" -f $v) ($lines | Where-Object { $_ -match " FAIL " })
             if(@($lines | Where-Object { $_ -like "HOJA_RESULT SUMMARY.$v *" }).Count -ne 1){ Fail ("HARNESS.{0}" -f $v) ("summary missing rc=$rc") }
+            $chainPass=@($lines | Where-Object { $_ -like "HOJA_RESULT CHAIN.$v.* PASS *" }).Count
+            if(@($lines | Where-Object { $_ -like "HOJA_RESULT CHAIN.$v.FIXTURE PASS *" }).Count -ne 1 -or $chainPass -lt 7){ Write-Output ("::error title=CHAIN.{0}::contract-frames.json replay incomplete pass_lines={1}" -f $v,$chainPass); $failed++ } else { Write-Output ("::notice title=CHAIN.{0}::contract-frames.json frames accepted/denied per allow columns, pass_lines={1}" -f $v,$chainPass) }
             if($rc -ne 0){ Write-Output ("HOJA_RESULT HARNESS.{0} FAIL exit={1}" -f $v,$rc); $failed++ } else { Pass ("HARNESS.{0}" -f $v) 'all cases' }
           }
           Remove-Item -LiteralPath $d -Recurse -Force

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "purpose": "P3 E2E contract chain (CI only, synthetic, NOT RELEASE). Single source of the page->host->broker frames for F8 confirm-result-review and F9 open-linked. Asserted against the real page adapters by contract-chain.test.cjs, checked by the C# Allowed() in PipeHarness.cs (HOJA_CONTRACT_FIXTURE; allow columns L=school default, D=dual, H=hockey pipe, U=usb-only), decoded by the Go broker in p3_contract_chain_test.go and replayed against the real P5 process in p3_e2e_p5_process_test.go. Names are synthetic placeholders.",
+  "identity": {"boardId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "classId": "e2e-class", "classLabel": "E2E반"},
+  "p5Boot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "frames": [
+    {"id": "BUBBLE-OPEN-LINKED", "lineage": "multigame76", "op": "open-linked", "allow": "YYNY",
+     "args": {"game": "puzzle-bubble", "seats": 2, "durationMs": 60000, "roster": {"classId": "e2e-class", "students": [{"number": 3, "name": "학생03"}, {"number": 5, "name": "학생05"}]}}},
+    {"id": "BUBBLE-OPEN-PLAIN", "lineage": "multigame76", "op": "open", "allow": "YYNY",
+     "args": {"seats": 2, "durationMs": 60000}},
+    {"id": "BUBBLE-CONFIRM", "lineage": "multigame76", "op": "confirm-result-review", "allow": "YYYY",
+     "args": {"roomId": "dddddddddddddddddddddddddddddddddddddddddddddddd", "resultId": "dddddddddddddddddddddddddddddddddddddddddddddddd-1", "p5Boot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+    {"id": "HOCKEY-OPEN-LINKED", "lineage": "hockey", "op": "open-linked", "allow": "NYYY",
+     "args": {"game": "air-hockey", "seats": 2, "durationMs": 90000, "roster": {"classId": "e2e-class", "students": [{"number": 4, "name": "학생04"}, {"number": 9, "name": "학생09"}]}}},
+    {"id": "HOCKEY-OPEN-PLAIN", "lineage": "hockey", "op": "open", "allow": "NYYY",
+     "args": {"game": "air-hockey", "seats": 2, "durationMs": 90000}},
+    {"id": "HOCKEY-CONFIRM", "lineage": "hockey", "op": "confirm-result-review", "allow": "YYYY",
+     "args": {"roomId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "resultId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-1", "p5Boot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}
+  ]
+}

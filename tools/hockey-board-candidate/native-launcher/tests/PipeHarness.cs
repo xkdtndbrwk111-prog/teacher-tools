@@ -110,6 +110,33 @@ internal static class HojaPipeHarness {
   return c;
  }
 
+ // ---- P3 E2E contract chain: the frames the REAL page adapters emit (asserted against the same
+ // file by tools/broker-validation-e2e/contract-chain.test.cjs, decoded by the Go broker in
+ // p3_contract_chain_test.go) must pass this host's Allowed() exactly per the allow columns.
+ static void Fixture(string variant,List<Profile> profiles){
+  string pre="CHAIN."+variant+".";
+  string file=Environment.GetEnvironmentVariable("HOJA_CONTRACT_FIXTURE");
+  if(String.IsNullOrEmpty(file)||!File.Exists(file)){Emit(pre+"FIXTURE",false,"HOJA_CONTRACT_FIXTURE missing");return;}
+  var root=Json.DeserializeObject(File.ReadAllText(file,Encoding.UTF8)) as Dictionary<string,object>;
+  System.Collections.IList frames=null;
+  if(root!=null&&root.ContainsKey("frames"))frames=root["frames"] as System.Collections.IList;
+  if(frames==null||frames.Count==0){Emit(pre+"FIXTURE",false,"no frames");return;}
+  int n=0;
+  foreach(object o in frames){
+   var f=o as Dictionary<string,object>;
+   string id=f!=null&&f.ContainsKey("id")?f["id"] as string:null,op=f!=null&&f.ContainsKey("op")?f["op"] as string:null,allow=f!=null&&f.ContainsKey("allow")?f["allow"] as string:null;
+   var args=f!=null&&f.ContainsKey("args")?f["args"] as Dictionary<string,object>:null;
+   if(id==null||op==null||allow==null||allow.Length!=4||args==null){Emit(pre+"FRAME"+n,false,"malformed fixture frame");n++;continue;}
+   string argsJson=Json.Serialize(args);
+   foreach(var p in profiles){
+    string actual=Eval(p,op,argsJson),expected=allow[p.Column]=='Y'?"allow":"deny";
+    Emit(pre+id+"."+p.Name,actual==expected,"op="+op+" expected="+expected+" actual="+actual+" source=contract-frames.json");
+   }
+   n++;
+  }
+  Emit(pre+"FIXTURE",n==frames.Count,"frames="+n);
+ }
+
  static void Bind(Profile p){
   Type t=typeof(HojaPipeHarness).Assembly.GetType(p.TypeName,false);
   if(t==null)throw new InvalidOperationException("type missing "+p.TypeName);
@@ -223,6 +250,7 @@ internal static class HojaPipeHarness {
     string actual=Eval(p,c.Op,c.Args),expected=c.Expect[p.Column]=='Y'?"allow":"deny";
     Emit("ALLOW."+variant+"."+c.Id+"."+p.Name,actual==expected,"op="+c.Op+" expected="+expected+" actual="+actual+" note="+c.Note);
    }
+   Fixture(variant,profiles);
    bool slowDone=false;
    foreach(var p in profiles){if(p.UsbOnly)continue;Gates(p,!slowDone&&p.Name.EndsWith("L"));if(p.Name.EndsWith("L"))slowDone=true;}
    Jobs();
