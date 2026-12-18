@@ -31,6 +31,11 @@ func(s *boardService)fencedUSBHandler()http.Handler{
    s.m.usbStandby.touchUSB()
    s.m.recordUSBEvidence(ticket,id,token,f.Epoch)
    boardJSON(w,map[string]any{"p5Boot":s.m.boardBoot,"fence":f});return
+  case "POST /board/v1/relay/provision":
+   // Automatic relay credentials (relay_auto_issue_p5.go). USB only.
+   s.relayProvisionHandler(w,r,id,token);return
+  case "GET /board/v1/relay/status":
+   s.relayStatusHandler(w,id,token);return
   case "POST /board/v1/transport/activate":
    var q struct{Boot string `json:"p5Boot"`;RequestID string `json:"requestId"`;Expected *uint64 `json:"expectedEpoch"`}
    if !boardDecode(w,r,[]string{"p5Boot","requestId","expectedEpoch"},&q)||q.Expected==nil{http.Error(w,"invalid request",400);return}

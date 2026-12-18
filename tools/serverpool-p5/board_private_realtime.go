@@ -156,16 +156,28 @@ func readPrivateReceiver(m *Main,file string)(*privateReceiver,error){
  d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields()
  if d.Decode(&c)!=nil||d.Decode(new(any))!=io.EOF{return nil,errPrivateRelay}
  cfg:=privateRelayConfig{c.Endpoint,c.Publishable,c.JWT,c.Session}
+ // Automatic credentials (relay-auth.json next to the session file): a fresh
+ // access token for exactly this session, refreshed while the receiver runs.
+ var src relayTokenProvider
+ if g,ok:=loadP5RelayGrant(file);ok&&g.Session==c.Session&&g.Endpoint==c.Endpoint&&g.Publishable==c.Publishable{
+  ts:=newP5TokenSource(file,g);src=ts
+  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second)
+  if fresh,e:=ts.Config(ctx);e==nil{cfg=fresh}
+  cancel()
+ }
  if !cfg.valid(time.Now())||c.Boot!=m.boardBoot||!hex64(c.Key){return nil,errPrivateRelay}
  key,e:=hex.DecodeString(c.Key);if e!=nil{return nil,errPrivateRelay};defer clear(key)
  sealed,e:=newSealedBoardRelay(m,c.Board,c.Token,c.Boot,c.Session,key);if e!=nil{return nil,errPrivateRelay}
- return &privateReceiver{cfg:cfg,handle:sealed.handle,dial:dialPrivateRealtime},nil
+ return &privateReceiver{cfg:cfg,src:src,handle:sealed.handle,dial:dialPrivateRealtime},nil
 }
 func init(){
  relayReceiverFactories["private-realtime-v2"]=func(m *Main,c relayStandbyConfig)(relayReceiver,error){return readPrivateReceiver(m,c.CredentialsFile)}
 }
+var relayTokenCheckEvery=time.Minute
+type relayTokenProvider interface{Config(context.Context)(privateRelayConfig,error)}
 type privateReceiver struct{
  cfg privateRelayConfig
+ src relayTokenProvider // nil: fixed token from the session file
  handle func([]byte)([]byte,error)
  dial privateRelayDial
 }
@@ -192,6 +204,8 @@ func(r *privateReceiver)runSocket(ctx context.Context,ws privateRelaySocket)erro
  joinTimer:=time.NewTimer(8*time.Second);defer joinTimer.Stop()
  heart:=time.NewTicker(20*time.Second);defer heart.Stop()
  check:=time.NewTicker(time.Second);defer check.Stop()
+ var renewC <-chan time.Time
+ if r.src!=nil{rt:=time.NewTicker(relayTokenCheckEvery);defer rt.Stop();renewC=rt.C}
  joined:=false;seq:=uint64(1);pending:=map[string]time.Time{}
  // Limit even authenticated traffic. No periodic application broadcasts,
  // only protocol heartbeats while the standby controller needs the receiver.
@@ -204,6 +218,15 @@ func(r *privateReceiver)runSocket(ctx context.Context,ws privateRelaySocket)erro
   case <-check.C:
    if !r.cfg.valid(time.Now()){return errPrivateRelay}
    for _,at:=range pending{if time.Since(at)>25*time.Second{return errPrivateRelay}}
+  case <-renewC:
+   // Phoenix access_token push keeps a long-running private channel
+   // authorized past the short access-token lifetime.
+   if !joined{continue}
+   c,e:=r.src.Config(ctx)
+   if e!=nil||c.Session!=r.cfg.Session||c.Endpoint!=r.cfg.Endpoint||c.JWT==r.cfg.JWT{continue}
+   seq++;ref:=strconv.FormatUint(seq,10)
+   if push(topic,"access_token",ref,"1",map[string]any{"access_token":c.JWT})!=nil{return errPrivateRelay}
+   r.cfg=c
   case <-heart.C:
    if !joined{continue}
    seq++;ref:=strconv.FormatUint(seq,10)
