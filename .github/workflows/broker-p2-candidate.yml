@@ -55,6 +55,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           [ "$v" -ne 0 ] && { cat "$RUNNER_TEMP/vet.txt" >> "$RUNNER_TEMP/out.txt"; rc=3; }
           grep -E -- '--- FAIL|^FAIL|cannot|undefined|declared and not used' "$RUNNER_TEMP/out.txt" | head -40 | sed 's/^/HOJA_RESULT FAILLINE FAIL /' >> "$RUNNER_TEMP/out.txt"
+          echo "HOJA_RESULT IDS-$RUNNER_OS LIST $(grep -o "HOJA_RESULT [A-Za-z0-9.-]* PASS" "$RUNNER_TEMP/out.txt" | awk '{print $2}' | sort -u | tr "\n" "," )" >> "$RUNNER_TEMP/out.txt"
           echo "HOJA_RESULT SUITE-$RUNNER_OS $([ "$rc" -eq 0 ] && echo PASS || echo FAIL) $(grep -c -- '--- PASS' "$RUNNER_TEMP/out.txt") pass, $(grep -c -- '--- FAIL' "$RUNNER_TEMP/out.txt") fail, vet=$v" >> "$RUNNER_TEMP/out.txt"
           bash "$GITHUB_WORKSPACE/validation/tools/broker-validation/annotate.sh" "$RUNNER_TEMP/out.txt" "p2-suite-$RUNNER_OS" "$rc"
           exit $rc
