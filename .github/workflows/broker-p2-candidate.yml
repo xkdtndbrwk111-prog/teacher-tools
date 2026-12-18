@@ -1,13 +1,12 @@
 name: HOJA broker P2 candidate (Claude, test-only, NOT RELEASE)
 on:
   push:
-    branches: ['candidate/broker-p2-20261218']
-    paths: ['.github/workflows/broker-p2-candidate.yml','tools/hockey-board-candidate/native-broker/**']
+    branches: ['candidate/broker-p2-20261218','integration/p2-p3-20261218']
   workflow_dispatch:
 permissions:
   contents: read
 env:
-  P5_REF: 561c92cee96c26d9f00e019027c33b10ad91cf09
+  P5_REF: ${{ github.ref_name == 'integration/p2-p3-20261218' && 'ea3d3c3cde9524e0a121b3a2ffc60db3db719515' || '561c92cee96c26d9f00e019027c33b10ad91cf09' }}
   VALIDATION_REF: claude/broker-validation-plan-20261217
 jobs:
   suite:

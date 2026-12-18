@@ -1,7 +1,7 @@
 name: Board UI P3 candidate (result review, open-linked, child job) - NOT RELEASE
 on:
   push:
-    branches: ['candidate/board-ui-p3-20261218']
+    branches: ['candidate/board-ui-p3-20261218','integration/p2-p3-20261218']
   workflow_dispatch:
 permissions:
   contents: read
