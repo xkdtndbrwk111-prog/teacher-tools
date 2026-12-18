@@ -168,7 +168,7 @@ internal static class HojaBoardSetup {
   switch(stage){
    case "PAIR_INPUT":return "코드는 숫자 8자리입니다. 휴대폰에 보이는 코드를 다시 입력해 주세요.";
    case "PAIR_CODE_REJECTED":return "코드가 틀렸거나 만료되었습니다. 휴대폰에서 새 코드를 받아 다시 입력해 주세요.";
-   case "PAIR_APPROVAL_TIMEOUT":case "TIMEOUT":return "휴대폰에서 120초 안에 승인되지 않았습니다. 휴대폰에서 새 코드를 받아 다시 시도해 주세요.";
+   case "PAIR_APPROVAL_TIMEOUT":case "TIMEOUT":return "휴대폰에서 120초 안에 승인되지 않았습니다. 휴대폰에서 새 코드를 받아 다시 시도해 주세요. 이전 보드를 바꾸는 중이면 휴대폰에서 '기존 호자보드 교체'를 먼저 눌러 주세요.";
    case "PAIR_USB_DEVICE":return "휴대폰을 USB로 연결하고, 휴대폰에 뜬 'USB 디버깅 허용'을 눌러 주세요. 휴대폰은 한 대만 연결해 주세요.";
    case "PAIR_USB_LOST":return "등록 중에 휴대폰 연결이 끊겼습니다. USB 케이블을 확인하고 휴대폰에서 새 코드를 받아 다시 시도해 주세요.";
    case "PAIR_P5_UNREACHABLE":return "휴대폰에서 교실 서버가 켜져 있지 않습니다. 휴대폰 앱에서 '교실 서버 시작'을 누른 뒤 다시 시도해 주세요.";
@@ -185,6 +185,23 @@ internal static class HojaBoardSetup {
  // Phone approval (P5 35ddccb1 / Android cc16b10): the teacher types the last
  // 8 hex characters of this board's ID on the phone. Shown as "abcd 1234";
  // the phone accepts case, space and hyphen variants.
+ // Auto connection setting (PO 2026-12-18): one line after registration.
+ internal static string AutoSetupLine(string result){return result=="ok"?"자동 연결 설정 완료":"자동 연결 설정 실패 · 관리자에게 문의해 주세요";}
+ // Board replacement (A11-P01/A11-P02 on the phone): plain confirmation on
+ // this PC. The phone performs the replacement and issues the new code.
+ internal const string ReplaceConfirmText="이 학급에 연결된 이전 호자보드를 이 PC로 바꿉니다. 진행 중인 경기가 없을 때만 가능합니다.";
+ internal const string ReplaceGuideText="휴대폰 앱에서 '기존 호자보드 교체'를 누르고 새 코드를 받아 아래에 입력한 뒤 '등록 시작'을 누르세요.";
+ internal static bool ConfirmReplace(IWin32Window owner){
+  using(var f=new Form()){
+   f.Text="호자보드 · 이전 보드 교체";f.StartPosition=FormStartPosition.CenterParent;f.FormBorderStyle=FormBorderStyle.FixedDialog;
+   f.MaximizeBox=false;f.MinimizeBox=false;f.ClientSize=new Size(460,170);f.Font=new Font("맑은 고딕",11);
+   var t=new Label{Text=ReplaceConfirmText,AutoSize=false,Dock=DockStyle.Fill,Padding=new Padding(16)};
+   var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(8)};
+   var no=new Button{Text="취소",AutoSize=true,DialogResult=DialogResult.Cancel};var yes=new Button{Text="계속",AutoSize=true,DialogResult=DialogResult.OK};
+   bar.Controls.AddRange(new Control[]{no,yes});f.Controls.Add(t);f.Controls.Add(bar);f.AcceptButton=yes;f.CancelButton=no;
+   return f.ShowDialog(owner)==DialogResult.OK;
+  }
+ }
  internal static string ConfirmCode(string id){string t=id.Substring(id.Length-8);return t.Substring(0,4)+" "+t.Substring(4);}
 }
 
@@ -193,7 +210,7 @@ internal sealed class HojaDualNativePairDialog : Form {
  readonly string root,profile;readonly Func<string> broker;
  readonly TextBox code=new TextBox();
  readonly Label guide=new Label(),status=new Label();
- readonly Button start=new Button(),imported=new Button(),showFile=new Button(),close=new Button();
+ readonly Button start=new Button(),imported=new Button(),showFile=new Button(),replace=new Button(),close=new Button();
  bool busy;
  public HojaDualNativePairDialog(string trialRoot,Func<string> materializeBroker){
   root=Path.GetFullPath(trialRoot);profile=HojaBoardSetup.Profile(root);broker=materializeBroker;
@@ -208,25 +225,30 @@ internal sealed class HojaDualNativePairDialog : Form {
   code.KeyPress+=(s,e)=>{if(!char.IsControl(e.KeyChar)&&(e.KeyChar<'0'||e.KeyChar>'9'))e.Handled=true;};
   code.KeyDown+=async(s,e)=>{if(e.KeyCode==Keys.Enter&&start.Enabled){e.SuppressKeyPress=true;await Pair();}};
   status.AutoSize=false;status.Dock=DockStyle.Fill;status.Text="";
-  start.Text="등록 시작";start.AutoSize=true;imported.Text="휴대폰에서 가져오기 완료";imported.AutoSize=true;showFile.Text="전달 파일 위치 열기";showFile.AutoSize=true;close.Text="닫기";close.AutoSize=true;
-  var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};buttons.Controls.AddRange(new Control[]{start,imported,showFile,close});
+  start.Text="등록 시작";start.AutoSize=true;imported.Text="휴대폰에서 가져오기 완료";imported.AutoSize=true;showFile.Text="전달 파일 위치 열기";showFile.AutoSize=true;replace.Text="이전 보드 교체";replace.AutoSize=true;close.Text="닫기";close.AutoSize=true;
+  var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};buttons.Controls.AddRange(new Control[]{start,imported,showFile,replace,close});
   l.Controls.Add(guide,0,0);l.Controls.Add(code,0,1);l.Controls.Add(status,0,2);l.Controls.Add(buttons,0,3);
   l.RowStyles.Add(new RowStyle(SizeType.Absolute,64));l.RowStyles.Add(new RowStyle(SizeType.Absolute,52));l.RowStyles.Add(new RowStyle(SizeType.Percent,100));l.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
-  start.Click+=async(s,e)=>await Pair();imported.Click+=(s,e)=>RemoveHandoff();showFile.Click+=(s,e)=>ShowHandoff();close.Click+=(s,e)=>Close();
+  start.Click+=async(s,e)=>await Pair();imported.Click+=(s,e)=>RemoveHandoff();showFile.Click+=(s,e)=>ShowHandoff();replace.Click+=(s,e)=>Replace();close.Click+=(s,e)=>Close();
   FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};FormClosed+=(s,e)=>code.Clear();
   ShowState(null);
  }
  // One state at a time: fresh (code entry), handoff pending (import step), done.
  void ShowState(string message){
   bool handoff=HojaBoardSetup.HandoffPending(root),paired=HojaBoardSetup.Paired(root);
-  imported.Visible=showFile.Visible=handoff;
+  imported.Visible=showFile.Visible=handoff;replace.Visible=!paired&&!handoff;
   code.Enabled=start.Enabled=!busy&&!paired&&!handoff;
   if(message!=null){status.Text=message;return;}
   if(handoff)status.Text="등록되었습니다. 휴대폰 앱에서 보드 연결 정보 가져오기를 마친 뒤 '휴대폰에서 가져오기 완료'를 눌러 주세요.";
   else if(paired)status.Text=HojaBoardSetup.Message("PAIR_ALREADY_PAIRED");
   else status.Text="코드를 입력하고 '등록 시작'을 누르세요. 휴대폰에 승인 요청이 뜨면 승인을 눌러 주세요.";
  }
- void Busy(bool v){busy=v;start.Enabled=code.Enabled=!v;close.Enabled=!v;}
+ void Busy(bool v){busy=v;start.Enabled=code.Enabled=!v;close.Enabled=replace.Enabled=!v;}
+ void Replace(){
+  if(busy||!HojaBoardSetup.ConfirmReplace(this))return;
+  HojaBoardSetup.Log(root,"pair: replace confirmed on PC");
+  ShowState(HojaBoardSetup.ReplaceGuideText);code.Focus();
+ }
  void Fail(string stage){HojaBoardSetup.Log(root,"pair: stage="+(stage??"PAIR_FAILED"));ShowState(HojaBoardSetup.Message(stage));}
  async Task Pair(){
   if(busy)return;
@@ -240,7 +262,7 @@ internal sealed class HojaDualNativePairDialog : Form {
   var idBytes=new byte[24];using(var r=RandomNumberGenerator.Create())r.GetBytes(idBytes);string id=HojaBoardSetup.Hex(idBytes);
   Busy(true);status.Text="휴대폰 연결을 확인하는 중입니다…";
   HojaBoardSetup.Log(root,"pair: start class="+(fromBoard?"board-setting":"field-fallback"));
-  byte[] frame=null;bool committed=false;string stage=null;
+  byte[] frame=null;bool committed=false;string stage=null,autoSetup=null;
   try{
    string exe=broker();
    stage=await HojaBoardSetup.EnsureAdbServer(root,()=>exe);
@@ -255,6 +277,8 @@ internal sealed class HojaDualNativePairDialog : Form {
       BeginInvoke((Action)(()=>status.Text="휴대폰에 연결 요청이 떴습니다. 휴대폰에 아래 확인 코드를 입력하고 '승인'을 눌러 주세요(2분 이내).\r\n\r\n확인 코드:  "+HojaBoardSetup.ConfirmCode(id)));
       HojaBoardSetup.Log(root,"pair: requested, waiting for phone approval");
      }else if(line=="DUAL_NATIVE_PAIR_COMMITTED classId="+cls)committed=true;
+     else if(line=="DUAL_NATIVE_PAIR_AUTOSETUP ok")autoSetup="ok";
+     else if(line=="DUAL_NATIVE_PAIR_AUTOSETUP failed")autoSetup="failed";
     });
     stage=HojaBoardSetup.StageOf(run.Err);
     committed=committed&&run.Exit==0&&HojaBoardSetup.Paired(root);
@@ -262,7 +286,10 @@ internal sealed class HojaDualNativePairDialog : Form {
    }
   }catch(Exception ex){stage=ex is TimeoutException?"TIMEOUT":"PAIR_FAILED";}
   finally{if(frame!=null)Array.Clear(frame,0,frame.Length);code.Clear();Busy(false);}
-  if(committed){HojaBoardSetup.Log(root,"pair: committed");ShowState(null);}
+  if(committed){
+   HojaBoardSetup.Log(root,"pair: committed autosetup="+(autoSetup??"none"));ShowState(null);
+   if(autoSetup!=null)status.Text=status.Text+"\r\n"+HojaBoardSetup.AutoSetupLine(autoSetup);
+  }
   else Fail(stage);
  }
  void ShowHandoff(){

@@ -2,7 +2,9 @@ package nativeboard
 
 import("context";"errors";"fmt";"io";"net";"strconv";"strings";"testing";"time")
 func TestFixedADBSocketRequests(t *testing.T){
- for _,a:=range [][]string{{"shell","id"},{"kill-server"},{"connect","1.2.3.4"},{"-t","1","forward","--no-rebind","tcp:0","tcp:28780"},{"-t","01","forward","--remove","tcp:5000"},{"forward","--remove-all"},{"devices -l"},{"-t","1","forward","--remove","tcp:0"}}{if _,e:=fixedADBRequest(a);e==nil{t.Fatal("unexpected request accepted")}}
+ q,e:=fixedADBRequest([]string{"-t","7","grant-auto-usb-setting"})
+ if e!=nil||!q.shell||q.transport!="host:transport-id:7"||q.service!="shell:pm grant kr.hoja.classroom.usbrelayreviewlab android.permission.WRITE_SECURE_SETTINGS"{t.Fatal("fixed grant request",q,e)}
+ for _,a:=range [][]string{{"shell","id"},{"kill-server"},{"connect","1.2.3.4"},{"-t","1","forward","--no-rebind","tcp:0","tcp:28780"},{"-t","01","forward","--remove","tcp:5000"},{"forward","--remove-all"},{"devices -l"},{"-t","1","forward","--remove","tcp:0"},{"-t","1","grant-auto-usb-setting","x"},{"-t","0","grant-auto-usb-setting"},{"grant-auto-usb-setting"},{"-t","1","shell","pm","grant"}}{if _,e:=fixedADBRequest(a);e==nil{t.Fatal("unexpected request accepted")}}
 }
 func TestADBSocketActualLoopbackProtocol(t *testing.T){
  ln,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{t.Fatal(e)};defer ln.Close()
@@ -40,4 +42,27 @@ func TestADBSocketFailClosed(t *testing.T){
  if _,e=r.run(context.Background(),"devices","-l");e==nil{t.Fatal("unowned server")}
  for _,s:=range []string{"FAIL","OK","NOPE"}{if e=adbStatus(strings.NewReader(s));e==nil{t.Fatal("status accepted")}}
  for _,s:=range []string{"zzzz","0004x"," 001a"}{if _,e=adbPayload(strings.NewReader(s));e==nil{t.Fatal("malformed accepted")}}
+}
+
+// The fixed grant: transport switch, then the hard-coded shell service; the
+// raw response is read until the device closes the stream.
+func TestADBSocketFixedGrantProtocol(t *testing.T){
+ ln,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{t.Fatal(e)};defer ln.Close()
+ port:=ln.Addr().(*net.TCPAddr).Port
+ done:=make(chan error,1)
+ go func(){
+  c,e:=ln.Accept();if e!=nil{done<-e;return};defer c.Close()
+  _=c.SetDeadline(time.Now().Add(2*time.Second))
+  for i,want:=range []string{"host:transport-id:5","shell:pm grant kr.hoja.classroom.usbrelayreviewlab android.permission.WRITE_SECURE_SETTINGS"}{
+   var prefix [4]byte;if _,e=io.ReadFull(c,prefix[:]);e!=nil{done<-e;return}
+   n,_:=strconv.ParseUint(string(prefix[:]),16,16);p:=make([]byte,int(n))
+   if _,e=io.ReadFull(c,p);e!=nil||string(p)!=want{done<-errors.New("wrong request "+string(p));return}
+   _,_=io.WriteString(c,"OKAY");_=i
+  }
+  done<-nil
+ }()
+ runner,_:=newADBSocketRunner(port,func(context.Context,int)error{return nil})
+ out,e:=runner.run(context.Background(),"-t","5","grant-auto-usb-setting")
+ if e!=nil||out!=""{t.Fatal(out,e)}
+ if e=<-done;e!=nil{t.Fatal(e)}
 }

@@ -175,3 +175,30 @@ func TestPinnedP5ProcessUXCodeOnlyPair(t *testing.T){
  if _,e=pairDualNative(ctx,input("12345678"),off,observe,mc4.commit,&bytes.Buffer{},nil,time.Now);PairStage(e)!=PairStageP5{p2Result(t,"UX-PAIR-STAGE-P5","FAIL",PairStage(e));t.Fatal("p5 down",e)}
  p2Result(t,"UX-PAIR-STAGE-P5","PASS","classroom_server_down_own_stage")
 }
+
+// One-time auto USB setting: only on the same single verified device, with
+// the fixed request; any device text or identity change is a failure.
+func TestUXGrantAutoUSBSetting(t *testing.T){
+ ctx:=context.Background()
+ fake:=func(serial,reply string,fail bool,seen *[]string)adbRun{
+  return func(_ context.Context,args ...string)(string,error){
+   *seen=append(*seen,strings.Join(args," "))
+   if _,e:=fixedADBRequest(args);e!=nil{return "",e}
+   switch strings.Join(args," "){
+   case "-d get-serialno":return serial+"\n",nil
+   case "devices -l":return serial+" device usb:1 transport_id:9\n",nil
+   }
+   if fail{return "",errors.New("adb")}
+   return reply,nil
+  }
+ }
+ var seen []string
+ if !grantAutoUSBSetting(ctx,fake("PHONE1","",false,&seen),"PHONE1")||seen[len(seen)-1]!="-t 9 grant-auto-usb-setting"{p2Result(t,"UX-AUTO-USB-GRANT","FAIL","ok path");t.Fatal(seen)}
+ for name,run:=range map[string]adbRun{
+  "other-device":fake("PHONE2","",false,&seen),
+  "pm-error":fake("PHONE1","Exception occurred while executing 'grant'",false,&seen),
+  "adb-error":fake("PHONE1","",true,&seen),
+ }{if grantAutoUSBSetting(ctx,run,"PHONE1"){p2Result(t,"UX-AUTO-USB-GRANT","FAIL",name);t.Fatal(name)}}
+ if grantAutoUSBSetting(ctx,nil,"PHONE1")||grantAutoUSBSetting(ctx,fake("PHONE1","",false,&seen),"bad serial"){t.Fatal("guard")}
+ p2Result(t,"UX-AUTO-USB-GRANT","PASS","fixed_grant_same_device_only_failure_reported")
+}

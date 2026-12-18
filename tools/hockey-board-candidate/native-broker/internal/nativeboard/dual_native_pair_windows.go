@@ -5,6 +5,7 @@ package nativeboard
 import (
  "context"
  "encoding/json"
+ "fmt"
  "io"
  "os"
  "path/filepath"
@@ -52,7 +53,12 @@ func ProvisionDualNativePair(profile string,in io.Reader,out io.Writer)error{
  }
  commit:=func(c Credential,d dualProfile,p p5PairCredentials)error{return commitDualNativePair(profile,c,d,p)}
  _,e=pairDualNative(ctx,q,link,observe,commit,out,nil,time.Now)
- return e
+ if e!=nil{return e}
+ // Registered. One fixed permission grant so the phone app can turn USB
+ // debugging on/off by itself; the result is one non-secret line.
+ grant,stop:=context.WithTimeout(context.Background(),15*time.Second);defer stop()
+ if grantAutoUSBSetting(grant,runner.run,a.Serial){fmt.Fprintln(out,"DUAL_NATIVE_PAIR_AUTOSETUP ok")}else{fmt.Fprintln(out,"DUAL_NATIVE_PAIR_AUTOSETUP failed")}
+ return nil
 }
 // Same commit order as --dual-provision-pair (field-verified 2026-12-18):
 // phone handoff first (create-new, owner-only), then board.dat, then the

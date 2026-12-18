@@ -264,3 +264,15 @@ func DescribeProfile(profile string)[]string{
  field("usbSerial",d.Serial,adbSafeSerial(d.Serial))
  return out
 }
+
+// One-time USB-debugging auto ON/OFF setup (PO approval 2026-12-18): after
+// the phone approved and the profile was committed, the fixed grant for the
+// HOJA test package is sent once on the same verified single USB device.
+// A failure never undoes the registration; the teacher sees one line.
+func grantAutoUSBSetting(ctx context.Context,run adbRun,serial string)bool{
+ if run==nil||!adbSafeSerial(serial){return false}
+ s,transport,e:=adbUSBIdentity(ctx,run);if e!=nil||s!=serial{return false}
+ out,e:=run(ctx,"-t",transport,"grant-auto-usb-setting");if e!=nil{return false}
+ // pm grant prints nothing on success; any text is an error report.
+ return strings.TrimSpace(out)==""
+}
