@@ -49,7 +49,11 @@ Remove-Item -LiteralPath (Join-Path $profile 'p5-session.json') -Force
 for($round=1;$round -le 2;$round++){
  foreach($m in $markers){if(Test-Path -LiteralPath (Join-Path $Trial $m)){Fail 'UX-RESTART' "round $round marker $m present before start"}}
  $out=Join-Path $env:RUNNER_TEMP "dual-run-$round.out";$err=Join-Path $env:RUNNER_TEMP "dual-run-$round.err"
- $p=Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-File',"`"$script`"",'-Stage','Run','-TrialRoot',"`"$Trial`"") -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+ # A pwsh parent leaks its PSModulePath into a Start-Process'd Windows
+ # PowerShell (Get-FileHash then fails to load); start it with the default.
+ $oldModules=$env:PSModulePath;$env:PSModulePath=$null
+ try{$p=Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-File',"`"$script`"",'-Stage','Run','-TrialRoot',"`"$Trial`"") -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err}finally{$env:PSModulePath=$oldModules}
+ $null=$p.Handle
  $sw=[Diagnostics.Stopwatch]::StartNew()
  while(!(Test-Path -LiteralPath (Join-Path $Trial 'native-launch.ready'))){
   if($p.HasExited){Fail 'UX-RESTART' ("round $round run exited before ready: "+((Get-Content -LiteralPath $out,$err -Raw -ErrorAction SilentlyContinue) -join ' '))}
