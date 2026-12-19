@@ -58,7 +58,10 @@ assert len(end) == 1 and dash.count('id="hoja76-release-pilot"') == 1
 i = end[0].start()
 block = ('<script id="hoja-hockey-candidate">if(window.__hojaHockeyCandidate===true&&window===window.top){\n'
          + "\n;\n".join(scripts) + "\n}</script>\n")
-(out / "dashboard.html").write_text(dash[:i] + block + dash[i:], encoding="utf-8")
+# Phone-registration backup marker + one-time replace guidance (dual trial only).
+sys.path.insert(0, str(here))
+from phone_restore_guide import patch as phone_restore_patch  # noqa: E402
+(out / "dashboard.html").write_text(phone_restore_patch(dash[:i] + block + dash[i:]), encoding="utf-8")
 upd = (out / "update-ui.js").read_text(encoding="utf-8")
 anchor = "<li>퍼즐버블 멀티게임 시험 기능 (기본 꺼짐)</li>"
 assert upd.count(anchor) == 1

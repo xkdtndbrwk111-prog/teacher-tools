@@ -15,7 +15,7 @@ name: Windows school kit P4 candidate (NOT RELEASE)
 # - W7: artifact name stays TEST-NOT-RELEASE; this is not a release build.
 on:
   push:
-    branches: ['candidate/windows-kit-p4-20261218', 'candidate/windows-kit-p5-adb-20261218', 'candidate/windows-kit-p5-fix-20261218', 'candidate/windows-board-ux-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219', 'candidate/integ-kit-fix-20261219', 'candidate/integ-usb-reboot-20261219', 'candidate/integ-pair-done-20261219']
+    branches: ['candidate/windows-kit-p4-20261218', 'candidate/windows-kit-p5-adb-20261218', 'candidate/windows-kit-p5-fix-20261218', 'candidate/windows-board-ux-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219', 'candidate/integ-kit-fix-20261219', 'candidate/integ-usb-reboot-20261219', 'candidate/integ-pair-done-20261219', 'candidate/integ-adb-key-20261220']
   workflow_dispatch:
 permissions:
   contents: read
@@ -86,6 +86,8 @@ jobs:
           if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'native pairing launcher patch'}
           python "$hk/check_teacher_dialog.py"
           if($LASTEXITCODE -ne 0){Fail 'UX-TEACHER-DIALOG' 'teacher pairing dialog shows technical input or wording'}
+          python "$hk/check_phone_restore_guide.py" $zip
+          if($LASTEXITCODE -ne 0){Fail 'PHONE-RESTORE-DASHBOARD' 'backup marker hook or allow-lists drifted'}
           python "$hk/build-hockey-pilot.py" $zip "$d/html"
           if($LASTEXITCODE -ne 0){Fail 'KIT.GEN' 'dashboard build'}
           Copy-Item "$d/html/dashboard.html","$d/html/release.json","$d/html/update-ui.js" "$out/local/TeacherToolsLocal/"

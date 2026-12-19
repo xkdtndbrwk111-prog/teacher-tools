@@ -74,6 +74,9 @@ once(anchor, """    bool DualNativeDiagnosticsTray(){return File.Exists(Path.Com
     async Task<bool> ActivateDualAfterRegistration(string why){
         try{
             if(multigamePipe==null){HojaBoardSetup.Log(root,"pair: activate skipped (no bridge) via "+why);return false;}
+            // Future page loads see the registration (backup marker); the open
+            // page learns it from the 'hoja-native-paired' event below.
+            if(HojaBoardSetup.Paired(root)){try{await browser.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(HojaBoardSetup.PhoneRegisteredScript);}catch(Exception ex){HojaBoardSetup.Log(root,"pair: page flag error "+ex.GetType().Name);}}
             bool ok=await multigamePipe.ActivatePaired();
             HojaBoardSetup.Log(root,"pair: paired broker started after registration via "+why+" identity="+(ok?"ok":"unavailable")+"; board page notified");
             return ok;
@@ -106,12 +109,12 @@ once(anchor, 'trayCount==(hockeyTray?5:4)+(DualNativeDiagnosticsTray()?1:0),"Hoj
 anchor = '                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),null,true,HojaHockeyEmbeddedBroker.Verify);\n'
 once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
                     multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),x=>{if(x.StartsWith("NATIVE_BOARD_UNAVAILABLE ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"board: broker "+x.Substring(25));else if(x.StartsWith("NATIVE_BOARD_USB ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"usb: "+x.Substring(17));else if(x=="child EOF")HojaBoardSetup.Log(root,"board: broker exited");},true,HojaHockeyEmbeddedBroker.Verify);
-                    if(HojaBoardSetup.Paired(root))HojaBoardSetup.EnsureAdbServerInBackground(root,exe);
+                    if(HojaBoardSetup.Paired(root)){HojaBoardSetup.EnsureAdbServerInBackground(root,exe);await core.AddScriptToExecuteOnDocumentCreatedAsync(HojaBoardSetup.PhoneRegisteredScript);}
                     if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"ci-activate-after-pair.flag")))DualCiRegistrationWatch();
 #else
 """ + anchor + """#endif
 """, "dual broker start anchor")
 
-assert s.count("HojaDualNativePairDialog") == 1 and s.count("ActivateDualAfterRegistration(") == 4 and s.count("HojaBoardDiagnosticsDialog") == 1
+assert s.count("HojaBoardSetup.PhoneRegisteredScript") == 2 and s.count("HojaDualNativePairDialog") == 1 and s.count("ActivateDualAfterRegistration(") == 4 and s.count("HojaBoardDiagnosticsDialog") == 1
 (out / "native-launch.dualpair.cs").write_text(s, encoding="utf-8")
 print("DUAL_NATIVE_PAIR_LAUNCHER_SOURCE_READY pairing tray item reused, admin diagnostics item added")

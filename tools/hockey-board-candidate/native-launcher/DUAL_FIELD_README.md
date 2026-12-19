@@ -83,3 +83,17 @@ ordinary UI launch smokes remain separate. Hosted public/private isolation,
 forgery and Presence verification is required before field qualification.
 
 See WINDOWS_FIELD_RUN.md for exact result/coin fixture boundaries and test order. Do not treat fixture coins as the actual operational ledger.
+
+## Backup and restore with phone registration (2026-12-20)
+
+- A backup ("학생 정보 포함/제외 백업") made on a PC with a committed phone
+  registration carries one extra boolean, `phoneRegistered: true`. It has no
+  board ID, class, code, key or token. On a PC that never registered a phone
+  the backup is byte-for-byte the same shape as before.
+- Registration files (board.dat, dual.dat, relay.dat, usb.dat, intent.dat,
+  transition.dat, forward.dat, p5-session.json) and the ADB key are never in
+  a backup: both backup paths copy only fixed setting keys and 5 data files.
+- Restoring a marked backup on a PC without a registration shows a guide once,
+  after the reload: tray > 멀티게임 메인 서버 연결 > 이전 보드 교체.
+  Unmarked or old backups and an already registered PC show nothing new.
+- Checks: PHONE-RESTORE-GUIDE (node) and PHONE-RESTORE-DASHBOARD (kit build).

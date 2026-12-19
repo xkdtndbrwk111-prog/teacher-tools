@@ -46,6 +46,11 @@ internal static class HojaBoardSetup {
  }
  internal static bool ValidCode(string v){if(v==null||v.Length!=8)return false;foreach(char c in v)if(c<'0'||c>'9')return false;return true;}
  internal static string Profile(string root){return Path.Combine(root,"dual-native-profile");}
+ // Non-secret page flag (PO 2026-12-20): true only on a PC with a committed
+ // phone registration; the board page puts phoneRegistered:true (a boolean,
+ // nothing else) into backups so a restore elsewhere can show the replace
+ // guidance once. Registered as a document-created script by the launcher.
+ internal const string PhoneRegisteredScript="if(window===top&&location.origin==='http://127.0.0.1:17439'&&location.pathname==='/'&&!('__hojaPhoneRegistered' in window))Object.defineProperty(window,'__hojaPhoneRegistered',{value:true,writable:false,configurable:false});";
  internal static bool Paired(string root){string p=Profile(root);return File.Exists(Path.Combine(p,"board.dat"))&&File.Exists(Path.Combine(p,"dual.dat"));}
  // Fixed-shape, non-secret lines only. Anything that looks like a key, pin,
  // token or JWT is dropped here as a second guard.

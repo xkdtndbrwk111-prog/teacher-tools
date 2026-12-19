@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           set -u
-          for f in tools/multigame76/native-webview-bootstrap.js tools/multigame76/native-room-adapter.js tools/multigame76/room-workspace.js tools/hockey-board-candidate/hockey-webview-bootstrap.js tools/hockey-board-candidate/hockey-native-adapter.js tools/hockey-board-candidate/hockey-workspace.js; do
+          for f in tools/multigame76/native-webview-bootstrap.js tools/multigame76/native-room-adapter.js tools/multigame76/room-workspace.js tools/hockey-board-candidate/hockey-webview-bootstrap.js tools/hockey-board-candidate/hockey-native-adapter.js tools/hockey-board-candidate/hockey-workspace.js tools/hockey-board-candidate/native-launcher/phone-restore-guide.js; do
             if node --check "$f"; then echo "HOJA_RESULT SYNTAX.$(basename "$f") PASS node_check"; else echo "HOJA_RESULT SYNTAX.$(basename "$f") FAIL node_check"; exit 1; fi
           done
       - name: Node regression and P3 review/open-linked tests
@@ -49,6 +49,7 @@ jobs:
             tools/hockey-board-candidate/dual-minimal-ui.test.cjs
             tools/dual-board-candidate/dual-native-adapter.test.cjs
             tools/dual-board-candidate/dual-bootstrap.test.cjs
+            tools/hockey-board-candidate/native-launcher/phone-restore-guide.test.cjs
             tools/broker-validation-e2e/contract-chain.test.cjs
           )
           set +e

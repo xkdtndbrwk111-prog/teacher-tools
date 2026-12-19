@@ -1,7 +1,7 @@
 name: P5 teacher board replace + field regression candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/p5-board-replace-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219', 'candidate/integ-kit-fix-20261219', 'candidate/integ-usb-reboot-20261219', 'candidate/integ-pair-done-20261219']
+    branches: ['candidate/p5-board-replace-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219', 'candidate/integ-kit-fix-20261219', 'candidate/integ-usb-reboot-20261219', 'candidate/integ-pair-done-20261219', 'candidate/integ-adb-key-20261220']
     paths:
       - 'tools/serverpool-p5/**'
       - 'docs/HOJA_PHONE_P5_UX_20261218.md'
