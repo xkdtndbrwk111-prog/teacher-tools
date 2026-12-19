@@ -48,8 +48,17 @@ const deps: Deps = {
   sha256: async (b) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(b))),
   issuingEnabled: async () => (await sql`select ${sql(S)}.issuing_enabled() as v`)[0].v === true,
   admitIssue: async (src) => (await sql`select ${sql(S)}.admit_issue(${buf(src)}) as v`)[0].v === true,
-  createPairing: async (topic, binding, user, session, th) =>
-    iso((await sql`select ${sql(S)}.create_pairing(${topic}, ${buf(binding)}, ${user}::uuid, ${session}::uuid, ${buf(th)}) as v`)[0].v),
+  issueState: async (topic, binding) => {
+    const v = String((await sql`select ${sql(S)}.issue_state(${topic}, ${buf(binding)}) as v`)[0].v);
+    if (v === "new" || v === "reissue" || v === "revoked" || v === "conflict") return v;
+    throw new Error("unexpected state");
+  },
+  issuePairing: async (topic, binding, user, session, th) => {
+    const r = (await sql`select status, lease, old_users from ${sql(S)}.issue_pairing(${topic}, ${buf(binding)}, ${user}::uuid, ${session}::uuid, ${buf(th)})`)[0];
+    if (r.status === "revoked" || r.status === "conflict") return { status: r.status };
+    if (r.status !== "ok" || !r.lease) throw new Error("unexpected issue result");
+    return { status: "ok", lease: iso(r.lease), oldUsers: (r.old_users ?? []).map((u: unknown) => String(u)) };
+  },
   consumeTicket: async (th, binding) =>
     (await sql`select ${sql(S)}.consume_ticket(${buf(th)}, ${buf(binding)}) as v`)[0].v ?? null,
   attachP5: async (topic, user, session) =>

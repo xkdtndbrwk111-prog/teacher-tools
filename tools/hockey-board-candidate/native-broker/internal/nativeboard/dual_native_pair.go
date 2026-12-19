@@ -2,6 +2,7 @@ package nativeboard
 
 import (
  "context"
+ "crypto/rand"
  "crypto/sha256"
  "crypto/tls"
  "encoding/hex"
@@ -24,9 +25,13 @@ import (
 //      (same request/claim as the USB-only candidate; the teacher compares
 //      the board ID on the phone and approves there),
 //   2. the live P5 boot is read over the same approved USB identity,
-//   3. both peers' relay material is generated (fresh 256-bit key) and the
-//      board profile is committed with DPAPI; the phone handoff file is
-//      written once with an owner-only ACL for the in-app import.
+//   3. the board profile is committed with DPAPI: a fresh 256-bit key and a
+//      fresh random cloud topic (session) for the wireless fallback; no
+//      relay material is typed, placed or handed over as a file,
+//   4. (2026-12-19) the cloud credentials are issued automatically right
+//      after the commit and P5 receives its share over the same
+//      authenticated USB link. Registration never depends on it: offline,
+//      the broker finishes it in the background (relay_auto_issue.go).
 // No caller-supplied token, boot or key; no ADB process ID (the owner is
 // found from the approved port and verified by path, inventory digest and
 // listener ownership). The output carries fixed stage markers and the board
@@ -39,7 +44,6 @@ type dualNativePairInput struct{
  ClassLabel string
  Code string
  ADB pairADB
- Relay pairRelay
 }
 var errDualNativePair=errors.New("native dual pairing unavailable")
 
@@ -49,7 +53,6 @@ var errDualNativePair=errors.New("native dual pairing unavailable")
 // action-focused message. The checks themselves are unchanged.
 const(
  PairStageInput="PAIR_INPUT"                 // malformed launcher input
- PairStageRelay="PAIR_RELAY"                 // internal fallback-path material missing or expiring
  PairStageAlready="PAIR_ALREADY_PAIRED"      // profile is not fresh; nothing is overwritten
  PairStageADBStopped="PAIR_ADB_STOPPED"      // no approved ADB server listening
  PairStageADBNotApproved="PAIR_ADB_NOT_APPROVED" // digest outside the approved inventory
@@ -98,10 +101,6 @@ func pairRequestStage(e error)error{
 // The one-time code and the on-phone approval still gate the pairing.
 const dualNativeProbeEndpoint="10.0.0.1:28864"
 var dualNativeProbePin=strings.Repeat("0",64)
-// The claim window is spent before the relay material is used: require that
-// the Auth sessions outlive it, so a successful claim is never wasted.
-const dualNativeRelayMargin=usbOnlyClaimWindow+30*time.Second
-const dualNativePlaceholderToken="0000000000000000000000000000000000000000000000000000000000000000"
 
 func parseDualNativePair(in io.Reader,now time.Time)(dualNativePairInput,error){
  var q dualNativePairInput
@@ -109,20 +108,17 @@ func parseDualNativePair(in io.Reader,now time.Time)(dualNativePairInput,error){
  var v struct{
   Endpoint string `json:"endpoint"`;Pin string `json:"pin"`;BoardID string `json:"boardId"`
   ClassID string `json:"classId"`;ClassLabel string `json:"classLabel"`;Code string `json:"code"`
-  ADB json.RawMessage `json:"adb"`;Relay json.RawMessage `json:"relay"`
+  ADB json.RawMessage `json:"adb"`
  }
  var a struct{
   Port int `json:"adbPort"`;Path string `json:"adbPath"`;Pin string `json:"adbPin"`;Serial string `json:"serial"`
  }
- if !strictObject(raw,[]string{"endpoint","pin","boardId","classId","classLabel","code","adb","relay"},&v)||!strictObject(v.ADB,[]string{"adbPort","adbPath","adbPin","serial"},&a)||!strictObject(v.Relay,[]string{"endpoint","publishable","session","boardJwt","p5Jwt"},&q.Relay){return dualNativePairInput{},pairStage(PairStageInput)}
+ if !strictObject(raw,[]string{"endpoint","pin","boardId","classId","classLabel","code","adb"},&v)||!strictObject(v.ADB,[]string{"adbPort","adbPath","adbPin","serial"},&a){return dualNativePairInput{},pairStage(PairStageInput)}
  q.Endpoint,q.Pin,q.BoardID,q.ClassID,q.ClassLabel,q.Code=v.Endpoint,v.Pin,v.BoardID,v.ClassID,v.ClassLabel,v.Code
  q.ADB=pairADB{0,a.Port,a.Path,a.Pin,a.Serial}
  // An empty serial is resolved by the Windows entry point from the single
  // authorized USB device of the approved ADB server, never guessed here.
- if !q.shapeValid(now.Add(dualNativeRelayMargin),false){
-  if q.fieldsValid(false){return dualNativePairInput{},pairStage(PairStageRelay)}
-  return dualNativePairInput{},pairStage(PairStageInput)
- }
+ if !q.fieldsValid(false){return dualNativePairInput{},pairStage(PairStageInput)}
  return q,nil
 }
 // Automatic identity: both empty (read over USB) or both supplied.
@@ -135,7 +131,7 @@ func(q dualNativePairInput)probe()dualNativePairInput{
  if q.autoADB(){q.ADB.Path,q.ADB.Pin=filepath.Join(os.TempDir(),"adb.exe"),dualNativeProbePin}
  return q
 }
-// Every field except the relay material and its lifetime.
+// Every launcher-supplied field (there is no relay input any more).
 func(q dualNativePairInput)fieldsValid(requireSerial bool)bool{
  q=q.probe()
  if !requireSerial&&q.ADB.Serial==""{q.ADB.Serial="SERIAL-RESOLVED-LATER"}
@@ -145,31 +141,26 @@ func(q dualNativePairInput)fieldsValid(requireSerial bool)bool{
 func(q dualNativePairInput)credential(token,label string)Credential{
  return Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:q.BoardID,Token:token,ClassID:q.ClassID,ClassLabel:label}
 }
-// Shape check before the code is redeemed; the placeholder token is never
-// sent or stored. pairProvision.valid re-checks Auth claims and expiry.
-func(q dualNativePairInput)valid(now time.Time)bool{return q.shapeValid(now,true)}
-func(q dualNativePairInput)shapeValid(now time.Time,requireSerial bool)bool{
- q=q.probe()
- if !requireSerial&&q.ADB.Serial==""{q.ADB.Serial="SERIAL-RESOLVED-LATER"}
- _,port,_:=strings.Cut(q.Endpoint,":")
- if port!="28864"||!validClassID(q.ClassID)||!validNativeClassLabel(q.ClassLabel)||len(q.Code)!=8||strings.Trim(q.Code,"0123456789")!=""||!validADBLocation(q.ADB){return false}
- return pairProvision{q.credential(dualNativePlaceholderToken,q.ClassLabel),q.ADB,q.Relay}.valid(now)
-}
+// Shape check before the code is redeemed (serial resolved).
+func(q dualNativePairInput)valid(time.Time)bool{return q.fieldsValid(true)}
 
 type dualNativeCommit func(Credential,dualProfile,p5PairCredentials)error
+// Runs after a successful commit, on the authenticated USB client of the
+// pairing; the result is one non-secret line. Never undoes the registration.
+type dualNativeCloud func(context.Context,Credential,dualProfile,*Client)
 
 // Platform-neutral core (Windows supplies the approved ADB link, observer
 // and DPAPI commit). The observer's client is owned by the caller.
 func pairDualNative(ctx context.Context,q dualNativePairInput,link boardLink,observe func(context.Context,Credential)usbHealth,commit dualNativeCommit,out io.Writer,onRequested func(string),now func()time.Time)(Credential,error){
+ return pairDualNativeWith(ctx,q,link,observe,commit,nil,out,onRequested,now)
+}
+func pairDualNativeWith(ctx context.Context,q dualNativePairInput,link boardLink,observe func(context.Context,Credential)usbHealth,commit dualNativeCommit,cloud dualNativeCloud,out io.Writer,onRequested func(string),now func()time.Time)(Credential,error){
  if q.autoADB(){return Credential{},pairStage(PairStageInput)}
- if !q.valid(now().Add(dualNativeRelayMargin)){
-  if q.fieldsValid(true){return Credential{},pairStage(PairStageRelay)}
-  return Credential{},pairStage(PairStageInput)
- }
+ if !q.valid(now()){return Credential{},pairStage(PairStageInput)}
  if q.autoIdentity(){
   endpoint,pin,e:=discoverUSBIdentity(ctx,link);if e!=nil{return Credential{},e}
   q.Endpoint,q.Pin=endpoint,pin
-  if !q.valid(now().Add(dualNativeRelayMargin)){return Credential{},pairStage(PairStageP5)}
+  if !q.valid(now()){return Credential{},pairStage(PairStageP5)}
  }
  c:=Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:q.BoardID}
  client,e:=newBoardLinkClient(c,link);if e!=nil{return Credential{},pairStage(PairStageInput)}
@@ -193,11 +184,27 @@ func pairDualNative(ctx context.Context,q dualNativePairInput,link boardLink,obs
  // Live boot over the approved USB identity with the claimed credential.
  health:=observe(ctx,claimed)
  if health.kind!=usbAvailable||health.client==nil{return Credential{},pairStage(PairStageUSBLost)}
- d,p,e:=pairProvision{claimed,q.ADB,q.Relay}.makePair(health.state,now())
- if e!=nil{return Credential{},pairStage(PairStageRelay)}
+ d,p,e:=makeAutoPair(claimed,q.ADB,health.state)
+ if e!=nil{return Credential{},pairStage(PairStageUSBLost)}
  if commit(claimed,d,p)!=nil{return Credential{},pairStage(PairStageSave)}
  fmt.Fprintln(out,"DUAL_NATIVE_PAIR_COMMITTED classId="+claimed.ClassID)
+ // Registered. Cloud setup is best effort and bounded by the caller.
+ if cloud!=nil{cloud(ctx,claimed,d,health.client)}
  return claimed,nil
+}
+// Profile of a fresh registration, made only after live USB authentication.
+// No caller-supplied boot, key or topic: a fresh 256-bit key and a fresh
+// 192-bit cloud topic (session) shared by exactly these two peers; the
+// cloud endpoint and its publishable key are the compiled-in public values;
+// no token is stored here (relay.dat holds the issued grant).
+func makeAutoPair(c Credential,a pairADB,s transportState)(dualProfile,p5PairCredentials,error){
+ if !hexN(s.Boot,48)||s.Fence.Epoch!=0&&(s.Fence.Path!="usb"||s.Fence.Boot!=s.Boot){return dualProfile{},p5PairCredentials{},errDualProfile}
+ var k [32]byte;var t [24]byte;defer clear(k[:])
+ if _,e:=rand.Read(k[:]);e!=nil{return dualProfile{},p5PairCredentials{},errDualProfile}
+ if _,e:=rand.Read(t[:]);e!=nil{return dualProfile{},p5PairCredentials{},errDualProfile}
+ d:=dualProfile{Version:2,ADBPort:a.Port,ADBPath:a.Path,ADBPin:a.Pin,Serial:a.Serial,Endpoint:relayIssueEndpoint,Publishable:relayIssuePublishable,Session:hex.EncodeToString(t[:]),Board:c.BoardID,Key:hex.EncodeToString(k[:])}
+ if !d.valid(c,time.Now())||!d.automaticRelay(){return dualProfile{},p5PairCredentials{},errDualProfile}
+ return d,p5PairCredentials{Endpoint:d.Endpoint,Publishable:d.Publishable,Session:d.Session,Board:d.Board,Token:c.Token,Boot:s.Boot,Key:d.Key},nil
 }
 // Teacher-visible class label: printable UTF-8, 1..160 bytes, no controls.
 func validNativeClassLabel(s string)bool{

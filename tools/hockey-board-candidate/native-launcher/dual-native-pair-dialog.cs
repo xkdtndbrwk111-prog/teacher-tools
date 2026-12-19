@@ -24,14 +24,14 @@ using System.Windows.Forms;
 //    certificate over the approved USB link (no LAN address is typed).
 //  - Class: the board's own class setting (TeacherToolsLocal seating.json);
 //    the fixed field class is only the trial fallback.
-//  - Fallback-path (relay) material: internal input, never asked from the
-//    teacher (automatic issuance decision pending).
+//  - Wireless fallback (cloud relay): issued automatically by the broker
+//    right after the phone approval (2026-12-19). Nothing is placed, typed
+//    or moved by anyone; if the internet is down the registration still
+//    succeeds and the broker finishes the cloud setup in the background.
 // Code, token, JWT, key and pin never reach WebView, the screen or a log.
 internal static class HojaBoardSetup {
  internal const string FieldClassId="win-field-20261216a";
  internal const string FieldClassLabel="시험 학급";
- internal const string RelayFileName="relay-trial.json";
- internal const string ImportFlag="phone-import-confirmed.flag";
  internal const string LogName="board-pair.log";
  internal const int AdbPort=5037;
  static readonly object logLock=new object();
@@ -47,7 +47,6 @@ internal static class HojaBoardSetup {
  internal static bool ValidCode(string v){if(v==null||v.Length!=8)return false;foreach(char c in v)if(c<'0'||c>'9')return false;return true;}
  internal static string Profile(string root){return Path.Combine(root,"dual-native-profile");}
  internal static bool Paired(string root){string p=Profile(root);return File.Exists(Path.Combine(p,"board.dat"))&&File.Exists(Path.Combine(p,"dual.dat"));}
- internal static bool HandoffPending(string root){return File.Exists(Path.Combine(Profile(root),"p5-session.json"));}
  // Fixed-shape, non-secret lines only. Anything that looks like a key, pin,
  // token or JWT is dropped here as a second guard.
  static readonly Regex secretLike=new Regex("[0-9a-fA-F]{32,}|eyJ[A-Za-z0-9_-]{8,}|sb_[a-z]+_|Bearer",RegexOptions.CultureInvariant);
@@ -68,29 +67,6 @@ internal static class HojaBoardSetup {
    string name=d.TryGetValue("className",out n)&&ValidLabel(n as string)&&(n as string).Trim().Length<=40?(n as string).Trim():(string)c;
    id=(string)c;label=name;fromBoard=true;
   }catch{id=FieldClassId;label=FieldClassLabel;fromBoard=false;}
- }
- // Internal relay input (admin-placed; not a teacher step). Only the five
- // relay fields are carried; outsider/wrong-session probe tokens are dropped.
- internal static string RelayPath(string root){
-  foreach(var dir in new[]{root,Environment.GetEnvironmentVariable("HOJA_KIT_DIR")}){
-   if(String.IsNullOrEmpty(dir)||!Path.IsPathRooted(dir))continue;
-   string f=Path.Combine(dir,RelayFileName);if(File.Exists(f))return f;
-  }
-  return null;
- }
- internal static Dictionary<string,object> RelayFrom(string raw){
-  var d=new JavaScriptSerializer{MaxJsonLength=65536,RecursionLimit=4}.DeserializeObject(raw) as Dictionary<string,object>;
-  var allowed=new HashSet<string>{"endpoint","publishable","session","boardJwt","p5Jwt","outsiderJwt","wrongSessionJwt"};
-  if(d==null)throw new InvalidDataException();
-  foreach(var k in d.Keys)if(!allowed.Contains(k))throw new InvalidDataException();
-  var r=new Dictionary<string,object>();
-  foreach(var k in new[]{"endpoint","publishable","session","boardJwt","p5Jwt"}){object v;if(!d.TryGetValue(k,out v)||!(v is string)||((string)v).Length==0||((string)v).Length>8192)throw new InvalidDataException();r[k]=v;}
-  return r;
- }
- internal static Dictionary<string,object> LoadRelay(string root){
-  string f=RelayPath(root);if(f==null)return null;
-  var fi=new FileInfo(f);if(fi.Length>65536)throw new InvalidDataException();Plain(fi.FullName);
-  return RelayFrom(File.ReadAllText(fi.FullName,new UTF8Encoding(false,true)));
  }
  // The approved adb.exe placed with the kit (fixed locations only).
  internal static IEnumerable<string> KitAdbCandidates(string root){
@@ -175,7 +151,6 @@ internal static class HojaBoardSetup {
    case "PAIR_ADB_STOPPED":return "휴대폰 연결 준비가 되지 않았습니다. 휴대폰을 USB로 연결한 뒤 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.";
    case "PAIR_ADB_NOT_APPROVED":case "PAIR_ADB_FOREIGN":return "이 컴퓨터의 휴대폰 연결 프로그램이 승인된 것이 아니어서 멈췄습니다. 관리자에게 문의해 주세요.";
    case "PAIR_CLASS_MISMATCH":return "휴대폰에서 고른 학급이 이 보드의 학급과 다릅니다. 휴대폰에서 같은 학급으로 새 코드를 받아 주세요.";
-   case "PAIR_RELAY":return "등록 준비 자료가 없거나 기한이 지났습니다. 관리자에게 문의해 주세요.";
    case "PAIR_ALREADY_PAIRED":return "이 보드는 이미 등록되어 있습니다. 호자보드를 다시 시작하면 휴대폰과 연결됩니다.";
    case "PAIR_SAVE":return "등록 정보를 이 컴퓨터에 저장하지 못했습니다. 다시 시도하고, 계속되면 관리자에게 문의해 주세요.";
    case "PROFILE_LOCK":return "호자보드가 등록 정보를 사용 중입니다. 잠시 뒤 다시 시도해 주세요.";
@@ -187,6 +162,9 @@ internal static class HojaBoardSetup {
  // the phone accepts case, space and hyphen variants.
  // Auto connection setting (PO 2026-12-18): one line after registration.
  internal static string AutoSetupLine(string result){return result=="ok"?"자동 연결 설정 완료":"자동 연결 설정 실패 · 관리자에게 문의해 주세요";}
+ // Wireless fallback setup (2026-12-19): one plain line; "pending" needs no
+ // action (the board retries by itself in the background).
+ internal static string CloudLine(string result){return result=="ok"?"무선 예비 연결 준비 완료":"무선 예비 연결은 인터넷이 연결되면 자동으로 준비됩니다";}
  // Board replacement (A11-P01/A11-P02 on the phone): plain confirmation on
  // this PC. The phone performs the replacement and issues the new code.
  internal const string ReplaceConfirmText="이 학급에 연결된 이전 호자보드를 이 PC로 바꿉니다. 진행 중인 경기가 없을 때만 가능합니다.";
@@ -210,7 +188,7 @@ internal sealed class HojaDualNativePairDialog : Form {
  readonly string root,profile;readonly Func<string> broker;
  readonly TextBox code=new TextBox();
  readonly Label guide=new Label(),status=new Label();
- readonly Button start=new Button(),imported=new Button(),showFile=new Button(),replace=new Button(),close=new Button();
+ readonly Button start=new Button(),replace=new Button(),close=new Button();
  bool busy;
  public HojaDualNativePairDialog(string trialRoot,Func<string> materializeBroker){
   root=Path.GetFullPath(trialRoot);profile=HojaBoardSetup.Profile(root);broker=materializeBroker;
@@ -225,22 +203,22 @@ internal sealed class HojaDualNativePairDialog : Form {
   code.KeyPress+=(s,e)=>{if(!char.IsControl(e.KeyChar)&&(e.KeyChar<'0'||e.KeyChar>'9'))e.Handled=true;};
   code.KeyDown+=async(s,e)=>{if(e.KeyCode==Keys.Enter&&start.Enabled){e.SuppressKeyPress=true;await Pair();}};
   status.AutoSize=false;status.Dock=DockStyle.Fill;status.Text="";
-  start.Text="등록 시작";start.AutoSize=true;imported.Text="휴대폰에서 가져오기 완료";imported.AutoSize=true;showFile.Text="전달 파일 위치 열기";showFile.AutoSize=true;replace.Text="이전 보드 교체";replace.AutoSize=true;close.Text="닫기";close.AutoSize=true;
-  var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};buttons.Controls.AddRange(new Control[]{start,imported,showFile,replace,close});
+  start.Text="등록 시작";start.AutoSize=true;replace.Text="이전 보드 교체";replace.AutoSize=true;close.Text="닫기";close.AutoSize=true;
+  var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};buttons.Controls.AddRange(new Control[]{start,replace,close});
   l.Controls.Add(guide,0,0);l.Controls.Add(code,0,1);l.Controls.Add(status,0,2);l.Controls.Add(buttons,0,3);
   l.RowStyles.Add(new RowStyle(SizeType.Absolute,64));l.RowStyles.Add(new RowStyle(SizeType.Absolute,52));l.RowStyles.Add(new RowStyle(SizeType.Percent,100));l.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
-  start.Click+=async(s,e)=>await Pair();imported.Click+=(s,e)=>RemoveHandoff();showFile.Click+=(s,e)=>ShowHandoff();replace.Click+=(s,e)=>Replace();close.Click+=(s,e)=>Close();
+  start.Click+=async(s,e)=>await Pair();replace.Click+=(s,e)=>Replace();close.Click+=(s,e)=>Close();
   FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};FormClosed+=(s,e)=>code.Clear();
   ShowState(null);
  }
- // One state at a time: fresh (code entry), handoff pending (import step), done.
+ // One state at a time: fresh (code entry) or done. No phone import step:
+ // the phone receives everything over the USB link during registration.
  void ShowState(string message){
-  bool handoff=HojaBoardSetup.HandoffPending(root),paired=HojaBoardSetup.Paired(root);
-  imported.Visible=showFile.Visible=handoff;replace.Visible=!paired&&!handoff;
-  code.Enabled=start.Enabled=!busy&&!paired&&!handoff;
+  bool paired=HojaBoardSetup.Paired(root);
+  replace.Visible=!paired;
+  code.Enabled=start.Enabled=!busy&&!paired;
   if(message!=null){status.Text=message;return;}
-  if(handoff)status.Text="등록되었습니다. 휴대폰 앱에서 보드 연결 정보 가져오기를 마친 뒤 '휴대폰에서 가져오기 완료'를 눌러 주세요.";
-  else if(paired)status.Text=HojaBoardSetup.Message("PAIR_ALREADY_PAIRED");
+  if(paired)status.Text=HojaBoardSetup.Message("PAIR_ALREADY_PAIRED");
   else status.Text="코드를 입력하고 '등록 시작'을 누르세요. 휴대폰에 승인 요청이 뜨면 승인을 눌러 주세요.";
  }
  void Busy(bool v){busy=v;start.Enabled=code.Enabled=!v;close.Enabled=replace.Enabled=!v;}
@@ -256,21 +234,18 @@ internal sealed class HojaDualNativePairDialog : Form {
   if(!HojaBoardSetup.ValidCode(c)){ShowState(HojaBoardSetup.Message("PAIR_INPUT"));return;}
   foreach(var n in new[]{"board.dat","dual.dat","usb.dat","intent.dat","transition.dat","forward.dat","p5-session.json"})if(File.Exists(Path.Combine(profile,n))){Fail("PAIR_ALREADY_PAIRED");return;}
   string cls,label;bool fromBoard;HojaBoardSetup.ReadClass(root,out cls,out label,out fromBoard);
-  Dictionary<string,object> relayFields;
-  try{relayFields=HojaBoardSetup.LoadRelay(root);}catch{relayFields=null;}
-  if(relayFields==null){Fail("PAIR_RELAY");return;}
   var idBytes=new byte[24];using(var r=RandomNumberGenerator.Create())r.GetBytes(idBytes);string id=HojaBoardSetup.Hex(idBytes);
   Busy(true);status.Text="휴대폰 연결을 확인하는 중입니다…";
   HojaBoardSetup.Log(root,"pair: start class="+(fromBoard?"board-setting":"field-fallback"));
-  byte[] frame=null;bool committed=false;string stage=null,autoSetup=null;
+  byte[] frame=null;bool committed=false;string stage=null,autoSetup=null,cloud=null;
   try{
    string exe=broker();
    stage=await HojaBoardSetup.EnsureAdbServer(root,()=>exe);
    if(stage==null){
     // Endpoint, pin, ADB path/digest and USB serial are resolved and verified by the broker.
     var input=new Dictionary<string,object>{{"endpoint",""},{"pin",""},{"boardId",id},{"classId",cls},{"classLabel",label},{"code",c},
-     {"adb",new Dictionary<string,object>{{"adbPort",HojaBoardSetup.AdbPort},{"adbPath",""},{"adbPin",""},{"serial",""}}},{"relay",relayFields}};
-    frame=new UTF8Encoding(false,true).GetBytes(new JavaScriptSerializer().Serialize(input));input=null;relayFields=null;code.Clear();
+     {"adb",new Dictionary<string,object>{{"adbPort",HojaBoardSetup.AdbPort},{"adbPath",""},{"adbPin",""},{"serial",""}}}};
+    frame=new UTF8Encoding(false,true).GetBytes(new JavaScriptSerializer().Serialize(input));input=null;code.Clear();
     Directory.CreateDirectory(profile);HojaBoardSetup.Plain(profile);
     var run=await HojaBoardSetup.RunBroker(exe,"--dual-native-pair --profile \""+profile+"\"",frame,PairTimeoutMs,line=>{
      if(line.StartsWith("DUAL_NATIVE_PAIR_REQUESTED boardId=",StringComparison.Ordinal)&&line.Length>=83&&line.Substring(35,48)==id){
@@ -279,6 +254,8 @@ internal sealed class HojaDualNativePairDialog : Form {
      }else if(line=="DUAL_NATIVE_PAIR_COMMITTED classId="+cls)committed=true;
      else if(line=="DUAL_NATIVE_PAIR_AUTOSETUP ok")autoSetup="ok";
      else if(line=="DUAL_NATIVE_PAIR_AUTOSETUP failed")autoSetup="failed";
+     else if(line=="DUAL_NATIVE_PAIR_CLOUD ok")cloud="ok";
+     else if(line=="DUAL_NATIVE_PAIR_CLOUD pending")cloud="pending";
     });
     stage=HojaBoardSetup.StageOf(run.Err);
     committed=committed&&run.Exit==0&&HojaBoardSetup.Paired(root);
@@ -287,27 +264,11 @@ internal sealed class HojaDualNativePairDialog : Form {
   }catch(Exception ex){stage=ex is TimeoutException?"TIMEOUT":"PAIR_FAILED";}
   finally{if(frame!=null)Array.Clear(frame,0,frame.Length);code.Clear();Busy(false);}
   if(committed){
-   HojaBoardSetup.Log(root,"pair: committed autosetup="+(autoSetup??"none"));ShowState(null);
+   HojaBoardSetup.Log(root,"pair: committed autosetup="+(autoSetup??"none")+" cloud="+(cloud??"none"));ShowState(null);
    if(autoSetup!=null)status.Text=status.Text+"\r\n"+HojaBoardSetup.AutoSetupLine(autoSetup);
+   status.Text=status.Text+"\r\n"+HojaBoardSetup.CloudLine(cloud??"pending");
   }
   else Fail(stage);
- }
- void ShowHandoff(){
-  string h=Path.Combine(profile,"p5-session.json");if(!File.Exists(h))return;
-  try{Process.Start(new ProcessStartInfo{FileName="explorer.exe",Arguments="/select,\""+h+"\"",UseShellExecute=false});}catch{}
- }
- // Deletes ONLY the temporary phone handoff, after the teacher confirms import,
- // and records that confirmation so a later start needs no extra step.
- void RemoveHandoff(){
-  string h=Path.Combine(profile,"p5-session.json");
-  if(!File.Exists(h)){ShowState(null);return;}
-  if(MessageBox.Show(this,"휴대폰 앱에서 가져오기를 마쳤습니까? 임시 전달 파일만 지웁니다.","호자보드",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-  try{
-   HojaBoardSetup.Plain(h);File.Delete(h);
-   File.WriteAllText(Path.Combine(root,HojaBoardSetup.ImportFlag),"teacher-confirmed "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),new UTF8Encoding(false));
-   HojaBoardSetup.Log(root,"pair: phone import confirmed, handoff removed");
-   ShowState("모두 끝났습니다. 호자보드를 닫았다가 다시 열면 휴대폰과 연결됩니다. 다음부터는 휴대폰 USB 연결과 '교실 서버 시작'만 하면 됩니다.");
-  }catch{ShowState("임시 전달 파일을 지우지 못했습니다. 관리자에게 문의해 주세요.");}
  }
 }
 
@@ -334,8 +295,7 @@ internal sealed class HojaBoardDiagnosticsDialog : Form {
   sb.AppendLine("[보드 / 프로필]");
   sb.AppendLine("trialRoot = "+root);
   sb.AppendLine("profile   = "+profile);
-  foreach(var n in new[]{"board.dat","dual.dat","p5-session.json"})sb.AppendLine(String.Format("{0,-16}= {1}",n,File.Exists(Path.Combine(profile,n))?"present":"absent"));
-  sb.AppendLine("phoneImportConfirmed = "+(File.Exists(Path.Combine(root,HojaBoardSetup.ImportFlag))?"yes":"no"));
+  foreach(var n in new[]{"board.dat","dual.dat","relay.dat"})sb.AppendLine(String.Format("{0,-16}= {1}",n,File.Exists(Path.Combine(profile,n))?"present":"absent (relay.dat: issued automatically in the background)"));
   string cls,label;bool fromBoard;HojaBoardSetup.ReadClass(root,out cls,out label,out fromBoard);
   sb.AppendLine("classForPairing = "+cls+(fromBoard?" (board setting)":" (field test fallback)"));
   if(HojaBoardSetup.Paired(root)){
@@ -355,9 +315,6 @@ internal sealed class HojaBoardDiagnosticsDialog : Form {
    sb.AppendLine("kitAdb = "+adb);sb.AppendLine("  sha256 = "+digest+" ("+verdict+")");
   }
   if(!any)sb.AppendLine("kitAdb = (none in HOJA_KIT_DIR\\platform-tools, HOJA_KIT_DIR, trialRoot\\platform-tools)");
-  sb.AppendLine();sb.AppendLine("[예비 경로(Supabase) 자료 - 내부 입력]");
-  string relay=HojaBoardSetup.RelayPath(root);
-  sb.AppendLine("relayFile = "+(relay??"(none: place "+HojaBoardSetup.RelayFileName+" in trialRoot or HOJA_KIT_DIR)"));
   sb.AppendLine();sb.AppendLine("[최근 기록 (비밀 제외)]");
   foreach(var n in new[]{HojaBoardSetup.LogName,"native-multigame.log","native-renderer.log","native-display.log"}){
    string f=Path.Combine(root,n);if(!File.Exists(f))continue;

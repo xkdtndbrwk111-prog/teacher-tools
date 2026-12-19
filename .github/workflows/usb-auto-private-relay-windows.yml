@@ -15,7 +15,7 @@ name: Windows school kit P4 candidate (NOT RELEASE)
 # - W7: artifact name stays TEST-NOT-RELEASE; this is not a release build.
 on:
   push:
-    branches: ['candidate/windows-kit-p4-20261218', 'candidate/windows-kit-p5-adb-20261218', 'candidate/windows-kit-p5-fix-20261218', 'candidate/windows-board-ux-20261218', 'candidate/teacher-integration-20261219']
+    branches: ['candidate/windows-kit-p4-20261218', 'candidate/windows-kit-p5-adb-20261218', 'candidate/windows-kit-p5-fix-20261218', 'candidate/windows-board-ux-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219']
   workflow_dispatch:
 permissions:
   contents: read

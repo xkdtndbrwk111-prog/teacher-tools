@@ -130,3 +130,46 @@ P5(`tools/serverpool-p5`, USB 보드 리스너 전용, 보드 토큰 인증):
 1. Auth 세션 시간 제한 설정값 확인(변경 없이 기록).
 2. `realtime_policy_owner_gate.sql` 검토·적용 승인.
 3. 시험 기간만 `update hoja_relay_issue_trial.settings set enabled = true;` → 끝나면 `false`.
+
+---
+
+## 10. 통합 후보 반영 (2026-12-19, `candidate/integ-relay-20261219`)
+
+기준: `candidate/teacher-integration-20261219` @ 2b6bdd81(보드 UX + 릴레이 두 브랜치 + P5 보드 교체). 이 절이 4.1·6·7·8장의 해당 내용보다 우선한다.
+
+### 10.1 바뀐 모델: 토픽은 보드가 정한다
+- 등록 때 보드가 무작위 192비트 세션(토픽 `hoja-p5-v2-<48hex>`)과 새 봉인 키를 만들어 `dual.dat`에 둔다. `dual.dat`에는 JWT가 없다(`automaticRelay()`).
+- `issue {action, binding, session}`: 처음이면 새 페어링, **같은 binding + 같은 토픽**이면 재발급(이전 보드·P5 Auth 사용자 삭제, P5는 새 티켓). 다른 binding이면 403. 그래서 등록은 인터넷 없이도 끝나고, 복구는 같은 토픽으로 다시 발급한다.
+- 명시적 종료(revoke)는 토픽 **묘비(`revoked_topic`)**를 남긴다. 묘비 토픽은 410 `revoked`로 응답하고 다시 발급되지 않는다. 묘비는 sweep 후에도 남는다. 새 등록은 항상 새 토픽.
+- 이전 수동 시험 스키마(`hoja_relay_trial`)에 있는 토픽은 발급하지 않는다(403). 발급이 자기가 만들지 않은 채널에 권한을 더하지 않게 하는 장치.
+
+### 10.2 등록 흐름 (교사 화면)
+- 페어링 창에서 릴레이 입력·가져오기·인계 단계, "2–20분 JWT" 검사를 없앴다. 단계 13개, 기술 용어 없음(`check_teacher_dialog.py` PASS).
+- 휴대폰 승인 → `board.dat`·`dual.dat` 저장(COMMITTED) → 바로 클라우드 단계(최대 15초): 발급 → `relay.dat` 저장 → 인증된 USB로 P5에 티켓 전달. 결과는 한 줄:
+  - 성공: "무선 예비 연결 준비 완료"
+  - 그 외 전부: "무선 예비 연결은 인터넷이 연결되면 자동으로 준비됩니다"
+- 클라우드 단계 실패는 등록을 되돌리지 않는다. 브로커의 relay 관리자가 백그라운드에서 마저 한다.
+
+### 10.3 자동 복구 / 복구하지 않는 경우
+- 보드 relay 관리자 상태: `ready` / `pending`(오프라인 등록) / `lost`(클라우드가 세션 거부: 토큰 분실·refresh 체인 끊김·60일 미사용) / `revoked`(최종).
+- 재발급은 **P5가 USB 보드 API(고정 인증서 TLS + 저장된 보드 토큰)로 `relay/status`에 답한 직후에만** 한다 = 기존 신뢰(등록된 보드 ID·페어링 비밀·P5 boot)를 다시 확인한 뒤. 클라우드 쪽도 비밀 토픽 + binding이 맞아야 한다.
+- P5가 자기 세션을 거부당하면 상태 `lost`를 보고하고, 보드가 새 티켓을 주면 지운다.
+- **복구 안 함**: 410 `revoked`(보드 등록 해제·보드 교체·재페어링으로 끝난 토픽) → 보드는 영구 중지, 재시도 없음. P5는 보드 등록 해제/교체 시 그 보드의 클라우드 페어링을 revoke하고(오프라인이면 1분→1시간 백오프로 재시도, 재시작 후에도 이어서) 로컬 세션 파일을 지운다.
+- 백오프: 실패 시 1분에서 두 배씩, 최대 1시간. 성공하면 초기화.
+
+### 10.4 오프라인 내성
+- 네트워크 호출은 관리자 전용 세마포(문맥 취소 가능)로 직렬화되고, 상태 잠금은 네트워크 호출 동안 잡지 않는다. `Status()`는 절대 막히지 않고, `Config()`는 준비 안 됐으면 즉시 반환.
+- USB 페어링·USB 인증·방 열기·경기·결과 확인 경로는 발급 서버를 부르지 않는다.
+
+### 10.5 Supabase (HOJA-Classroom-Relay) 조사·적용 결과 — 2026-12-19
+- 읽은 것: 테이블 있는 스키마는 auth·storage·realtime·vault·supabase_migrations와 시험 스키마 2개뿐(public 앱 테이블 없음 → 이 프로젝트에 게임센터 데이터·채널 정책 없음). Realtime publication 테이블 0개.
+- 적용 전 `realtime.messages` 정책: `trial_receive_broadcast`(SELECT), `trial_send_broadcast`(INSERT) — 둘 다 authenticated, broadcast, 토픽 `^hoja-p5-v2-[a-f0-9]{48}$` + `hoja_relay_trial.membership` 존재. `hoja_relay_trial`: 행 8, 토픽 4.
+- 소유자 게이트 검토: 새 정책 2개는 같은 접두어 정규식으로 고정, 허용만 추가(OR), 조건은 `hoja_relay_issue_trial.membership` 행 존재(RLS상 자기 사용자+세션 행만 보임). 기존 4개 토픽은 위 10.1 장치로 발급 불가 → 다른 토픽 권한 변화 없음. authenticated가 두 스키마 USAGE·membership SELECT를 이미 가져 정책 평가 오류로 다른 join이 깨질 위험 없음. → **적용함**(마이그레이션 `hoja_relay_issue_realtime_owner_gate`). 적용 후 정책 4개.
+- 복구 마이그레이션 `hoja_relay_issue_recover` 적용, Edge Function v2 배포(verify_jwt=false). 실호출: issue → 503 disabled, 키 누락 → 400, 위조 bearer 없는 renew → 401.
+- 상태: **발급 스위치 OFF**, pairing 0, 묘비 0, `relay.hoja.invalid` Auth 사용자 0. authenticated는 새 함수 실행·묘비 조회 불가, service_role도 함수 실행 불가(함수는 소유자 연결로만).
+- Auth 설정(세션 timebox·inactivity, refresh token 재사용 간격)과 Realtime 설정: MCP로 읽을 수 있는 읽기 전용 경로가 없어 **미확인**(설정 변경 없음). 소유자가 대시보드에서 확인 필요 — timebox/inactivity가 켜져 있으면 그 시간에 세션이 끊기지만, 이제는 `lost` → USB 재확인 후 자동 재발급으로 복구된다.
+
+### 10.6 검증 상태 (통합 브랜치)
+확인됨(CI): SQL 단언(첫 발급, P5 claim, 탈취 거부, 재발급 시 이전 세션·티켓 무효, revoke 묘비·sweep 후 유지, 묘비 토픽 create 거부, 같은 보드 새 토픽 허용, 수동 시험 토픽 거부, 스위치 OFF, 클라이언트 접근 거부, 재적용 거부); Deno 로직(복구 재발급, 탈취 거부, revoke→410 포함 경합, 새 토픽); Go 브로커(Ubuntu+Windows: USB 재확인 후 발급, 분실 세션 자동 복구, 명시적 회수 미복구, 백오프 상한, 발급 서버 멈춤 중 호출 비차단, 등록 비차단, 발급 서버 멈춤 중 USB 경기 응답 900 ms 미만 후 자동 완료); P5(race: lost 보고·해제, 보드 해제 시 클라우드 revoke 재시도, 발급 서버 멈춤 중 USB 비차단); 교사 창 문구 검사.
+확인 안 됨(현장): 발급 ON 상태의 실제 Auth 사용자 생성·로그인·refresh·삭제, 실제 Realtime join 허용/거부, Windows 실기 DPAPI·실기 P5, 다음 날·재부팅·업데이트 후 클라우드 전환, 실제 60일/토큰 분실 복구, Auth 세션 설정값.
+알려진 한계: 보드 해제 시 양쪽 모두 살아 있는 세션이 없으면 묘비를 쓸 수 없다(옛 보드는 USB 재확인을 못 하므로 로컬에선 복구 불가지만, 토픽을 아는 쪽이 클라우드에 issue를 부를 수는 있음). Realtime 권한은 join 시점 판정(회수 즉시 차단은 봉인 펜스가 담당).

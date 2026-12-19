@@ -64,26 +64,28 @@ func TestUXDescribeProfileNoSecrets(t *testing.T){
  p2Result(t,"UX-DIAG-NO-SECRET","PASS","technical_fields_only")
 }
 
-// Field-verified commit order: handoff, board.dat, then dual.dat (startup
-// commit point). A failed dual record leaves no handoff and no dual.dat; an
-// existing handoff is never overwritten.
+// Commit order (2026-12-19): board.dat, then dual.dat (startup commit
+// point). No phone handoff file is written. A failed dual record leaves no
+// board.dat, so the teacher can register again; a profile carrying a stored
+// JWT (old relay input) is refused.
 func TestUXCommitOrderDualNativePair(t *testing.T){
  c:=Credential{"192.168.1.2:28864",strings.Repeat("a",64),strings.Repeat("b",48),strings.Repeat("7",64),"class-a","1반"}
- d:=dualProfile{Version:2,ADBPort:5037,ADBPath:`C:\platform-tools\adb.exe`,ADBPin:strings.Repeat("d",64),Serial:"R5CX",Board:c.BoardID,Key:strings.Repeat("9",64)}
- p:=p5PairCredentials{Board:c.BoardID,Token:c.Token,Boot:strings.Repeat("e",48),Key:d.Key}
+ d,p,e:=makeAutoPair(c,pairADB{0,5037,`C:\platform-tools\adb.exe`,strings.Repeat("d",64),"R5CX"},transportState{Boot:strings.Repeat("e",48)})
+ if e!=nil{t.Fatal(e)}
  ok:=filepath.Join(t.TempDir(),"dual-native-profile");if e:=os.Mkdir(ok,0700);e!=nil{t.Fatal(e)}
  if e:=commitDualNativePair(ok,c,d,p);e!=nil{p2Result(t,"UX-PAIR-COMMIT-ORDER","FAIL","commit");t.Fatal(e)}
- for _,n:=range []string{"p5-session.json","board.dat","dual.dat"}{if _,e:=os.Stat(filepath.Join(ok,n));e!=nil{t.Fatal("missing",n)}}
+ for _,n:=range []string{"board.dat","dual.dat"}{if _,e:=os.Stat(filepath.Join(ok,n));e!=nil{t.Fatal("missing",n)}}
+ if _,e:=os.Stat(filepath.Join(ok,"p5-session.json"));!os.IsNotExist(e){p2Result(t,"UX-PAIR-COMMIT-ORDER","FAIL","handoff written");t.Fatal("handoff written")}
  if back,e:=LoadCredential(filepath.Join(ok,"board.dat"));e!=nil||back!=c{t.Fatal("board.dat round trip")}
- // dual.dat cannot be written: handoff removed, no startable profile.
+ if back,e:=loadDualProfile(filepath.Join(ok,"dual.dat"),c);e!=nil||back!=d||!back.automaticRelay(){t.Fatal("dual.dat round trip",e)}
+ // The relay manager of a fresh profile is pending (no relay.dat yet).
+ if s,isMgr:=openRelayGrantSource(ok,c,d).(*relayTokenSource);!isMgr||s.Status().State!=relayStatePending{t.Fatal("pending manager expected")}
+ // dual.dat cannot be written: no startable profile and no board.dat left.
  bad:=filepath.Join(t.TempDir(),"dual-native-profile");if e:=os.MkdirAll(filepath.Join(bad,"dual.dat","x"),0700);e!=nil{t.Fatal(e)}
  if commitDualNativePair(bad,c,d,p)==nil{t.Fatal("partial commit accepted")}
- if _,e:=os.Stat(filepath.Join(bad,"p5-session.json"));!os.IsNotExist(e){p2Result(t,"UX-PAIR-COMMIT-ORDER","FAIL","handoff left after failed commit");t.Fatal("handoff left")}
- // Existing handoff (import pending): nothing is overwritten or added.
- pending:=filepath.Join(t.TempDir(),"dual-native-profile");if e:=os.Mkdir(pending,0700);e!=nil{t.Fatal(e)}
- if e:=os.WriteFile(filepath.Join(pending,"p5-session.json"),[]byte("previous"),0600);e!=nil{t.Fatal(e)}
- if commitDualNativePair(pending,c,d,p)==nil{t.Fatal("handoff overwritten")}
- if b,_:=os.ReadFile(filepath.Join(pending,"p5-session.json"));string(b)!="previous"{t.Fatal("handoff changed")}
- if _,e:=os.Stat(filepath.Join(pending,"board.dat"));!os.IsNotExist(e){t.Fatal("board.dat written without handoff")}
- p2Result(t,"UX-PAIR-COMMIT-ORDER","PASS","handoff_board_dual_order_failed_commit_not_startable")
+ if _,e:=os.Stat(filepath.Join(bad,"board.dat"));!os.IsNotExist(e){p2Result(t,"UX-PAIR-COMMIT-ORDER","FAIL","board.dat left after failed commit");t.Fatal("board.dat left")}
+ // Old-style profile with a stored JWT is refused by the new commit.
+ old:=d;old.JWT="e30.e30.x"
+ if commitDualNativePair(filepath.Join(t.TempDir()),c,old,p)==nil{t.Fatal("stored JWT profile committed")}
+ p2Result(t,"UX-PAIR-COMMIT-ORDER","PASS","board_then_dual_no_handoff_failed_commit_not_startable")
 }

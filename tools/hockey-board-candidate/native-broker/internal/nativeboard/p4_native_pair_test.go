@@ -22,7 +22,6 @@ func nativePairFixture(t *testing.T,now time.Time)map[string]any{
  return map[string]any{
   "endpoint":"192.168.1.2:28864","pin":strings.Repeat("a",64),"boardId":strings.Repeat("b",48),"classId":"class-a","classLabel":"Synthetic","code":"01234567",
   "adb":map[string]any{"adbPort":5037,"adbPath":q.ADB.Path,"adbPin":strings.Repeat("d",64),"serial":"TEST"},
-  "relay":map[string]any{"endpoint":q.Relay.Endpoint,"publishable":q.Relay.Publishable,"session":q.Relay.Session,"boardJwt":q.Relay.BoardJWT,"p5Jwt":q.Relay.P5JWT},
  }
 }
 
@@ -47,31 +46,28 @@ func TestP4NativePairInputStrict(t *testing.T){
   "adb-name":func(v map[string]any){v["adb"].(map[string]any)["adbPath"]=filepath.Join(os.TempDir(),"other.exe")},
   "serial":func(v map[string]any){v["adb"].(map[string]any)["serial"]="emulator-5554"},
   "serial-space":func(v map[string]any){v["adb"].(map[string]any)["serial"]="A B"},
-  "relay-extra":func(v map[string]any){v["relay"].(map[string]any)["outsiderJwt"]="x.y.z"},
-  "same-auth":func(v map[string]any){r:=v["relay"].(map[string]any);r["p5Jwt"]=r["boardJwt"]},
-  "foreign-project":func(v map[string]any){v["relay"].(map[string]any)["endpoint"]="https://abcdefghijklmnopqrst.supabase.co"},
-  "missing-relay":func(v map[string]any){delete(v,"relay")},
+  // No relay input any more (2026-12-19): any relay material is refused.
+  "relay-input":func(v map[string]any){v["relay"]=map[string]any{"endpoint":"https://abcdefghijklmnopqrst.supabase.co","boardJwt":"x.y.z"}},
  }
  for name,f:=range bad{v:=nativePairFixture(t,now);f(v);if _,e:=parseDualNativePair(enc(v),now);e==nil{p2Result(t,"P4-NATIVE-PAIR-INPUT","FAIL","accepted "+name);t.Fatal("accepted",name)}}
  // Empty serial: accepted for parsing (resolved later on Windows), refused by the core.
  es:=nativePairFixture(t,now);es["adb"].(map[string]any)["serial"]=""
  if qe,e:=parseDualNativePair(enc(es),now);e!=nil||qe.ADB.Serial!=""||qe.valid(now){p2Result(t,"P4-NATIVE-PAIR-INPUT","FAIL","empty serial handling");t.Fatal("empty serial")}
- // Auth sessions must outlive the claim window, or a claim would be wasted.
- v:=nativePairFixture(t,now)
- if _,e:=parseDualNativePair(enc(v),now.Add(8*time.Minute));e==nil{p2Result(t,"P4-NATIVE-PAIR-INPUT","FAIL","near-expiry Auth accepted");t.Fatal("near expiry")}
+ // Nothing in the input expires: the code-only input is valid at any time.
+ if _,e:=parseDualNativePair(enc(nativePairFixture(t,now)),now.Add(24*time.Hour));e!=nil{p2Result(t,"P4-NATIVE-PAIR-INPUT","FAIL","time-dependent input");t.Fatal(e)}
  if _,e:=parseDualNativePair(strings.NewReader(strings.Repeat(" ",33000)),now);e==nil{t.Fatal("oversize accepted")}
- p2Result(t,"P4-NATIVE-PAIR-INPUT","PASS","strict_keys_no_token_boot_or_pid_relay_margin")
+ p2Result(t,"P4-NATIVE-PAIR-INPUT","PASS","strict_keys_no_token_boot_pid_or_relay_input")
 }
 
-// The native core never sends anything before shape and Auth-lifetime checks.
+// The native core never sends anything before the shape check.
 func TestP4NativePairRefusesBeforeAnyRequest(t *testing.T){
  now:=time.Now()
  b,_:=json.Marshal(nativePairFixture(t,now));q,e:=parseDualNativePair(bytes.NewReader(b),now);if e!=nil{t.Fatal(e)}
+ q.ClassID="class a" // invalid after parsing
  link:=&testBoardLink{server:"127.0.0.1:1"}
- late:=func()time.Time{return now.Add(9*time.Minute)}
  called:=0
- _,e=pairDualNative(context.Background(),q,link,func(context.Context,Credential)usbHealth{called++;return usbHealth{}},func(Credential,dualProfile,p5PairCredentials)error{called++;return nil},&bytes.Buffer{},nil,late)
- if e==nil||link.opens.Load()!=0||called!=0{p2Result(t,"P4-NATIVE-PAIR-PRECHECK","FAIL","request sent with expiring Auth");t.Fatal("precheck")}
+ _,e=pairDualNative(context.Background(),q,link,func(context.Context,Credential)usbHealth{called++;return usbHealth{}},func(Credential,dualProfile,p5PairCredentials)error{called++;return nil},&bytes.Buffer{},nil,time.Now)
+ if e==nil||link.opens.Load()!=0||called!=0{p2Result(t,"P4-NATIVE-PAIR-PRECHECK","FAIL","request sent with invalid input");t.Fatal("precheck")}
  p2Result(t,"P4-NATIVE-PAIR-PRECHECK","PASS","no_board_stream_before_valid_input")
 }
 
@@ -125,11 +121,11 @@ func TestPinnedP5ProcessDualNativePair(t *testing.T){
  if e!=nil||mc.n!=1||cred!=mc.c||cred.BoardID!=board||cred.ClassID!=class||!hexN(cred.Token,64)||cred.ClassLabel==""{p2Result(t,"P4-NATIVE-PAIR-COMMIT","FAIL","pairing");t.Fatal("pairing",e,mc.n)}
  h:=observe(ctx,cred);if h.client==nil{t.Fatal("observe after pairing")}
  st,e:=h.client.readTransportState(ctx);if e!=nil{t.Fatal(e)}
- if mc.p.Boot!=st.Boot||!hexN(mc.p.Boot,48)||mc.p.Token!=cred.Token||mc.p.Board!=board||mc.d.Key!=mc.p.Key||!hexN(mc.d.Key,64)||mc.d.Board!=board||mc.d.JWT==mc.p.JWT||!mc.d.valid(cred,time.Now()){p2Result(t,"P4-NATIVE-PAIR-COMMIT","FAIL","peer contract");t.Fatal("peer contract")}
+ if mc.p.Boot!=st.Boot||!hexN(mc.p.Boot,48)||mc.p.Token!=cred.Token||mc.p.Board!=board||mc.d.Key!=mc.p.Key||!hexN(mc.d.Key,64)||mc.d.Board!=board||mc.d.JWT!=""||mc.p.JWT!=""||!mc.d.automaticRelay()||mc.d.Session!=mc.p.Session||!mc.d.valid(cred,time.Now()){p2Result(t,"P4-NATIVE-PAIR-COMMIT","FAIL","peer contract");t.Fatal("peer contract")}
  lines:=strings.Split(strings.TrimSpace(out.String()),"\n")
  if len(lines)!=2||!strings.HasPrefix(lines[0],"DUAL_NATIVE_PAIR_REQUESTED boardId="+board)||lines[1]!="DUAL_NATIVE_PAIR_COMMITTED classId="+class{p2Result(t,"P4-NATIVE-PAIR-COMMIT","FAIL","stage output");t.Fatal(out.String())}
- for _,secret:=range []string{cred.Token,cred.Pin,code,mc.d.Key,mc.d.JWT,mc.p.JWT}{if strings.Contains(out.String(),secret){p2Result(t,"P4-NATIVE-PAIR-NO-SECRET-OUTPUT","FAIL","secret in output");t.Fatal("secret in output")}}
- p2Result(t,"P4-NATIVE-PAIR-COMMIT","PASS","claimed_token_live_boot_fresh_shared_key")
+ for _,secret:=range []string{cred.Token,cred.Pin,code,mc.d.Key,mc.d.Session,mc.d.JWT,mc.p.JWT}{if secret!=""&&strings.Contains(out.String(),secret){p2Result(t,"P4-NATIVE-PAIR-NO-SECRET-OUTPUT","FAIL","secret in output");t.Fatal("secret in output")}}
+ p2Result(t,"P4-NATIVE-PAIR-COMMIT","PASS","claimed_token_live_boot_fresh_shared_key_and_topic_no_stored_jwt")
  p2Result(t,"P4-NATIVE-PAIR-NO-SECRET-OUTPUT","PASS","stage_markers_and_board_id_only")
 
  // 3. Class mismatch: the issued token is refused and never committed.

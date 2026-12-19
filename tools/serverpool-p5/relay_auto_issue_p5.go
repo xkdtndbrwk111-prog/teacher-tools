@@ -164,7 +164,7 @@ func (c p5RelayHTTP) post(ctx context.Context, path, bearer string, body any) (i
 }
 
 func p5StatusErr(st int) error {
-	if st == 401 || st == 403 {
+	if st == 401 || st == 403 || st == 410 {
 		return errP5RelayDenied
 	}
 	return errP5RelayUnavailable
@@ -389,6 +389,7 @@ func (s *p5TokenSource) Config(ctx context.Context) (privateRelayConfig, error) 
 			}
 		case errors.Is(e, errP5RelayDenied):
 			s.denied = true
+			p5MarkLost(s.g.Session) // board hands a fresh ticket at the next USB contact
 			return privateRelayConfig{}, errPrivateRelay
 		case !s.g.config().valid(now):
 			return privateRelayConfig{}, errPrivateRelay
@@ -403,6 +404,7 @@ func (s *p5TokenSource) Config(ctx context.Context) (privateRelayConfig, error) 
 			}
 		} else if errors.Is(e, errP5RelayDenied) {
 			s.denied = true
+			p5MarkLost(s.g.Session)
 			return privateRelayConfig{}, errPrivateRelay
 		}
 	}
@@ -456,6 +458,7 @@ func (m *Main) provisionRelay(ctx context.Context, api p5RelayAPI, credentialsFi
 	if e = saveP5RelayGrant(credentialsFile, g); e != nil {
 		return e
 	}
+	p5ClearLost(g.Session)
 	creds := privateReceiverCredentials{g.Endpoint, g.Publishable, g.AccessToken, g.Session, board, token, m.boardBoot, q.Key}
 	raw, e := json.Marshal(creds)
 	if e != nil {
@@ -529,7 +532,7 @@ func (s *boardService) relayProvisionHandler(w http.ResponseWriter, r *http.Requ
 	boardJSON(w, map[string]string{"relay": "pending"})
 }
 
-// GET /board/v1/relay/status: {"relay": none|pending|ready|refused|retry,
+// GET /board/v1/relay/status: {"relay": none|pending|ready|rebind|lost|refused|retry,
 // "session": the session it refers to}. "ready" is also reported after a P5
 // restart when the stored automatic grant matches the session file.
 func (s *boardService) relayStatusHandler(w http.ResponseWriter, id, token string) {
@@ -555,6 +558,9 @@ func (m *Main) p5FileRelayState(credentialsFile, board string) (string, string) 
 	g, found := loadP5RelayGrant(credentialsFile)
 	if !found {
 		return "", "none"
+	}
+	if p5IsLost(g.Session) {
+		return g.Session, "lost" // P5's own session was refused: needs a fresh ticket
 	}
 	raw, e := p5ReadOwnerOnly(credentialsFile)
 	var c privateReceiverCredentials

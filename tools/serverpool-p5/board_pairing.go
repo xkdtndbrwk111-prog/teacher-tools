@@ -120,6 +120,9 @@ func (m *Main) revokeBoard(boardID string)error{
  if e:=m.persistAuxLocked(d);e!=nil{return e}
  // Cancel even an unclaimed replacement pairing for the same class.
  if m.pairing!=nil&&(m.pairing.BoardID==boardID||m.pairing.ClassID==b.ClassID){m.pairing=nil}
+ // Explicit end (unregister / replace): end this board's cloud relay
+ // pairing too, so it is never recovered automatically (issuer tombstone).
+ if st:=m.usbStandby;st!=nil&&st.cfg.CredentialsFile!=""{go endP5RelayForBoard(st.cfg.CredentialsFile,boardID,p5RelayAPIFor)}
  return nil
 }
 

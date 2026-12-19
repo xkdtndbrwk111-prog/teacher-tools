@@ -8,7 +8,14 @@ function fake(opts: { enabled?: boolean; admit?: boolean } = {}) {
   const pairs = new Map<string, Pair>();
   const members = new Map<string, { topic: string; side: string; session: string }>(); // user -> m
   const tokens = new Map<string, { user: string; session: string }>();
+  const tombstones = new Set<string>();
   const deleted: string[] = [];
+  const state = (topic: string, binding: Uint8Array) => {
+    const p = pairs.get(topic);
+    if (tombstones.has(topic) || p?.revoked) return "revoked" as const;
+    if (p && p.binding !== hex(binding)) return "conflict" as const;
+    return p ? ("reissue" as const) : ("new" as const);
+  };
   const d: Deps = {
     now: () => 0,
     random: (k) => {
@@ -19,10 +26,16 @@ function fake(opts: { enabled?: boolean; admit?: boolean } = {}) {
     issuingEnabled: async () => opts.enabled ?? true,
     admitIssue: async () => opts.admit ?? true,
     sweep: async () => [],
-    createPairing: async (topic, binding, user, session, th) => {
+    issueState: async (topic, binding) => state(topic, binding),
+    issuePairing: async (topic, binding, user, session, th) => {
+      const st = state(topic, binding);
+      if (st === "revoked" || st === "conflict") return { status: st };
+      const old = pairs.get(topic);
+      const oldUsers = old ? [old.board, ...(old.p5 ? [old.p5] : [])] : [];
+      for (const u of oldUsers) members.delete(u);
       pairs.set(topic, { binding: hex(binding), board: user, p5: null, ticket: hex(th), revoked: false });
       members.set(user, { topic, side: "board", session });
-      return "2027-01-01T00:00:00.000Z";
+      return { status: "ok", lease: "2027-01-01T00:00:00.000Z", oldUsers };
     },
     consumeTicket: async (th, binding) => {
       for (const [t, p] of pairs) {
@@ -59,6 +72,7 @@ function fake(opts: { enabled?: boolean; admit?: boolean } = {}) {
       if (!m) return [];
       const p = pairs.get(m.topic)!;
       p.revoked = true;
+      tombstones.add(m.topic);
       return [p.board, ...(p.p5 ? [p.p5] : [])];
     },
     createSession: async (side): Promise<Session> => {
@@ -81,9 +95,10 @@ function fake(opts: { enabled?: boolean; admit?: boolean } = {}) {
       deleted.push(id);
     },
   };
-  return { d, pairs, deleted };
+  return { d, pairs, deleted, tombstones };
 }
 const BIND = "ab".repeat(32);
+const SESS = "5e".repeat(24);
 function post(body: unknown, bearer?: string, raw?: string) {
   const h: Record<string, string> = { "content-type": "application/json", "x-forwarded-for": "203.0.113.7, 10.0.0.1" };
   if (bearer) h.authorization = "Bearer " + bearer;
@@ -95,9 +110,9 @@ async function json(r: Response) {
 
 Deno.test("issue → claim → renew → ticket → replace phone → revoke", async () => {
   const f = fake();
-  const i = await json(await handle(post({ action: "issue", binding: BIND }), f.d));
+  const i = await json(await handle(post({ action: "issue", binding: BIND, session: SESS }), f.d));
   assertEquals(i.status, 200);
-  assert(/^[0-9a-f]{48}$/.test(i.body.session));
+  assertEquals(i.body.session, SESS); // the board-chosen topic
   assert(/^[0-9a-f]{64}$/.test(i.body.p5Ticket));
   assertEquals(Object.keys(i.body.board).sort(), ["accessToken", "expiresAt", "refreshToken"]);
   assert(!JSON.stringify(i.body).includes("secret"));
@@ -127,16 +142,19 @@ Deno.test("issue → claim → renew → ticket → replace phone → revoke", a
 });
 
 Deno.test("kill switch and rate limit", async () => {
-  assertEquals(await json(await handle(post({ action: "issue", binding: BIND }), fake({ enabled: false }).d)), { status: 503, body: { v: 1, error: "disabled" } });
-  assertEquals((await handle(post({ action: "issue", binding: BIND }), fake({ admit: false }).d)).status, 429);
+  assertEquals(await json(await handle(post({ action: "issue", binding: BIND, session: SESS }), fake({ enabled: false }).d)), { status: 503, body: { v: 1, error: "disabled" } });
+  assertEquals((await handle(post({ action: "issue", binding: BIND, session: SESS }), fake({ admit: false }).d)).status, 429);
 });
 
 Deno.test("strict input", async () => {
   const f = fake();
   for (const b of [
     { action: "issue" },
-    { action: "issue", binding: BIND, extra: 1 },
-    { action: "issue", binding: BIND.toUpperCase() },
+    { action: "issue", binding: BIND },
+    { action: "issue", binding: BIND, session: SESS, extra: 1 },
+    { action: "issue", binding: BIND.toUpperCase(), session: SESS },
+    { action: "issue", binding: BIND, session: "ab" },
+    { action: "issue", binding: BIND, session: SESS.toUpperCase() },
     { action: "claim", ticket: "00", binding: BIND },
     { action: "renew", x: 1 },
     { action: "nope" },
@@ -154,8 +172,57 @@ Deno.test("strict input", async () => {
 
 Deno.test("failure after board session cleans up the Auth user", async () => {
   const f = fake();
-  f.d.createPairing = () => Promise.reject(new Error("db"));
-  const r = await handle(post({ action: "issue", binding: BIND }), f.d);
+  f.d.issuePairing = () => Promise.reject(new Error("db"));
+  const r = await handle(post({ action: "issue", binding: BIND, session: SESS }), f.d);
   assertEquals(r.status, 503);
   assertEquals(f.deleted.length, 1);
+});
+
+Deno.test("recovery: lost board session re-issues the same topic; old sessions end", async () => {
+  const f = fake();
+  const i = await json(await handle(post({ action: "issue", binding: BIND, session: SESS }), f.d));
+  const c = await json(await handle(post({ action: "claim", ticket: i.body.p5Ticket, binding: BIND }), f.d));
+  assertEquals(c.status, 200);
+  // Board lost its tokens: same binding + same topic again.
+  const r = await json(await handle(post({ action: "issue", binding: BIND, session: SESS }), f.d));
+  assertEquals(r.status, 200);
+  assertEquals(r.body.session, SESS);
+  assert(r.body.board.accessToken !== i.body.board.accessToken);
+  // Both old Auth users are deleted (old refresh tokens die).
+  const oldBoard = "board-user-" + i.body.board.refreshToken.split("-")[2];
+  const oldP5 = "p5-user-" + c.body.p5.refreshToken.split("-")[2];
+  assert(f.deleted.includes(oldBoard) && f.deleted.includes(oldP5), "old users deleted");
+  // The old P5 session is no longer a member; the new ticket works.
+  assertEquals((await handle(post({ action: "renew" }, c.body.p5.accessToken), f.d)).status, 403);
+  assertEquals((await handle(post({ action: "claim", ticket: i.body.p5Ticket, binding: BIND }), f.d)).status, 403);
+  assertEquals((await handle(post({ action: "claim", ticket: r.body.p5Ticket, binding: BIND }), f.d)).status, 200);
+});
+
+Deno.test("another binding cannot take over a live topic", async () => {
+  const f = fake();
+  await handle(post({ action: "issue", binding: BIND, session: SESS }), f.d);
+  const before = f.deleted.length;
+  const x = await json(await handle(post({ action: "issue", binding: "cd".repeat(32), session: SESS }), f.d));
+  assertEquals(x, { status: 403, body: { v: 1, error: "denied" } });
+  assertEquals(f.deleted.length, before, "no Auth user created or deleted");
+});
+
+Deno.test("explicit revoke is final: issue answers 410 revoked", async () => {
+  const f = fake();
+  const i = await json(await handle(post({ action: "issue", binding: BIND, session: SESS }), f.d));
+  const c = await json(await handle(post({ action: "claim", ticket: i.body.p5Ticket, binding: BIND }), f.d));
+  // P5 ends the pairing (board replaced / unregistered).
+  assertEquals((await json(await handle(post({ action: "revoke" }, c.body.p5.accessToken), f.d))).body.revoked, true);
+  const r = await json(await handle(post({ action: "issue", binding: BIND, session: SESS }), f.d));
+  assertEquals(r, { status: 410, body: { v: 1, error: "revoked" } });
+  // A race that slips past the pre-check is still refused and cleaned up.
+  const g = fake();
+  await handle(post({ action: "issue", binding: BIND, session: SESS }), g.d);
+  g.d.issueState = async () => "reissue";
+  g.tombstones.add("hoja-p5-v2-" + SESS);
+  const n = g.deleted.length;
+  assertEquals((await handle(post({ action: "issue", binding: BIND, session: SESS }), g.d)).status, 410);
+  assertEquals(g.deleted.length, n + 1, "new board user removed");
+  // A new registration (new topic) of the same board is unaffected.
+  assertEquals((await handle(post({ action: "issue", binding: BIND, session: "7a".repeat(24) }), f.d)).status, 200);
 });
