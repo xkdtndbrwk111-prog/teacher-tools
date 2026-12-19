@@ -94,11 +94,12 @@ anchor = 'trayCount==(hockeyTray?5:4),"Hoja tray available");'
 once(anchor, 'trayCount==(hockeyTray?5:4)+(DualNativeDiagnosticsTray()?1:0),"Hoja tray available");', "tray count check")
 
 # 4. Board start in the dual trial: approved kit ADB server in the background;
-#    broker stage lines (fixed NATIVE_BOARD_UNAVAILABLE codes) and broker exit
+#    broker stage lines (fixed NATIVE_BOARD_UNAVAILABLE codes, fixed USB stage
+#    names "usb: <stage>" from NATIVE_BOARD_USB) and broker exit
 #    go to the non-secret board-pair.log; CI-only registration watch (see above).
 anchor = '                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),null,true,HojaHockeyEmbeddedBroker.Verify);\n'
 once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
-                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),x=>{if(x.StartsWith("NATIVE_BOARD_UNAVAILABLE ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"board: broker "+x.Substring(25));else if(x=="child EOF")HojaBoardSetup.Log(root,"board: broker exited");},true,HojaHockeyEmbeddedBroker.Verify);
+                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),x=>{if(x.StartsWith("NATIVE_BOARD_UNAVAILABLE ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"board: broker "+x.Substring(25));else if(x.StartsWith("NATIVE_BOARD_USB ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"usb: "+x.Substring(17));else if(x=="child EOF")HojaBoardSetup.Log(root,"board: broker exited");},true,HojaHockeyEmbeddedBroker.Verify);
                     if(HojaBoardSetup.Paired(root))HojaBoardSetup.EnsureAdbServerInBackground(root,exe);
                     if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"ci-activate-after-pair.flag")))DualCiRegistrationWatch();
 #else

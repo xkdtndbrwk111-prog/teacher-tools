@@ -78,7 +78,7 @@ func(a *automaticCoordinator)Run(ctx context.Context,publish func(coordinatorVie
  tick:=time.NewTicker(usbHealthInterval);defer tick.Stop()
  for{
   if ctx.Err()!=nil{return}
-  v,_:=a.step(ctx);if publish!=nil{publish(v)}
+  v,_:=a.step(ctx);usbModeStage(v.Mode);if publish!=nil{publish(v)}
   select{case <-ctx.Done():return;case <-tick.C:}
  }
 }
@@ -136,10 +136,15 @@ func(a *automaticCoordinator)step(ctx context.Context)(coordinatorView,error){
    if next!=u.fence{a.rebootID=""}
    a.cloudFailed=nil;a.mode="usb";return coordinatorView{Mode:"usb"},nil
   }
-  if o.state.Fence.Boot!=o.state.Boot||o.client.credential!=h.client.cred||o.state.Boot!=h.client.boot{return a.hold(),errAutoHold}
-  // Only the exact previously recorded fences are eligible. A fresh physical
-  // enumeration is not sufficient, and a brief return must not churn epochs.
-  if !h.knownFence(o.state.Fence)&&!h.proposedReturn(o.state.Fence)&&o.state.Fence!=h.restored{return a.hold(),errAutoHold}
+  if o.client.credential!=h.client.cred{usbStage("hold-credential");return a.hold(),errAutoHold}
+  if !h.restartedReturn(o.state){
+   if o.state.Fence.Boot!=o.state.Boot||o.state.Boot!=h.client.boot{usbStage("hold-boot-mismatch");return a.hold(),errAutoHold}
+   // Only the exact previously recorded fences are eligible. A fresh physical
+   // enumeration is not sufficient, and a brief return must not churn epochs.
+   if !h.knownFence(o.state.Fence)&&!h.proposedReturn(o.state.Fence)&&o.state.Fence!=h.restored{usbStage("hold-fence-unknown");return a.hold(),errAutoHold}
+  }
+  // else: verified P5 restart while on the backup path (phone reboot); only
+  // this handoff's own recorded fences on the old boot are eligible.
   if !a.returnSeen||a.returnObserved!=o.state{a.returnObserved=o.state;a.returnSeen=true;return coordinatorView{Mode:a.mode},nil}
   a.returnSeen=false
   a.mode="returning"

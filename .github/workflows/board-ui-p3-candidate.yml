@@ -48,6 +48,7 @@ jobs:
             tools/hockey-board-candidate/participant-workspace.test.cjs
             tools/hockey-board-candidate/dual-minimal-ui.test.cjs
             tools/dual-board-candidate/dual-native-adapter.test.cjs
+            tools/dual-board-candidate/dual-bootstrap.test.cjs
             tools/broker-validation-e2e/contract-chain.test.cjs
           )
           set +e

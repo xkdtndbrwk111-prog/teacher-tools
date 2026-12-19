@@ -127,7 +127,7 @@ internal sealed class HojaNativePipe : IDisposable {
   // Fail closed: a broker that cannot be bound to the job is not used.
   try{if(job==IntPtr.Zero)job=ChildJob.Create();ChildJob.Assign(job,child);}
   catch(Exception ex){trace("child job unavailable "+ex.GetType().Name);var p=child;child=null;try{if(!p.HasExited){p.Kill();p.WaitForExit(2000);}}catch{}finally{p.Dispose();}throw new InvalidOperationException("native unavailable");}
-  child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){switch(e.Data){case "NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT":case "NATIVE_BOARD_UNAVAILABLE PROFILE_LOCK":case "NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN":case "NATIVE_BOARD_UNAVAILABLE PIPE_FRAME":trace(e.Data);break;default:trace("child stderr received");break;}}};child.BeginErrorReadLine();seq=0;trace("child started");
+  child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){switch(e.Data){case "NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT":case "NATIVE_BOARD_UNAVAILABLE PROFILE_LOCK":case "NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN":case "NATIVE_BOARD_UNAVAILABLE PIPE_FRAME":trace(e.Data);break;default:if(UsbStageLine(e.Data))trace(e.Data);else trace("child stderr received");break;}}};child.BeginErrorReadLine();seq=0;trace("child started");
  }
  // Graceful stop: EOF on stdin lets the broker run its own cleanup (up to 3 s),
  // then wait StopGraceMs before the last-resort Kill.
@@ -179,6 +179,14 @@ internal sealed class HojaNativePipe : IDisposable {
  // committed a registration, start the paired broker at once (one identity
  // frame) and let the board page re-initialize over it, so the teacher does
  // not restart the board. Nothing is re-sent; page requests stay as before.
+ // Fixed broker USB stage names only ("NATIVE_BOARD_USB usb-auth-ok"): lower-case
+ // letters, digits and '-'; anything else is reduced to a generic line.
+ static bool UsbStageLine(string s){
+  const string p="NATIVE_BOARD_USB ";
+  if(s==null||!s.StartsWith(p,StringComparison.Ordinal)||s.Length<=p.Length||s.Length>p.Length+40)return false;
+  for(int i=p.Length;i<s.Length;i++){char c=s[i];if(!(c>='a'&&c<='z'||c>='0'&&c<='9'||c=='-'))return false;}
+  return true;
+ }
  public async Task<bool> ActivatePaired(){
   if(disposed||!dualTrial)throw new InvalidOperationException("dual trial only");
   bool ok=false;

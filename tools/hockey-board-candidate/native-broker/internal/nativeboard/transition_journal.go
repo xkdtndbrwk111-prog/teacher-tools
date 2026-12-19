@@ -60,9 +60,12 @@ func(m *Manager)saveTransition(h *minimalHandoff)error{
 }
 // Reconstruct only the exact recorded transition, never invent a new cloud
 // activation or infer ownership from the current server fence alone.
+// A verified P5 restart (new boot, server fence still this transition's own)
+// is accepted the same way (minimalHandoff.restartedReturn).
 func restoreHandoff(c *minimalClient,t *transitionRecord,observed transportState)(*minimalHandoff,error){
- if c==nil||t==nil||!t.valid(c.boot)||observed.Boot!=c.boot{return nil,errMinimal}
+ if c==nil||t==nil||!t.valid(c.boot){return nil,errMinimal}
  h:=&minimalHandoff{client:c,previous:t.Previous,activationID:t.ActivationID,returnExpected:t.ReturnExpected,returnID:t.ReturnID}
- if !h.knownFence(observed.Fence)&&!h.proposedReturn(observed.Fence){return nil,errMinimal}
+ if h.restartedReturn(observed){return h,nil}
+ if observed.Boot!=c.boot||!h.knownFence(observed.Fence)&&!h.proposedReturn(observed.Fence){return nil,errMinimal}
  return h,nil
 }

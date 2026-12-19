@@ -79,10 +79,23 @@ func(h *minimalHandoff)knownFence(f transportFence)bool{
  if h.previous.Epoch!=^uint64(0)&&f==(transportFence{h.previous.Epoch+1,"supabase",h.client.boot,h.activationID}){return true}
  return false
 }
-func(h *minimalHandoff)proposedReturn(f transportFence)bool{
- return h.returnID!=""&&h.returnExpected.Epoch!=^uint64(0)&&f==(transportFence{h.returnExpected.Epoch+1,"usb",h.client.boot,h.returnID})
+func(h *minimalHandoff)proposedReturn(f transportFence)bool{return h.returnAt(f,h.client.boot)}
+func(h *minimalHandoff)returnAt(f transportFence,boot string)bool{
+ return h.returnID!=""&&h.returnExpected.Epoch!=^uint64(0)&&f==(transportFence{h.returnExpected.Epoch+1,"usb",boot,h.returnID})
 }
-// USB must authenticate the same identity and boot. Close cloud before any
+// P5 restarted while the board was on the backup path (phone reboot, field
+// 2026-12-19): same pinned identity and credential, a NEW boot, and the
+// server's persisted fence still exactly one of this handoff's own fences
+// (old USB or the proposed cloud activation, both on the recorded boot) or
+// this handoff's own return already committed on the new boot. That proves
+// no other path or instance activated in between, as F3 does for USB.
+func(h *minimalHandoff)restartedReturn(s transportState)bool{
+ if !hexN(s.Boot,48)||s.Boot==h.client.boot{return false}
+ if h.restored.Epoch!=0{return h.restored.Boot==s.Boot&&s.Fence==h.restored}
+ return h.knownFence(s.Fence)||h.returnAt(s.Fence,s.Boot)
+}
+// USB must authenticate the same identity and boot (or a verified P5
+// restart, restartedReturn). Close cloud before any
 // USB activation, even if the cloud activation reply was lost. Advance epoch
 // even if the original USB fence is still active: a delayed activation using
 // that expected epoch must never succeed after return. Lost return reply is
@@ -91,15 +104,14 @@ func(m *Manager)returnFromMinimal(ctx context.Context,c *Client)(State,error){
  m.mu.Lock();defer m.mu.Unlock()
  h,ok:=m.net.(*minimalHandoff);if !ok||c==nil||c.credential!=h.client.cred{return State{},errMinimal}
  state,e:=c.readTransportState(ctx);if e!=nil{return State{},e}
- if state.Boot!=h.client.boot{return State{},errMinimal}
- if h.restored.Epoch!=0{
+ if h.restartedReturn(state){usbStage("return-p5-restarted")}else if state.Boot!=h.client.boot{return State{},errMinimal}else if h.restored.Epoch!=0{
   if state.Fence!=h.restored{return State{},errMinimal}
  }else if !h.knownFence(state.Fence)&&!h.proposedReturn(state.Fence){return State{},errMinimal}
  if !h.relayClosed{
   if e=h.client.link.Close();e!=nil{return State{},errMinimal};h.relayClosed=true
  }
  var usb *fencedUSBTransport
- if h.restored.Epoch!=0||h.proposedReturn(state.Fence){
+ if h.restored.Epoch!=0||h.returnAt(state.Fence,state.Boot){
   usb=&fencedUSBTransport{client:c,fence:state.Fence}
  }else{
   if state.Fence.Epoch==^uint64(0){return State{},errMinimal}

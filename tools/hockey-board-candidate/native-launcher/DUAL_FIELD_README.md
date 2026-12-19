@@ -47,6 +47,18 @@ No use of actual student data, operational activation or deployment.
    approval and in the board; the phone must issue the code for the same
    class. Choosing the real class needs a saved class setting first
    (follow-up).
+   USB stage in board-pair.log (2026-12-19): the broker reports fixed,
+   non-secret stage names as "usb: <stage>", each only when it changes, e.g.
+   usb-no-device, usb-device-transient, usb-forward-new-auth-ok, usb-auth-ok,
+   usb-auth-failed, usb-forward-failed, mode-usb / mode-checking /
+   mode-waiting-usb / mode-supabase / mode-returning / mode-hold,
+   start-waiting-usb, start-returned-usb, start-restore-refused,
+   return-p5-restarted, hold-boot-mismatch, hold-fence-unknown.
+   Phone reboot with the cable in: P5 comes back with a new boot. The board
+   returns to USB on its own (return-p5-restarted, then mode-usb) when P5's
+   stored fence is still the board's own; anything else stays held
+   (hold-...). A board started while the phone's debugging is off asks again
+   every 3 s, so the phone's short debugging window is caught.
 6. Two synthetic participants per game first: Bubble and Hockey, then separate
    22-participant runs (Hockey 11 matches) only under a separate approved capacity trial. Check exact P5 room/boot/fence,
    disconnect cable/ADB silence, minimum teacher messages only, game continues,
