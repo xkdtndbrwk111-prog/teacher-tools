@@ -125,6 +125,14 @@ jobs:
           $forms=(Get-Item -LiteralPath (Join-Path $bin 'Microsoft.Web.WebView2.WinForms.dll')).FullName
           $o=@(& $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$output" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources 2>&1)
           if($LASTEXITCODE -ne 0){@($o|Where-Object{$_ -match 'error'})|Select-Object -First 30|ForEach-Object{Write-Output ("::error title=KIT.CSC::{0}" -f ($_ -replace '[\r\n]',' '))};Fail 'KIT.CSC' 'full launcher compile'}
+          # UNREGISTER-THIS-PC: "이 PC 등록 정보 삭제" delete step on scratch roots (no phone, no network).
+          python "$hk/check_unregister.py"
+          if($LASTEXITCODE -ne 0){Fail 'UNREGISTER-TRAY' 'tray delete-registration shape'}
+          $uh=Join-Path $d 'unreg';New-Item -ItemType Directory $uh -Force|Out-Null;Copy-Item -LiteralPath $core -Destination $uh
+          $o3=@(& $csc /nologo /codepage:65001 /target:exe /platform:x64 /main:UnregisterHarness "/out:$uh/unreg.exe" "/reference:$core" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $hk 'tests/UnregisterHarness.cs') (Join-Path $hk 'dual-native-pair-dialog.cs') (Join-Path $m76 'native-webview-pipe.cs') 2>&1)
+          if($LASTEXITCODE -ne 0){$o3|Select-Object -First 10|ForEach-Object{Write-Output $_};Fail 'UNREGISTER-THIS-PC' 'harness compile'}
+          & "$uh/unreg.exe"
+          if($LASTEXITCODE -ne 0){Fail 'UNREGISTER-THIS-PC' 'registration delete harness'}
           # Launcher reproducibility: same sources compiled again. Recorded, not gating (csc v4.0.30319 has no /deterministic).
           New-Item -ItemType Directory "$d/repro" -Force|Out-Null
           $o2=@(& $csc /nologo /codepage:65001 "/define:$defines" /target:winexe /platform:x64 /main:NativeBoardLaunch "/out:$d/repro/HOJA-Native-Launch-Lab.exe" "/win32icon:$ico" "/reference:$core" "/reference:$forms" "/resource:$d/hoja-board-native-candidate.exe,Hoja.NativeBoard.Broker" "/resource:$d/hoja-board-hockey-candidate.exe,Hoja.NativeBoard.HockeyBroker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources 2>&1)

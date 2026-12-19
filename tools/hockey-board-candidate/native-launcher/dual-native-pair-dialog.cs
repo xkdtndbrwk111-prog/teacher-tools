@@ -191,6 +191,57 @@ internal static class HojaBoardSetup {
    return f.ShowDialog(owner)==DialogResult.OK;
   }
  }
+ // "이 PC 등록 정보 삭제" (PO 2026-12-20): local only. No message to the phone
+ // or P5 (no such protocol); the teacher registers again with a new code.
+ // Never touches student/class data, the kit, or %USERPROFILE%\.android.
+ internal const string UnregisterConfirmText="이 PC에 저장된 휴대폰 연결 등록 정보를 지웁니다.\r\n\r\n지운 뒤에는 휴대폰 앱에서 '기존 호자보드 교체'로 새 코드를 받아 이 PC를 다시 등록해야 휴대폰과 연결됩니다.\r\n\r\n학생 명단·학급 자료와 설정은 지우지 않습니다.";
+ internal const string UnregisterDoneText="이 PC의 휴대폰 연결 등록 정보를 지웠습니다. 다시 연결하려면 '멀티게임 메인 서버 연결'에서 새로 등록해 주세요.";
+ internal const string UnregisterNoneText="이 PC에는 지울 휴대폰 연결 등록 정보가 없습니다.";
+ internal const string UnregisterFailText="등록 정보를 모두 지우지 못했습니다. 호자보드를 다시 시작한 뒤 다시 시도하고, 계속되면 관리자에게 문의해 주세요.";
+ // Registration and credential records written by the broker in the profile.
+ // transport-tuning.json (settings) and the lock file stay.
+ internal static readonly string[] RegistrationFiles={"dual.dat","board.dat","relay.dat","usb.dat","intent.dat","transition.dat","forward.dat","p5-session.json"};
+ static readonly Regex rebindArchive=new Regex("^intent-rebind-[0-9a-f]{1,64}\\.dat$",RegexOptions.CultureInvariant);
+ internal static List<string> RegistrationPaths(string root){
+  var list=new List<string>();string p=Profile(root);
+  if(!Directory.Exists(p))return list;Plain(p);
+  foreach(var n in RegistrationFiles){string f=Path.Combine(p,n);if(File.Exists(f))list.Add(f);}
+  foreach(var f in Directory.GetFiles(p,"intent-rebind-*.dat",SearchOption.TopDirectoryOnly))if(rebindArchive.IsMatch(Path.GetFileName(f)))list.Add(f);
+  return list;
+ }
+ // Deletes only the files above, while holding the broker's profile lock so
+ // no broker can start meanwhile. null = done; "NONE", "PROFILE_LOCK" or
+ // "UNREGISTER_FAILED" otherwise (an unchanged or partly cleared profile).
+ internal static string DeleteRegistration(string root){
+  string p=Profile(root);
+  if(!Directory.Exists(p))return "NONE";
+  try{Plain(p);}catch{return "UNREGISTER_FAILED";}
+  FileStream lk;
+  try{lk=new FileStream(Path.Combine(p,"native-owner.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+  catch(IOException){return "PROFILE_LOCK";}catch(UnauthorizedAccessException){return "UNREGISTER_FAILED";}
+  using(lk){
+   List<string> files;try{files=RegistrationPaths(root);}catch{return "UNREGISTER_FAILED";}
+   if(files.Count==0)return "NONE";
+   foreach(var f in files){
+    try{
+     if(!String.Equals(Path.GetDirectoryName(Path.GetFullPath(f)),Path.GetFullPath(p).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))return "UNREGISTER_FAILED";
+     Plain(f);File.Delete(f);if(File.Exists(f))return "UNREGISTER_FAILED";
+    }catch{return "UNREGISTER_FAILED";}
+   }
+  }
+  return Paired(root)?"UNREGISTER_FAILED":null;
+ }
+ internal static bool ConfirmUnregister(IWin32Window owner){
+  using(var f=new Form()){
+   f.Text="호자보드 · 이 PC 등록 정보 삭제";f.StartPosition=FormStartPosition.CenterParent;f.FormBorderStyle=FormBorderStyle.FixedDialog;
+   f.MaximizeBox=false;f.MinimizeBox=false;f.ClientSize=new Size(500,230);f.Font=new Font("맑은 고딕",11);
+   var t=new Label{Text=UnregisterConfirmText,AutoSize=false,Dock=DockStyle.Fill,Padding=new Padding(16)};
+   var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(8)};
+   var no=new Button{Text="취소",AutoSize=true,DialogResult=DialogResult.Cancel};var yes=new Button{Text="삭제",AutoSize=true,DialogResult=DialogResult.OK};
+   bar.Controls.AddRange(new Control[]{no,yes});f.Controls.Add(t);f.Controls.Add(bar);f.AcceptButton=no;f.CancelButton=no;
+   return f.ShowDialog(owner)==DialogResult.OK;
+  }
+ }
  internal static string ConfirmCode(string id){string t=id.Substring(id.Length-8);return t.Substring(0,4)+" "+t.Substring(4);}
 }
 

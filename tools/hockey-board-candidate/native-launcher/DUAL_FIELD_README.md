@@ -97,3 +97,25 @@ See WINDOWS_FIELD_RUN.md for exact result/coin fixture boundaries and test order
   after the reload: tray > 멀티게임 메인 서버 연결 > 이전 보드 교체.
   Unmarked or old backups and an already registered PC show nothing new.
 - Checks: PHONE-RESTORE-GUIDE (node) and PHONE-RESTORE-DASHBOARD (kit build).
+
+## Tray > 이 PC 등록 정보 삭제 (2026-12-20)
+
+- Dual trial only, below 관리자 진단. One confirmation screen; the default
+  button is 취소. After deleting, the phone must register this PC again
+  (phone app: 기존 호자보드 교체 → new code).
+- The paired broker is stopped and page requests are held first; the files
+  are then removed while the broker's profile lock is held: board.dat,
+  dual.dat, relay.dat, usb.dat, intent.dat, transition.dat, forward.dat,
+  p5-session.json, intent-rebind-*.dat. transport-tuning.json, class data
+  and the kit stay. The board page reloads unpaired; backups no longer carry
+  the phone marker.
+- Local only: nothing is sent to the phone or P5 (there is no board→P5
+  unregister). The phone still lists the old board until it is replaced there.
+- The user's `%USERPROFILE%\.android` folder (the shared adb key) is never
+  touched. Kit-private adb keys are not possible with the approved adb 37.0.3
+  (it ignores every home-folder override); the key-location choice is with the PO.
+- board-pair.log lines: `unregister: confirmed on PC`, `unregister: paired
+  broker stopped`, `unregister: done` (or a fixed stage).
+- Checks: UNREGISTER-TRAY (static) and UNREGISTER-THIS-PC (csc harness on
+  scratch roots, including a held lock, a linked profile and an unchanged
+  `.android`).

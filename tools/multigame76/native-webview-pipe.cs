@@ -154,7 +154,7 @@ internal sealed class HojaNativePipe : IDisposable {
    id=Convert.ToInt64(d["id"]);if(id<1||id>9007199254740991L)return;
    op=d["op"] as string;a=d["args"] as Dictionary<string,object>;if(raw.Length>8192&&op!="open-linked")return;
   }catch(Exception ex){trace("web parse error "+ex.GetType().Name);return;}
-  if(busy||!Allowed(op,a)){trace("operation denied");Reply(id,false,null);return;}
+  if(busy||held||!Allowed(op,a)){trace("operation denied");Reply(id,false,null);return;}
   busy=true;long fence=epoch;string source=e.Source;bool ok=false;object data=null;
   try{
    // The page alone can never confirm a result: native approval first, then exactly one frame.
@@ -193,6 +193,20 @@ internal sealed class HojaNativePipe : IDisposable {
   if(!busy){busy=true;try{var d=await Send("identity",new Dictionary<string,object>());ok=(bool)d["ok"];}catch(Exception ex){trace("activate error "+ex.GetType().Name);}finally{busy=false;}}
   if(!disposed&&Own(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event(\"hoja-native-paired\"))");
   return ok;
+ }
+ // Dual trial, native teacher UI only ("이 PC 등록 정보 삭제"): stop the paired
+ // broker (stdin EOF, it releases the profile lock) and refuse page requests
+ // until Resume, so nothing restarts it while the registration files are
+ // removed. Resume reloads the board page, which then starts unpaired.
+ bool held;
+ public bool HoldForUnregister(){
+  if(disposed||!dualTrial)throw new InvalidOperationException("dual trial only");
+  if(busy)return false;
+  held=true;epoch++;Stop();trace("held for unregister");return true;
+ }
+ public async Task ResumeAfterUnregister(bool reload){
+  held=false;if(disposed)return;trace("unregister hold released");
+  if(reload&&Own(core.Source))await core.ExecuteScriptAsync("location.reload()");
  }
  public void Dispose(){if(disposed)return;disposed=true;epoch++;core.NavigationStarting-=OnNavigation;core.WebMessageReceived-=OnMessage;Stop();CloseJob();}
 }
