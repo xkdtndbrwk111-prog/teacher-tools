@@ -13,7 +13,7 @@
 })(typeof window!=='undefined'?window:globalThis,function(){
  'use strict';
  const KEY='hoja-phone-replace-guide-v1';
- const TEXT='이 백업은 휴대폰과 연결해 쓰던 호자보드에서 만들었습니다. 이 PC에서도 휴대폰과 연결하려면 먼저 휴대폰 앱에서 \'기존 호자보드 교체\'를 누른 뒤, 화면 아래 \'멀티게임\' 버튼에서 \'등록\'을 눌러 주세요.';
+ const TEXT='이 백업은 휴대폰과 연결해 쓰던 호자보드에서 만들었습니다. 이 PC에서도 휴대폰과 연결하려면 화면 아래 \'멀티게임\' 버튼에서 \'등록\'을 누르고, 휴대폰에 뜨는 교체 확인을 승인해 주세요.';
  function install(w){
   if(!w||w.top!==w||w.__hojaDualTransportTrial!==true||w.__hojaPhoneRestore)return null;
   let registered=w.__hojaPhoneRegistered===true;

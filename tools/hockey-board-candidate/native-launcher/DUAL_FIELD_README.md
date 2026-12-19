@@ -94,7 +94,7 @@ See WINDOWS_FIELD_RUN.md for exact result/coin fixture boundaries and test order
   transition.dat, forward.dat, p5-session.json) and the ADB key are never in
   a backup: both backup paths copy only fixed setting keys and 5 data files.
 - Restoring a marked backup on a PC without a registration shows a guide once,
-  after the reload: phone app 기존 호자보드 교체, then the board's 멀티게임 button > 등록.
+  after the reload: the board's 멀티게임 button > 등록; the phone shows its replace confirmation.
   Unmarked or old backups and an already registered PC show nothing new.
 - Checks: PHONE-RESTORE-GUIDE (node) and PHONE-RESTORE-DASHBOARD (kit build).
 

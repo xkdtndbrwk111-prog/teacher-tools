@@ -69,7 +69,7 @@ const(
  // the request that arrived over the approved USB link.
  PairStageRejected="PAIR_REJECTED"           // the teacher refused the request on the phone
  PairStageExpired="PAIR_EXPIRED"             // P5 dropped the request (time limit, phone app restarted)
- PairStageReplace="PAIR_REPLACE_REQUIRED"    // this class already has a board: replace it on the phone first
+ PairStagePhoneBusy="PAIR_PHONE_BUSY"        // another registration is open on the phone
  PairStagePhoneUpdate="PAIR_PHONE_UPDATE"    // the phone app does not offer USB registration yet
 )
 type pairStageError struct{stage string}

@@ -35,7 +35,7 @@ const backup=w=>({format:'teacher-tools-transfer',version:2,profile:'with-studen
  w.__hojaPhoneRestore.restored({format:'teacher-tools-transfer',phoneRegistered:true});
  assert.strictEqual(dialogs(w).length,0,'not before reload');
  w=fakeWindow({store:st});guide.install(w);assert.strictEqual(dialogs(w).length,1,'shown after reload');
- const d=dialogs(w)[0];assert.ok(d.opened);assert.ok(d.children[0].textContent.includes("'기존 호자보드 교체'")&&!d.children[0].textContent.includes('알림 영역'));
+ const d=dialogs(w)[0];assert.ok(d.opened);assert.ok(d.children[0].textContent.includes("'멀티게임'")&&d.children[0].textContent.includes('교체')&&!d.children[0].textContent.includes('알림 영역'));
  assert.ok(!/IP|인증서|ADB|JWT|토큰|token/i.test(d.children[0].textContent),'no technical words');
  w=fakeWindow({store:st});guide.install(w);assert.strictEqual(dialogs(w).length,0,'only once');
  assert.strictEqual(st.m.size,0);}
