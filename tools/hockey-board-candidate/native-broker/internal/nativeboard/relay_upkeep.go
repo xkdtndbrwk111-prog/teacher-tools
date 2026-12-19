@@ -20,6 +20,9 @@ func relayUpkeep(ctx context.Context, s *relayTokenSource, every time.Duration, 
 	if s == nil || every <= 0 {
 		return
 	}
+	s.mu.Lock()
+	minWait := s.minWait
+	s.mu.Unlock()
 	run := func() bool {
 		c, cancel := context.WithTimeout(ctx, 30*time.Second)
 		_ = s.Maintain(c)
@@ -49,8 +52,8 @@ func relayUpkeep(ctx context.Context, s *relayTokenSource, every time.Duration, 
 			fail, delay = 0, every
 			continue
 		}
-		if fail < relayRecoverMin {
-			fail = relayRecoverMin
+		if fail < minWait {
+			fail = minWait
 		} else {
 			fail *= 2
 		}

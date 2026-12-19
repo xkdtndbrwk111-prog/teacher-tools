@@ -339,9 +339,6 @@ func TestRelayPairCloudSetupNeverBlocksRegistration(t *testing.T) {
 // activation and the game's current-state polls keep answering promptly;
 // once the issuer is back, the relay setup completes by itself.
 func TestRelayIssuerDownDuringUSBGame(t *testing.T) {
-	oldMin, oldMax := relayRecoverMin, relayRecoverMax
-	relayRecoverMin, relayRecoverMax = 20*time.Millisecond, 100*time.Millisecond
-	defer func() { relayRecoverMin, relayRecoverMax = oldMin, oldMax }()
 
 	ip := "192.168.72.4"
 	cert := privateBoardTLS(t, ip, false)
@@ -401,6 +398,7 @@ func TestRelayIssuerDownDuringUSBGame(t *testing.T) {
 
 	api := &recoverAPI{hang: make(chan struct{}), exp: time.Now().Add(15 * time.Minute)}
 	s := newRelayManager(recBoard, d.Session, nil, api, func(relayGrant) error { return nil })
+	s.minWait, s.maxWait = 20*time.Millisecond, 100*time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
 	go func() {

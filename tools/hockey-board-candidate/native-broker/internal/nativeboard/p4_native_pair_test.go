@@ -124,7 +124,7 @@ func TestPinnedP5ProcessDualNativePair(t *testing.T){
  if mc.p.Boot!=st.Boot||!hexN(mc.p.Boot,48)||mc.p.Token!=cred.Token||mc.p.Board!=board||mc.d.Key!=mc.p.Key||!hexN(mc.d.Key,64)||mc.d.Board!=board||mc.d.JWT!=""||mc.p.JWT!=""||!mc.d.automaticRelay()||mc.d.Session!=mc.p.Session||!mc.d.valid(cred,time.Now()){p2Result(t,"P4-NATIVE-PAIR-COMMIT","FAIL","peer contract");t.Fatal("peer contract")}
  lines:=strings.Split(strings.TrimSpace(out.String()),"\n")
  if len(lines)!=2||!strings.HasPrefix(lines[0],"DUAL_NATIVE_PAIR_REQUESTED boardId="+board)||lines[1]!="DUAL_NATIVE_PAIR_COMMITTED classId="+class{p2Result(t,"P4-NATIVE-PAIR-COMMIT","FAIL","stage output");t.Fatal(out.String())}
- for _,secret:=range []string{cred.Token,cred.Pin,code,mc.d.Key,mc.d.JWT,mc.p.JWT}{if strings.Contains(out.String(),secret){p2Result(t,"P4-NATIVE-PAIR-NO-SECRET-OUTPUT","FAIL","secret in output");t.Fatal("secret in output")}}
+ for _,secret:=range []string{cred.Token,cred.Pin,code,mc.d.Key,mc.d.Session,mc.d.JWT,mc.p.JWT}{if secret!=""&&strings.Contains(out.String(),secret){p2Result(t,"P4-NATIVE-PAIR-NO-SECRET-OUTPUT","FAIL","secret in output");t.Fatal("secret in output")}}
  p2Result(t,"P4-NATIVE-PAIR-COMMIT","PASS","claimed_token_live_boot_fresh_shared_key_and_topic_no_stored_jwt")
  p2Result(t,"P4-NATIVE-PAIR-NO-SECRET-OUTPUT","PASS","stage_markers_and_board_id_only")
 

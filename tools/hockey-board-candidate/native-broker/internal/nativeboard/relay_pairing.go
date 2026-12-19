@@ -9,6 +9,9 @@ import (
 // sees one plain line afterwards ("ok" or "pending").
 const pairCloudBudget = 15 * time.Second
 
+// How often the cloud step asks P5 whether its relay is up.
+const pairCloudPoll = 200 * time.Millisecond
+
 // Right after registration (phone approved, profile committed): issue the
 // cloud credentials for the profile's topic, save the board grant, and hand
 // P5 its one-time ticket over the authenticated USB client of the pairing.
@@ -26,7 +29,7 @@ func pairCloudSetup(ctx context.Context, c Credential, d dualProfile, link p5Rel
 		return "pending"
 	}
 	s := newRelayManager(c.BoardID, d.Session, &p.Board, api, save)
-	if ensureP5Relay(cctx, link, s, d, p.P5Ticket, time.Second) != nil {
+	if ensureP5Relay(cctx, link, s, d, p.P5Ticket, pairCloudPoll) != nil {
 		return "pending"
 	}
 	return "ok"

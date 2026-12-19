@@ -400,8 +400,9 @@ const (
 	relayStateRevoked = "revoked" // pairing ended explicitly: never recovered
 )
 
-// Bounded backoff between failed issuance attempts (variables for tests).
-var relayRecoverMin, relayRecoverMax = time.Minute, time.Hour
+// Bounded backoff between failed issuance attempts. Each manager copies
+// them at construction (tests set the fields of their own manager).
+const relayRecoverMin, relayRecoverMax = time.Minute, time.Hour
 
 // relayTokenSource hands out a usable relay config, refreshing the access
 // token ahead of expiry and extending the lease ahead of its end. A rotated
@@ -431,17 +432,19 @@ type relayTokenSource struct {
 	unsaved   bool
 	nextTry   time.Time
 	backoff   time.Duration
+	minWait   time.Duration // backoff bounds (relayRecoverMin/Max)
+	maxWait   time.Duration
 	ticket    string // P5 ticket of the last (re)issue, until delivered over USB
 }
 
 // Existing grant, no recovery identity (tests and legacy callers).
 func newRelayTokenSource(g relayGrant, api relayIssueAPI, save func(relayGrant) error) *relayTokenSource {
-	return &relayTokenSource{op: make(chan struct{}, 1), g: g, state: relayStateReady, session: g.Session, api: api, save: save, now: time.Now}
+	return &relayTokenSource{op: make(chan struct{}, 1), g: g, state: relayStateReady, session: g.Session, api: api, save: save, now: time.Now, minWait: relayRecoverMin, maxWait: relayRecoverMax}
 }
 
 // Broker: the profile's board ID and topic; g nil = not issued yet.
 func newRelayManager(boardID, session string, g *relayGrant, api relayIssueAPI, save func(relayGrant) error) *relayTokenSource {
-	s := &relayTokenSource{op: make(chan struct{}, 1), state: relayStatePending, boardID: boardID, session: session, api: api, save: save, now: time.Now}
+	s := &relayTokenSource{op: make(chan struct{}, 1), state: relayStatePending, boardID: boardID, session: session, api: api, save: save, now: time.Now, minWait: relayRecoverMin, maxWait: relayRecoverMax}
 	if g != nil && g.valid() && g.Side == "board" && g.Session == session {
 		s.g, s.state = *g, relayStateReady
 	}
@@ -584,10 +587,10 @@ func (s *relayTokenSource) recoverAfterUSB(ctx context.Context) error {
 		s.state, s.ticket = relayStateRevoked, ""
 		return e
 	}
-	if s.backoff < relayRecoverMin {
-		s.backoff = relayRecoverMin
-	} else if s.backoff *= 2; s.backoff > relayRecoverMax {
-		s.backoff = relayRecoverMax
+	if s.backoff < s.minWait {
+		s.backoff = s.minWait
+	} else if s.backoff *= 2; s.backoff > s.maxWait {
+		s.backoff = s.maxWait
 	}
 	s.nextTry = now.Add(s.backoff)
 	return e
