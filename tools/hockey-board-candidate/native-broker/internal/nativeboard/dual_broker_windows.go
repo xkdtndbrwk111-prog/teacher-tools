@@ -28,7 +28,7 @@ func OpenDualBroker(profile string)(*Broker,error){
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
  owner,e:=openApprovedWindowsOwner(ctx,d.ADBPort,d.ADBPath,d.ADBPin);if e!=nil{return nil,e}
  runner,e:=newADBSocketRunner(d.ADBPort,owner.check);if e!=nil{owner.close();return nil,e}
- o:=&approvedUSBObserver{credential:c,serial:d.Serial,serverPort:d.ADBPort,run:runner.run,check:owner.check,reacquire:owner.reacquire,staleLocal:stale,recordForward:ownedForwardRecorder(profile,d.Serial)}
+ o:=&approvedUSBObserver{credential:c,serial:d.Serial,serverPort:d.ADBPort,run:runner.run,check:owner.check,reacquire:owner.reacquire,staleLocal:stale,recordForward:ownedForwardRecorder(profile,d.Serial),stage:usbStage}
  ok:=false
  release:=func(){cleanup,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();o.close(cleanup);owner.close()}
  defer func(){if !ok{release()}}()
@@ -59,16 +59,18 @@ func OpenDualBroker(profile string)(*Broker,error){
     // use an inert relay shell bound to the recorded boot (never dialled).
     cloud,e=d.inertCloud(c,record.Previous.Boot);if e!=nil{return e}
    }
-   h,e:=restoreHandoff(cloud,record,health.state);if e!=nil{_ = cloud.link.Close();return e}
+   h,e:=restoreHandoff(cloud,record,health.state);if e!=nil{usbStage("start-restore-refused");_ = cloud.link.Close();return e}
    manager,e=newManager(h,journal);if e!=nil{_ = cloud.link.Close();return e}
    manager.transitions=transitions
    // No cloud request at restart. The USB path must prove the exact recorded
    // old/proposed/returned fence. Reconcile the original command receipt.
-   if _,e=manager.returnFromMinimal(ctx,health.client);e!=nil{_ = cloud.link.Close();return e}
+   if _,e=manager.returnFromMinimal(ctx,health.client);e!=nil{usbStage("start-return-failed");_ = cloud.link.Close();return e}
+   usbStage("start-returned-usb")
   }else{
-   if health.state.Fence.Epoch!=0&&health.state.Fence.Path!="usb"{return errDualProfile}
+   if health.state.Fence.Epoch!=0&&health.state.Fence.Path!="usb"{usbStage("start-fence-not-usb");return errDualProfile}
    id,e:=ID();if e!=nil{return e}
-   usb,e:=health.client.activateUSB(ctx,health.state.Boot,id,health.state.Fence.Epoch);if e!=nil{return e}
+   usb,e:=health.client.activateUSB(ctx,health.state.Boot,id,health.state.Fence.Epoch);if e!=nil{usbStage("start-activate-failed");return e}
+   usbStage("start-activated-usb")
    manager,e=newManager(usb,journal);if e!=nil{return e}
    manager.transitions=transitions
   }
@@ -108,6 +110,7 @@ func OpenDualBroker(profile string)(*Broker,error){
   // only, no reads, commands or cloud) until an authenticated USB
   // observation activates the board. A cold cloud-only start is not
   // offered: it would need a stored P5 boot/fence, which v2 never trusts.
+  usbStage("start-waiting-usb")
   b.usbStartup=&usbOnlyStartup{
    observe:o.observe,
    activate:activate,
