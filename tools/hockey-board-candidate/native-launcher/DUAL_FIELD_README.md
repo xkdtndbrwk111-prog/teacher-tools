@@ -2,43 +2,51 @@
 Synthetic only. Codex owns device/ADB. Use the approved dedicated phone and
 normal RSA authorization; no shell/files/install via ADB, no wireless or TCP
 debugging, no policy changes. Keep other phones disconnected for first trial.
-P4 kit (NOT RELEASE): match the Android test APK, P5 and game recorded in this kit's `field-inventory.json` `matchedCandidate` (P5 `6d8d4ede` result-review gate, package `kr.hoja.classroom.usbrelayreviewlab`). Earlier pins in older kits (Android 89fe3ad/c9387c4, P5 1667e5c/561c92c) are not this kit's match. Install or reuse of any APK needs separate approval; deploy the Windows kit before or together with this P5 (result-review UI first). Physical Windows and phone runs remain NOT TESTED.
+Home-test kit (NOT RELEASE, 2026-12-19): match the Android test APK, P5 and game recorded in this kit's `field-inventory.json` `matchedCandidate` (teacher integration: P5 `fde9e0d8`, Android `0617d338`, package `kr.hoja.classroom.usbrelayreviewlab`). Older pins (P5 6d8d4ede/1667e5c/561c92c, Android 89fe3ad/c9387c4/0d82db26) are not this kit's match. Install or reuse of any APK needs separate approval. Physical Windows and phone runs remain NOT TESTED beyond the recorded home test.
 No use of actual student data, operational activation or deployment.
 
 1. Verify archive and manifest from approved Actions run, use a local unsynced
    folder with private ACL. Run Windows PowerShell 5.1:
    .\Run-Dual-Isolated.ps1 -Stage Prepare
    This creates a fresh restricted trial root, not a process. Record its path.
-2. Native pairing, teacher UX (2026-12-18): the teacher types ONLY the
-   8-digit code from the phone and approves on the phone. Before the run the
-   operator places, in the kit folder: the approved platform-tools adb.exe
-   under platform-tools\ (digest must be in the broker approved inventory;
-   the launcher starts it only after the broker confirms the digest), and
-   the trial relay JSON as relay-trial.json (internal input, automatic
-   issuance pending). Phone RSA-approved, one USB device only.
+2. Code-only registration (2026-12-19). Before the run the operator places
+   the approved platform-tools adb.exe under platform-tools\ in the kit
+   folder (its digest must be in the broker's approved inventory; the
+   launcher starts it only after the broker confirms the digest). Phone
+   RSA-approved, one USB device only, phone app 교실 서버 시작 pressed.
+   No relay-trial.json and no phone file import any more.
    .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>"
    (first run, unpaired). Tray > 멀티게임 메인 서버 연결 opens the pairing
-   dialog: code field and 등록 시작 only. Address and certificate pin are
-   read over the approved USB link; class comes from the board's class
-   setting (seating.json), field fallback win-field-20261216a.
-3. The launcher runs its own embedded, digest-verified broker with
-   --dual-native-pair. Compare the displayed board number on the phone and
-   approve within 115 s. The broker verifies the ADB owner/path/digest, redeems
-   the code over USB, reads the live P5 boot, DPAPI-stores board.dat/dual.dat
-   and writes p5-session.json once (owner-only). Failures show a plain Korean
-   action message; the stage code is in Tray > 관리자 진단 (read-only).
-4. Import p5-session.json using Android's in-app picker via approved private
-   local file transfer, NOT ADB shell/files (전달 파일 위치 열기 shows it).
-   Confirm live boot match with cable attached, then press 휴대폰에서 가져오기
-   완료 (deletes only that temporary file and records the confirmation).
-5. Close the board, then
+   dialog: code field and 등록 시작 only (plus 이전 보드 교체).
+3. The teacher types the 8-digit code from the phone, then types the
+   confirmation code shown on the PC into the phone and approves (2 min).
+   The launcher's own embedded, digest-verified broker (--dual-native-pair)
+   reads the address and certificate pin over the approved USB link, redeems
+   the code, reads the live P5 boot and DPAPI-stores board.dat/dual.dat
+   (owner-only). After the save it sends the one fixed permission grant to
+   the HOJA test app (자동 연결 설정 완료/실패) and delivers the phone's relay
+   session over USB, issuing relay.dat automatically (무선 예비 연결 준비 완료,
+   or later automatically when the internet is reachable). No handoff file
+   (p5-session.json) is written. Failures show a plain Korean action
+   message; the stage code is in Tray > 관리자 진단 (read-only).
+4. The board connects right after registration: the launcher starts the
+   paired broker at once and the board page re-initializes (no restart).
+   board-pair.log records "pair: paired broker started after registration".
+5. Later starts:
    .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>"
-   (-PhoneImportConfirmed still accepted; the dialog confirmation is enough).
-   Later starts need only USB + 교실 서버 시작 on the phone; the approved ADB
-   server is started in the background. Explicit dual flags only, no separate
-   hockey flag. UI readiness is not connection proof. Verify authenticated
-   USB, same P5 boot/class, no new cloud application exchange. No actual
-   classroom roster.
+   with no extra switch: the committed profile (board.dat + dual.dat, no
+   handoff file) is the confirmation. A p5-session.json in the profile is
+   still refused (old handoff path); provision kits still need
+   -PhoneImportConfirmed. Later starts need only USB + 교실 서버 시작 on the
+   phone; the approved ADB server is started in the background. UI
+   readiness is not connection proof: verify authenticated USB, same P5
+   boot/class. No actual classroom roster.
+   Class on a clean PC: without TeacherToolsLocal\seating.json the class is
+   the field fallback (win-field-20261216a, label 시험 학급; board-pair.log
+   "class=field-fallback"). A new teacher sees that label on the phone
+   approval and in the board; the phone must issue the code for the same
+   class. Choosing the real class needs a saved class setting first
+   (follow-up).
 6. Two synthetic participants per game first: Bubble and Hockey, then separate
    22-participant runs (Hockey 11 matches) only under a separate approved capacity trial. Check exact P5 room/boot/fence,
    disconnect cable/ADB silence, minimum teacher messages only, game continues,

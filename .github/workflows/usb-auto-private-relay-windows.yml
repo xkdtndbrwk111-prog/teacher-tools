@@ -15,7 +15,7 @@ name: Windows school kit P4 candidate (NOT RELEASE)
 # - W7: artifact name stays TEST-NOT-RELEASE; this is not a release build.
 on:
   push:
-    branches: ['candidate/windows-kit-p4-20261218', 'candidate/windows-kit-p5-adb-20261218', 'candidate/windows-kit-p5-fix-20261218', 'candidate/windows-board-ux-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219']
+    branches: ['candidate/windows-kit-p4-20261218', 'candidate/windows-kit-p5-adb-20261218', 'candidate/windows-kit-p5-fix-20261218', 'candidate/windows-board-ux-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219', 'candidate/integ-kit-fix-20261219']
   workflow_dispatch:
 permissions:
   contents: read
@@ -202,7 +202,7 @@ jobs:
             $env:LOCALAPPDATA=$oldLocal;$env:HOJA_LAB_ROOT=$oldRoot
           }
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'KIT.SERVER' 'listener survived dual root smoke'}
-          # Teacher UX regression: phone-import gate, confirmed restart, run-marker cleanup (synthetic placeholder profile).
+          # Kit regression: broker starts right after registration, committed profile starts with no switch, restart twice, run-marker cleanup, handoff gate (synthetic placeholder profile).
           & (Join-Path $hk 'dual-restart-smoke.ps1') -Kit "$d/field-kit" -Trial $trial
           if(Get-NetTCPConnection -LocalPort 17439 -State Listen -ErrorAction SilentlyContinue){Fail 'UX-RESTART' 'listener survived restart smoke'}
           Remove-Item -LiteralPath $trial -Recurse -Force

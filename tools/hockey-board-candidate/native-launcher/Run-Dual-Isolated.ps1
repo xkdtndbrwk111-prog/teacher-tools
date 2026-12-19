@@ -90,7 +90,7 @@ if($Stage -eq 'Prepare'){
  Write-Host "TRIAL ROOT: $root"
  Write-Host "PROFILE: $(Join-Path $root 'dual-native-profile')"
  if($native){
-  Write-Host 'Prepare complete. No process started. Next: -Stage Run; pair from the tray item (code only), import on phone, confirm in the dialog, then Run again (no extra switch).'
+  Write-Host 'Prepare complete. No process started. Next: -Stage Run; pair from the tray item (code only); the board connects right after registration. Later starts: -Stage Run again (no extra switch).'
  }else{
   Write-Host "BROKER: $(Join-Path $kit 'hoja-board-dual-provision.exe')"
   Write-Host "BROKER SHA256: $(@($meta.dualFiles | Where-Object {$_.path -ceq 'hoja-board-dual-provision.exe'})[0].sha256)"
@@ -114,10 +114,14 @@ if($native -and $paired -eq 0){
  foreach($name in @('usb.dat','intent.dat','transition.dat','forward.dat')){if(Test-Path -LiteralPath (Join-Path $profile $name)){throw 'Partial profile; inspect trial root'}}
 }else{
  if($paired -ne 2){throw 'Partial profile; inspect trial root (no file is deleted)'}
- # Teacher UX: the import confirmation given once in the pairing dialog
- # (phone-import-confirmed.flag, written only after the handoff is removed)
- # stands in for -PhoneImportConfirmed on every later start.
- if(!$PhoneImportConfirmed -and !(Test-Path -LiteralPath (Join-Path $root 'phone-import-confirmed.flag'))){throw 'Explicit phone import confirmation required'}
+ # Native code-only registration (2026-12-19): the pairing broker delivers
+ # the phone's relay session over USB and writes no handoff file, so the
+ # committed private profile (board.dat + dual.dat, no p5-session.json,
+ # checked below) is itself the confirmation. The old handoff path keeps its
+ # gate: provision kits need -PhoneImportConfirmed (above), and a handoff
+ # file present is always refused. phone-import-confirmed.flag from the
+ # earlier dialog is still accepted.
+ if(!$native -and !$PhoneImportConfirmed -and !(Test-Path -LiteralPath (Join-Path $root 'phone-import-confirmed.flag'))){throw 'Explicit phone import confirmation required'}
  foreach($name in @('board.dat','dual.dat')){CheckPrivate (Join-Path $profile $name)}
 }
 if(Test-Path -LiteralPath (Join-Path $profile 'p5-session.json')){throw 'Remove temporary phone handoff after verified import'}

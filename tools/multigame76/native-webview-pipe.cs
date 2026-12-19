@@ -175,5 +175,16 @@ internal sealed class HojaNativePipe : IDisposable {
   try{var d=await Send("pair-claim",new Dictionary<string,object>());if(!(bool)d["ok"])throw new InvalidOperationException("pairing unavailable");}finally{busy=false;}
   if(Own(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event('hoja-native-paired'))");
  }
+ // Dual trial only, native teacher UI only: right after the pairing dialog
+ // committed a registration, start the paired broker at once (one identity
+ // frame) and let the board page re-initialize over it, so the teacher does
+ // not restart the board. Nothing is re-sent; page requests stay as before.
+ public async Task<bool> ActivatePaired(){
+  if(disposed||!dualTrial)throw new InvalidOperationException("dual trial only");
+  bool ok=false;
+  if(!busy){busy=true;try{var d=await Send("identity",new Dictionary<string,object>());ok=(bool)d["ok"];}catch(Exception ex){trace("activate error "+ex.GetType().Name);}finally{busy=false;}}
+  if(!disposed&&Own(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event(\"hoja-native-paired\"))");
+  return ok;
+ }
  public void Dispose(){if(disposed)return;disposed=true;epoch++;core.NavigationStarting-=OnNavigation;core.WebMessageReceived-=OnMessage;Stop();CloseJob();}
 }
