@@ -39,6 +39,7 @@ pipe = edit(read(m76 / "native-webview-pipe.cs"), [
     ("  if(dualTrial)verifyTrial(exe);else HojaEmbeddedBroker.Verify(exe);", "  if(dualTrial)verifyTrial(exe);else HojaHockeyEmbeddedBroker.Verify(exe);"),
     # Own paired event: the 76 Puzzle Bubble bootstrap must not re-initialize on hockey pairing.
     ("window.dispatchEvent(new Event('hoja-native-paired'))", "window.dispatchEvent(new Event('hoja-hockey-native-paired'))"),
+    ('window.dispatchEvent(new Event(\\"hoja-native-paired\\"))', 'window.dispatchEvent(new Event(\\"hoja-hockey-native-paired\\"))'),
     ('case "open-linked":return LinkedRoster(a,"puzzle-bubble",22)||(dualTrial&&LinkedRoster(a,"air-hockey",22));', 'case "open-linked":return LinkedRoster(a,"air-hockey",22);'),
     # Hockey candidate contract: even 2..22 seats (Go validOpenGame), fixed 90 s. Nothing else may open.
     ('''#if NATIVE_EMBEDDED_BROKER
