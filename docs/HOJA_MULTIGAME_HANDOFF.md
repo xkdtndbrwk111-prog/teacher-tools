@@ -1,5 +1,8 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-20 — 학교 내 반 대항전 후속 로드맵 (PO 요청, GPT 문서 등록)
+- [HOJA_FUTURE_MULTICLASS_SCENARIO.md](HOJA_FUTURE_MULTICLASS_SCENARIO.md): Claude 기획 메모를 바탕으로 5반×20명, 주관/참가 교사별 QR, 승인 서버풀, 게임별 분산 및 권위적 판정/학급별 결과·원장, 교실 간 통신 확인과 22→40명·2반→5반 단계 관문을 정리. 22인 실운용·V3 정상 보안 검토·정식 배포 우선; 다학급 착수 HOLD. 기술 제안과 검증된 사실 분리. AGENTS/CURRENT 참조 연결. 문서 변경만; 신규 구현, 빌드, 실기, 운영 및 고정 핀 변경 없음.
+
 ## 2026-12-20 — AOA 기술 재검토 (Claude Code, 검토만)
 - [HOJA_AOA_REVIEW_20261220.md](HOJA_AOA_REVIEW_20261220.md): issue #178 comments 7689998378/7690108434/7691148265/7691257283/7691275643, Android probe 81d1b745 `tools/usb-link-probe` 코드 대조, AOSP AOA/AOAv2·Android accessory·MS WinUSB 자동 설치/설치·Windows.Devices.Usb 공식 문서 검토. 판정 HOLD.
 - 12/14 U0(학교 Windows PC, 일반 계정)는 첫 `list` 단계 실패: WPD 인식, 삼성 인터페이스 2, WinUSB 열기 0, 51/52/53 미전송. probe는 WinUSB가 붙은 06/01/01 인터페이스만 허용해 표준 Windows에서는 구조상 HOLD. 기기 AOA 미지원 증거 아님.
