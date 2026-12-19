@@ -59,6 +59,14 @@ end $$;
 -- 5. Re-registration of the same board uses a new topic: unaffected.
 select t_assert((select status from hoja_relay_issue_trial.issue_pairing(:tS, h('bind-R'), :x1::uuid, :sx1::uuid, h('tk-S1'))) = 'ok', 'new topic same board ok');
 
+-- 5b. A topic of the earlier manual trial schema is never issued.
+create schema hoja_relay_trial;
+create table hoja_relay_trial.membership(topic text);
+insert into hoja_relay_trial.membership values ('hoja-p5-v2-'||repeat('4',48));
+select t_assert(hoja_relay_issue_trial.issue_state('hoja-p5-v2-'||repeat('4',48), h('bind-L')) = 'conflict', 'legacy trial topic refused');
+select t_assert((select status from hoja_relay_issue_trial.issue_pairing('hoja-p5-v2-'||repeat('4',48), h('bind-L'), gen_random_uuid(), gen_random_uuid(), h('tk-L'))) = 'conflict', 'legacy trial topic not issued');
+select t_assert(not exists(select 1 from hoja_relay_issue_trial.pairing where topic = 'hoja-p5-v2-'||repeat('4',48)), 'no membership for legacy topic');
+
 -- 6. Disabled switch blocks re-issue as well (raises, Edge Function -> 503).
 update hoja_relay_issue_trial.settings set enabled = false;
 do $$ begin

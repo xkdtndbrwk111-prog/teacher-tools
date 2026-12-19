@@ -36,16 +36,30 @@ alter table hoja_relay_issue_trial.revoked_topic enable row level security;
 revoke all on hoja_relay_issue_trial.revoked_topic from public, anon, authenticated, service_role;
 
 -- Cheap pre-check before any Auth user is created:
--- new | reissue | revoked | conflict (topic held by another binding).
+-- new | reissue | revoked | conflict (topic held by another binding or by
+-- the earlier manual trial schema).
 create function hoja_relay_issue_trial.issue_state(p_topic text, p_binding bytea)
-returns text language sql stable set search_path = '' as $$
-  select case
-    when exists(select 1 from hoja_relay_issue_trial.revoked_topic r where r.topic = p_topic) then 'revoked'
-    when exists(select 1 from hoja_relay_issue_trial.pairing p where p.topic = p_topic and p.revoked_at is not null) then 'revoked'
-    when exists(select 1 from hoja_relay_issue_trial.pairing p where p.topic = p_topic and p.binding <> p_binding) then 'conflict'
-    when exists(select 1 from hoja_relay_issue_trial.pairing p where p.topic = p_topic) then 'reissue'
-    else 'new' end
-$$;
+returns text language plpgsql stable set search_path = '' as $$
+declare legacy boolean := false;
+begin
+  if exists(select 1 from hoja_relay_issue_trial.revoked_topic r where r.topic = p_topic)
+     or exists(select 1 from hoja_relay_issue_trial.pairing p where p.topic = p_topic and p.revoked_at is not null) then
+    return 'revoked';
+  end if;
+  if exists(select 1 from hoja_relay_issue_trial.pairing p where p.topic = p_topic and p.binding <> p_binding) then
+    return 'conflict';
+  end if;
+  -- Never a topic of the earlier manual trial (same prefix, other schema):
+  -- issuance must not add access to any channel it did not create.
+  if to_regclass('hoja_relay_trial.membership') is not null then
+    execute 'select exists(select 1 from hoja_relay_trial.membership m where m.topic = $1)' into legacy using p_topic;
+    if legacy then return 'conflict'; end if;
+  end if;
+  if exists(select 1 from hoja_relay_issue_trial.pairing p where p.topic = p_topic) then
+    return 'reissue';
+  end if;
+  return 'new';
+end $$;
 
 -- The first issuance must never revive a tombstoned topic either.
 create or replace function hoja_relay_issue_trial.create_pairing(
