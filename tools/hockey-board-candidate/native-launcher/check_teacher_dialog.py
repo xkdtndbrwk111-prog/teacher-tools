@@ -26,8 +26,15 @@ if teacher.count("new TextBox()") != 1:
     fail.append("teacher dialog must have exactly one TextBox (the code)")
 if "OpenFileDialog" in cs:
     fail.append("no file picker in the teacher flow")
-korean = re.findall(r'"([^"\n]*[가-힣][^"\n]*)"', teacher + messages)
-banned = re.compile(r"(IP|ADB|adb|JWT|jwt|인증서|지문|주소|토큰|Supabase|세션|포트|28864|보드 ID|학급 ID|예비 경로|PROFILE_)")
+# Integration regression (2026-12-19): every Korean string outside the admin
+# diagnostics dialog may reach the teacher (setup helpers, replace confirm,
+# auto connection line, relay/pairing additions merged later), so scan them all.
+diag = section("internal sealed class HojaBoardDiagnosticsDialog", "\n}\n")
+outside = cs.replace(diag, "")
+korean = re.findall(r'"([^"\n]*[가-힣][^"\n]*)"', outside)
+banned = re.compile(r"(IP|ADB|adb|JWT|jwt|JSON|json|인증서|지문|주소|토큰|Supabase|세션|포트|28864|보드 ID|학급 ID|예비 경로|PROFILE_)")
+if len(korean) < 25:
+    fail.append("teacher strings not found (%d)" % len(korean))
 for text in korean:
     m = banned.search(text)
     if m:
@@ -43,3 +50,4 @@ if fail:
         print("::error title=UX-TEACHER-DIALOG::" + f)
     sys.exit(1)
 print("HOJA_RESULT UX-TEACHER-DIALOG PASS code_only_input_%d_stages_have_korean_actions_no_technical_words" % len(stages))
+print("HOJA_RESULT INTEG-TEACHER-TEXT PASS %d_teacher_strings_scanned_no_IP_ADB_JWT_JSON_certificate_terms" % len(korean))
