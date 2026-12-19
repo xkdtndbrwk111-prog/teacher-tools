@@ -23,7 +23,11 @@ func(s *boardService)fencedUSBHandler()http.Handler{
   switch r.Method+" "+r.URL.Path{
   case "POST /board/v1/pair/request","POST /board/v1/pair/claim","GET /board/v1/me":
    legacy.ServeHTTP(w,r);return
+  case "POST /board/v1/pair/usb-request":
+   // USB auto-pairing: only on this loopback listener (never the Wi-Fi LAN one).
+   s.usbPairRequestHandler(w,r);return
   }
+  if r.Method=="GET"&&strings.HasPrefix(r.URL.Path,usbPairStatusPrefix){s.usbPairStatusHandler(w,r);return}
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return}
   switch r.Method+" "+r.URL.Path{
   case "GET /board/v1/transport/state":

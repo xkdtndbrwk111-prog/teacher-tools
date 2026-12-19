@@ -32,6 +32,10 @@ type pairingWindow struct {
  RequestID string
  ClaimHash string
  Approved bool
+ // USB auto-pairing (board_usb_pairing.go): "usb-loopback" when the board
+ // asked over the fenced USB listener; "" for the 8-digit code flow.
+ Origin string
+ Rejected bool
 }
 func validBoardLabel(s string)bool{
  if !utf8.ValidString(s)||s!=strings.TrimSpace(s)||utf8.RuneCountInString(s)<1||utf8.RuneCountInString(s)>40{return false}
@@ -73,7 +77,7 @@ func (m *Main) openBoardPairing(classID,label string,replace bool)(string,error)
 func (m *Main) requestBoardPairing(code,boardID string)(string,string,error){
  m.mu.Lock();defer m.mu.Unlock()
  p:=m.pairing
- if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID!=""||p.Failures>=5{return "","",errors.New("pairing unavailable")}
+ if m.storageFault||p==nil||p.Origin!=""||!m.now().Before(p.Expires)||p.RequestID!=""||p.Failures>=5{return "","",errors.New("pairing unavailable")}
  if !hex48(boardID)||!equalBoardSecret(code,p.Code){p.Failures++;if p.Failures>=5{m.pairing=nil};return "","",errors.New("pairing unavailable")}
  id,e:=randomControlID();if e!=nil{return "","",e};claim,e:=boardSecret();if e!=nil{return "","",e}
  p.RequestID=id;p.BoardID=boardID;p.ClaimHash=boardHash(claim);p.Code=""
@@ -82,7 +86,7 @@ func (m *Main) requestBoardPairing(code,boardID string)(string,string,error){
 // Local administrator must explicitly verify the board ID and preselected class.
 func (m *Main) approveBoardPairing(requestID,boardID,classID string)error{
  m.mu.Lock();defer m.mu.Unlock();p:=m.pairing
- if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID==""||p.RequestID!=requestID||p.BoardID!=boardID||p.ClassID!=classID{return errors.New("pairing unavailable")}
+ if m.storageFault||p==nil||p.Origin!=""||!m.now().Before(p.Expires)||p.RequestID==""||p.RequestID!=requestID||p.BoardID!=boardID||p.ClassID!=classID{return errors.New("pairing unavailable")}
  for id,b:=range m.data.Boards{
   if (id==boardID&&b.ClassID!=classID)||(id!=boardID&&b.ClassID==classID){return errors.New("revoke existing binding before changing class")}
  }
@@ -92,7 +96,7 @@ func (m *Main) approveBoardPairing(requestID,boardID,classID string)error{
 func (m *Main) claimBoardPairing(requestID,claim string)(string,BoardBinding,error){
  m.boardMu.Lock();defer m.boardMu.Unlock()
  m.mu.Lock();defer m.mu.Unlock();p:=m.pairing;var zero BoardBinding
- if m.storageFault||p==nil||!m.now().Before(p.Expires)||!p.Approved||p.RequestID!=requestID||!hex64(claim)||!equalBoardSecret(boardHash(claim),p.ClaimHash){return "",zero,errors.New("pairing unavailable")}
+ if m.storageFault||p==nil||!m.now().Before(p.Expires)||!p.Approved||p.Rejected||p.RequestID!=requestID||!hex64(claim)||!equalBoardSecret(boardHash(claim),p.ClaimHash){return "",zero,errors.New("pairing unavailable")}
  d:=cloneState(m.data)
  for id,b:=range d.Boards{if (id==p.BoardID&&b.ClassID!=p.ClassID)||(id!=p.BoardID&&b.ClassID==p.ClassID){return "",zero,errors.New("binding conflict")}}
  if !boardPairingSafe(d,p.BoardID,p.ClassID,p.ClassLabel){return "",zero,errors.New("existing board history or unsettled room")}
@@ -128,6 +132,7 @@ func (m *Main) revokeBoard(boardID string)error{
 
 func(m *Main) pendingBoardPairing()(json.RawMessage,error){
  m.mu.RLock();defer m.mu.RUnlock();p:=m.pairing
- if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID==""{return nil,errors.New("no pending pairing")}
- return json.Marshal(map[string]any{"requestId":p.RequestID,"boardId":p.BoardID,"classId":p.ClassID,"classLabel":p.ClassLabel,"approved":p.Approved})
+ if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID==""||p.Rejected{return nil,errors.New("no pending pairing")}
+ origin:=p.Origin;if origin==""{origin="code"}
+ return json.Marshal(map[string]any{"requestId":p.RequestID,"boardId":p.BoardID,"classId":p.ClassID,"classLabel":p.ClassLabel,"approved":p.Approved,"origin":origin})
 }
