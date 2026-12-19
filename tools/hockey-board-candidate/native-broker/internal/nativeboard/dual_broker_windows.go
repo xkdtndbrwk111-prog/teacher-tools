@@ -35,8 +35,9 @@ func OpenDualBroker(profile string)(*Broker,error){
  journal,e:=NewJournal(filepath.Join(profile,"intent.dat"),c);if e!=nil{return nil,e}
  transitions:=newTransitionJournal(filepath.Join(profile,"transition.dat"),c,d,dualLegacyBoot(profile))
  record,e:=transitions.Load();if e!=nil{return nil,e}
- // Automatic relay credentials (relay.dat), if this pairing has them.
- relaySrc:=openRelayGrantSource(profile,d)
+ // Automatic relay credentials (relay.dat). An automatically issued profile
+ // always gets a manager, even before the first grant (registered offline).
+ relaySrc:=openRelayGrantSource(profile,c,d)
  b:=&Broker{path:filepath.Join(profile,"board.dat"),journalPath:filepath.Join(profile,"intent.dat"),credential:c}
  var stop context.CancelFunc;var done chan struct{}
  b.stopDual=func(){
@@ -84,11 +85,17 @@ func OpenDualBroker(profile string)(*Broker,error){
   b.client=health.client;b.manager=manager;b.dual=a
   go func(){defer close(done);a.Run(life,nil)}()
   if s,ok:=relaySrc.(*relayTokenSource);ok{
-   // Hourly (and now): keep the refresh chain and lease alive, and make
-   // sure P5 holds relay access for this pairing at its current boot
-   // (first delivery, phone restart, phone replaced). USB only; no teacher.
-   cl:=health.client
-   go relayUpkeep(life,s,time.Hour,func(c context.Context){_ = ensureP5Relay(c,cl,s,d,"",2*time.Second)})
+   // Now, then hourly (sooner with bounded backoff after a failure), in
+   // its own goroutine: keep the refresh chain and lease alive, issue or
+   // re-issue after USB re-verification, and make sure P5 holds relay
+   // access for this topic at its current boot (first delivery, phone
+   // restart, phone replaced). Never on the USB game path; no teacher.
+   go relayUpkeep(life,s,time.Hour,func(c context.Context)error{
+    // The current authenticated USB client, if the board is on USB now.
+    manager.mu.Lock();u,ok:=manager.net.(*fencedUSBTransport);manager.mu.Unlock()
+    if !ok||u.client==nil{return errP5RelayNotReady}
+    return ensureP5Relay(c,u.client,s,d,"",2*time.Second)
+   })
   }
   return nil
  }

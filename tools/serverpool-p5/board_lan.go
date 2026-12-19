@@ -20,6 +20,7 @@ func openBoard(m *Main,file string)(*boardService,error){
  if c.Relay!=nil{
   st,e:=newRelayStandby(m,c.DualTransport,c.Relay);if e!=nil{s.close();return nil,e}
   s.standby=st;m.usbStandby=st
+  resumeP5RelayRevoke(c.Relay.CredentialsFile) // a cloud revoke left pending by a restart
  }
  m.usbEvidenceEnabled=c.USBSessionEvidence
  return s,nil

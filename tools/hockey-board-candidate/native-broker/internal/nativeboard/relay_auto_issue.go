@@ -46,6 +46,9 @@ var (
 	errRelayIssueDenied = errors.New("relay pairing not accepted; re-issue at next USB contact")
 	// Temporary: switched off, rate limited, or the service is unreachable.
 	errRelayIssueUnavailable = errors.New("relay issuance temporarily unavailable")
+	// Final: the pairing was ended explicitly (unregistered, board replaced,
+	// P5 re-paired). Never recovered automatically; a new registration is.
+	errRelayIssueRevoked = errors.New("relay pairing ended; no automatic recovery")
 )
 
 // One side's issued relay identity, stored DPAPI-protected (relay.dat).
@@ -119,7 +122,7 @@ func relayBinding(boardID string) string {
 // ---------------------------------------------------------------- client --
 
 type relayIssueAPI interface {
-	Issue(ctx context.Context, binding string) (relayGrant, string, error)
+	Issue(ctx context.Context, binding, session string) (relayGrant, string, error)
 	Refresh(ctx context.Context, g relayGrant) (relayGrant, error)
 	Renew(ctx context.Context, g relayGrant) (int64, error)
 	Ticket(ctx context.Context, g relayGrant) (string, error)
@@ -190,6 +193,9 @@ func relayEndpointOK(endpoint, publishable string) bool {
 }
 
 func relayStatusError(status int) error {
+	if status == 410 {
+		return errRelayIssueRevoked
+	}
 	if status == 401 || status == 403 {
 		return errRelayIssueDenied
 	}
@@ -223,13 +229,17 @@ func (c relayIssueHTTP) grantFrom(side, session, lease string, raw json.RawMessa
 	return g, nil
 }
 
-// Issue: board side, once per pairing. Returns the board grant and the
-// one-time P5 ticket (64 hex), which must travel only over the USB link.
-func (c relayIssueHTTP) Issue(ctx context.Context, binding string) (relayGrant, string, error) {
-	if !hexN(binding, 64) {
+// Issue: board side. session is the pairing topic the board chose at
+// registration (stored in dual.dat). The first call creates the cloud
+// pairing; a later call for the same topic and binding re-issues after the
+// board lost its cloud session (recovery). 410 = ended for good.
+// Returns the board grant and the one-time P5 ticket (64 hex), which must
+// travel only over the authenticated USB link.
+func (c relayIssueHTTP) Issue(ctx context.Context, binding, session string) (relayGrant, string, error) {
+	if !hexN(binding, 64) || !hexN(session, 48) {
 		return relayGrant{}, "", errRelayIssueUnavailable
 	}
-	st, raw, e := c.post(ctx, relayIssuePath, "", map[string]string{"action": "issue", "binding": binding})
+	st, raw, e := c.post(ctx, relayIssuePath, "", map[string]string{"action": "issue", "binding": binding, "session": session})
 	if e != nil {
 		return relayGrant{}, "", e
 	}
@@ -244,7 +254,7 @@ func (c relayIssueHTTP) Issue(ctx context.Context, binding string) (relayGrant, 
 		Board      json.RawMessage `json:"board"`
 		P5Ticket   string          `json:"p5Ticket"`
 	}
-	if !strictObject(raw, []string{"v", "session", "leaseUntil", "board", "p5Ticket"}, &v) || v.V != 1 || !hexN(v.P5Ticket, 64) {
+	if !strictObject(raw, []string{"v", "session", "leaseUntil", "board", "p5Ticket"}, &v) || v.V != 1 || !hexN(v.P5Ticket, 64) || v.Session != session {
 		return relayGrant{}, "", errRelayIssueUnavailable
 	}
 	g, e := c.grantFrom("board", v.Session, v.LeaseUntil, v.Board, time.Now())
@@ -358,57 +368,104 @@ type relayPairing struct {
 }
 
 // The one call the pairing flow needs ("obtain relay credentials for this
-// pairing"). Call after the phone approval succeeded (claimed credential).
-// A failure never blocks USB pairing: the board just has no cloud backup
-// yet and retries with ensureRelayForPairing at the next USB contact.
-func ObtainRelayForPairing(ctx context.Context, api relayIssueAPI, boardID string) (relayPairing, error) {
-	if api == nil || !hexN(boardID, 48) {
+// pairing"). Call after the phone approval and the profile commit; session
+// is the pairing topic stored in dual.dat. A failure never blocks
+// registration: the broker's relay manager issues in the background later.
+func ObtainRelayForPairing(ctx context.Context, api relayIssueAPI, boardID, session string) (relayPairing, error) {
+	if api == nil || !hexN(boardID, 48) || !hexN(session, 48) {
 		return relayPairing{}, errRelayIssueUnavailable
 	}
 	b := relayBinding(boardID)
-	g, t, e := api.Issue(ctx, b)
+	g, t, e := api.Issue(ctx, b, session)
 	if e != nil {
 		return relayPairing{}, e
+	}
+	if g.Side != "board" || g.Session != session || !hexN(t, 64) {
+		return relayPairing{}, errRelayIssueUnavailable
 	}
 	return relayPairing{Board: g, P5Ticket: t, Binding: b}, nil
 }
 
-// The pairing's relay fields for the existing board profile (dual.dat):
-// endpoint, publishable key and session; the JWT slot holds the current
-// access token only as a structural placeholder (the token source supplies
-// fresh ones).
-func (r relayPairing) profileRelay() pairRelay {
-	return pairRelay{Endpoint: r.Board.Endpoint, Publishable: r.Board.Publishable, Session: r.Board.Session, BoardJWT: r.Board.AccessToken}
-}
-
-// ----------------------------------------------------------- token source --
+// ------------------------------------------------------------ manager ----
 
 type relayConfigSource interface {
 	Config(ctx context.Context) (privateRelayConfig, error)
 }
 
+// Manager states. Only "revoked" is final.
+const (
+	relayStateReady   = "ready"   // grant usable (refresh/renew as needed)
+	relayStatePending = "pending" // never issued (registered while offline)
+	relayStateLost    = "lost"    // cloud refused the session: re-issue after USB re-verification
+	relayStateRevoked = "revoked" // pairing ended explicitly: never recovered
+)
+
+// Bounded backoff between failed issuance attempts (variables for tests).
+var relayRecoverMin, relayRecoverMax = time.Minute, time.Hour
+
 // relayTokenSource hands out a usable relay config, refreshing the access
 // token ahead of expiry and extending the lease ahead of its end. A rotated
 // refresh token is saved before the new access token is used: Auth treats a
 // reused old refresh token as theft and ends the session.
+//
+// It also recovers: when the cloud refuses the board's session (token lost,
+// refresh chain broken, 60-day idle) the state becomes "lost", and
+// recoverAfterUSB re-issues for the same topic, but only right after P5
+// authenticated this board over the pinned USB link (ensureP5Relay). An
+// explicit end (410) makes the state "revoked" and nothing is retried.
+//
+// Locking: op serializes network operations (context-aware, so a stalled
+// cloud call never queues USB work behind it); mu guards the fields and is
+// never held across a network call, so Status() never blocks.
 type relayTokenSource struct {
+	op        chan struct{}
 	mu        sync.Mutex
 	g         relayGrant
+	state     string
+	boardID   string
+	session   string
 	api       relayIssueAPI
 	save      func(relayGrant) error
 	now       func() time.Time
 	lastRenew time.Time
-	// Set when the cloud refused the pairing; cleared by a new grant.
-	denied bool
-	// Set when a rotated grant could not be saved (kept in memory only).
-	unsaved bool
+	unsaved   bool
+	nextTry   time.Time
+	backoff   time.Duration
+	ticket    string // P5 ticket of the last (re)issue, until delivered over USB
 }
 
+// Existing grant, no recovery identity (tests and legacy callers).
 func newRelayTokenSource(g relayGrant, api relayIssueAPI, save func(relayGrant) error) *relayTokenSource {
-	return &relayTokenSource{g: g, api: api, save: save, now: time.Now}
+	return &relayTokenSource{op: make(chan struct{}, 1), g: g, state: relayStateReady, session: g.Session, api: api, save: save, now: time.Now}
 }
 
-func (s *relayTokenSource) persist(g relayGrant) {
+// Broker: the profile's board ID and topic; g nil = not issued yet.
+func newRelayManager(boardID, session string, g *relayGrant, api relayIssueAPI, save func(relayGrant) error) *relayTokenSource {
+	s := &relayTokenSource{op: make(chan struct{}, 1), state: relayStatePending, boardID: boardID, session: session, api: api, save: save, now: time.Now}
+	if g != nil && g.valid() && g.Side == "board" && g.Session == session {
+		s.g, s.state = *g, relayStateReady
+	}
+	return s
+}
+
+func (s *relayTokenSource) acquire(ctx context.Context) bool {
+	select {
+	case s.op <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+func (s *relayTokenSource) release() { <-s.op }
+
+func (s *relayTokenSource) snapshot() (relayGrant, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.g, s.state
+}
+
+// Caller holds mu.
+func (s *relayTokenSource) persistLocked(g relayGrant) {
 	s.g = g
 	if s.save == nil || s.save(g) != nil {
 		s.unsaved = true
@@ -417,64 +474,172 @@ func (s *relayTokenSource) persist(g relayGrant) {
 	s.unsaved = false
 }
 
-func (s *relayTokenSource) Config(ctx context.Context) (privateRelayConfig, error) {
+func (s *relayTokenSource) setLost() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	if s.denied || !s.g.valid() || s.api == nil {
+	if s.state == relayStateReady {
+		s.state = relayStateLost
+	}
+	s.mu.Unlock()
+}
+
+func (s *relayTokenSource) Config(ctx context.Context) (privateRelayConfig, error) {
+	// Not issued, lost or ended: answer at once (never wait behind an issuance).
+	if _, st := s.snapshot(); st != relayStateReady {
 		return privateRelayConfig{}, errRelayExpired
 	}
-	c, ok := relayClaims(s.g.AccessToken)
+	if !s.acquire(ctx) {
+		return privateRelayConfig{}, errRelayExpired
+	}
+	defer s.release()
+	g, state := s.snapshot()
+	now := s.now()
+	if state != relayStateReady || !g.valid() || s.api == nil {
+		return privateRelayConfig{}, errRelayExpired
+	}
+	c, ok := relayClaims(g.AccessToken)
 	if !ok {
+		s.setLost()
 		return privateRelayConfig{}, errRelayExpired
 	}
 	if time.Unix(c.Exp, 0).Before(now.Add(relayRefreshAhead)) {
-		n, e := s.api.Refresh(ctx, s.g)
+		n, e := s.api.Refresh(ctx, g)
 		switch {
 		case e == nil:
-			n.LeaseUntil, n.RenewedAt = s.g.LeaseUntil, s.g.RenewedAt
-			s.persist(n)
+			n.LeaseUntil, n.RenewedAt = g.LeaseUntil, g.RenewedAt
+			s.mu.Lock()
+			s.persistLocked(n)
+			s.mu.Unlock()
+			g = n
 		case errors.Is(e, errRelayIssueDenied):
-			s.denied = true
+			s.setLost()
 			return privateRelayConfig{}, errRelayExpired
-		case !s.g.config().valid(now):
+		case !g.config().valid(now):
 			return privateRelayConfig{}, errRelayExpired
 		}
 	}
-	if time.Unix(s.g.LeaseUntil, 0).Before(now.Add(relayLeaseRenewAhead)) && now.Sub(s.lastRenew) >= relayLeaseRetryGap {
+	if time.Unix(g.LeaseUntil, 0).Before(now.Add(relayLeaseRenewAhead)) && now.Sub(s.lastRenew) >= relayLeaseRetryGap {
 		s.lastRenew = now
-		if l, e := s.api.Renew(ctx, s.g); e == nil {
-			n := s.g
-			n.LeaseUntil, n.RenewedAt = l, now.Unix()
-			s.persist(n)
+		if l, e := s.api.Renew(ctx, g); e == nil {
+			g.LeaseUntil, g.RenewedAt = l, now.Unix()
+			s.mu.Lock()
+			s.persistLocked(g)
+			s.mu.Unlock()
 		} else if errors.Is(e, errRelayIssueDenied) {
-			s.denied = true
+			s.setLost()
 			return privateRelayConfig{}, errRelayExpired
 		}
 	}
-	if !s.g.config().valid(now) {
+	if !g.config().valid(now) {
 		return privateRelayConfig{}, errRelayExpired
 	}
-	return s.g.config(), nil
+	return g.config(), nil
 }
 
 // Background upkeep (broker start, then about hourly): keeps the refresh
 // chain and the lease alive even when the cloud path is never used.
 func (s *relayTokenSource) Maintain(ctx context.Context) error {
+	if _, st := s.snapshot(); st != relayStateReady {
+		return errRelayExpired
+	}
 	_, e := s.Config(ctx)
 	return e
 }
 
-// Status for the admin diagnostics menu only (no token values).
-type relayGrantStatus struct {
-	Ready        bool  `json:"ready"`
-	NeedsReissue bool  `json:"needsReissue"`
-	Unsaved      bool  `json:"unsaved"`
-	LeaseUntil   int64 `json:"leaseUntil"`
+// recoverAfterUSB issues (pending) or re-issues (lost) the board's grant for
+// its own topic. Call ONLY right after P5 authenticated this board over the
+// pinned USB board link with the stored board token (ensureP5Relay): that is
+// the re-verification of the existing trust. Bounded backoff (1 min doubling
+// to 1 h) between failed attempts; "revoked" is final.
+func (s *relayTokenSource) recoverAfterUSB(ctx context.Context) error {
+	s.mu.Lock()
+	state, now := s.state, s.now()
+	switch {
+	case state == relayStateReady:
+		s.mu.Unlock()
+		return nil
+	case state == relayStateRevoked:
+		s.mu.Unlock()
+		return errRelayIssueRevoked
+	case s.api == nil || !hexN(s.boardID, 48) || !hexN(s.session, 48):
+		s.mu.Unlock()
+		return errRelayIssueUnavailable
+	case now.Before(s.nextTry):
+		s.mu.Unlock()
+		return errRelayIssueUnavailable
+	}
+	s.mu.Unlock()
+	if !s.acquire(ctx) {
+		return errRelayIssueUnavailable
+	}
+	defer s.release()
+	p, e := ObtainRelayForPairing(ctx, s.api, s.boardID, s.session)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case e == nil:
+		s.persistLocked(p.Board)
+		s.state, s.ticket, s.backoff, s.nextTry = relayStateReady, p.P5Ticket, 0, time.Time{}
+		return nil
+	case errors.Is(e, errRelayIssueRevoked):
+		s.state, s.ticket = relayStateRevoked, ""
+		return e
+	}
+	if s.backoff < relayRecoverMin {
+		s.backoff = relayRecoverMin
+	} else if s.backoff *= 2; s.backoff > relayRecoverMax {
+		s.backoff = relayRecoverMax
+	}
+	s.nextTry = now.Add(s.backoff)
+	return e
 }
 
+// The P5 ticket of the last (re)issue, removed on take; put back if the USB
+// delivery did not complete (tickets stay valid for hours).
+func (s *relayTokenSource) takeTicket() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.ticket
+	s.ticket = ""
+	return t
+}
+func (s *relayTokenSource) putBackTicket(t string) {
+	s.mu.Lock()
+	if hexN(t, 64) && s.ticket == "" && s.state == relayStateReady {
+		s.ticket = t
+	}
+	s.mu.Unlock()
+}
+
+// A fresh one-time P5 ticket from the board's own grant.
+func (s *relayTokenSource) newTicket(ctx context.Context) (string, error) {
+	if _, e := s.Config(ctx); e != nil {
+		return "", e
+	}
+	if !s.acquire(ctx) {
+		return "", errRelayIssueUnavailable
+	}
+	defer s.release()
+	g, _ := s.snapshot()
+	t, e := s.api.Ticket(ctx, g)
+	if errors.Is(e, errRelayIssueDenied) {
+		s.setLost()
+	}
+	return t, e
+}
+
+// Status for the admin diagnostics menu only (no token values).
+type relayGrantStatus struct {
+	State        string `json:"state"`
+	Ready        bool   `json:"ready"`
+	NeedsReissue bool   `json:"needsReissue"`
+	Unsaved      bool   `json:"unsaved"`
+	LeaseUntil   int64  `json:"leaseUntil"`
+}
+
+// Never blocks on a network call.
 func (s *relayTokenSource) Status() relayGrantStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return relayGrantStatus{Ready: !s.denied && s.g.valid(), NeedsReissue: s.denied, Unsaved: s.unsaved, LeaseUntil: s.g.LeaseUntil}
+	return relayGrantStatus{State: s.state, Ready: s.state == relayStateReady && s.g.valid(),
+		NeedsReissue: s.state == relayStateLost || s.state == relayStatePending, Unsaved: s.unsaved, LeaseUntil: s.g.LeaseUntil}
 }

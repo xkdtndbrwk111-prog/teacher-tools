@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -104,7 +105,7 @@ func TestRelayIssueHTTPFlow(t *testing.T) {
 		_ = json.Unmarshal(body, &q)
 		switch {
 		case r.URL.Path == relayIssuePath && q["action"] == "issue":
-			if q["binding"] != relayBinding(strings.Repeat("c", 48)) || r.Header.Get("Authorization") != "" {
+			if q["binding"] != relayBinding(strings.Repeat("c", 48)) || q["session"] != strings.Repeat("b", 48) || len(q) != 3 || r.Header.Get("Authorization") != "" {
 				w.WriteHeader(400)
 				return
 			}
@@ -132,12 +133,9 @@ func TestRelayIssueHTTPFlow(t *testing.T) {
 			w.WriteHeader(404)
 		}
 	})
-	p, e := ObtainRelayForPairing(context.Background(), api, strings.Repeat("c", 48))
+	p, e := ObtainRelayForPairing(context.Background(), api, strings.Repeat("c", 48), strings.Repeat("b", 48))
 	if e != nil || p.Board.Side != "board" || p.Board.Session != strings.Repeat("b", 48) || p.P5Ticket != strings.Repeat("e", 64) || p.Board.LeaseUntil != time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Unix() {
 		t.Fatal("issue", e, p)
-	}
-	if r := p.profileRelay(); r.Session != p.Board.Session || r.BoardJWT != p.Board.AccessToken || r.P5JWT != "" {
-		t.Fatal("profile relay fields")
 	}
 	n, e := api.Refresh(context.Background(), p.Board)
 	if e != nil || n.RefreshToken != "refresh-0002" || n.AccessToken == p.Board.AccessToken {
@@ -167,8 +165,11 @@ func TestRelayIssueHTTPFlow(t *testing.T) {
 	if e := api.Revoke(context.Background(), n); !errors.Is(e, errRelayIssueDenied) {
 		t.Fatal("403 must map to denied", e)
 	}
-	if _, e := ObtainRelayForPairing(context.Background(), api, "not-a-board-id"); e == nil {
+	if _, e := ObtainRelayForPairing(context.Background(), api, "not-a-board-id", strings.Repeat("b", 48)); e == nil {
 		t.Fatal("bad board id")
+	}
+	if _, e := ObtainRelayForPairing(context.Background(), api, strings.Repeat("c", 48), "short"); e == nil {
+		t.Fatal("bad topic")
 	}
 }
 
@@ -178,20 +179,27 @@ func TestRelayIssueRefusesOddReplies(t *testing.T) {
 		`{"v":1,"session":"short","leaseUntil":"2027-01-01T00:00:00Z","board":{"accessToken":"a.b.c","refreshToken":"refresh-0001","expiresAt":1},"p5Ticket":"` + strings.Repeat("e", 64) + `"}`,
 		`{"v":1,"session":"` + strings.Repeat("b", 48) + `","leaseUntil":"2027-01-01T00:00:00Z","board":{"accessToken":"a.b.c","refreshToken":"refresh-0001","expiresAt":1,"secret":"x"},"p5Ticket":"` + strings.Repeat("e", 64) + `"}`,
 		strings.Repeat(" ", relayIssueMaxReply+10),
+		// Another topic than the one asked for.
+		`{"v":1,"session":"` + strings.Repeat("d", 48) + `","leaseUntil":"2027-01-01T00:00:00Z","board":{"accessToken":"` + testJWT(testSub, testSID, time.Now().Add(time.Hour)) + `","refreshToken":"refresh-0001","expiresAt":1},"p5Ticket":"` + strings.Repeat("e", 64) + `"}`,
 	} {
 		api := relayFakeHTTP(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) })
-		if _, _, e := api.Issue(context.Background(), strings.Repeat("a", 64)); e == nil {
+		if _, _, e := api.Issue(context.Background(), strings.Repeat("a", 64), strings.Repeat("b", 48)); e == nil {
 			t.Fatal("odd reply accepted", i)
 		}
 	}
 	for _, st := range []int{429, 503, 500} {
 		api := relayFakeHTTP(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(st) })
-		if _, _, e := api.Issue(context.Background(), strings.Repeat("a", 64)); !errors.Is(e, errRelayIssueUnavailable) {
+		if _, _, e := api.Issue(context.Background(), strings.Repeat("a", 64), strings.Repeat("b", 48)); !errors.Is(e, errRelayIssueUnavailable) {
 			t.Fatal("status", st, e)
 		}
 	}
+	// 410 is the distinct "ended for good" status; 401/403 mean re-issue.
+	gone := relayFakeHTTP(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(410) })
+	if _, _, e := gone.Issue(context.Background(), strings.Repeat("a", 64), strings.Repeat("b", 48)); !errors.Is(e, errRelayIssueRevoked) {
+		t.Fatal("410 must map to revoked", e)
+	}
 	bad := relayIssueHTTP{Endpoint: "https://evil.example", Publishable: testRelayKey}
-	if _, _, e := bad.Issue(context.Background(), strings.Repeat("a", 64)); e == nil {
+	if _, _, e := bad.Issue(context.Background(), strings.Repeat("a", 64), strings.Repeat("b", 48)); e == nil {
 		t.Fatal("foreign endpoint")
 	}
 }
@@ -202,7 +210,7 @@ type fakeRelayAPI struct {
 	exp                  time.Time
 }
 
-func (f *fakeRelayAPI) Issue(context.Context, string) (relayGrant, string, error) {
+func (f *fakeRelayAPI) Issue(context.Context, string, string) (relayGrant, string, error) {
 	return relayGrant{}, "", errRelayIssueUnavailable
 }
 func (f *fakeRelayAPI) Refresh(_ context.Context, g relayGrant) (relayGrant, error) {
@@ -321,16 +329,14 @@ func TestPrivateRealtimeUsesFreshTokenFromSource(t *testing.T) {
 func TestRelayUpkeepStopsWithContext(t *testing.T) {
 	now := time.Now()
 	api := &fakeRelayAPI{exp: now.Add(15 * time.Minute)}
-	s := newRelayTokenSource(testGrant(now.Add(time.Minute), now.Add(14*24*time.Hour)), api, func(relayGrant) error { return nil })
+	var saves atomic.Int32
+	s := newRelayTokenSource(testGrant(now.Add(time.Minute), now.Add(14*24*time.Hour)), api, func(relayGrant) error { saves.Add(1); return nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { relayUpkeep(ctx, s, time.Hour, nil); close(done) }()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		s.mu.Lock()
-		n := api.refreshes
-		s.mu.Unlock()
-		if n == 1 {
+		if saves.Load() == 1 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -381,7 +387,7 @@ func (a *ticketAPI) Ticket(context.Context, relayGrant) (string, error) {
 func TestEnsureP5RelayDeliversTicketOverUSB(t *testing.T) {
 	now := time.Now()
 	g := testGrant(now.Add(14*time.Minute), now.Add(14*24*time.Hour))
-	d := dualProfile{Session: g.Session, Key: strings.Repeat("9", 64)}
+	d := dualProfile{Endpoint: g.Endpoint, Publishable: g.Publishable, Session: g.Session, Key: strings.Repeat("9", 64)}
 	api := &ticketAPI{}
 	src := newRelayTokenSource(g, api, nil)
 	// Already ready for this session: nothing sent, no cloud call.

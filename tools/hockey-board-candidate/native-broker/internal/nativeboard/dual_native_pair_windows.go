@@ -52,7 +52,12 @@ func ProvisionDualNativePair(profile string,in io.Reader,out io.Writer)error{
   return o.observe(ctx)
  }
  commit:=func(c Credential,d dualProfile,p p5PairCredentials)error{return commitDualNativePair(profile,c,d,p)}
- _,e=pairDualNative(ctx,q,link,observe,commit,out,nil,time.Now)
+ cloud:=func(ctx context.Context,c Credential,d dualProfile,cl *Client){
+  save:=func(n relayGrant)error{return commitRelayGrant(profile,n)}
+  var rl p5RelayLink;if cl!=nil{rl=cl}
+  fmt.Fprintln(out,"DUAL_NATIVE_PAIR_CLOUD "+pairCloudSetup(ctx,c,d,rl,defaultRelayIssueHTTP(),save,pairCloudBudget))
+ }
+ _,e=pairDualNativeWith(ctx,q,link,observe,commit,cloud,out,nil,time.Now)
  if e!=nil{return e}
  // Registered. One fixed permission grant so the phone app can turn USB
  // debugging on/off by itself; the result is one non-secret line.
@@ -60,15 +65,16 @@ func ProvisionDualNativePair(profile string,in io.Reader,out io.Writer)error{
  if grantAutoUSBSetting(grant,runner.run,a.Serial){fmt.Fprintln(out,"DUAL_NATIVE_PAIR_AUTOSETUP ok")}else{fmt.Fprintln(out,"DUAL_NATIVE_PAIR_AUTOSETUP failed")}
  return nil
 }
-// Same commit order as --dual-provision-pair (field-verified 2026-12-18):
-// phone handoff first (create-new, owner-only), then board.dat, then the
-// dual record, which is the startup commit point. A failure removes the
-// handoff, so a partial commit leaves no startable profile.
-func commitDualNativePair(profile string,c Credential,d dualProfile,p p5PairCredentials)error{
+// Commit order: board.dat, then the dual record, which is the startup commit
+// point. No phone handoff file any more (2026-12-19): P5 receives its relay
+// share over the authenticated USB link (POST /board/v1/relay/provision).
+// A failure removes board.dat, so a partial commit leaves no startable
+// profile and the teacher can simply register again.
+func commitDualNativePair(profile string,c Credential,d dualProfile,_ p5PairCredentials)error{
+ if !d.automaticRelay(){return errDualNativePair}
  raw,e:=json.Marshal(d);if e!=nil{return errDualNativePair};defer clear(raw)
- phone,e:=json.Marshal(p);if e!=nil{return errDualNativePair};defer clear(phone)
- handoff:=filepath.Join(profile,"p5-session.json")
- if writePairHandoff(handoff,phone)!=nil{return errDualNativePair}
- if SaveCredential(filepath.Join(profile,"board.dat"),c)!=nil||saveProtected(filepath.Join(profile,"dual.dat"),raw)!=nil{_ = os.Remove(handoff);return errDualNativePair}
+ board:=filepath.Join(profile,"board.dat")
+ if SaveCredential(board,c)!=nil{_ = os.Remove(board);return errDualNativePair}
+ if saveProtected(filepath.Join(profile,"dual.dat"),raw)!=nil{_ = os.Remove(board);return errDualNativePair}
  return nil
 }

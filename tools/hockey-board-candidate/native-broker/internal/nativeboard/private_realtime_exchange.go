@@ -34,11 +34,16 @@ func(c privateRelayConfig)valid(now time.Time)bool{exp,ok:=c.shape();return ok&&
 // authenticated JWT shape. Expiry is judged only when the relay is used, so an
 // expired backup credential never blocks the USB path.
 func(c privateRelayConfig)validShape()bool{_,ok:=c.shape();return ok}
-func(c privateRelayConfig)shape()(int64,bool){
+// Project, publishable key and session only (no JWT): the stored shape of an
+// automatically issued profile, whose tokens come from relayTokenSource.
+func(c privateRelayConfig)siteOK()bool{
  u,e:=url.Parse(c.Endpoint)
- if e!=nil||u.Scheme!="https"||u.User!=nil||u.Port()!=""||u.Path!=""||u.RawQuery!=""||u.Fragment!=""||u.ForceQuery||u.Host!=u.Hostname()||!strings.HasSuffix(u.Hostname(),".supabase.co"){return 0,false}
+ if e!=nil||u.Scheme!="https"||u.User!=nil||u.Port()!=""||u.Path!=""||u.RawQuery!=""||u.Fragment!=""||u.ForceQuery||u.Host!=u.Hostname()||!strings.HasSuffix(u.Hostname(),".supabase.co"){return false}
  project:=strings.TrimSuffix(u.Hostname(),".supabase.co")
- if len(project)!=20||strings.Trim(project,"abcdefghijklmnopqrstuvwxyz0123456789")!=""||!strings.HasPrefix(c.Publishable,"sb_publishable_")||len(c.Publishable)>256||!hexN(c.Session,48){return 0,false}
+ return len(project)==20&&strings.Trim(project,"abcdefghijklmnopqrstuvwxyz0123456789")==""&&strings.HasPrefix(c.Publishable,"sb_publishable_")&&len(c.Publishable)<=256&&hexN(c.Session,48)
+}
+func(c privateRelayConfig)shape()(int64,bool){
+ if !c.siteOK(){return 0,false}
  parts:=strings.Split(c.JWT,".")
  if len(parts)!=3||len(c.JWT)>8192||parts[0]==""||parts[1]==""||parts[2]==""{return 0,false}
  b,e:=base64.RawURLEncoding.DecodeString(parts[1]);if e!=nil{return 0,false}
@@ -69,7 +74,7 @@ func newPrivateRealtimeExchange(c privateRelayConfig)(*privateRealtimeExchange,e
 }
 func newPrivateRealtimeExchangeFrom(c privateRelayConfig,src relayConfigSource)(*privateRealtimeExchange,error){
  if src==nil{return newPrivateRealtimeExchange(c)}
- if !c.validShape(){return nil,errPrivateRelay}
+ if !c.siteOK()||c.JWT!=""&&!c.validShape(){return nil,errPrivateRelay}
  return &privateRealtimeExchange{cfg:c,src:src,dial:dialPrivateRealtime},nil
 }
 // The config for one exchange: the stored one, or a fresh token from the

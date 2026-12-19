@@ -26,9 +26,13 @@ var errDualProfile=errors.New("dual trial profile unavailable")
 var errRelayExpired=errors.New("backup relay credential expired; USB unaffected")
 func(d dualProfile)relay()privateRelayConfig{return privateRelayConfig{d.Endpoint,d.Publishable,d.JWT,d.Session}}
 // Structural validity only: an expired relay JWT disables just the backup path.
+// An empty JWT marks an automatically issued profile (2026-12-19): the
+// topic (session) and key are fixed at registration, tokens live in relay.dat
+// and are issued, refreshed and recovered by relayTokenSource.
 func(d dualProfile)valid(c Credential,_ time.Time)bool{
- return d.Version==2&&d.ADBPort>=1024&&d.ADBPort<=65535&&filepath.IsAbs(d.ADBPath)&&strings.EqualFold(filepath.Base(d.ADBPath),"adb.exe")&&hexN(d.ADBPin,64)&&adbSafeSerial(d.Serial)&&d.Board==c.BoardID&&hexN(d.Key,64)&&d.relay().validShape()
+ return d.Version==2&&d.ADBPort>=1024&&d.ADBPort<=65535&&filepath.IsAbs(d.ADBPath)&&strings.EqualFold(filepath.Base(d.ADBPath),"adb.exe")&&hexN(d.ADBPin,64)&&adbSafeSerial(d.Serial)&&d.Board==c.BoardID&&hexN(d.Key,64)&&(d.relay().validShape()||d.automaticRelay())
 }
+func(d dualProfile)automaticRelay()bool{return d.JWT==""&&d.relay().siteOK()}
 func(d dualProfile)relayUsable(now time.Time)bool{return d.relay().valid(now)}
 func parseDualProfile(raw []byte,c Credential)(dualProfile,error){
  var d dualProfile

@@ -36,7 +36,7 @@ func TestUXPairStageMapping(t *testing.T){
  for _,c:=range cases{if got:=PairStage(pairStageOf(c.e,PairStageUSBDevice));got!=c.want{p2Result(t,"UX-PAIR-STAGE-MAP","FAIL",c.want);t.Fatal(c.e,got)}}
  if PairStage(pairRequestStage(HTTPError{403}))!=PairStageCode||PairStage(pairRequestStage(errP5Reachability))!=PairStageP5||PairStage(pairRequestStage(errors.New("P5 connection failed")))!=PairStageP5{p2Result(t,"UX-PAIR-STAGE-MAP","FAIL","request");t.Fatal("request stage")}
  if PairStage(errors.New("x"))!=PairStageFailed||PairStage(errDualNativePair)!=PairStageFailed{t.Fatal("generic stage")}
- all:=[]string{PairStageInput,PairStageRelay,PairStageAlready,PairStageADBStopped,PairStageADBNotApproved,PairStageADBForeign,PairStageUSBDevice,PairStageP5,PairStageCode,PairStageApproval,PairStageClass,PairStageUSBLost,PairStageSave,PairStageFailed}
+ all:=[]string{PairStageInput,PairStageAlready,PairStageADBStopped,PairStageADBNotApproved,PairStageADBForeign,PairStageUSBDevice,PairStageP5,PairStageCode,PairStageApproval,PairStageClass,PairStageUSBLost,PairStageSave,PairStageFailed}
  seen:=map[string]bool{}
  for _,s:=range all{
   if seen[s]||!strings.HasPrefix(s,"PAIR_")||strings.Trim(s,"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")!=""{t.Fatal("stage name",s)}
@@ -63,8 +63,9 @@ func TestUXPairAutoInput(t *testing.T){
  if _,e:=parseDualNativePair(enc(halfADB),now);PairStage(e)!=PairStageInput{t.Fatal("adb digest without path accepted",e)}
  bad:=uxAutoFixture(t,now);bad["code"]="1234"
  if _,e:=parseDualNativePair(enc(bad),now);PairStage(e)!=PairStageInput{t.Fatal("short code stage",e)}
- // Relay material expiring before the claim window: its own stage.
- if _,e:=parseDualNativePair(enc(uxAutoFixture(t,now)),now.Add(8*time.Minute));PairStage(e)!=PairStageRelay{p2Result(t,"UX-PAIR-AUTO-INPUT","FAIL","relay stage");t.Fatal("relay stage",e)}
+ // No relay input (2026-12-19): the launcher sends none, and any is refused.
+ withRelay:=uxAutoFixture(t,now);withRelay["relay"]=map[string]any{}
+ if _,e:=parseDualNativePair(enc(withRelay),now);PairStage(e)!=PairStageInput{p2Result(t,"UX-PAIR-AUTO-INPUT","FAIL","relay input accepted");t.Fatal("relay input",e)}
  // The platform core never resolves ADB itself: automatic ADB is the
  // Windows entry point's job, and the core refuses before any stream.
  link:=&testBoardLink{server:"127.0.0.1:1"}

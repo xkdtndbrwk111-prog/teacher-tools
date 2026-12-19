@@ -4,7 +4,10 @@
 // side only). Clients never receive any key beyond their own session.
 //
 // Actions (POST JSON, at most 2 KiB, exact keys):
-//   issue  {action, binding}           no bearer; rate-limited; kill switch
+//   issue  {action, binding, session}  no bearer; rate-limited; kill switch.
+//          session = the board-chosen pairing topic (48 hex). Same topic and
+//          binding again = re-issue (recovery). A revoked topic answers
+//          410 "revoked" and is never issued again.
 //   claim  {action, ticket, binding}   no bearer; one-time ticket
 //   renew  {action}                    bearer = caller's access token
 //   ticket {action}                    bearer = board access token
@@ -27,7 +30,10 @@ export interface Deps {
   // database (hoja_relay_issue_trial.*)
   issuingEnabled(): Promise<boolean>;
   admitIssue(source: Uint8Array): Promise<boolean>;
-  createPairing(topic: string, binding: Uint8Array, user: string, session: string, ticketHash: Uint8Array): Promise<string>; // lease ISO
+  issueState(topic: string, binding: Uint8Array): Promise<"new" | "reissue" | "revoked" | "conflict">;
+  issuePairing(topic: string, binding: Uint8Array, user: string, session: string, ticketHash: Uint8Array): Promise<
+    { status: "ok"; lease: string; oldUsers: string[] } | { status: "revoked" | "conflict" }
+  >;
   consumeTicket(ticketHash: Uint8Array, binding: Uint8Array): Promise<string | null>;
   attachP5(topic: string, user: string, session: string): Promise<string | null>;
   memberOf(user: string, session: string): Promise<{ topic: string; side: string; leaseUntil: string } | null>;
@@ -119,26 +125,39 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   try {
     switch (body.action) {
       case "issue": {
-        if (!exactKeys(body, ["action", "binding"]) || !isHex(body.binding, 64)) return fail(400, "bad_request");
+        if (!exactKeys(body, ["action", "binding", "session"]) || !isHex(body.binding, 64) || !isHex(body.session, 48)) {
+          return fail(400, "bad_request");
+        }
         if (!(await d.issuingEnabled())) return fail(503, "disabled");
         const src = await d.sha256(enc.encode("hoja-relay-source-v1\n" + sourceOf(req)));
         if (!(await d.admitIssue(src))) return fail(429, "busy");
-        // Opportunistic cleanup of long-dead pairings.
+        // Opportunistic cleanup of long-dead pairings (tombstones stay).
         await safeDelete(d, await d.sweep().catch(() => []));
-        const topic = "hoja-p5-v2-" + hex(d.random(24));
+        const topic = "hoja-p5-v2-" + body.session;
+        const binding = unhex(body.binding);
+        // Before any Auth user exists: an ended pairing is final.
+        const pre = await d.issueState(topic, binding);
+        if (pre === "revoked") return fail(410, "revoked");
+        if (pre === "conflict") return fail(403, "denied");
         const ticket = hex(d.random(32));
         const board = await d.createSession("board");
-        let lease: string;
+        let r: Awaited<ReturnType<Deps["issuePairing"]>>;
         try {
-          lease = await d.createPairing(topic, unhex(body.binding), board.userId, board.sessionId, await d.sha256(enc.encode(ticket)));
+          r = await d.issuePairing(topic, binding, board.userId, board.sessionId, await d.sha256(enc.encode(ticket)));
         } catch {
           await safeDelete(d, [board.userId]);
           return fail(503, "unavailable");
         }
+        if (r.status !== "ok") {
+          await safeDelete(d, [board.userId]);
+          return r.status === "revoked" ? fail(410, "revoked") : fail(403, "denied");
+        }
+        // Re-issue: the replaced sessions (board and P5) end now.
+        await safeDelete(d, r.oldUsers);
         return reply(200, {
           v: 1,
-          session: topic.slice("hoja-p5-v2-".length),
-          leaseUntil: lease,
+          session: body.session,
+          leaseUntil: r.lease,
           board: grant(board),
           p5Ticket: ticket,
         });

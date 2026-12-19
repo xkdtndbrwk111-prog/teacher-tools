@@ -13,7 +13,7 @@ import (
 //	POST /board/v1/relay/provision {endpoint,publishable,session,key,ticket}
 //	  -> {"relay":"pending"}          (P5 claims in the background)
 //	GET  /board/v1/relay/status
-//	  -> {"relay":none|pending|ready|refused|retry,"session":...}
+//	  -> {"relay":none|pending|ready|rebind|lost|refused|retry,"session":...}
 
 type p5RelayProvisionBody struct {
 	Endpoint    string `json:"endpoint"`
@@ -53,50 +53,67 @@ func (c *Client) provisionP5Relay(ctx context.Context, q p5RelayProvisionBody) e
 
 var errP5RelayNotReady = errors.New("P5 relay access not ready yet")
 
-// ensureP5Relay runs at each authenticated USB contact (activation). If P5
-// already holds access for this pairing's session it does nothing. Otherwise
-// it fetches a fresh one-time ticket with the board's own grant (or uses the
-// pairing's first ticket) and hands it to P5, then waits briefly for P5's
-// claim. Any failure leaves USB untouched and is retried at the next contact.
+// ensureP5Relay runs in the background after the broker started and then
+// about hourly, always on the already authenticated USB board client; it is
+// never on the path of USB pairing, USB auth, room open, matches or result
+// confirm, and every failure only means "try again later".
+//
+//  1. Re-verify the existing trust: P5 answers relay/status only to this
+//     board's stored token over the pinned USB link.
+//  2. Board side: issue (registered while offline) or re-issue (the cloud
+//     refused the board's session) for the profile's own topic. An explicit
+//     end ("revoked") stops here for good.
+//  3. P5 side: nothing if P5 already holds access for this topic; the sealed
+//     key only after a P5 restart ("rebind"); otherwise a one-time ticket
+//     (from the re-issue, or a fresh one from the board's grant) which P5
+//     claims with the cloud itself ("none", "lost", "refused", other topic).
 func ensureP5Relay(ctx context.Context, link p5RelayLink, src *relayTokenSource, d dualProfile, firstTicket string, poll time.Duration) error {
-	if link == nil || src == nil || !hexN(d.Key, 64) {
+	if link == nil || src == nil || !hexN(d.Key, 64) || !hexN(d.Session, 48) {
 		return errP5RelayNotReady
 	}
 	st, e := link.p5RelayStatus(ctx)
 	if e != nil {
 		return e
 	}
-	if st.Session == d.Session && st.Relay == "ready" {
-		return nil
-	}
-	if st.Session == d.Session && st.Relay == "pending" {
-		return errP5RelayNotReady // P5 is still claiming the last ticket
-	}
-	src.mu.Lock()
-	g := src.g
-	api := src.api
-	src.mu.Unlock()
-	if st.Session == d.Session && st.Relay == "rebind" && firstTicket == "" {
-		// P5 restarted (new boot): it still holds this pairing's Auth session;
-		// re-send only the sealed key over USB. No cloud call.
-		if e = link.provisionP5Relay(ctx, p5RelayProvisionBody{g.Endpoint, g.Publishable, g.Session, d.Key, ""}); e == nil {
-			return nil
-		}
-		// P5 lost its grant: fall through to a fresh ticket.
+	if e = src.recoverAfterUSB(ctx); e != nil {
+		return e
 	}
 	ticket := firstTicket
 	if !hexN(ticket, 64) {
-		if _, e = src.Config(ctx); e != nil { // fresh access token for the ticket call
-			return e
-		}
-		src.mu.Lock()
-		g = src.g
-		src.mu.Unlock()
-		if ticket, e = api.Ticket(ctx, g); e != nil {
-			return e
+		ticket = src.takeTicket() // from a (re)issue just now; P5's old session ended with it
+	}
+	if ticket == "" && st.Session == d.Session {
+		switch st.Relay {
+		case "ready":
+			return nil
+		case "pending":
+			return errP5RelayNotReady // P5 is still claiming the last ticket
+		case "rebind":
+			// P5 restarted (new boot): it still holds this topic's Auth
+			// session; re-send only the sealed key over USB. No cloud call.
+			if link.provisionP5Relay(ctx, p5RelayProvisionBody{d.Endpoint, d.Publishable, d.Session, d.Key, ""}) == nil {
+				return nil
+			}
+			// P5 lost its grant: fall through to a fresh ticket.
 		}
 	}
-	if e = link.provisionP5Relay(ctx, p5RelayProvisionBody{g.Endpoint, g.Publishable, g.Session, d.Key, ticket}); e != nil {
+	if ticket == "" {
+		if ticket, e = src.newTicket(ctx); e != nil {
+			if _, state := src.snapshot(); state != relayStateLost {
+				return e
+			}
+			// The board's own session was just refused: re-issue once (the
+			// USB re-verification above still holds for this round).
+			if e = src.recoverAfterUSB(ctx); e != nil {
+				return e
+			}
+			if ticket = src.takeTicket(); ticket == "" {
+				return errP5RelayNotReady
+			}
+		}
+	}
+	if e = link.provisionP5Relay(ctx, p5RelayProvisionBody{d.Endpoint, d.Publishable, d.Session, d.Key, ticket}); e != nil {
+		src.putBackTicket(ticket)
 		return e
 	}
 	for i := 0; i < 30; i++ {
@@ -115,7 +132,10 @@ func ensureP5Relay(ctx context.Context, link p5RelayLink, src *relayTokenSource,
 		switch st.Relay {
 		case "ready":
 			return nil
-		case "refused", "retry":
+		case "refused":
+			return errP5RelayNotReady // ticket used or refused: a fresh one next round
+		case "retry":
+			src.putBackTicket(ticket) // P5 was offline; the ticket is still unused
 			return errP5RelayNotReady
 		}
 	}
