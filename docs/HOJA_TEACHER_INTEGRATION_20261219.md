@@ -58,3 +58,10 @@ PO 승인(12/19): 다섯 후보 통합, 토큰 만료·분실 자동 복구(명�
 | 업데이트 후 유지, 다음 날 인증 | NOT TESTED |
 
 다음 실기용: 통합 7c1ad5e6(94deb222 병합 + APK b6daa983 고정), CI 4건 success(kit run 50497979971), APK 7dd44efd…. 
+
+### 4차 (2026-12-19 밤, 키트 7c1ad5e6 + APK b6daa983, 새 시험 루트 · 앱 새 설치)
+| 항목 | 결과 |
+|---|---|
+| 등록 즉시 연결·창 문구 | PASS (`via dialog-commit`, 승인과 같은 초에 mode-usb, 창에 "등록 완료 · 휴대폰과 연결되었습니다"). 사소: 문구 윗부분이 입력칸에 가림 |
+| 업데이트 후 유지(PC) | 시험 불가: 시험 키트는 키트별 루트(`Kit identity mismatch`) — 실제 설치 프로그램 필요 |
+| 휴대폰 재부팅(디버깅 ON·케이블 꽂힌 채) 후 자동 ON | FAIL: 교실 서버가 부팅 후 수 분 '준비 중', 진단 줄 "USB 자동 제어 시험: 종료 · 서버 소유권 변경 또는 중지 / RUN usb=[connected=false, configured=false, adbFunction=false] setting=0" → 수동 문구. Android 세션 분석 중 |
