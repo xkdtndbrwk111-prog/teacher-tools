@@ -1,5 +1,8 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-20 — 학교 내 반 대항전 후속 로드맵 (PO 요청, GPT 문서 등록)
+- [HOJA_FUTURE_MULTICLASS_SCENARIO.md](HOJA_FUTURE_MULTICLASS_SCENARIO.md): Claude 기획 메모를 바탕으로 5반×20명, 주관/참가 교사별 QR, 승인 서버풀, 게임별 분산 및 권위적 판정/학급별 결과·원장, 교실 간 통신 확인과 22→40명·2반→5반 단계 관문을 정리. 22인 실운용·V3 정상 보안 검토·정식 배포 우선; 다학급 착수 HOLD. 기술 제안과 검증된 사실 분리. AGENTS/CURRENT 참조 연결. 문서 변경만; 신규 구현, 빌드, 실기, 운영 및 고정 핀 변경 없음.
+
 ## 2026-12-19 — 멀티 reload 실제 결과 및 독립 deadline 감사 (GPT)
 - abdf891 [CI 50463790787](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50463790787) 두 작업 SUCCESS: Go race/실제 HTTPS Chromium Bubble 친구 paid/zero 26.24s 및 교사 free 13.18s, 3/3 조건. ACTIVE_RELOAD_READ_ONLY_PASS same cookie scope/attempt/grant, no remount/start/end hint, TERMINAL_RELOAD_SCOPE_RECEIPT_PASS cross scope·tampered receipt denied/exact server receipt restored. Paid debit entries 2, zero 0, teacher empty ledger. 재검증은 fixture-only HMAC scope 및 시험 원장; Hockey reload/운영 scope 및 실제 원장 미검증.
 - 별도 [eed2d28](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/eed2d28932acdb016088ce17aa04bbe6aa8ee376) @ candidate/game-center-reload-deadline-audit-20261219 (base abdf891). 기존 시간 경과 reload에서 transition enforce가 local time-limit/report-end 효과를 생성함을 독립 재현(신규 deadline test 먼저 FAIL). 실제 호스트 결과 추론 금지: 멀티 restart 조건에서는 local enforcement와 이전 report-end 효과를 차단, 친구 unconsented 취소·교사 preparing 보존 및 기존 host read-only reconciliation 유지. 친구/교사 elapsed deadline 2조건/기존 recovery/API 20/20 로컬 PASS; [CI 50463966793](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50463966793) contract SUCCESS. 동시 진행 중 abdf891 브랜치 ref 변경 감지 시 덮어쓰지 않고 별도 audit branch 생성. 해당 수정의 실제 HTTPS 통합은 다음 관문. 로컬 Chromium 실행 시 설치 binary 부재(별도 기존 abdf891 CI의 실제 Chromium 성공과 구분). 운영 및 고정 핀 변경 없음.
