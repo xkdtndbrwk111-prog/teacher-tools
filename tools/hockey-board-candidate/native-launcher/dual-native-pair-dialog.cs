@@ -164,6 +164,12 @@ internal static class HojaBoardSetup {
  internal static string AutoSetupLine(string result){return result=="ok"?"자동 연결 설정 완료":"자동 연결 설정 실패 · 관리자에게 문의해 주세요";}
  // Wireless fallback setup (2026-12-19): one plain line; "pending" needs no
  // action (the board retries by itself in the background).
+ // Registration just committed in this dialog (field 2026-12-19): plain
+ // success; the paired board is started at once (no restart wording). The
+ // "already registered" text is only for a registration that existed before.
+ internal const string PairDoneText="등록 완료 · 휴대폰과 연결되었습니다.";
+ internal const string PairDoneWaitingText="등록 완료 · 휴대폰이 USB로 연결되면 바로 이어집니다.";
+ internal const string PairDoneStartingText="등록 완료 · 휴대폰과 연결하는 중입니다…";
  internal static string CloudLine(string result){return result=="ok"?"무선 예비 연결 준비 완료":"무선 예비 연결은 인터넷이 연결되면 자동으로 준비됩니다";}
  // Board replacement (A11-P01/A11-P02 on the phone): plain confirmation on
  // this PC. The phone performs the replacement and issues the new code.
@@ -190,6 +196,10 @@ internal sealed class HojaDualNativePairDialog : Form {
  readonly Label guide=new Label(),status=new Label();
  readonly Button start=new Button(),replace=new Button(),close=new Button();
  bool busy;
+ // Set by the launcher: start the paired broker right after the commit
+ // (true = the board answered with its identity). BoardStarted reports it ran.
+ public Func<Task<bool>> AfterCommit;
+ public bool BoardStarted{get;private set;}
  public HojaDualNativePairDialog(string trialRoot,Func<string> materializeBroker){
   root=Path.GetFullPath(trialRoot);profile=HojaBoardSetup.Profile(root);broker=materializeBroker;
   Text="호자보드 · 휴대폰 연결 등록";StartPosition=FormStartPosition.CenterParent;
@@ -264,9 +274,15 @@ internal sealed class HojaDualNativePairDialog : Form {
   }catch(Exception ex){stage=ex is TimeoutException?"TIMEOUT":"PAIR_FAILED";}
   finally{if(frame!=null)Array.Clear(frame,0,frame.Length);code.Clear();Busy(false);}
   if(committed){
-   HojaBoardSetup.Log(root,"pair: committed autosetup="+(autoSetup??"none")+" cloud="+(cloud??"none"));ShowState(null);
-   if(autoSetup!=null)status.Text=status.Text+"\r\n"+HojaBoardSetup.AutoSetupLine(autoSetup);
-   status.Text=status.Text+"\r\n"+HojaBoardSetup.CloudLine(cloud??"pending");
+   HojaBoardSetup.Log(root,"pair: committed autosetup="+(autoSetup??"none")+" cloud="+(cloud??"none"));
+   string extra=(autoSetup!=null?"\r\n"+HojaBoardSetup.AutoSetupLine(autoSetup):"")+"\r\n"+HojaBoardSetup.CloudLine(cloud??"pending");
+   ShowState(HojaBoardSetup.PairDoneStartingText+extra);
+   bool ok=false;
+   if(AfterCommit!=null){
+    BoardStarted=true;
+    try{ok=await AfterCommit();}catch(Exception ex){HojaBoardSetup.Log(root,"pair: activate error "+ex.GetType().Name);}
+   }
+   if(!IsDisposed)ShowState((ok?HojaBoardSetup.PairDoneText:HojaBoardSetup.PairDoneWaitingText)+extra);
   }
   else Fail(stage);
  }

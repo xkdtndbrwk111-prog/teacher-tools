@@ -41,8 +41,13 @@ anchor = "                using(var dialog=new HojaNativePairDialog(multigamePip
 once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
                 if(%s){
                     bool wasPaired=HojaBoardSetup.Paired(root);
-                    using(var pair=new HojaDualNativePairDialog(root,()=>HojaHockeyEmbeddedBroker.Materialize(root)))pair.ShowDialog(this);
-                    if(!wasPaired&&HojaBoardSetup.Paired(root))ActivateDualAfterRegistration("dialog");
+                    // Started on commit, inside the dialog (not on close); on close
+                    // only if the commit path did not run it.
+                    using(var pair=new HojaDualNativePairDialog(root,()=>HojaHockeyEmbeddedBroker.Materialize(root))){
+                        pair.AfterCommit=()=>ActivateDualAfterRegistration("dialog-commit");
+                        pair.ShowDialog(this);
+                        if(!wasPaired&&!pair.BoardStarted&&HojaBoardSetup.Paired(root)){var _=ActivateDualAfterRegistration("dialog-close");}
+                    }
                     return;
                 }
 #endif
@@ -66,12 +71,13 @@ once(anchor, """    bool DualNativeDiagnosticsTray(){return File.Exists(Path.Com
     // Field fix 2026-12-19: a registration committed while the board runs is
     // used at once. The paired broker starts over the same pipe and the page
     // re-initializes; no board restart, nothing re-sent.
-    async void ActivateDualAfterRegistration(string why){
+    async Task<bool> ActivateDualAfterRegistration(string why){
         try{
-            if(multigamePipe==null){HojaBoardSetup.Log(root,"pair: activate skipped (no bridge) via "+why);return;}
+            if(multigamePipe==null){HojaBoardSetup.Log(root,"pair: activate skipped (no bridge) via "+why);return false;}
             bool ok=await multigamePipe.ActivatePaired();
             HojaBoardSetup.Log(root,"pair: paired broker started after registration via "+why+" identity="+(ok?"ok":"unavailable")+"; board page notified");
-        }catch(Exception ex){HojaBoardSetup.Log(root,"pair: activate error "+ex.GetType().Name);}
+            return ok;
+        }catch(Exception ex){HojaBoardSetup.Log(root,"pair: activate error "+ex.GetType().Name);return false;}
     }
     // CI only (GITHUB_ACTIONS + ci-activate-after-pair.flag): the kit smoke
     // writes the profile while the board runs, then the trigger; the same
@@ -80,7 +86,7 @@ once(anchor, """    bool DualNativeDiagnosticsTray(){return File.Exists(Path.Com
         bool wasPaired=HojaBoardSetup.Paired(root);
         for(int n=0;n<1200&&!IsDisposed;n++){
             if(File.Exists(Path.Combine(root,"ci-pair-committed.trigger"))){
-                if(!wasPaired&&HojaBoardSetup.Paired(root))ActivateDualAfterRegistration("ci");
+                if(!wasPaired&&HojaBoardSetup.Paired(root))await ActivateDualAfterRegistration("ci");
                 else HojaBoardSetup.Log(root,"pair: ci trigger ignored (paired at start or profile incomplete)");
                 return;
             }
@@ -106,6 +112,6 @@ once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
 """ + anchor + """#endif
 """, "dual broker start anchor")
 
-assert s.count("HojaDualNativePairDialog") == 1 and s.count("ActivateDualAfterRegistration(") == 3 and s.count("HojaBoardDiagnosticsDialog") == 1
+assert s.count("HojaDualNativePairDialog") == 1 and s.count("ActivateDualAfterRegistration(") == 4 and s.count("HojaBoardDiagnosticsDialog") == 1
 (out / "native-launch.dualpair.cs").write_text(s, encoding="utf-8")
 print("DUAL_NATIVE_PAIR_LAUNCHER_SOURCE_READY pairing tray item reused, admin diagnostics item added")

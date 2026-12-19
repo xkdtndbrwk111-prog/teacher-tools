@@ -31,7 +31,12 @@ No use of actual student data, operational activation or deployment.
    message; the stage code is in Tray > 관리자 진단 (read-only).
 4. The board connects right after registration: the launcher starts the
    paired broker at once and the board page re-initializes (no restart).
-   board-pair.log records "pair: paired broker started after registration".
+   board-pair.log records "pair: paired broker started after registration
+   via dialog-commit" right after "pair: committed", while the dialog is
+   still open; the dialog then shows "등록 완료 · 휴대폰과 연결되었습니다."
+   (or, if the phone is not on USB yet, "등록 완료 · 휴대폰이 USB로 연결되면
+   바로 이어집니다."). "이미 등록되어 있습니다" appears only when the dialog
+   is opened on a board that was registered before.
 5. Later starts:
    .\Run-Dual-Isolated.ps1 -Stage Run -TrialRoot "<printed root>"
    with no extra switch: the committed profile (board.dat + dual.dat, no
