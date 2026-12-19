@@ -1,5 +1,11 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-20 — AOA 기술 재검토 (Claude Code, 검토만)
+- [HOJA_AOA_REVIEW_20261220.md](HOJA_AOA_REVIEW_20261220.md): issue #178 comments 7689998378/7690108434/7691148265/7691257283/7691275643, Android probe 81d1b745 `tools/usb-link-probe` 코드 대조, AOSP AOA/AOAv2·Android accessory·MS WinUSB 자동 설치/설치·Windows.Devices.Usb 공식 문서 검토. 판정 HOLD.
+- 12/14 U0(학교 Windows PC, 일반 계정)는 첫 `list` 단계 실패: WPD 인식, 삼성 인터페이스 2, WinUSB 열기 0, 51/52/53 미전송. probe는 WinUSB가 붙은 06/01/01 인터페이스만 허용해 표준 Windows에서는 구조상 HOLD. 기기 AOA 미지원 증거 아님.
+- 가정 PC 드라이버 목록(참고, 12/14 환경 아님): 삼성 드라이버가 18D1:2D01(AOA+ADB, 디버깅 필요)만 포함, 2D00 없음.
+- 코드·빌드·설치·실기·드라이버·Supabase 변경 없음. 진행 중 ADB 작업 영향 없음.
+
 ## 2026-12-19 — 교사 UX 독립 후보 검증 및 주말 CURRENT 정비 (GPT)
 - PO 결정: 주말 기능/편의성 개선·가정 실기를 우선하고 12/21 학교에서 최신 고정 후보를 정상 V3 환경으로 확인. 차단 시 중단·증거 보존 및 공식 오진 분석 요청 검토. 탐지 회피, 학교 정책 변경, 운영 배포 없음.
 - Claude 보고: Windows UX 11ba5e0a, P5 보드 교체 ef1932b4(코드 9a7f06a2), Android UX d5f1ddbc, 중계 발급 0c2ff730/P5 81321bec. GPT가 GitHub Actions 50410319751/50409661182/50411878883/50411029000/50411028963/50410367674/50409834345의 21개 job success 확인. 통합 CI나 최신 물리 실기 결과 아님.
