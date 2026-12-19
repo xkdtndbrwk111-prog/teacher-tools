@@ -1921,3 +1921,6 @@ Android CI 49810578092 SUCCESS. [APK artifact 17007596096](https://github.com/xk
 - PASS: 페어링·가져오기·USB 인증·퍼즐버블/에어하키 2인 실기 경기·USB 재연결. FAIL: 분리 시 디버깅 자동 OFF(권한 미부여). HOLD: Supabase 전환(학급당 보드 1대, 재등록 불가).
 - 수정 후보 `candidate/windows-kit-p5-fix-20261218` `fe842afa`: 실행 표시 파일 정리, 예상 인원 안내. main 미병합.
 - 정리: 시험 P5·adb 종료, 디버깅 OFF, 로컬 비밀 파일 삭제, 이번 topic 멤버십 6행만 삭제. JWT 만료 원래 값 미기록 → 복구 HOLD.
+
+## 2026-12-19 — 교사용 통합 후보
+- 다섯 후보 + 등록–중계 발급 연결·자동 복구·오프라인 내성 + 통합 회귀 30건을 `candidate/teacher-integration-20261219` c2ce638b로 통합(코드 충돌 없음). APK 0617d338에 P5 fde9e0d8 재내장. 키트·APK 해시 대조 일치. CI 전부 성공, 실기 미검증. [통합 기록](HOJA_TEACHER_INTEGRATION_20261219.md).
