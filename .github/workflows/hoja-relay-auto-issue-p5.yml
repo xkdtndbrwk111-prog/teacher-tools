@@ -1,7 +1,7 @@
 name: HOJA relay auto-issue P5 side (test-only, NOT RELEASE)
 on:
   push:
-    branches: ['candidate/relay-auto-issue-p5-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219', 'candidate/integ-kit-fix-20261219', 'candidate/integ-usb-reboot-20261219', 'candidate/integ-pair-done-20261219', 'candidate/integ-adb-key-20261220']
+    branches: ['candidate/relay-auto-issue-p5-20261218', 'candidate/teacher-integration-20261219', 'candidate/integ-relay-20261219', 'candidate/integ-regression-20261219', 'candidate/integ-kit-fix-20261219', 'candidate/integ-usb-reboot-20261219', 'candidate/integ-pair-done-20261219', 'candidate/integ-adb-key-20261220', 'candidate/integ-usb-pair-20261220']
   workflow_dispatch:
 permissions:
   contents: read

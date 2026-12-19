@@ -65,6 +65,12 @@ const(
  PairStageUSBLost="PAIR_USB_LOST"            // live USB check after the claim failed
  PairStageSave="PAIR_SAVE"                   // protected profile commit failed
  PairStageFailed="PAIR_FAILED"               // anything else
+ // USB auto-pairing (PO 2026-12-20): no code is typed; the phone approves
+ // the request that arrived over the approved USB link.
+ PairStageRejected="PAIR_REJECTED"           // the teacher refused the request on the phone
+ PairStageExpired="PAIR_EXPIRED"             // P5 dropped the request (time limit, phone app restarted)
+ PairStageReplace="PAIR_REPLACE_REQUIRED"    // this class already has a board: replace it on the phone first
+ PairStagePhoneUpdate="PAIR_PHONE_UPDATE"    // the phone app does not offer USB registration yet
 )
 type pairStageError struct{stage string}
 func(e pairStageError)Error()string{return "native dual pairing unavailable: "+e.stage}
@@ -131,12 +137,14 @@ func(q dualNativePairInput)probe()dualNativePairInput{
  if q.autoADB(){q.ADB.Path,q.ADB.Pin=filepath.Join(os.TempDir(),"adb.exe"),dualNativeProbePin}
  return q
 }
+// USB auto-pairing: an empty code means "ask the phone over USB" (no code).
+func(q dualNativePairInput)usbRequest()bool{return q.Code==""}
 // Every launcher-supplied field (there is no relay input any more).
 func(q dualNativePairInput)fieldsValid(requireSerial bool)bool{
  q=q.probe()
  if !requireSerial&&q.ADB.Serial==""{q.ADB.Serial="SERIAL-RESOLVED-LATER"}
  _,port,_:=strings.Cut(q.Endpoint,":")
- return port=="28864"&&validClassID(q.ClassID)&&validNativeClassLabel(q.ClassLabel)&&len(q.Code)==8&&strings.Trim(q.Code,"0123456789")==""&&validADBLocation(q.ADB)&&validCredential(Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:q.BoardID},false)
+ return port=="28864"&&validClassID(q.ClassID)&&validNativeClassLabel(q.ClassLabel)&&(q.usbRequest()||len(q.Code)==8&&strings.Trim(q.Code,"0123456789")=="")&&validADBLocation(q.ADB)&&validCredential(Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:q.BoardID},false)
 }
 func(q dualNativePairInput)credential(token,label string)Credential{
  return Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:q.BoardID,Token:token,ClassID:q.ClassID,ClassLabel:label}
@@ -164,12 +172,21 @@ func pairDualNativeWith(ctx context.Context,q dualNativePairInput,link boardLink
  }
  c:=Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:q.BoardID}
  client,e:=newBoardLinkClient(c,link);if e!=nil{return Credential{},pairStage(PairStageInput)}
- req,e:=client.RequestPair(ctx,q.Code);if e!=nil{client.Close();return Credential{},pairRequestStage(e)}
+ var req PairRequest
+ if q.usbRequest(){
+  req,e=client.RequestUSBPair(ctx);if e!=nil{client.Close();return Credential{},usbPairRequestStage(e)}
+ }else{
+  req,e=client.RequestPair(ctx,q.Code);if e!=nil{client.Close();return Credential{},pairRequestStage(e)}
+ }
  fmt.Fprintln(out,"DUAL_NATIVE_PAIR_REQUESTED boardId="+c.BoardID+" compare on phone, then approve")
  if onRequested!=nil{onRequested(req.RequestID)}
  window,cancel:=context.WithTimeout(ctx,usbOnlyClaimWindow)
  var claimed Credential
- for{
+ if q.usbRequest(){
+  claimed,e=awaitUSBPairApproval(window,client,req)
+  cancel();client.Close()
+  if e!=nil{return Credential{},e}
+ }else{for{
   // Before approval P5 refuses the claim without consuming the window.
   claimed,e=client.ClaimPair(window,req)
   if e==nil{break}
@@ -177,7 +194,7 @@ func pairDualNativeWith(ctx context.Context,q dualNativePairInput,link boardLink
   if strings.Contains(e.Error(),"claimed board identity"){cancel();client.Close();return Credential{},pairStage(PairStageFailed)}
   select{case <-window.Done():cancel();client.Close();return Credential{},pairStage(PairStageApproval);case <-time.After(usbOnlyClaimPoll):}
  }
- cancel();client.Close()
+ cancel();client.Close()}
  if claimed.BoardID!=q.BoardID||claimed.Token==""{return Credential{},pairStage(PairStageFailed)}
  if claimed.ClassID!=q.ClassID{return Credential{},pairStage(PairStageClass)}
  if claimed.ClassLabel==""{claimed.ClassLabel=q.ClassLabel}

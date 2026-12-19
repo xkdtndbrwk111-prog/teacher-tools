@@ -13,8 +13,13 @@ func run(args []string)string{
  usbPair:=fs.Bool("usb-only-pair",false,"explicit USB-only pairing; non-secret inputs from stdin, DPAPI commit")
  nativePair:=fs.Bool("dual-native-pair",false,"explicit launcher-owned dual pairing over the approved ADB link; non-secret stage output only")
  diagnose:=fs.Bool("diagnose",false,"admin diagnostics: print non-secret fields of a paired profile; read-only, no lock")
+ phoneProbe:=fs.Bool("usb-phone-probe",false,"is exactly one authorized USB phone with the HOJA classroom app on the approved ADB server; no profile, prints USB_PHONE HOJA|OTHER|NONE")
  adbApproved:=fs.Bool("adb-approved",false,"check one adb.exe SHA-256 from stdin against the approved inventory; no profile, no process")
  if fs.Parse(args)!=nil{return "PROFILE_ARGUMENT"}
+ if *phoneProbe{
+  if *profile!=""||fs.NArg()!=0||fs.NFlag()!=1{return "PROFILE_ARGUMENT"}
+  fmt.Println("USB_PHONE "+nativeboard.ProbeUSBPhone(5037));return ""
+ }
  if *adbApproved{
   // Inventory lookup only, before the launcher starts the kit's adb.exe.
   if *profile!=""||fs.NArg()!=0||fs.NFlag()!=1{return "PROFILE_ARGUMENT"}

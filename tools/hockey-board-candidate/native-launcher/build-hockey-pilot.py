@@ -61,7 +61,13 @@ block = ('<script id="hoja-hockey-candidate">if(window.__hojaHockeyCandidate===t
 # Phone-registration backup marker + one-time replace guidance (dual trial only).
 sys.path.insert(0, str(here))
 from phone_restore_guide import patch as phone_restore_patch  # noqa: E402
-(out / "dashboard.html").write_text(phone_restore_patch(dash[:i] + block + dash[i:]), encoding="utf-8")
+page = phone_restore_patch(dash[:i] + block + dash[i:])
+# USB registration entry points (multigame card + HOJA phone notice), dual trial only.
+card = (here / "phone-connect-card.js").read_text(encoding="utf-8")
+assert "</script" not in card.lower() and page.lower().count("</body") == 1
+j = page.lower().rfind("</body")
+page = page[:j] + '<script id="hoja-phone-connect-card">\n' + card + '\n</script>\n' + page[j:]
+(out / "dashboard.html").write_text(page, encoding="utf-8")
 upd = (out / "update-ui.js").read_text(encoding="utf-8")
 anchor = "<li>퍼즐버블 멀티게임 시험 기능 (기본 꺼짐)</li>"
 assert upd.count(anchor) == 1

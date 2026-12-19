@@ -39,17 +39,7 @@ DUAL = ('File.Exists(Path.Combine(root,"dual-transport-trial.flag"))'
 # 1. Pairing tray item opens the teacher pairing dialog (unchanged entry).
 anchor = "                using(var dialog=new HojaNativePairDialog(multigamePipe))dialog.ShowDialog(this);\n"
 once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
-                if(%s){
-                    bool wasPaired=HojaBoardSetup.Paired(root);
-                    // Started on commit, inside the dialog (not on close); on close
-                    // only if the commit path did not run it.
-                    using(var pair=new HojaDualNativePairDialog(root,()=>HojaHockeyEmbeddedBroker.Materialize(root))){
-                        pair.AfterCommit=()=>ActivateDualAfterRegistration("dialog-commit");
-                        pair.ShowDialog(this);
-                        if(!wasPaired&&!pair.BoardStarted&&HojaBoardSetup.Paired(root)){var _=ActivateDualAfterRegistration("dialog-close");}
-                    }
-                    return;
-                }
+                if(%s){OpenDualPairDialog(false,false);return;}
 #endif
 """ % DUAL + anchor, "multigame tray pairing anchor")
 
@@ -60,7 +50,7 @@ once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
             var diagnostics=new ToolStripMenuItem("관리자 진단");
             diagnostics.Click+=(s,e)=>{
                 RestoreBoardFromTray();
-                using(var d=new HojaBoardDiagnosticsDialog(root,()=>HojaHockeyEmbeddedBroker.Materialize(root)))d.ShowDialog(this);
+                using(var d=new HojaBoardDiagnosticsDialog(root,()=>HojaHockeyEmbeddedBroker.Materialize(root))){d.OpenCodeEntry=()=>OpenDualPairDialog(true,false);d.ShowDialog(this);}
             };
             boardTrayMenu.Items.Add(diagnostics);
             var unregister=new ToolStripMenuItem("이 PC 등록 정보 삭제");
@@ -84,6 +74,46 @@ once(anchor, """    bool DualNativeDiagnosticsTray(){return File.Exists(Path.Com
             HojaBoardSetup.Log(root,"pair: paired broker started after registration via "+why+" identity="+(ok?"ok":"unavailable")+"; board page notified");
             return ok;
         }catch(Exception ex){HojaBoardSetup.Log(root,"pair: activate error "+ex.GetType().Name);return false;}
+    }
+    // One registration dialog for every entry: the board's '등록' button and
+    // phone notice (USB request, auto start), the tray item (USB request), and
+    // admin diagnostics (code entry fallback). Started on commit, inside the
+    // dialog (not on close); on close only if the commit path did not run it.
+    bool pairDialogOpen;
+    void OpenDualPairDialog(bool codeEntry,bool autoStart){
+        if(pairDialogOpen)return;
+        pairDialogOpen=true;
+        try{
+            bool wasPaired=HojaBoardSetup.Paired(root);
+            using(var pair=new HojaDualNativePairDialog(root,()=>HojaHockeyEmbeddedBroker.Materialize(root),codeEntry)){
+                pair.AutoStart=autoStart&&!wasPaired;
+                pair.AfterCommit=()=>ActivateDualAfterRegistration("dialog-commit");
+                pair.ShowDialog(this);
+                if(!wasPaired&&!pair.BoardStarted&&HojaBoardSetup.Paired(root)){var _=ActivateDualAfterRegistration("dialog-close");}
+            }
+        }finally{pairDialogOpen=false;}
+    }
+    // Board page '등록' (card under 멀티게임 or the phone notice): one fixed
+    // message from the board document only; it can only open the native
+    // dialog, which asks the phone. The phone approval gates registration.
+    void OnBoardRegisterRequest(object sender,CoreWebView2WebMessageReceivedEventArgs e){
+        try{
+            if(!MultigameBoardDocument(e.Source))return;
+            string raw;try{raw=e.TryGetWebMessageAsString();}catch{return;}
+            if(raw!=HojaBoardSetup.BoardRegisterMessage)return;
+            if(pairDialogOpen||HojaBoardSetup.Paired(root))return;
+            HojaBoardSetup.Log(root,"pair: register requested on the board");
+            BeginInvoke((Action)(()=>{RestoreBoardFromTray();OpenDualPairDialog(false,true);}));
+        }catch(Exception ex){HojaBoardSetup.Log(root,"pair: register request error "+ex.GetType().Name);}
+    }
+    HojaPhoneAttachWatcher phoneWatch;
+    async void NotifyHojaPhoneAttached(){
+        try{
+            if(IsDisposed||pairDialogOpen||HojaBoardSetup.Paired(root))return;
+            var core=browser.CoreWebView2;
+            if(core!=null&&MultigameBoardDocument(core.Source))await core.ExecuteScriptAsync("window.dispatchEvent(new Event('hoja-phone-attached'))");
+            HojaBoardSetup.Log(root,"phone watch: board notice shown");
+        }catch(Exception ex){HojaBoardSetup.Log(root,"phone watch: notice error "+ex.GetType().Name);}
     }
     readonly System.Collections.Generic.List<string> phoneFlagScripts=new System.Collections.Generic.List<string>();
     // "이 PC 등록 정보 삭제" (PO 2026-12-20): one confirmation, the paired
@@ -141,10 +171,12 @@ once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
                     multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),x=>{if(x.StartsWith("NATIVE_BOARD_UNAVAILABLE ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"board: broker "+x.Substring(25));else if(x.StartsWith("NATIVE_BOARD_USB ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"usb: "+x.Substring(17));else if(x=="child EOF")HojaBoardSetup.Log(root,"board: broker exited");},true,HojaHockeyEmbeddedBroker.Verify);
                     if(HojaBoardSetup.Paired(root)){HojaBoardSetup.EnsureAdbServerInBackground(root,exe);phoneFlagScripts.Add(await core.AddScriptToExecuteOnDocumentCreatedAsync(HojaBoardSetup.PhoneRegisteredScript));}
                     if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"ci-activate-after-pair.flag")))DualCiRegistrationWatch();
+                    core.WebMessageReceived+=OnBoardRegisterRequest;
+                    {string brokerExe=exe;phoneWatch=new HojaPhoneAttachWatcher(root,()=>brokerExe,()=>BeginInvoke((Action)NotifyHojaPhoneAttached));phoneWatch.Start();}
 #else
 """ + anchor + """#endif
 """, "dual broker start anchor")
 
-assert s.count("HojaBoardSetup.PhoneRegisteredScript") == 2 and s.count("UnregisterThisPc()") == 2 and s.count("HojaDualNativePairDialog") == 1 and s.count("ActivateDualAfterRegistration(") == 4 and s.count("HojaBoardDiagnosticsDialog") == 1
+assert s.count("new HojaDualNativePairDialog(") == 1 and s.count("OpenDualPairDialog(") == 4 and s.count("HojaBoardSetup.PhoneRegisteredScript") == 2 and s.count("UnregisterThisPc()") == 2 and s.count("HojaDualNativePairDialog") == 1 and s.count("ActivateDualAfterRegistration(") == 4 and s.count("HojaBoardDiagnosticsDialog") == 1
 (out / "native-launch.dualpair.cs").write_text(s, encoding="utf-8")
 print("DUAL_NATIVE_PAIR_LAUNCHER_SOURCE_READY pairing tray item reused, admin diagnostics item added")

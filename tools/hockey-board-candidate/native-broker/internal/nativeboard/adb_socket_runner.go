@@ -29,6 +29,7 @@ type adbRequest struct{transport,service string;forward,remove,shell bool}
 // HOJA test package that receives the one-time USB-debugging auto ON/OFF
 // permission during first registration. Build constant, never an input.
 const hojaTestPackage="kr.hoja.classroom.usbrelayreviewlab"
+const adbAppPresentService="shell:pm path "+hojaTestPackage
 const adbAutoSetupService="shell:pm grant "+hojaTestPackage+" android.permission.WRITE_SECURE_SETTINGS"
 func fixedADBRequest(args []string)(adbRequest,error){
  switch strings.Join(args," "){
@@ -44,6 +45,10 @@ func fixedADBRequest(args []string)(adbRequest,error){
  // Fixed one-time grant on the verified USB transport (the shell service is
  // sent after switching to that transport, like the device forward above).
  if len(args)==3&&args[0]=="-t"&&adbPositiveID(args[1])&&args[2]=="grant-auto-usb-setting"{return adbRequest{transport:"host:transport-id:"+args[1],service:adbAutoSetupService,shell:true},nil}
+ // Read-only HOJA app presence (USB auto-pairing notice, 2026-12-20): the
+ // fixed package path query on the verified USB transport. No install, no
+ // argument from any caller.
+ if len(args)==3&&args[0]=="-t"&&adbPositiveID(args[1])&&args[2]=="hoja-app-present"{return adbRequest{transport:"host:transport-id:"+args[1],service:adbAppPresentService,shell:true},nil}
  return adbRequest{},errors.New("ADB request denied")
 }
 func adbSend(w io.Writer,s string)error{

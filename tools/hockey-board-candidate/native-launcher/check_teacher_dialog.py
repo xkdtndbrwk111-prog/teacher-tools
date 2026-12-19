@@ -65,10 +65,36 @@ wire = patch[patch.index("new HojaDualNativePairDialog("):]
 if "pair.AfterCommit=" not in wire or wire.index("pair.AfterCommit=") > wire.index("pair.ShowDialog(this)") or '"dialog-commit"' not in wire or "!pair.BoardStarted" not in wire:
     pair_done.append("launcher must set AfterCommit before ShowDialog; close path only as fallback")
 fail += pair_done
+# USB registration (PO 2026-12-20): the teacher dialog asks the phone (no
+# code); code entry opens only from admin diagnostics; the board page card and
+# phone notice are plain Korean; no teacher text sends people to the tray.
+usb = []
+if "bool codeEntryMode=false" not in teacher or "code.Visible=false" not in teacher:
+    usb.append("teacher dialog must default to the USB request without the code box")
+opens = re.findall(r"OpenDualPairDialog\((true|false),(true|false)\)", patch)
+if sorted(opens) != sorted([("false", "false"), ("true", "false"), ("false", "true")]):
+    usb.append("dialog entries must be tray/board USB and diagnostics code only: %r" % opens)
+if 'd.OpenCodeEntry=()=>OpenDualPairDialog(true,false)' not in patch:
+    usb.append("code entry must be wired only from the admin diagnostics dialog")
+page = (here / "phone-connect-card.js").read_text(encoding="utf-8")
+restore = (here / "phone-restore-guide.js").read_text(encoding="utf-8")
+page_korean = re.findall(r"'([^'\n]*[가-힣][^'\n]*)'", page.replace("\\'", "")) + re.findall(r"'([^'\n]*[가-힣][^'\n]*)'", restore.replace("\\'", ""))
+if len(page_korean) < 6:
+    usb.append("board page texts not found (%d)" % len(page_korean))
+tray = re.compile(r"(알림 영역|트레이|오른쪽 아래|멀티게임 메인 서버 연결)")
+for text in page_korean + korean:
+    m = banned.search(text) or tray.search(text)
+    if m:
+        usb.append("teacher text %r: %s" % (m.group(0), text))
+for key in ("휴대폰 연결하기", "휴대폰이 연결되었습니다 · 등록하기", "'등록'"):
+    if key not in page:
+        usb.append("board page text missing: " + key)
+fail += usb
 if fail:
     for f in fail:
         print("::error title=UX-TEACHER-DIALOG::" + f)
     sys.exit(1)
 print("HOJA_RESULT UX-TEACHER-DIALOG PASS code_only_input_%d_stages_have_korean_actions_no_technical_words" % len(stages))
 print("HOJA_RESULT INTEG-TEACHER-TEXT PASS %d_teacher_strings_scanned_no_IP_ADB_JWT_JSON_certificate_terms" % len(korean))
+print("HOJA_RESULT UX-USB-REGISTER-TEXT PASS usb_request_default_code_entry_admin_only_%d_board_page_texts_no_tray_or_technical_words" % len(page_korean))
 print("HOJA_RESULT UX-PAIR-DONE-ON-COMMIT PASS board_started_in_commit_branch_plain_success_already_registered_only_preexisting")

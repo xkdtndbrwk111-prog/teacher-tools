@@ -4,10 +4,12 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -159,9 +161,31 @@ internal static class HojaBoardSetup {
    case "PAIR_ALREADY_PAIRED":return "이 보드는 이미 등록되어 있습니다. 호자보드를 다시 시작하면 휴대폰과 연결됩니다.";
    case "PAIR_SAVE":return "등록 정보를 이 컴퓨터에 저장하지 못했습니다. 다시 시도하고, 계속되면 관리자에게 문의해 주세요.";
    case "PROFILE_LOCK":return "호자보드가 등록 정보를 사용 중입니다. 잠시 뒤 다시 시도해 주세요.";
+   case "PAIR_REJECTED":return "휴대폰에서 등록을 거절했습니다. 다시 등록하려면 '등록'을 눌러 주세요.";
+   case "PAIR_EXPIRED":return "등록 요청 시간이 지났습니다. 휴대폰 앱이 켜져 있는지 확인하고 '등록'을 다시 눌러 주세요.";
+   case "PAIR_REPLACE_REQUIRED":return "이 학급에는 이미 다른 호자보드가 등록되어 있습니다. 휴대폰 앱에서 '기존 호자보드 교체'를 누른 뒤 '등록'을 다시 눌러 주세요.";
+   case "PAIR_PHONE_UPDATE":return "휴대폰 앱이 이 등록 방식을 아직 지원하지 않습니다. 휴대폰 앱을 최신 버전으로 업데이트해 주세요.";
    default:return "등록하지 못했습니다. 휴대폰에서 새 코드를 받아 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.";
   }
  }
+ // USB registration (PO 2026-12-20, no code typed): code-specific texts get
+ // a USB wording; everything else is the shared message above.
+ internal static string UsbMessage(string stage){
+  switch(stage){
+   case "PAIR_APPROVAL_TIMEOUT":case "TIMEOUT":return "휴대폰에서 2분 안에 승인되지 않았습니다. 휴대폰 앱 화면을 켠 채로 '등록'을 다시 눌러 주세요.";
+   case "PAIR_USB_LOST":return "등록 중에 휴대폰 연결이 끊겼습니다. USB 케이블을 확인하고 '등록'을 다시 눌러 주세요.";
+   case "PAIR_CLASS_MISMATCH":return "휴대폰에서 고른 학급이 이 보드의 학급과 다릅니다. 휴대폰 앱에서 같은 학급을 고른 뒤 '등록'을 다시 눌러 주세요.";
+   case "PAIR_INPUT":case "PAIR_CODE_REJECTED":case "PAIR_FAILED":case null:return "등록하지 못했습니다. '등록'을 다시 눌러 주세요. 계속되면 관리자에게 문의해 주세요.";
+  }
+  string m=Message(stage);
+  return m==Message("PAIR_FAILED")?UsbMessage("PAIR_FAILED"):m;
+ }
+ // The one board-page message the launcher accepts besides the pipe frames.
+ internal const string BoardRegisterMessage="{\"kind\":\"hoja-board-register\"}";
+ internal const string UsbGuideText="1. 휴대폰을 USB로 연결하고 휴대폰 앱에서 '교실 서버 시작'을 누르세요.\r\n2. 아래 '등록'을 누르고, 휴대폰에 요청이 뜨면 '승인'을 눌러 주세요.";
+ internal const string UsbReadyText="'등록'을 누르면 휴대폰에 등록 요청이 갑니다.";
+ internal const string UsbRequestedText="휴대폰에서 '승인'을 눌러 주세요(2분 이내).\r\n\r\n휴대폰에 보이는 확인 코드가 아래와 같은지 확인해 주세요.\r\n확인 코드:  ";
+ internal const string ReplaceGuideUsbText="휴대폰 앱에서 '기존 호자보드 교체'를 누른 뒤 아래 '등록'을 눌러 주세요.";
  // Phone approval (P5 35ddccb1 / Android cc16b10): the teacher types the last
  // 8 hex characters of this board's ID on the phone. Shown as "abcd 1234";
  // the phone accepts case, space and hyphen variants.
@@ -195,7 +219,7 @@ internal static class HojaBoardSetup {
  // or P5 (no such protocol); the teacher registers again with a new code.
  // Never touches student/class data, the kit, or %USERPROFILE%\.android.
  internal const string UnregisterConfirmText="이 PC에 저장된 휴대폰 연결 등록 정보를 지웁니다.\r\n\r\n지운 뒤에는 휴대폰 앱에서 '기존 호자보드 교체'로 새 코드를 받아 이 PC를 다시 등록해야 휴대폰과 연결됩니다.\r\n\r\n학생 명단·학급 자료와 설정은 지우지 않습니다.";
- internal const string UnregisterDoneText="이 PC의 휴대폰 연결 등록 정보를 지웠습니다. 다시 연결하려면 '멀티게임 메인 서버 연결'에서 새로 등록해 주세요.";
+ internal const string UnregisterDoneText="이 PC의 휴대폰 연결 등록 정보를 지웠습니다. 다시 연결하려면 화면 아래 '멀티게임' 버튼에서 '등록'을 눌러 주세요.";
  internal const string UnregisterNoneText="이 PC에는 지울 휴대폰 연결 등록 정보가 없습니다.";
  internal const string UnregisterFailText="등록 정보를 모두 지우지 못했습니다. 호자보드를 다시 시작한 뒤 다시 시도하고, 계속되면 관리자에게 문의해 주세요.";
  // Registration and credential records written by the broker in the profile.
@@ -252,12 +276,16 @@ internal sealed class HojaDualNativePairDialog : Form {
  readonly Label guide=new Label(),status=new Label();
  readonly Button start=new Button(),replace=new Button(),close=new Button();
  bool busy;
+ // USB registration is the teacher path (no code); code entry only from
+ // admin diagnostics. AutoStart: opened from the board's '등록' button.
+ readonly bool codeEntry;
+ public bool AutoStart;
  // Set by the launcher: start the paired broker right after the commit
  // (true = the board answered with its identity). BoardStarted reports it ran.
  public Func<Task<bool>> AfterCommit;
  public bool BoardStarted{get;private set;}
- public HojaDualNativePairDialog(string trialRoot,Func<string> materializeBroker){
-  root=Path.GetFullPath(trialRoot);profile=HojaBoardSetup.Profile(root);broker=materializeBroker;
+ public HojaDualNativePairDialog(string trialRoot,Func<string> materializeBroker,bool codeEntryMode=false){
+  root=Path.GetFullPath(trialRoot);profile=HojaBoardSetup.Profile(root);broker=materializeBroker;codeEntry=codeEntryMode;
   Text="호자보드 · 휴대폰 연결 등록";StartPosition=FormStartPosition.CenterParent;
   FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;
   ClientSize=new Size(560,360);Font=new Font("맑은 고딕",11);
@@ -275,6 +303,9 @@ internal sealed class HojaDualNativePairDialog : Form {
   l.RowStyles.Add(new RowStyle(SizeType.Absolute,64));l.RowStyles.Add(new RowStyle(SizeType.Absolute,52));l.RowStyles.Add(new RowStyle(SizeType.Percent,100));l.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
   start.Click+=async(s,e)=>await Pair();replace.Click+=(s,e)=>Replace();close.Click+=(s,e)=>Close();
   FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};FormClosed+=(s,e)=>code.Clear();
+  if(!codeEntry){guide.Text=HojaBoardSetup.UsbGuideText;code.Visible=false;start.Text="등록";l.RowStyles[1].Height=8;}
+  else Text="호자보드 · 코드로 등록 (관리자)";
+  Shown+=async(s,e)=>{if(AutoStart&&start.Enabled&&!HojaBoardSetup.Paired(root))await Pair();};
   ShowState(null);
  }
  // One state at a time: fresh (code entry) or done. No phone import step:
@@ -285,24 +316,25 @@ internal sealed class HojaDualNativePairDialog : Form {
   code.Enabled=start.Enabled=!busy&&!paired;
   if(message!=null){status.Text=message;return;}
   if(paired)status.Text=HojaBoardSetup.Message("PAIR_ALREADY_PAIRED");
-  else status.Text="코드를 입력하고 '등록 시작'을 누르세요. 휴대폰에 승인 요청이 뜨면 승인을 눌러 주세요.";
+  else status.Text=codeEntry?"코드를 입력하고 '등록 시작'을 누르세요. 휴대폰에 승인 요청이 뜨면 승인을 눌러 주세요.":HojaBoardSetup.UsbReadyText;
  }
  void Busy(bool v){busy=v;start.Enabled=code.Enabled=!v;close.Enabled=replace.Enabled=!v;}
  void Replace(){
   if(busy||!HojaBoardSetup.ConfirmReplace(this))return;
   HojaBoardSetup.Log(root,"pair: replace confirmed on PC");
-  ShowState(HojaBoardSetup.ReplaceGuideText);code.Focus();
+  ShowState(codeEntry?HojaBoardSetup.ReplaceGuideText:HojaBoardSetup.ReplaceGuideUsbText);if(codeEntry)code.Focus();
  }
- void Fail(string stage){HojaBoardSetup.Log(root,"pair: stage="+(stage??"PAIR_FAILED"));ShowState(HojaBoardSetup.Message(stage));}
+ void Fail(string stage){HojaBoardSetup.Log(root,"pair: stage="+(stage??"PAIR_FAILED"));ShowState(codeEntry?HojaBoardSetup.Message(stage):HojaBoardSetup.UsbMessage(stage));}
  async Task Pair(){
   if(busy)return;
-  string c=code.Text.Trim();
-  if(!HojaBoardSetup.ValidCode(c)){ShowState(HojaBoardSetup.Message("PAIR_INPUT"));return;}
+  // Empty code = USB request: the broker asks the phone over the approved link.
+  string c=codeEntry?code.Text.Trim():"";
+  if(codeEntry&&!HojaBoardSetup.ValidCode(c)){ShowState(HojaBoardSetup.Message("PAIR_INPUT"));return;}
   foreach(var n in new[]{"board.dat","dual.dat","usb.dat","intent.dat","transition.dat","forward.dat","p5-session.json"})if(File.Exists(Path.Combine(profile,n))){Fail("PAIR_ALREADY_PAIRED");return;}
   string cls,label;bool fromBoard;HojaBoardSetup.ReadClass(root,out cls,out label,out fromBoard);
   var idBytes=new byte[24];using(var r=RandomNumberGenerator.Create())r.GetBytes(idBytes);string id=HojaBoardSetup.Hex(idBytes);
   Busy(true);status.Text="휴대폰 연결을 확인하는 중입니다…";
-  HojaBoardSetup.Log(root,"pair: start class="+(fromBoard?"board-setting":"field-fallback"));
+  HojaBoardSetup.Log(root,"pair: start mode="+(codeEntry?"code":"usb")+" class="+(fromBoard?"board-setting":"field-fallback"));
   byte[] frame=null;bool committed=false;string stage=null,autoSetup=null,cloud=null;
   try{
    string exe=broker();
@@ -315,7 +347,7 @@ internal sealed class HojaDualNativePairDialog : Form {
     Directory.CreateDirectory(profile);HojaBoardSetup.Plain(profile);
     var run=await HojaBoardSetup.RunBroker(exe,"--dual-native-pair --profile \""+profile+"\"",frame,PairTimeoutMs,line=>{
      if(line.StartsWith("DUAL_NATIVE_PAIR_REQUESTED boardId=",StringComparison.Ordinal)&&line.Length>=83&&line.Substring(35,48)==id){
-      BeginInvoke((Action)(()=>status.Text="휴대폰에 연결 요청이 떴습니다. 휴대폰에 아래 확인 코드를 입력하고 '승인'을 눌러 주세요(2분 이내).\r\n\r\n확인 코드:  "+HojaBoardSetup.ConfirmCode(id)));
+      BeginInvoke((Action)(()=>status.Text=(codeEntry?"휴대폰에 연결 요청이 떴습니다. 휴대폰에 아래 확인 코드를 입력하고 '승인'을 눌러 주세요(2분 이내).\r\n\r\n확인 코드:  ":HojaBoardSetup.UsbRequestedText)+HojaBoardSetup.ConfirmCode(id)));
       HojaBoardSetup.Log(root,"pair: requested, waiting for phone approval");
      }else if(line=="DUAL_NATIVE_PAIR_COMMITTED classId="+cls)committed=true;
      else if(line=="DUAL_NATIVE_PAIR_AUTOSETUP ok")autoSetup="ok";
@@ -349,6 +381,8 @@ internal sealed class HojaDualNativePairDialog : Form {
 internal sealed class HojaBoardDiagnosticsDialog : Form {
  readonly string root;readonly Func<string> broker;
  readonly TextBox text=new TextBox();
+ // Set by the launcher: the code-entry registration (fallback, admin only).
+ public Action OpenCodeEntry;
  public HojaBoardDiagnosticsDialog(string trialRoot,Func<string> materializeBroker){
   root=Path.GetFullPath(trialRoot);broker=materializeBroker;
   Text="호자보드 · 관리자 진단 (읽기 전용)";StartPosition=FormStartPosition.CenterParent;
@@ -356,7 +390,9 @@ internal sealed class HojaBoardDiagnosticsDialog : Form {
   text.Multiline=true;text.ReadOnly=true;text.ScrollBars=ScrollBars.Both;text.WordWrap=false;text.Dock=DockStyle.Fill;
   var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
   var refresh=new Button{Text="새로 고침",AutoSize=true,Font=new Font("맑은 고딕",10)};var copy=new Button{Text="복사",AutoSize=true,Font=new Font("맑은 고딕",10)};var close=new Button{Text="닫기",AutoSize=true,Font=new Font("맑은 고딕",10)};
-  bar.Controls.AddRange(new Control[]{refresh,copy,close});
+  var codeReg=new Button{Text="코드로 등록 (관리자)",AutoSize=true,Font=new Font("맑은 고딕",10)};
+  codeReg.Click+=(s,e)=>{if(OpenCodeEntry!=null&&!HojaBoardSetup.Paired(root)){OpenCodeEntry();var _=Collect();}};
+  bar.Controls.AddRange(new Control[]{refresh,copy,codeReg,close});
   Controls.Add(text);Controls.Add(bar);
   refresh.Click+=async(s,e)=>await Collect();copy.Click+=(s,e)=>{try{Clipboard.SetText(text.Text);}catch{}};close.Click+=(s,e)=>Close();
   Shown+=async(s,e)=>await Collect();
@@ -398,4 +434,64 @@ internal sealed class HojaBoardDiagnosticsDialog : Form {
   }
   text.Text=sb.ToString();text.SelectionStart=0;
  }
+}
+
+// Board notice "휴대폰이 연결되었습니다 · 등록하기" (PO 2026-12-20), unregistered
+// PCs only. Nothing runs for a PC that never sees a phone with USB debugging:
+// Windows device arrival events are watched, and only when a USB ADB
+// interface (the standard class FF/42/01 signature) appears is the approved
+// kit ADB server started and the broker asked, read-only, whether exactly one
+// authorized phone has the HOJA classroom app (--usb-phone-probe). One notice
+// per attach; removal and a new attach count again. No phone, P5 or network
+// request is made here.
+internal sealed class HojaPhoneAttachWatcher : IDisposable {
+ internal const string AdbInterfaceId="USB\\Class_FF&SubClass_42&Prot_01";
+ readonly string root;readonly Func<string> broker;readonly Action onHojaPhone;
+ ManagementEventWatcher watcher;HashSet<string> seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+ int scanning;volatile bool disposed;
+ internal HojaPhoneAttachWatcher(string trialRoot,Func<string> materializeBroker,Action hojaPhone){root=trialRoot;broker=materializeBroker;onHojaPhone=hojaPhone;}
+ internal void Start(){
+  try{
+   watcher=new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM Win32_DeviceChangeEvent WHERE EventType = 2 OR EventType = 3"));
+   watcher.EventArrived+=(s,e)=>Kick();watcher.Start();
+  }catch(Exception ex){HojaBoardSetup.Log(root,"phone watch: unavailable "+ex.GetType().Name);}
+  Kick(); // a phone already attached at board start counts as one attach
+ }
+ internal static bool IsAdbInterface(string[] compatibleIds){
+  if(compatibleIds==null)return false;
+  foreach(var x in compatibleIds)if(String.Equals(x,AdbInterfaceId,StringComparison.OrdinalIgnoreCase))return true;
+  return false;
+ }
+ static List<string> AdbInterfaces(){
+  var list=new List<string>();
+  using(var q=new ManagementObjectSearcher("SELECT DeviceID,CompatibleID FROM Win32_PnPEntity WHERE DeviceID LIKE 'USB\\\\%'"))
+  foreach(ManagementObject o in q.Get()){using(o){if(IsAdbInterface(o["CompatibleID"] as string[])){var id=o["DeviceID"] as string;if(id!=null)list.Add(id);}}}
+  return list;
+ }
+ void Kick(){
+  if(disposed||Interlocked.Exchange(ref scanning,1)==1)return;
+  Task.Run(async()=>{
+   try{
+    await Task.Delay(1500);
+    var now=AdbInterfaces();bool fresh=now.Any(x=>!seen.Contains(x));seen=new HashSet<string>(now,StringComparer.OrdinalIgnoreCase);
+    if(!fresh||disposed||HojaBoardSetup.Paired(root))return;
+    HojaBoardSetup.Log(root,"phone watch: debugging phone attached");
+    // The phone may still be asking "USB 디버깅 허용": retry for about 30 s.
+    for(int i=0;i<10&&!disposed&&!HojaBoardSetup.Paired(root);i++){
+     string stage=await HojaBoardSetup.EnsureAdbServer(root,broker);
+     if(stage=="PAIR_ADB_NOT_APPROVED"){HojaBoardSetup.Log(root,"phone watch: adb not approved");return;}
+     if(stage==null){
+      var r=await HojaBoardSetup.RunBroker(broker(),"--usb-phone-probe",null,30000,null);
+      string kind=r.Exit==0&&r.Out.Count==1&&r.Out[0].StartsWith("USB_PHONE ",StringComparison.Ordinal)?r.Out[0].Substring(10):"NONE";
+      if(kind=="HOJA"){HojaBoardSetup.Log(root,"phone watch: classroom app found");if(!disposed)onHojaPhone();return;}
+      if(kind=="OTHER"){HojaBoardSetup.Log(root,"phone watch: phone without classroom app");return;}
+     }
+     await Task.Delay(3000);
+    }
+    HojaBoardSetup.Log(root,"phone watch: no authorized phone");
+   }catch(Exception ex){HojaBoardSetup.Log(root,"phone watch: error "+ex.GetType().Name);}
+   finally{Interlocked.Exchange(ref scanning,0);}
+  });
+ }
+ public void Dispose(){disposed=true;var w=watcher;watcher=null;if(w!=null){try{w.Stop();}catch{}w.Dispose();}}
 }
