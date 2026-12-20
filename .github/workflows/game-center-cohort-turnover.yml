@@ -1,0 +1,38 @@
+name: Isolated game-center 21/22 mixed cohort turnover
+on:
+  push:
+    branches: [candidate/gc-cohort-turnover-20261220]
+permissions:
+  contents: read
+jobs:
+  cohort-arbitration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Concurrent mixed solo and friend cohort then full teacher ownership
+        working-directory: tools/game-center-student-auth-candidate
+        run: |
+          go test -race -count=1 -v ./modefence
+          go vet ./modefence
+  existing-candidate-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing isolated authority suites
+        working-directory: tools/game-center-student-auth-candidate
+        run: go test -race -count=1 ./...
