@@ -66,7 +66,13 @@ function plan(snapshot,q,action,authority){
  if(old.error)return hold(old.error);
  if(old.terminal)return {...receipt(q,old.terminal.outcome),events:[]};
  if(action==='charge'){
-  if(old.charge)return {...receipt(q,'committed'),events:[],duplicate:true};
+  if(old.charge){
+   // A stored transaction is authoritative for its fee. A changed quote must
+   // not look like a successful authorization for a different amount. Keep the
+   // existing debit, return unknown, and reconcile the exact frozen charge.
+   if(authority.fee!==old.charge.fee)return hold('FEE_MISMATCH');
+   return {...receipt(q,'committed'),events:[],duplicate:true};
+  }
   // No policy is inferred. These values are injected by trusted fixture/board authority.
   if(authority.allowed!==true||authority.policyRevision!==q.policyRevision||!int(authority.warningAt)||authority.nowMs>=authority.warningAt||
      !int(authority.fee)||authority.fee<0||!int(authority.floor))return fail('POLICY_LOCKED');
