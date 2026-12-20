@@ -49,12 +49,23 @@ func cohortReservations(t *testing.T, f *mf.Fence, ops []mf.Request, wantFresh i
     if fresh.Load() != wantFresh {
         t.Fatalf("fresh dispatch rights: got %d want %d", fresh.Load(), wantFresh)
     }
+    // The pinned candidate exposes Reserve/Resolve only (no Find/read
+    // routing API). Exact full-roster retries must remain read-only; a
+    // different mode and an otherwise-unowned principal reusing a member's
+    // attempt ID must both be refused by the existing durable fence.
     for _, q := range ops {
+        reserve(t, f, q, false)
+        changed := q
+        if q.Mode == "teacher" {
+            changed.Mode = "friends"
+        } else {
+            changed.Mode = "teacher"
+        }
+        blocked(t, f, changed)
         for _, m := range q.Members {
-            actual, terminal, err := f.Find(m.Principal, m.AttemptID)
-            if err != nil || terminal || actual.OperationID != q.OperationID || actual.Mode != q.Mode {
-                t.Fatalf("active attempt misrouted: %s terminal=%v err=%v", q.OperationID, terminal, err)
-            }
+            reuse := request("attempt-reuse", "solo", 1000)
+            reuse.Members[0].AttemptID = m.AttemptID
+            blocked(t, f, reuse)
         }
     }
 }
@@ -158,11 +169,22 @@ func TestIsolatedCohortMixedTurnover21And22(t *testing.T) {
             if _, err := f.Reserve(teacher); !errors.Is(err, mf.ErrClosed) {
                 t.Fatalf("terminal teacher reopened: %v", err)
             }
+            f.Close()
+            f = open(t, path, false)
+            if _, err := f.Reserve(teacher); !errors.Is(err, mf.ErrClosed) {
+                t.Fatalf("teacher reopened after restart: %v", err)
+            }
+            var verifierCalled bool
+            if err := f.Resolve(teacher, func(mf.Request) (mf.Evidence, error) {
+                verifierCalled = true
+                return mf.Evidence{}, errors.New("terminal retry must not reverify")
+            }); err != nil || verifierCalled {
+                t.Fatalf("durable terminal retry reverified: %v called=%v", err, verifierCalled)
+            }
             for _, m := range teacher.Members {
-                old, terminal, err := f.Find(m.Principal, m.AttemptID)
-                if err != nil || !terminal || old.OperationID != teacher.OperationID {
-                    t.Fatalf("teacher terminal receipt routing not durable: %v", err)
-                }
+                reuse := request("terminal-attempt-reuse", "solo", 1000)
+                reuse.Members[0].AttemptID = m.AttemptID
+                blocked(t, f, reuse)
             }
 
             var finalSolo []mf.Request
