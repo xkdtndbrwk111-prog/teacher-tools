@@ -1,0 +1,21 @@
+name: Game Center G4 persisted ledger candidate regression
+on:
+  push:
+    branches: [candidate/game-center-ledger-persisted-20261220]
+permissions:
+  contents: read
+jobs:
+  node-contracts-and-persistence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          test "$(git hash-object runtime-src/system/coins.js)" = fb33573cc91c780aa3a82a89d307459ca36bf803
+          test "$(git hash-object runtime-src/system/dashboard.html)" = 3c9d702891313920c5fb1fb6e26b97b30a04d2d4
+          node --test tools/game-center-ledger-candidate/adapter.test.cjs tools/game-center-ledger-candidate/persisted-rehearsal.test.cjs tools/game-center-policy-candidate/project.test.cjs tools/game-center-multiplayer-candidate/barrier.test.cjs
