@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "scope": "school_baseline",
+  "evidence_kind": "CI_RECORD",
+  "expected": {
+    "android_commit": "313583030a516c1037c732931bdf86696a73192e",
+    "p5_commit": "bc6bf3b577b83d269213f9ec7816b062ce352016",
+    "game_commit": "6e34cc8b7b66d7ccac8f2731b22993daf4123386",
+    "package": "kr.hoja.classroom.usbrelayreviewlab",
+    "android_run": 50634973716,
+    "android_artifact": 17369881836,
+    "apk_sha256": "697c61795f7499a3ff28b7be80e443473fa8b333fffb9c3dc8287372a4e204e4",
+    "board_commit": "bdd602263da3960c09c374c8d998582a7be2cd2a",
+    "windows_run": 50635546387,
+    "windows_artifact": 17370660156,
+    "launcher_sha256": "cea8c7db0e6db773388496c29c231453377fc352192bccbd1af4891f756f083c",
+    "broker_sha256": "cac33e0c8dc42ab63b68d01ce2cf13fb8282f92d412e628be259b9f210ee3f61",
+    "inventory_sha256": "efb92cb486bbfc040d2ea6af06a43bed28bf908a6a8aac6fe19f7f68e146d52e",
+    "apk_archive_sha256": "5d41758dc9dce877d64aa4266ee99cda11923f5f4727a43211c016f44942c682",
+    "p5_lib_sha256": "1ff3872440105fd5119852504aead68001b9918a810a08ddc9024c5af954e897",
+    "signer_sha256": "44350e0513c0fdc0c0ad67a716ce4b5bf0cdfd39cb94032dcdb6f65d142db10c",
+    "windows_archive_sha256": "857e8209ba8648cb2c210293626e110f938cbfb67e5742750f597fca1146dc9f"
+  },
+  "apk_notice": {
+    "android_commit": "313583030a516c1037c732931bdf86696a73192e",
+    "p5_commit": "bc6bf3b577b83d269213f9ec7816b062ce352016",
+    "game_commit": "6e34cc8b7b66d7ccac8f2731b22993daf4123386",
+    "package": "kr.hoja.classroom.usbrelayreviewlab",
+    "android_run": 50634973716,
+    "android_artifact": 17369881836,
+    "apk_sha256": "697c61795f7499a3ff28b7be80e443473fa8b333fffb9c3dc8287372a4e204e4",
+    "apk_archive_sha256": "5d41758dc9dce877d64aa4266ee99cda11923f5f4727a43211c016f44942c682",
+    "p5_lib_sha256": "1ff3872440105fd5119852504aead68001b9918a810a08ddc9024c5af954e897",
+    "signer_sha256": "44350e0513c0fdc0c0ad67a716ce4b5bf0cdfd39cb94032dcdb6f65d142db10c"
+  },
+  "kit_notice": {
+    "android_commit": "313583030a516c1037c732931bdf86696a73192e",
+    "p5_commit": "fde9e0d8f902f4c3222e230096419c35b539e319",
+    "game_commit": "6e34cc8b7b66d7ccac8f2731b22993daf4123386",
+    "package": "kr.hoja.classroom.usbrelayreviewlab",
+    "android_run": 50634973716,
+    "android_artifact": 17369881836,
+    "apk_sha256": "697c61795f7499a3ff28b7be80e443473fa8b333fffb9c3dc8287372a4e204e4",
+    "board_commit": "bdd602263da3960c09c374c8d998582a7be2cd2a",
+    "windows_run": 50635546387,
+    "windows_artifact": 17370660156,
+    "launcher_sha256": "cea8c7db0e6db773388496c29c231453377fc352192bccbd1af4891f756f083c",
+    "broker_sha256": "cac33e0c8dc42ab63b68d01ce2cf13fb8282f92d412e628be259b9f210ee3f61",
+    "inventory_sha256": "efb92cb486bbfc040d2ea6af06a43bed28bf908a6a8aac6fe19f7f68e146d52e",
+    "windows_archive_sha256": "857e8209ba8648cb2c210293626e110f938cbfb67e5742750f597fca1146dc9f"
+  }
+}
