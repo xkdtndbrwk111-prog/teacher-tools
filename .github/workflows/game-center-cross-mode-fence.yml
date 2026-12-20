@@ -1,0 +1,28 @@
+name: Isolated cross-mode ownership fence candidate
+on:
+  push:
+    branches: [candidate/game-center-cross-mode-fence-20261220]
+permissions:
+  contents: read
+jobs:
+  arbitration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Atomic stable student arbitration and actual solo coordinator fixture
+        working-directory: tools/game-center-student-auth-candidate
+        run: |
+          go test -race -count=1 -v ./modefence
+          go vet ./modefence
+      - name: Existing authority candidate regression
+        working-directory: tools/game-center-student-auth-candidate
+        run: go test -race -count=1 ./...
