@@ -166,6 +166,7 @@ internal static class HojaBoardSetup {
    // Paired board start (field 2026-12-20): the phone connection is held by
    // a program the board cannot verify; never stopped by the board.
    case "ADB_FOREIGN":return "다른 프로그램이 휴대폰 연결을 쓰고 있습니다. 그 프로그램을 닫고 호자보드를 다시 시작해 주세요.";
+   case "USB_HOLD":return "휴대폰 연결을 확인하지 못했습니다. 휴대폰을 USB로 다시 연결하고 호자보드를 다시 시작해 주세요.";
    case "ADB_NOT_APPROVED":return "휴대폰 연결 프로그램이 호자보드에서 확인되지 않은 버전입니다. 그 프로그램을 닫고 호자보드를 다시 시작해 주세요. 계속되면 관리자에게 문의해 주세요.";
    case "PAIR_PHONE_CHECK":return "휴대폰 앱을 확인해 주세요. 휴대폰 앱을 최신으로 설치하고 '교실 서버 시작'을 누른 채로 '등록'을 다시 눌러 주세요.";
    case "PAIR_PHONE_BUSY":return "휴대폰에서 다른 등록이 진행 중입니다. 휴대폰 앱의 등록 화면을 닫고 잠시 뒤 '등록'을 다시 눌러 주세요.";

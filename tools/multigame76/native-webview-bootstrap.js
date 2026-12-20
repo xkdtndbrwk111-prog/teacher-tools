@@ -19,20 +19,25 @@ function connect(web,adapter,onReady,usbOnly=false){
 // Only a broker-classified initial USB absence triggers a retry. Generic
 // errors, unpaired identity, malformed responses and holds do not retry.
 // Never repeat a teacher command or start a second transport owner.
-function bootstrap(link,usbOnly,{schedule=setTimeout,cancel=clearTimeout,state=()=>{}}={}){
- let busy=false,closed=false,done=false,timer=null;
+// Dual trial (field 2026-12-20, B2): a registered board started before the
+// phone was on USB waits the same way (the broker answers only identity until
+// USB activates it). An unregistered dual board shows nothing and is started
+// again by the registration event.
+function bootstrap(link,usbOnly,{schedule=setTimeout,cancel=clearTimeout,state=()=>{},dual=false}={}){
+ let busy=false,closed=false,done=false,timer=null;const wait=usbOnly||dual;
  const init=async()=>{
-  if(closed||busy||(usbOnly&&done))return;
+  if(closed||busy||(wait&&done))return;
   if(timer!==null){cancel(timer);timer=null;}
   busy=true;
   try{
    const ready=await link.initialize();
    if(closed)return;
-   if(usbOnly){
+   if(wait){
     if(ready===null){state("waiting");timer=schedule(()=>{timer=null;void init();},1000);}
+    else if(dual&&ready===false)state("ready");
     else{done=true;state(ready===true?"ready":"hold");}
    }
-  }catch{if(usbOnly&&!closed){done=true;state("hold");}}
+  }catch{if(wait&&!closed){done=true;state("hold");}}
   finally{busy=false;}
  };
  const close=()=>{closed=true;if(timer!==null){cancel(timer);timer=null;}link.close();};
@@ -40,16 +45,16 @@ function bootstrap(link,usbOnly,{schedule=setTimeout,cancel=clearTimeout,state=(
 }
 if(typeof module!=="undefined"){module.exports={connect,bootstrap,timeoutFor,ALLOWED};return;}
 if(root!==root.top||!root.chrome?.webview||!root.HojaNativeRoomAdapter)return;
-const usbOnly=root.__hojaUSBOnlyTrial===true;
-const link=connect(root.chrome.webview,root.HojaNativeRoomAdapter,a=>{root.HojaMultigameTransport=Object.assign({},root.HojaMultigameTransport,{roomWorkspace:a});root.dispatchEvent(new Event("hoja-room-transport-ready"));},usbOnly);
+const usbOnly=root.__hojaUSBOnlyTrial===true,dual=!usbOnly&&root.__hojaDualTransportTrial===true;
+const link=connect(root.chrome.webview,root.HojaNativeRoomAdapter,a=>{root.HojaMultigameTransport=Object.assign({},root.HojaMultigameTransport,{roomWorkspace:a});root.dispatchEvent(new Event("hoja-room-transport-ready"));},usbOnly||dual);
 if(!link)return;
 let notice=null;
 function state(v){
  if(v==="ready"){notice?.remove();notice=null;return;}
  if(!notice){notice=document.createElement("div");notice.setAttribute("role","status");notice.style.cssText="position:fixed;bottom:8px;left:8px;z-index:1000;background:#222;color:white;font:14px sans-serif;padding:6px 10px;border-radius:6px;pointer-events:none";document.body.append(notice);}
- notice.textContent=v==="waiting"?"USB 서버폰 연결 대기 중":"USB 연결 확인 필요 · 보드 다시 시작";
+ notice.textContent=dual?(v==="waiting"?"휴대폰 연결 대기 중":"휴대폰 연결을 확인하고 호자보드를 다시 시작해 주세요"):(v==="waiting"?"USB 서버폰 연결 대기 중":"USB 연결 확인 필요 · 보드 다시 시작");
 }
-const startup=bootstrap(link,usbOnly,{state});
+const startup=bootstrap(link,usbOnly,{state,dual});
 root.addEventListener("hoja-native-paired",startup.init);
 root.addEventListener("pagehide",()=>startup.close(),{once:true});startup.init();
 })(typeof window==="undefined"?globalThis:window);

@@ -99,7 +99,11 @@ func(o *approvedUSBObserver)observeLegacy(ctx context.Context,stage *string)usbH
    }else if f[0]==o.serial&&f[2]==adbBoardRemote{
     // F6: only this profile's own recorded leftover, on the verified
     // current USB transport; never remove-all or a foreign mapping.
-    if pass>0||o.staleLocal==""||f[1]!=o.staleLocal||!adbLocalPort(f[1]){return hold}
+    // Field 2026-12-20 (B1): a mapping this profile did not record (a
+    // forward made by hand or by another tool) is left alone and ignored;
+    // the board uses its own tcp:0 forward. Holding on it only stopped the
+    // board (it gives no protection: that mapping works either way).
+    if pass>0||o.staleLocal==""||f[1]!=o.staleLocal||!adbLocalPort(f[1]){*stage="usb-foreign-forward-ignored";continue}
     if _,e:=o.run(ctx,"-s",o.serial,"forward","--remove",f[1]);e!=nil{return hold}
     o.staleLocal="";removed=true
     if o.recordForward!=nil&&o.recordForward("")!=nil{return hold}

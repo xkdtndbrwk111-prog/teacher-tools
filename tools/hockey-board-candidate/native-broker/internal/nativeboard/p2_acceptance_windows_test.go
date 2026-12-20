@@ -481,11 +481,13 @@ func TestP2AD8StaleForward(t *testing.T){
  b.Close()
  _,fe:=os.Stat(filepath.Join(dir,"forward.dat"))
  p2Check(t,"D8",activated&&n==1&&a.forwardCount()==0&&os.IsNotExist(fe),fmt.Sprintf("recorded leftover %s removed, activated=%v err=%v forwardsWhileActive=%d afterClose=%d recordRemoved=%v",local,activated,e,n,a.forwardCount(),os.IsNotExist(fe)))
- // Unrecorded leftover (not ours): untouched, hold.
+ // Unrecorded mapping (made by hand or another tool): untouched and ignored;
+ // the board starts on its own forward (field 2026-12-20 B1: it used to hold,
+ // and the board did not start until adb kill-server).
  out,e=a.raw().run(ctx,"-s",p1Serial,"forward","--no-rebind","tcp:0",adbBoardRemote);if e!=nil{t.Fatal(e)}
  b,e=OpenUSBOnlyBroker(dir);if e!=nil{t.Fatal(e)}
- _,ie:=p1Call(b,"identity");b.Close()
- p2Check(t,"D8-FOREIGN",ie!=nil&&a.forwardCount()==1,fmt.Sprintf("unrecorded leftover tcp:%s kept and start refused: err=%v",strings.TrimSpace(out),ie))
+ v,ie:=p1Call(b,"identity");_,act:=v.(Identity);during:=a.forwardCount();b.Close()
+ p2Check(t,"D8-FOREIGN",ie==nil&&act&&during==2&&a.forwardCount()==1,fmt.Sprintf("unrecorded leftover tcp:%s kept, board started on its own forward: activated=%v err=%v forwardsWhileActive=%d afterClose=%d",strings.TrimSpace(out),act,ie,during,a.forwardCount()))
  a.clearForwards()
 }
 
@@ -502,4 +504,30 @@ func TestP2AF0UntrustedProfileHolds(t *testing.T){
  board1,_:=os.ReadFile(filepath.Join(dir,"board.dat"))
  _,be:=os.Stat(filepath.Join(dir,"usb.dat.v1.bak"))
  p2Check(t,"F0-HOLD",errors.Is(e,errProfileHold)&&bytes.Equal(before,after)&&bytes.Equal(board0,board1)&&os.IsNotExist(be),fmt.Sprintf("unapproved digest: err=%v profileUnchanged=%v boardUnchanged=%v",e,bytes.Equal(before,after),bytes.Equal(board0,board1)))
+}
+
+// Field 2026-12-20 (B2): started with the phone attached but not yet listed by
+// a fresh ADB server -> USB at open, no teacher action; started with the phone
+// absent and plugged in later -> USB on the next identity (the page asks again
+// while usbWaiting).
+func TestP2AD5ColdADBPhoneListedLate(t *testing.T){
+ p:=p1StartP5(t);a:=p1StartADB(t,p.port())
+ a.set("state","absent")
+ dir:=p1DualProfile(t,p,a,p.currentBoot(),time.Now().Add(time.Hour))
+ go func(){time.Sleep(700*time.Millisecond);a.set("state","device")}()
+ b,e:=OpenDualBroker(dir)
+ if e!=nil{p2Check(t,"D5-COLD-PRESENT",false,fmt.Sprintf("open: %v",e));return}
+ v,e1:=p1Call(b,"identity");_,ok:=v.(Identity);m:=p1Mode(b)
+ b.Close();a.clearForwards()
+ p2Check(t,"D5-COLD-PRESENT",e1==nil&&ok&&m=="usb",fmt.Sprintf("phone listed 0.7 s after open: identity ok=%v mode=%s err=%v",ok,m,e1))
+ a.set("state","absent")
+ b,e=OpenDualBroker(dir)
+ if e!=nil{p2Check(t,"D5-LATER-PLUG",false,fmt.Sprintf("open: %v",e));return}
+ waits:=0
+ for i:=0;i<3;i++{v,_=p1Call(b,"identity");if w,_:=v.(map[string]bool);w["usbWaiting"]{waits++}}
+ a.set("state","device")
+ var m2 string;var ok2 bool
+ for i:=0;i<5&&!ok2;i++{v,_=p1Call(b,"identity");_,ok2=v.(Identity);time.Sleep(300*time.Millisecond)}
+ m2=p1Mode(b);b.Close()
+ p2Check(t,"D5-LATER-PLUG",waits==3&&ok2&&m2=="usb",fmt.Sprintf("absent: waiting identities=%d; plugged: identity ok=%v mode=%s",waits,ok2,m2))
 }

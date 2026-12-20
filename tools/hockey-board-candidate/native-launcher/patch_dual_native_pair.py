@@ -111,7 +111,7 @@ once(anchor, """    bool DualNativeDiagnosticsTray(){return File.Exists(Path.Com
     // again on the next board request, nothing is killed.
     int adbNoticeShown;
     void BoardBrokerStage(string stage){
-        if(stage!="ADB_FOREIGN"&&stage!="ADB_NOT_APPROVED")return;
+        if(stage!="ADB_FOREIGN"&&stage!="ADB_NOT_APPROVED"&&stage!="USB_HOLD")return;
         if(System.Threading.Interlocked.Exchange(ref adbNoticeShown,1)==1)return;
         try{BeginInvoke((Action)(()=>MessageBox.Show(this,HojaBoardSetup.Message(stage),"호자보드",MessageBoxButtons.OK,MessageBoxIcon.Information)));}catch{}
     }

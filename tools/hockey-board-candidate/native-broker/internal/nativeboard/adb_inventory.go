@@ -35,12 +35,15 @@ func ADBDigestApproved(pin string)bool{return adbHashApproved(pin)}
 const(
  BrokerStageADBForeign="ADB_FOREIGN"         // the ADB port belongs to a program the board cannot verify
  BrokerStageADBNotApproved="ADB_NOT_APPROVED" // a running adb.exe whose digest is not approved
+ BrokerStageUSBHold="USB_HOLD"               // the phone connection could not be verified at start
  BrokerStageProfileOpen="PROFILE_OPEN"
 )
+var errUSBHeldAtStart=errors.New("USB connection held at start")
 func BrokerOpenStage(e error)string{
  switch{
  case errors.Is(e,errADBForeignOwner):return BrokerStageADBForeign
  case errors.Is(e,errADBNotApproved):return BrokerStageADBNotApproved
+ case errors.Is(e,errUSBHeldAtStart):return BrokerStageUSBHold
  }
  return BrokerStageProfileOpen
 }

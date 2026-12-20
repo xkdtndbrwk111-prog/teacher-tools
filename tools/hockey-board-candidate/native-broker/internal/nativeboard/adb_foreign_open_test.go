@@ -12,6 +12,7 @@ func TestBrokerOpenStageNames(t *testing.T){
   {errADBForeignOwner,BrokerStageADBForeign},
   {fmt.Errorf("open: %w",errADBForeignOwner),BrokerStageADBForeign},
   {errADBNotApproved,BrokerStageADBNotApproved},
+  {errUSBHeldAtStart,BrokerStageUSBHold},
   {errDualProfile,BrokerStageProfileOpen},
   {errProfileHold,BrokerStageProfileOpen},
  }{if got:=BrokerOpenStage(x.e);got!=x.want{p2Result(t,"BROKER-OPEN-STAGE","FAIL",got);t.Fatal(x.e,got)}}

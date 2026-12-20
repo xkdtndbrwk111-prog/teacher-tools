@@ -101,7 +101,7 @@ func OpenDualBroker(profile string)(*Broker,error){
   }
   return nil
  }
- health:=o.observe(ctx)
+ health:=settleInitialUSB(ctx,o.observe,o.observe(ctx))
  switch{
  case health.kind==usbAvailable:
   if e=activate(ctx,health);e!=nil{return nil,e}
@@ -115,9 +115,13 @@ func OpenDualBroker(profile string)(*Broker,error){
    observe:o.observe,
    activate:activate,
    filter:newHealthFilter(tuning),
+   stage:usbStage,
   }
  default:
-  return nil,errDualProfile
+  // Named (field 2026-12-20): a USB trust hold at start is not a profile
+  // problem; the launcher shows plain text instead of PROFILE_OPEN.
+  usbStage("start-held")
+  return nil,errUSBHeldAtStart
  }
  ok=true;return b,nil
 }

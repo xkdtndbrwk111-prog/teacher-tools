@@ -148,7 +148,7 @@ func TestUSBAutoPairAgainstFakeP5(t *testing.T){
  if PairStage(e)!=PairStageFailed||f.posts.Load()!=0||mc.n!=0{p2Result(t,"USB-ATTEST-REQUIRED","FAIL",PairStage(e));t.Fatal(e)}
  p2Result(t,"USB-ATTEST-REQUIRED","PASS","usb_request_refused_without_attestation")
  // 6. Fixed command shape: only a 48 lowercase hex ID, only with -s.
- for _,bad:=range [][]string{{"-s","PHONE1","hoja-pair-attest",strings.ToUpper(req)},{"-s","PHONE1","hoja-pair-attest",req[:47]},{"-s","PHONE1","hoja-pair-attest",req,"x"},{"-s","PHONE1","hoja-pair-attest",req+" --es x y"},{"-t","7","hoja-pair-attest",req},{"hoja-pair-attest",req},{"-s","PHONE1","hoja-pair-attest"}}{
+ for _,bad:=range [][]string{{"-s","PHONE1","hoja-pair-attest",strings.Repeat("AB",24)},{"-s","PHONE1","hoja-pair-attest",req[:47]},{"-s","PHONE1","hoja-pair-attest",req,"x"},{"-s","PHONE1","hoja-pair-attest",req+" --es x y"},{"-t","7","hoja-pair-attest",req},{"hoja-pair-attest",req},{"-s","PHONE1","hoja-pair-attest"}}{
   if _,e:=fixedADBRequest(bad);e==nil{t.Fatal("accepted",bad)}
  }
  if attestUSBPairRequest(context.Background(),func(context.Context,...string)(string,error){return "Broadcast completed: result=0",nil},"PHONE1",strings.Repeat("2",64))==nil{t.Fatal("claim-shaped id accepted")}

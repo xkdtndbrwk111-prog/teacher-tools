@@ -163,10 +163,14 @@ func TestP2F6ForwardCleanupAndD1bRace(t *testing.T){
  o:=&approvedUSBObserver{credential:p2Cred(),serial:"R3CYA04D3LK",serverPort:5037,run:run,check:func(context.Context,int)error{return nil},staleLocal:recorded,recordForward:func(l string)error{recorded=l;return nil}}
  o.observe(ctx)
  if !strings.Contains(strings.Join(log,"|"),"-s R3CYA04D3LK forward --remove tcp:40001")||recorded!=""||o.staleLocal!=""{t.Fatal("owned leftover not removed",log)}
- // Unrecorded mapping for our serial: hold (never removed).
+ // Unrecorded mapping for our serial (made by hand or another tool): never
+ // removed, and ignored (field 2026-12-20 B1): the board goes on to its own
+ // tcp:0 forward (here the synthetic stop) instead of holding on it.
  forwards="R3CYA04D3LK tcp:40002 tcp:28866\n";log=nil
- if v:=o.observe(ctx);v.kind!=usbUnverified||strings.Contains(strings.Join(log,"|"),"--remove"){t.Fatal("foreign leftover touched",v.kind,log)}
- p2Result(t,"D8-F6","PASS","recorded leftover removed on verified transport; unrecorded mapping held")
+ o.observe(ctx)
+ joined:=strings.Join(log,"|")
+ if strings.Contains(joined,"--remove")||!strings.Contains(joined,"-s R3CYA04D3LK forward --no-rebind tcp:0"){t.Fatal("foreign leftover touched or blocked",log)}
+ p2Result(t,"D8-F6","PASS","recorded leftover removed on verified transport; unrecorded mapping left alone and ignored")
  // D1b: the request fails and the owner re-check now reports a clean exit.
  stopped:=false
  o2:=&approvedUSBObserver{serial:"R3CYA04D3LK",serverPort:5037,

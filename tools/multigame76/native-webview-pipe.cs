@@ -127,7 +127,7 @@ internal sealed class HojaNativePipe : IDisposable {
   // Fail closed: a broker that cannot be bound to the job is not used.
   try{if(job==IntPtr.Zero)job=ChildJob.Create();ChildJob.Assign(job,child);}
   catch(Exception ex){trace("child job unavailable "+ex.GetType().Name);var p=child;child=null;try{if(!p.HasExited){p.Kill();p.WaitForExit(2000);}}catch{}finally{p.Dispose();}throw new InvalidOperationException("native unavailable");}
-  child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){switch(e.Data){case "NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT":case "NATIVE_BOARD_UNAVAILABLE PROFILE_LOCK":case "NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN":case "NATIVE_BOARD_UNAVAILABLE ADB_FOREIGN":case "NATIVE_BOARD_UNAVAILABLE ADB_NOT_APPROVED":case "NATIVE_BOARD_UNAVAILABLE PIPE_FRAME":trace(e.Data);break;default:if(UsbStageLine(e.Data))trace(e.Data);else trace("child stderr received");break;}}};child.BeginErrorReadLine();seq=0;trace("child started");
+  child.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){switch(e.Data){case "NATIVE_BOARD_UNAVAILABLE PROFILE_ARGUMENT":case "NATIVE_BOARD_UNAVAILABLE PROFILE_LOCK":case "NATIVE_BOARD_UNAVAILABLE PROFILE_OPEN":case "NATIVE_BOARD_UNAVAILABLE ADB_FOREIGN":case "NATIVE_BOARD_UNAVAILABLE ADB_NOT_APPROVED":case "NATIVE_BOARD_UNAVAILABLE USB_HOLD":case "NATIVE_BOARD_UNAVAILABLE PIPE_FRAME":trace(e.Data);break;default:if(UsbStageLine(e.Data))trace(e.Data);else trace("child stderr received");break;}}};child.BeginErrorReadLine();seq=0;trace("child started");
  }
  // Graceful stop: EOF on stdin lets the broker run its own cleanup (up to 3 s),
  // then wait StopGraceMs before the last-resort Kill.
