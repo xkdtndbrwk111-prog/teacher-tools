@@ -56,5 +56,11 @@ G1/G2는 결합 순서 유지; G3·G4의 격리 시험, G5의 기존 지원 확�
 5. 5종 교차 및 연속 실행, 선택 엔진 하나만 활성·종료 이후 해제. 각 게임 시작/입력 지연, 접속/재접속 성공률, 오류·프레임, CPU/PSS/발열·배터리·네트워크, 실제 원장 잔액 및 전광판 표시를 기록. 성능 목표 수치는 사전 기준선 및 사용자 검토 후 확정; 측정값 없이 통과 주장 금지.
 6. 증거 묶음: 환경/날짜/핀/기기 수/모드/게임/예상 및 실제 결과, 실패 로그(비밀/실명 제외), 원장 비교, 자원 곡선, 재현 절차, 복원 지시. 실기 표기는 PASS/FAIL/HOLD/NOT TESTED. 모드별 미지원 조건 명시. 실제 데이터·운영판 보호 및 롤백 확인.
 
+## 5.1 학교 후보와 후속 통합 후보 분리 (2026-12-21)
+- 최초 학교 실기는 담당자 지정 Windows bdd60226 / APK 31358303 / APK 내장 P5 bc6bf3b5 / game 6e34cc8 기준. [실제 API 및 빌드 근거 감사](HOJA_GAME_CENTER_SCHOOL_GATE_AUDIT_20261220.md). 이 결과는 별도 최신 게임센터 후보·실제 TTCoins·21+봇 signed 통합과 구별한다.
+- 학교 보안/USB/인증 관문 통과 후, 통과판을 변경하지 않고 신규 통합 후보로 P5 학생 API, 실제 원장 계약, 호스트 signed setup/결과 ACK와 same-seat reattach 계약을 담당별 적용한다. 실제 기존 P5의 교사/admin 라우트는 학생 API로 사용 금지.
+- 별도 [오프라인 빌드 기록 일치 검사기](https://github.com/xkdtndbrwk111-prog/teacher-tools/tree/0ec77016f3aab91f16d22433e97a07698bfb3d71/tools/game-center-provenance-candidate) / [CI 50675127587](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50675127587) 2/2 PASS(13개 로컬 시험). 기존 학교 후보 기록은 Windows manifest P5와 APK 실제 내장 P5가 달라 HOLD를 출력한다. 이는 메타데이터 감사이며 실제 실행 장애 판정 아님. 현재 현장 키트 수정 없이 Claude 담당 확인; 시험용 후보 보존. 검사기 일치 결과도 검증된 서명·파일·실기 증거 대체 아님.
+- 21/22 모드 전환 합성 시험 [50531129](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/505311290cb13353d79da1ac7c2d55fbe9ed2c95) / [CI 50675049031](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50675049031) 2/2 PASS: 서로 겹치지 않는 개인/친구 모드 예약에서 교사 전체 예약과 종료 영수증, 전원 개인전 재진입, 재시작 후 중복 dispatch 0, 불완전/봇/유료 교사 receipt 거절. 동시 실제 7방 지원 또는 host/TTCoins/기기 검증으로 해석 금지.
+
 ## 6. 종료 기준
 게임센터 쪽은 G1~G7의 검증 가능한 산출물과 실기 실행 가능 여부 판단 자료를 준비하고 종료한다. 실기 실행은 승인된 현장 담당과 진행하며, 외부 블로커가 남으면 실기 준비 상태를 HOLD로 표시한다. **22인 실기 성공/실패가 정식 배포 승인이나 장기 확장 확정을 의미하지 않는다.** 이번 계획 문서 등록 자체로 구현·빌드·실기·운영 배포를 한 것은 아니다.
