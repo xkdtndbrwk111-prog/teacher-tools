@@ -1,0 +1,39 @@
+name: Game Center G4 ledger policy field rehearsal
+on:
+  push:
+    branches: [candidate/game-center-ledger-field-rehearsal-20261220]
+permissions:
+  contents: read
+jobs:
+  node-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          test "$(git hash-object runtime-src/system/coins.js)" = fb33573cc91c780aa3a82a89d307459ca36bf803
+          test "$(git hash-object runtime-src/system/dashboard.html)" = 3c9d702891313920c5fb1fb6e26b97b30a04d2d4
+          node --test tools/game-center-ledger-candidate/adapter.test.cjs tools/game-center-policy-candidate/project.test.cjs tools/game-center-multiplayer-candidate/barrier.test.cjs
+  backend-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race -count=1 -v ./...
+        working-directory: tools/game-center-student-auth-candidate
+      - run: go test -race -tags hockeyclass -count=1 -v -run '^(TestUnifiedStudentPhoneBoundary|TestStudentPreparation.*|TestStudentChargeIntent.*|TestStudentMatchStarter.*|TestStudentMatchSettler.*|TestStudentAbort.*|TestStudentAttemptProjection.*|TestStudentAttemptAssignment.*|TestStudentFreshAuthority.*)$' ./...
+        working-directory: tools/serverpool-p5
