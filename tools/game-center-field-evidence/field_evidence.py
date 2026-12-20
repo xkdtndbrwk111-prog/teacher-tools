@@ -25,6 +25,7 @@ for n in (21, 22):
         f"friends_hockey_{n}": (n, None, True),
         f"three_mode_transition_{n}": (n, None, True),
         f"reload_disconnect_policy_{n}": (n, None, True),
+        f"active_same_match_rejoin_{n}": (n, None, True),
         f"ledger_receipt_reconcile_{n}": (n, None, True),
         f"consecutive_resource_{n}": (n, None, True),
         f"friends_parallel_capacity_{n}": (n, None, False),
@@ -32,6 +33,9 @@ for n in (21, 22):
     for game in ("stairs", "bakery", "dance"):
         for mode in ("friends", "teacher"):
             CASES[f"{game}_{mode}_{n}"] = (n, None, False)
+
+REJOIN_KEYS = ("same_host_match", "same_student_seat", "live_input_after_reload",
+               "no_new_charge_grant_start", "original_result_receipt")
 
 PIN_KEYS = ("board", "android", "p5", "host", "game_center")
 HASH_KEYS = ("windows_kit", "android_apk", "center_bundle")
@@ -41,14 +45,17 @@ def blank_row():
 
 def template():
     return {
-        "schema": 1, "environment": "UNSET", "session_date": "",
+        "schema": 2, "environment": "UNSET", "session_date": "",
         "server_phones": None,
         "pins": dict.fromkeys(PIN_KEYS, ""),
         "artifact_sha256": dict.fromkeys(HASH_KEYS, ""),
         "preflight": {key: blank_row() for key in PREFLIGHT},
         "cases": {
             key: dict(blank_row(), humans=None, bots=None,
-                      solo_games=[] if key.startswith("solo_rotation_") else None)
+                      solo_games=[] if key.startswith("solo_rotation_") else None,
+                      rejoin_checks={game: dict.fromkeys(REJOIN_KEYS, None)
+                                     for game in ("bubble", "hockey")}
+                      if key.startswith("active_same_match_rejoin_") else None)
             for key in CASES
         },
     }
@@ -70,8 +77,8 @@ def review(report):
     errors, blocks, optional = [], [], []
     if not isinstance(report, dict):
         return ["report must be a JSON object"], [], []
-    if type(report.get("schema")) is not int or report["schema"] != 1:
-        errors.append("schema must be integer 1")
+    if type(report.get("schema")) is not int or report["schema"] != 2:
+        errors.append("schema must be integer 2; preserve earlier reports, use reviewed v2 template")
     env = report.get("environment")
     if env not in ("PHYSICAL", "SYNTHETIC", "UNSET"):
         errors.append("invalid environment")
@@ -132,6 +139,12 @@ def review(report):
             if (not isinstance(games, list) or any(not isinstance(x, str) for x in games)
                     or len(games) != len(GAMES) or set(games) != set(GAMES)):
                 errors.append(f"cases.{key}: five-game rotation evidence required")
+        if key.startswith("active_same_match_rejoin_"):
+            checks = obj(row.get("rejoin_checks"))
+            for game in ("bubble", "hockey"):
+                assessment = obj(checks.get(game))
+                if any(assessment.get(k) is not True for k in REJOIN_KEYS):
+                    errors.append(f"cases.{key}.{game}: existing active match rejoin evidence incomplete")
     if any(row.get("status") == "PASS" for row in cases.values() if isinstance(row, dict)):
         if any(obj(gates.get(k)).get("status") != "PASS" for k in PREFLIGHT):
             blocks.append("case PASS recorded before all preflight gates confirmed")
