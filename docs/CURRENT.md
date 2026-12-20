@@ -6,7 +6,7 @@
 ## 1. 최신 PO 범위 및 담당
 - **게임센터: 21명+봇 및 22인 종합 실기 시험 준비까지만.** 21명 홀수 대진에 봇 지원 필요. 새 게임/정식 배포/다학급 확장 착수 보류. [당면 실행 계획·시험표](HOJA_GAME_CENTER_FIELD_PREP_20261220.md) · [후속 로드맵](HOJA_GAME_CENTER_FUTURE_ROADMAP.md). 실기 실행 가능 여부가 우선, 시험 이후 확정·배포는 별도 PO 결정.
 - 게임센터 담당: 학생 UI/PhoneClient/등록/방/교사 경기/게임 엔진·격리 백엔드 및 시험. APK/USB 담당: 실제 Android·Windows, 자동 연결/복구, Supabase 최소 전환/복귀, 실제 보드 원장·현장 키트/시험. 동일 책임자·핀 확인; 다른 담당 작업 덮어쓰기 금지.
-- 공통 접점: [Phone API V0.1](HOJA_GAME_CENTER_PHONE_API_V01.md) · [이중 경로](HOJA_DUAL_TRANSPORT_CANDIDATE.md). 학생은 승인된 서버폰만 통신; 보드 TTCoins 최종 원장, P5 인증/실행권/예약·receipt, 호스트 권위 판정. 미확정 재차감/재실행 금지, 0코인도 온라인 인증·원장 필수. 운영 원장·USB·Supabase 직접 접근 금지.
+- 공통 접점: [Phone API V0.1](HOJA_GAME_CENTER_PHONE_API_V01.md) · [이중 경로](HOJA_DUAL_TRANSPORT_CANDIDATE.md). 학생은 승인된 서버폰만 통신; 보드 TTCoins 최종 원장, P5 인증/실행권/예약·receipt, 호스트 권위 판정. 미확정 재차감/재실행 금지, 0코인도 온라인 인증·원장 필수. 운영 원장·USB·Supabase 직접 접근 금지. [독립 후보·통합 소유권 인계](HOJA_GAME_CENTER_INTEGRATION_HANDOFF_20261220.md).
 
 ## 2. 게임센터 — 최신 후보 및 다음 작업
 | 범위 | 고정 후보 / CI | 상태 |
