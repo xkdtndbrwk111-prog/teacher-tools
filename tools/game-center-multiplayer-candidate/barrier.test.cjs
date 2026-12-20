@@ -71,3 +71,28 @@ test('overlapping active membership and parallel begin prevented',async t=>{
  const f=fixture(t);const out=await Promise.all([f.svc.begin(f.room),f.svc.begin(f.room)]);assert.equal(out.filter(x=>x.state==='granted').length,1);assert.equal(f.writes,1);
  assert.equal((await f.svc.begin({...f.room,roomId:'room2'})).state,'denied')
 });
+test('21 human grants only (no bot ledger entry), restart after lost charge and settlement, no premature host ACK',async t=>{
+ const f=fixture(t,21),bot={id:'synthetic-bot',attemptId:'bot-attempt',ready:true,consent:true,school:'school1',cls:'class1'};
+ // A separate room with an invalid bot roster must not consume coins or issue grants.
+ assert.equal((await f.svc.begin({...f.room,roomId:'wrong-bot-room',members:[...f.room.members,bot]})).state,'pending');
+ assert.equal(f.writes,0);
+ assert.equal((await f.svc.lookup({...f.principal(1),id:bot.id},'wrong-bot-room',bot.attemptId)).state,'pending');
+ // Finalize the separate failed room using authority before reusing these students.
+ const wrong=f.record;
+ const wrongEnd={...f.evidence(wrong.matchId,'confirmed-not-started'),roomId:'wrong-bot-room'};
+ assert.equal((await f.svc.finalize('wrong-bot-room',wrongEnd)).receipt.status,'not-charged');
+ f.lose();assert.equal((await f.svc.begin(f.room)).state,'pending');
+ f.reopen();const v=await f.svc.begin(f.room);assert.equal(v.state,'granted');
+ for(let i=1;i<=21;i++){
+  const a=await f.svc.lookup(f.principal(i),'room1','attempt-s'+i);
+  assert.equal(a.state,'granted');assert.equal(f.balance(i),37);
+ }
+ const e=f.evidence(v.matchId);
+ assert.equal((await f.svc.ack('room1',e)).state,'pending');assert.equal(f.acks,0);
+ f.lose();assert.equal((await f.svc.finalize('room1',e)).state,'pending');
+ f.reopen();assert.equal((await f.svc.ack('room1',e)).state,'pending');
+ assert.equal((await f.svc.finalize('room1',e)).receipt.status,'settled');
+ assert.equal((await f.svc.ack('room1',e)).state,'acked');
+ assert.equal((await f.svc.ack('room1',e)).state,'acked');assert.equal(f.acks,1);
+ assert.equal(f.writes,3); // failed room cancellation, one valid debit, one valid terminal
+});
