@@ -1,6 +1,7 @@
-import copy
+import tempfile
+from pathlib import Path
 import unittest
-from field_evidence import CASES, GAMES, PREFLIGHT, review, template, unique_pairs
+from field_evidence import CASES, GAMES, PREFLIGHT, review, template, unique_pairs, main
 
 def complete():
     data = template()
@@ -64,6 +65,13 @@ class EvidenceTests(unittest.TestCase):
         data = complete()
         data["cases"]["solo_rotation_22"]["solo_games"] = list(GAMES[:-1])
         self.assertTrue(review(data)[0])
+    def test_template_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "field-report.json"
+            self.assertEqual(main(["template", "--output", str(path)]), 0)
+            original = path.read_bytes()
+            self.assertEqual(main(["template", "--output", str(path)]), 2)
+            self.assertEqual(path.read_bytes(), original)
     def test_duplicate_json_key(self):
         with self.assertRaises(ValueError):
             unique_pairs([("schema", 1), ("schema", 2)])
