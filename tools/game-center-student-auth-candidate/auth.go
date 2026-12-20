@@ -39,6 +39,8 @@ type roster struct { Revision string; Students map[string]Student }
 type window struct { Scope Scope; Revision, Hash string; Expires time.Time; Choices map[string]string }
 type claim struct { Scope Scope; WindowHash, Revision string; Expires time.Time }
 type Service struct {
+ // Candidate generation fence: outer lifecycle gate; always acquire before mu.
+ lifecycle sync.RWMutex
  mu sync.Mutex
  path string
  now func()time.Time
@@ -87,6 +89,7 @@ func(s *Service)save(d disk)error{
 // Trusted board roster sync. In production this must be fresh, authenticated,
 // scoped and bound to transport epoch. No student calls this method.
 func(s *Service)SetRoster(t Teacher, revision string, students []Student)error{
+ s.lifecycle.Lock();defer s.lifecycle.Unlock()
  s.mu.Lock();defer s.mu.Unlock()
  if s.fault{return ErrStorage};if !teacherOK(t)||!validHash.MatchString(revision)||len(students)>150{return ErrDenied}
  m:=map[string]Student{};numbers:=map[int]bool{}
@@ -132,6 +135,7 @@ func(s *Service)Begin(qr string)(string,string,[]Choice,error){
 // The same token becomes the session ONLY after successful explicit confirmation.
 // A lost response is resolved via Authenticate; never claim another student's identity.
 func(s *Service)Confirm(claimToken,selection,revision string,confirmed bool)(Self,error){
+ s.lifecycle.Lock();defer s.lifecycle.Unlock()
  s.mu.Lock();defer s.mu.Unlock()
  if s.fault{return Self{},ErrStorage};if !confirmed||!validHash.MatchString(claimToken)||!validHash.MatchString(selection){return Self{},ErrDenied}
  h:=hash(claimToken);c,ok:=s.claims[h];if !ok{return Self{},ErrDenied}
@@ -146,20 +150,51 @@ func(s *Service)Confirm(claimToken,selection,revision string,confirmed bool)(Sel
  delete(s.claims,h)
  return Self{p.Name,p.Number},nil
 }
-func(s *Service)Authenticate(token string)(Principal,Self,error){
- s.mu.Lock();defer s.mu.Unlock()
- if s.fault{return Principal{},Self{},ErrStorage};if !validHash.MatchString(token){return Principal{},Self{},ErrDenied}
+// Requires s.mu. Both projections use the identical current authenticated
+// binding and roster checks; no lookup by browser-supplied student identity.
+func(s *Service)authenticatedBinding(token string)(binding,Self,error){
+ if s.fault{return binding{},Self{},ErrStorage};if !validHash.MatchString(token){return binding{},Self{},ErrDenied}
  h:=hash(token)
  for _,b:=range s.data.Bindings{if b.Hash==h{
-  r,ok:=s.rosters[b.Scope];if !ok{return Principal{},Self{},ErrStale}
-  p,ok:=r.Students[b.StudentID];if !ok||p.Excluded{return Principal{},Self{},ErrDenied}
-  return Principal{b.Scope,b.StudentID},Self{p.Name,p.Number},nil
+  r,ok:=s.rosters[b.Scope];if !ok{return binding{},Self{},ErrStale}
+  p,ok:=r.Students[b.StudentID];if !ok||p.Excluded{return binding{},Self{},ErrDenied}
+  return b,Self{p.Name,p.Number},nil
  }}
- return Principal{},Self{},ErrDenied
+ return binding{},Self{},ErrDenied
+}
+func(s *Service)Authenticate(token string)(Principal,Self,error){
+ s.mu.Lock();defer s.mu.Unlock()
+ b,self,e:=s.authenticatedBinding(token);if e!=nil{return Principal{},Self{},e}
+ return Principal{b.Scope,b.StudentID},self,nil
+}
+// RecoveryScope is an opaque, NON-bearer browser-journal namespace candidate.
+// Stable across service restart and same-ID roster renumbering, rotated by
+// teacher revocation/re-registration. The persisted session hash and internal
+// registration generation are not disclosed. A scope never authorizes reads,
+// admissions or mutations; those must still independently authenticate.
+func(s *Service)RecoveryScope(token string)(string,error){
+ s.mu.Lock();defer s.mu.Unlock()
+ b,_,e:=s.authenticatedBinding(token);if e!=nil{return "",e}
+ return recoveryScope(b),nil
+}
+func recoveryScope(b binding)string{return hash("hoja-center-recovery-scope-v1:"+b.Scope.School+":"+b.Scope.Class+":"+b.StudentID+":"+b.Hash)}
+// WithRecoveryScope checks the current cookie's generation against a document's
+// non-bearer scope, then fences synchronous work against revocation,
+// re-registration and roster replacement. It does not extend the session,
+// authorize an operation, or roll back already accepted asynchronous effects.
+// The callback must not call registration/roster/revocation writers or start
+// work that waits on them; the trusted authority must not hold inverse locks.
+func(s *Service)WithRecoveryScope(token,expected string,fn func())error{
+ if fn==nil||!validHash.MatchString(expected){return ErrDenied}
+ s.lifecycle.RLock();defer s.lifecycle.RUnlock()
+ s.mu.Lock();b,_,err:=s.authenticatedBinding(token);s.mu.Unlock()
+ if err!=nil{return err};if recoveryScope(b)!=expected{return ErrDenied}
+ fn();return nil
 }
 // Teacher-only revocation; no balance or match record is deleted.
 // Close the enrollment window to invalidate pending claims on changes.
 func(s *Service)Revoke(t Teacher,id string)error{
+ s.lifecycle.Lock();defer s.lifecycle.Unlock()
  s.mu.Lock();defer s.mu.Unlock()
  if s.fault{return ErrStorage};if !teacherOK(t)||!validID.MatchString(id){return ErrDenied}
  d:=disk{Version:1,Bindings:[]binding{}}
@@ -168,6 +203,7 @@ func(s *Service)Revoke(t Teacher,id string)error{
  s.close(t.Scope);return nil
 }
 func(s *Service)RevokeAll(t Teacher)error{
+ s.lifecycle.Lock();defer s.lifecycle.Unlock()
  s.mu.Lock();defer s.mu.Unlock()
  if s.fault{return ErrStorage};if !teacherOK(t){return ErrDenied}
  d:=disk{Version:1,Bindings:[]binding{}}
