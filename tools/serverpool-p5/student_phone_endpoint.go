@@ -31,7 +31,7 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
   return p,api.Self{Number:x.Number,DisplayName:x.Name},e
  }
  phone:=api.New(session,a,now)
- allowed:=map[string]bool{"bootstrap":true,"getContext":true,"listRooms":true,"createRoom":true,"joinRoom":true,"ready":true,"leaveRoom":true,"requestStart":true,"getAttempt":true,"getSettlement":true,"started":true,"reportEnd":true}
+ allowed:=map[string]bool{"bootstrap":true,"getRecoveryScope":true,"getContext":true,"listRooms":true,"createRoom":true,"joinRoom":true,"ready":true,"leaveRoom":true,"requestStart":true,"getAttempt":true,"getSettlement":true,"started":true,"reportEnd":true}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("Referrer-Policy","no-referrer")
@@ -43,6 +43,19 @@ func newStudentPhoneEndpointParts(s admissionSession,a api.Authority,g admission
   op:=strings.TrimPrefix(r.URL.Path,prefix)
   if op!="admission"&&op!="getAdmissionPreparation"&&op!="getRoomPreparation"&&op!="getHostBarrier"&&op!="getHostOutcome"&&op!="getTeacherOffer"&&op!="getTeacherPreparation"&&!allowed[op]{deny(404,"NOT_FOUND");return}
   if _,status:=studentPhoneToken(r,origin);status!=0{deny(status,"AUTHORITY_UNAVAILABLE");return}
+  if op=="getRecoveryScope"{
+   // Candidate-only, cookie-authenticated non-bearer namespace. No authority
+   // accepts a scope in place of a registration credential. The optional
+   // interface intentionally fails closed for sessions without this capability.
+   reader,ok:=s.(interface{RecoveryScope(string)(string,error)})
+   if !ok{deny(404,"NOT_FOUND");return}
+   mt,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||mt!="application/json"{admissionDenied(w,400);return}
+   raw,e:=io.ReadAll(http.MaxBytesReader(w,r.Body,4096));var keys map[string]json.RawMessage;var q struct{Version int `json:"version"`}
+   if e!=nil||uniqueControlJSON(raw)!=nil||json.Unmarshal(raw,&keys)!=nil||len(keys)!=1||keys["version"]==nil||json.Unmarshal(raw,&q)!=nil||q.Version!=1{admissionDenied(w,400);return}
+   token,_:=studentPhoneToken(r,origin);scope,e:=reader.RecoveryScope(token)
+   if e!=nil||!hex64(scope){admissionDenied(w,401);return}
+   _=json.NewEncoder(w).Encode(map[string]any{"version":1,"scope":scope});return
+  }
   if op=="bootstrap"{
    // Read-only status for an already authenticated registration. Enrollment
    // and cookie issuance remain separate; never trust browser identity.
