@@ -22,13 +22,13 @@ permissions:
 env:
   P5_COMMIT: 'fde9e0d8f902f4c3222e230096419c35b539e319'
   GAME_COMMIT: '6e34cc8b7b66d7ccac8f2731b22993daf4123386'
-  ANDROID_COMMIT: 'c3d57d845a6772dbda554b300dcbb27da6de2077'
+  ANDROID_COMMIT: '313583030a516c1037c732931bdf86696a73192e'
   ANDROID_PACKAGE: 'kr.hoja.classroom.usbrelayreviewlab'
   # Filled only from the Android candidate CI run (HOJA_APK annotation).
   # Read from HOJA-CLASSROOM-ANDROID run 50497220340 (success), HOJA_APK annotation (teacher integration APK, boot-connected ON fix).
-  ANDROID_RUN: '50631737169'
-  ANDROID_ARTIFACT: '17368152895'
-  ANDROID_APK_SHA256: '411db57e380a54b75131f2874fd5f215f2db5eeb8eb7e93ab0e30edaa192ed99'
+  ANDROID_RUN: '50634973716'
+  ANDROID_ARTIFACT: '17369881836'
+  ANDROID_APK_SHA256: '697c61795f7499a3ff28b7be80e443473fa8b333fffb9c3dc8287372a4e204e4'
 jobs:
   broker-suite:
     uses: ./.github/workflows/broker-p2-candidate.yml
