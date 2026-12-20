@@ -167,6 +167,7 @@ internal static class HojaBoardSetup {
    // a program the board cannot verify; never stopped by the board.
    case "ADB_FOREIGN":return "다른 프로그램이 휴대폰 연결을 쓰고 있습니다. 그 프로그램을 닫고 호자보드를 다시 시작해 주세요.";
    case "ADB_NOT_APPROVED":return "휴대폰 연결 프로그램이 호자보드에서 확인되지 않은 버전입니다. 그 프로그램을 닫고 호자보드를 다시 시작해 주세요. 계속되면 관리자에게 문의해 주세요.";
+   case "PAIR_PHONE_CHECK":return "휴대폰 앱을 확인해 주세요. 휴대폰 앱을 최신으로 설치하고 '교실 서버 시작'을 누른 채로 '등록'을 다시 눌러 주세요.";
    case "PAIR_PHONE_BUSY":return "휴대폰에서 다른 등록이 진행 중입니다. 휴대폰 앱의 등록 화면을 닫고 잠시 뒤 '등록'을 다시 눌러 주세요.";
    case "PAIR_PHONE_UPDATE":return "휴대폰 앱이 이 등록 방식을 아직 지원하지 않습니다. 휴대폰 앱을 최신 버전으로 업데이트해 주세요.";
    default:return "등록하지 못했습니다. 휴대폰에서 새 코드를 받아 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.";
@@ -188,7 +189,7 @@ internal static class HojaBoardSetup {
  internal const string BoardRegisterMessage="{\"kind\":\"hoja-board-register\"}";
  internal const string UsbGuideText="1. 휴대폰을 USB로 연결하고 휴대폰 앱에서 '교실 서버 시작'을 누르세요.\r\n2. 아래 '등록'을 누르고, 휴대폰에 요청이 뜨면 '승인'을 눌러 주세요.";
  internal const string UsbReadyText="'등록'을 누르면 휴대폰에 등록 요청이 갑니다.";
- internal const string UsbRequestedText="휴대폰에서 '승인'을 눌러 주세요(2분 이내).\r\n\r\n휴대폰에 보이는 확인 코드가 아래와 같은지 확인해 주세요.\r\n확인 코드:  ";
+ internal const string UsbRequestedText="휴대폰에서 호자 앱을 열어 '승인'을 눌러 주세요(2분 이내).\r\n\r\n휴대폰에 보이는 확인 코드가 아래와 같은지 확인해 주세요.\r\n확인 코드:  ";
  internal const string ReplaceGuideUsbText="아래 '등록'을 누르면 휴대폰에 교체 확인이 뜹니다. 휴대폰에서 승인하면 이전 보드 대신 이 PC가 등록됩니다.";
  // Phone approval (P5 35ddccb1 / Android cc16b10): the teacher types the last
  // 8 hex characters of this board's ID on the phone. Shown as "abcd 1234";

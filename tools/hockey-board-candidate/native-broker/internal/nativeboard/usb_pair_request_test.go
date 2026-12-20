@@ -58,6 +58,9 @@ func TestUSBAutoPairAgainstFakeP5(t *testing.T){
  const ip="192.168.72.9"
  cert:=privateBoardTLS(t,ip,false);sum:=sha256.Sum256(cert.Certificate[0]);pin:=hex.EncodeToString(sum[:])
  now:=time.Now()
+ oldSettle,oldDelay:=usbAttestSettle,usbAttestRetryDelay
+ usbAttestSettle,usbAttestRetryDelay=0,10*time.Millisecond // any waiting-phone counts as attested in tests
+ defer func(){usbAttestSettle,usbAttestRetryDelay=oldSettle,oldDelay}()
  base:=func()dualNativePairInput{
   v:=nativePairFixture(t,now);v["code"]="";b,_:=json.Marshal(v)
   q,e:=parseDualNativePair(bytes.NewReader(b),now);if e!=nil{p2Result(t,"USB-AUTO-PAIR-INPUT","FAIL","empty code refused");t.Fatal(e)}
@@ -65,7 +68,8 @@ func TestUSBAutoPairAgainstFakeP5(t *testing.T){
  }
  if !base().usbRequest(){t.Fatal("usb mode")}
  p2Result(t,"USB-AUTO-PAIR-INPUT","PASS","empty_code_selects_usb_request_8_digit_code_still_accepted")
- run:=func(name string,f *fakeUSBPairP5,timeout time.Duration)(Credential,error,*nativePairCommit,string){
+ type attestLog struct{ids []string;fail int}
+ run:=func(f *fakeUSBPairP5,timeout time.Duration,a *attestLog,withAttest bool)(Credential,error,*nativePairCommit,string){
   t.Helper()
   f.board,f.class,f.label=strings.Repeat("b",48),"class-a","Synthetic"
   f.req,f.claim,f.token=strings.Repeat("1",48),strings.Repeat("2",64),strings.Repeat("3",64)
@@ -77,53 +81,80 @@ func TestUSBAutoPairAgainstFakeP5(t *testing.T){
    clients=append(clients,cl)
    return usbHealth{kind:usbAvailable,client:cl,state:transportState{Boot:strings.Repeat("c",48)}}
   }
+  q:=base()
+  if withAttest{
+   // The real broadcast path with a fake adb executor on the approved serial.
+   q.attest=func(ctx context.Context,id string)error{
+    return attestUSBPairRequest(ctx,func(_ context.Context,args ...string)(string,error){
+     r,e:=fixedADBRequest(args);if e!=nil{return "",e}
+     a.ids=append(a.ids,strings.Join(args," ")+"|"+r.transport+"|"+r.service)
+     if a.fail>0{a.fail--;return "Error: device offline\n",nil}
+     return "Broadcasting: Intent { cmp=x (has extras) }\nBroadcast completed: result=0\n",nil
+    },"PHONE1",id)
+   }
+  }
   mc:=&nativePairCommit{};var out bytes.Buffer
   ctx,cancel:=context.WithTimeout(context.Background(),timeout);defer cancel()
-  c,e:=pairDualNative(ctx,base(),link,observe,mc.commit,&out,nil,time.Now)
+  c,e:=pairDualNative(ctx,q,link,observe,mc.commit,&out,nil,time.Now)
   return c,e,mc,out.String()
  }
- // 1. Approved on the phone after two polls: one claim, committed.
- f:=&fakeUSBPairP5{states:[]string{"waiting-phone","waiting-phone","approved"}}
- c,e,mc,out:=run("approve",f,60*time.Second)
+ req:=strings.Repeat("1",48)
+ wantBroadcast:="-s PHONE1 hoja-pair-attest "+req+"|host:transport:PHONE1|shell:am broadcast -n kr.hoja.classroom.usbrelayreviewlab/kr.hoja.classroom.poolpilot.UsbPairAttestReceiver --es requestId "+req
+ // 1. Request, one broadcast with only the request ID, poll until approved, one claim, commit.
+ a:=&attestLog{};f:=&fakeUSBPairP5{states:[]string{"waiting-phone","waiting-phone","approved"}}
+ c,e,mc,out:=run(f,60*time.Second,a,true)
  if e!=nil||mc.n!=1||c.Token!=strings.Repeat("3",64)||c.ClassID!="class-a"||f.claims.Load()!=1||f.posts.Load()!=1||f.gets.Load()!=3{p2Result(t,"USB-AUTO-PAIR-APPROVE","FAIL","flow");t.Fatal(e,mc.n,f.claims.Load(),f.gets.Load())}
+ if len(a.ids)!=1||a.ids[0]!=wantBroadcast||strings.Contains(a.ids[0],f.claim){p2Result(t,"USB-ATTEST-BROADCAST","FAIL","shape");t.Fatal(a.ids)}
+ p2Result(t,"USB-ATTEST-BROADCAST","PASS","once_after_request_-s_approved_serial_fixed_component_requestId_only_no_claim")
  var body map[string]string
  if json.Unmarshal([]byte(f.bodies[0]),&body)!=nil||len(body)!=1||body["boardId"]!=strings.Repeat("b",48){p2Result(t,"USB-AUTO-PAIR-APPROVE","FAIL","request body");t.Fatal(f.bodies[0])}
  lines:=strings.Split(strings.TrimSpace(out),"\n")
  if len(lines)!=2||!strings.HasPrefix(lines[0],"DUAL_NATIVE_PAIR_REQUESTED boardId=")||lines[1]!="DUAL_NATIVE_PAIR_COMMITTED classId=class-a"||strings.Contains(out,c.Token)||strings.Contains(out,f.claim){p2Result(t,"USB-AUTO-PAIR-APPROVE","FAIL","output");t.Fatal(out)}
- p2Result(t,"USB-AUTO-PAIR-APPROVE","PASS","public_board_id_only_poll_until_approved_one_claim_commit_no_secret_output")
- // 2. Rejected / expired (state and 404) / busy / unavailable / unknown state: no claim, no commit, fixed stage.
- for _,tc:=range []struct{name string;f *fakeUSBPairP5;stage string}{
-  {"USB-AUTO-PAIR-REJECT",&fakeUSBPairP5{states:[]string{"waiting-phone","rejected"}},PairStageRejected},
-  {"USB-AUTO-PAIR-EXPIRED",&fakeUSBPairP5{states:[]string{"expired"}},PairStageExpired},
-  {"USB-AUTO-PAIR-EXPIRED-404",&fakeUSBPairP5{states:[]string{"waiting-phone"},getStatus:404},PairStageExpired},
-  {"USB-AUTO-PAIR-BUSY",&fakeUSBPairP5{postStatus:409,states:[]string{"waiting-phone"}},PairStagePhoneBusy},
-  {"USB-AUTO-PAIR-UNAVAILABLE",&fakeUSBPairP5{postStatus:403,states:[]string{"waiting-phone"}},PairStageFailed},
-  {"USB-AUTO-PAIR-UNKNOWN-STATE",&fakeUSBPairP5{states:[]string{"replace-required"}},PairStageApproval},
-  {"USB-AUTO-PAIR-PHONE-UPDATE",&fakeUSBPairP5{postStatus:404,states:[]string{"waiting-phone"}},PairStagePhoneUpdate},
+ p2Result(t,"USB-AUTO-PAIR-APPROVE","PASS","public_board_id_only_attested_poll_until_approved_one_claim_commit_no_secret_output")
+ // 2. Final outcomes after an attested request; refusals before any broadcast.
+ for _,tc:=range []struct{name string;f *fakeUSBPairP5;stage string;posts int32}{
+  {"USB-AUTO-PAIR-REJECT",&fakeUSBPairP5{states:[]string{"waiting-phone","rejected"}},PairStageRejected,1},
+  {"USB-AUTO-PAIR-EXPIRED",&fakeUSBPairP5{states:[]string{"waiting-phone","expired"}},PairStageExpired,1},
+  {"USB-AUTO-PAIR-BUSY",&fakeUSBPairP5{postStatus:409,states:[]string{"waiting-phone"}},PairStagePhoneBusy,1},
+  {"USB-AUTO-PAIR-UNAVAILABLE",&fakeUSBPairP5{postStatus:403,states:[]string{"waiting-phone"}},PairStageFailed,1},
+  {"USB-AUTO-PAIR-UNKNOWN-STATE",&fakeUSBPairP5{states:[]string{"replace-required"}},PairStageApproval,1},
+  {"USB-AUTO-PAIR-PHONE-UPDATE",&fakeUSBPairP5{postStatus:404,states:[]string{"waiting-phone"}},PairStagePhoneUpdate,1},
+  // Never attested (expired before the grace, or 404): one new request, then phone check.
+  {"USB-ATTEST-UNATTESTED-TWICE",&fakeUSBPairP5{states:[]string{"expired"}},PairStagePhoneCheck,2},
+  {"USB-ATTEST-UNATTESTED-404",&fakeUSBPairP5{states:[]string{"waiting-phone"},getStatus:404},PairStagePhoneCheck,2},
  }{
   limit:=30*time.Second;if tc.stage==PairStageApproval{limit=5*time.Second}
-  _,e,mc,_:=run(tc.name,tc.f,limit)
-  if PairStage(e)!=tc.stage||mc.n!=0||tc.f.claims.Load()!=0{p2Result(t,tc.name,"FAIL","stage "+PairStage(e));t.Fatal(tc.name,PairStage(e),mc.n)}
+  a:=&attestLog{}
+  _,e,mc,_:=run(tc.f,limit,a,true)
+  if PairStage(e)!=tc.stage||mc.n!=0||tc.f.claims.Load()!=0||tc.f.posts.Load()!=tc.posts{p2Result(t,tc.name,"FAIL","stage "+PairStage(e));t.Fatal(tc.name,PairStage(e),mc.n,tc.f.posts.Load())}
   p2Result(t,tc.name,"PASS","no_claim_no_commit_stage_"+tc.stage)
  }
- // 2b. Confirmation hook (PO decision pending): called once with the request ID before polling; failure ends pairing.
- var hooked []string
- usbPairConfirmRequest=func(_ context.Context,id string)error{hooked=append(hooked,id);return nil}
+ // 3. Single retry: first request unattested, second attested and approved.
+ a=&attestLog{};f=&fakeUSBPairP5{states:[]string{"expired","waiting-phone","approved"}}
+ _,e,mc,_=run(f,60*time.Second,a,true)
+ if e!=nil||mc.n!=1||f.posts.Load()!=2||len(a.ids)!=2||f.claims.Load()!=1{p2Result(t,"USB-ATTEST-RETRY-ONCE","FAIL",PairStage(e));t.Fatal(e,f.posts.Load(),a.ids)}
+ p2Result(t,"USB-ATTEST-RETRY-ONCE","PASS","unattested_expiry_new_request_and_broadcast_then_approved")
+ // 4. Broadcast failure: retried once with a new request; twice -> phone check, no poll, no claim.
+ a=&attestLog{fail:1};f=&fakeUSBPairP5{states:[]string{"waiting-phone","approved"}}
+ _,e,mc,_=run(f,60*time.Second,a,true)
+ if e!=nil||mc.n!=1||f.posts.Load()!=2||len(a.ids)!=2{p2Result(t,"USB-ATTEST-SEND-FAIL","FAIL","retry");t.Fatal(e,f.posts.Load(),a.ids)}
+ a=&attestLog{fail:2};f=&fakeUSBPairP5{states:[]string{"approved"}}
+ _,e,mc,_=run(f,30*time.Second,a,true)
+ if PairStage(e)!=PairStagePhoneCheck||mc.n!=0||f.posts.Load()!=2||f.gets.Load()!=0||f.claims.Load()!=0{p2Result(t,"USB-ATTEST-SEND-FAIL","FAIL",PairStage(e));t.Fatal(e,f.posts.Load(),f.gets.Load())}
+ p2Result(t,"USB-ATTEST-SEND-FAIL","PASS","adb_or_am_error_retried_once_then_phone_check_never_polled_unattested")
+ // 5. No attestation function: no request at all (no path that skips it).
  f=&fakeUSBPairP5{states:[]string{"approved"}}
- _,e,mc,_=run("hook",f,30*time.Second)
- if e!=nil||mc.n!=1||len(hooked)!=1||hooked[0]!=strings.Repeat("1",48){usbPairConfirmRequest=nil;t.Fatal("hook",e,hooked)}
- usbPairConfirmRequest=func(context.Context,string)error{return errors.New("x")}
- f=&fakeUSBPairP5{states:[]string{"approved"}}
- _,e,mc,_=run("hook-fail",f,30*time.Second)
- usbPairConfirmRequest=nil
- if PairStage(e)!=PairStageFailed||mc.n!=0||f.claims.Load()!=0||f.gets.Load()!=0{t.Fatal("hook failure",PairStage(e))}
- p2Result(t,"USB-AUTO-PAIR-CONFIRM-HOOK","PASS","hook_after_request_before_poll_default_none")
- // 3. Never decided on the phone: approval timeout, still no claim.
- f=&fakeUSBPairP5{states:[]string{"waiting-phone"}}
- _,e,mc,_=run("timeout",f,5*time.Second)
- if PairStage(e)!=PairStageApproval||mc.n!=0||f.claims.Load()!=0{p2Result(t,"USB-AUTO-PAIR-TIMEOUT","FAIL",PairStage(e));t.Fatal(e)}
- p2Result(t,"USB-AUTO-PAIR-TIMEOUT","PASS","pending_until_window_end_no_claim")
- // 4. Status reply for another request: never treated as approval.
+ _,e,mc,_=run(f,10*time.Second,&attestLog{},false)
+ if PairStage(e)!=PairStageFailed||f.posts.Load()!=0||mc.n!=0{p2Result(t,"USB-ATTEST-REQUIRED","FAIL",PairStage(e));t.Fatal(e)}
+ p2Result(t,"USB-ATTEST-REQUIRED","PASS","usb_request_refused_without_attestation")
+ // 6. Fixed command shape: only a 48 lowercase hex ID, only with -s.
+ for _,bad:=range [][]string{{"-s","PHONE1","hoja-pair-attest",strings.ToUpper(req)},{"-s","PHONE1","hoja-pair-attest",req[:47]},{"-s","PHONE1","hoja-pair-attest",req,"x"},{"-s","PHONE1","hoja-pair-attest",req+" --es x y"},{"-t","7","hoja-pair-attest",req},{"hoja-pair-attest",req},{"-s","PHONE1","hoja-pair-attest"}}{
+  if _,e:=fixedADBRequest(bad);e==nil{t.Fatal("accepted",bad)}
+ }
+ if attestUSBPairRequest(context.Background(),func(context.Context,...string)(string,error){return "Broadcast completed: result=0",nil},"PHONE1",strings.Repeat("2",64))==nil{t.Fatal("claim-shaped id accepted")}
+ if attestUSBPairRequest(context.Background(),func(context.Context,...string)(string,error){return "Exception occurred",nil},"PHONE1",req)==nil{t.Fatal("am exception accepted")}
+ p2Result(t,"USB-ATTEST-SHAPE","PASS","48_lowercase_hex_only_serial_targeted_am_errors_fail")
+ // 7. Status reply validation.
  cl,_:=newBoardLinkClient(Credential{Endpoint:ip+":28864",Pin:pin,BoardID:strings.Repeat("b",48)},&testBoardLink{server:"127.0.0.1:1"})
  if _,e=cl.USBPairStatus(context.Background(),"not-hex");e==nil{t.Fatal("invalid id accepted")}
  cl.Close()

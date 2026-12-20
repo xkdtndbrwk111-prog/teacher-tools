@@ -30,6 +30,8 @@ type adbRequest struct{transport,service string;forward,remove,shell bool}
 // permission during first registration. Build constant, never an input.
 const hojaTestPackage="kr.hoja.classroom.usbrelayreviewlab"
 const adbAppPresentService="shell:pm path "+hojaTestPackage
+const adbPairAttestReceiver=hojaTestPackage+"/kr.hoja.classroom.poolpilot.UsbPairAttestReceiver"
+const adbPairAttestService="shell:am broadcast -n "+adbPairAttestReceiver+" --es requestId "
 const adbAutoSetupService="shell:pm grant "+hojaTestPackage+" android.permission.WRITE_SECURE_SETTINGS"
 // Every device request names the approved serial (-s), never "-d" or a
 // transport ID, so another debugging phone on the same PC does not interfere
@@ -49,6 +51,9 @@ func fixedADBRequest(args []string)(adbRequest,error){
  }
  // Fixed one-time grant on the approved phone (PO 2026-12-18).
  if len(args)==3&&args[2]=="grant-auto-usb-setting"{return adbRequest{transport:device,service:adbAutoSetupService,shell:true},nil}
+ // USB pairing shell attestation (PO 2026-12-20): the fixed explicit
+ // component and the one request ID extra (48 lowercase hex, checked here).
+ if len(args)==4&&args[2]=="hoja-pair-attest"&&hexN(args[3],48){return adbRequest{transport:device,service:adbPairAttestService+args[3],shell:true},nil}
  // Read-only HOJA app presence (board notice / phone choice, 2026-12-20).
  if len(args)==3&&args[2]=="hoja-app-present"{return adbRequest{transport:device,service:adbAppPresentService,shell:true},nil}
  return adbRequest{},errors.New("ADB request denied")

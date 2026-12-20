@@ -58,6 +58,8 @@ func ProvisionDualNativePair(profile string,in io.Reader,out io.Writer)error{
   var rl p5RelayLink;if cl!=nil{rl=cl}
   fmt.Fprintln(out,"DUAL_NATIVE_PAIR_CLOUD "+pairCloudSetup(ctx,c,d,rl,defaultRelayIssueHTTP(),save,pairCloudBudget))
  }
+ serial:=a.Serial
+ q.attest=func(ctx context.Context,id string)error{return attestUSBPairRequest(ctx,runner.run,serial,id)}
  _,e=pairDualNativeWith(ctx,q,link,observe,commit,cloud,out,nil,time.Now)
  if e!=nil{return e}
  // Registered. One fixed permission grant so the phone app can turn USB

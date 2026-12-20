@@ -44,6 +44,9 @@ type dualNativePairInput struct{
  ClassLabel string
  Code string
  ADB pairADB
+ // USB request only: the shell attestation of the request ID to the phone
+ // app (PO 2026-12-20). Set by the caller, never from input; required.
+ attest func(ctx context.Context,requestID string)error
 }
 var errDualNativePair=errors.New("native dual pairing unavailable")
 
@@ -70,6 +73,7 @@ const(
  PairStageRejected="PAIR_REJECTED"           // the teacher refused the request on the phone
  PairStageExpired="PAIR_EXPIRED"             // P5 dropped the request (time limit, phone app restarted)
  PairStagePhoneBusy="PAIR_PHONE_BUSY"        // another registration is open on the phone
+ PairStagePhoneCheck="PAIR_PHONE_CHECK"      // the phone app did not take the request (two attempts)
  PairStagePhoneUpdate="PAIR_PHONE_UPDATE"    // the phone app does not offer USB registration yet
 )
 type pairStageError struct{stage string}
@@ -172,21 +176,22 @@ func pairDualNativeWith(ctx context.Context,q dualNativePairInput,link boardLink
  }
  c:=Credential{Endpoint:q.Endpoint,Pin:q.Pin,BoardID:q.BoardID}
  client,e:=newBoardLinkClient(c,link);if e!=nil{return Credential{},pairStage(PairStageInput)}
- var req PairRequest
+ var claimed Credential
  if q.usbRequest(){
-  req,e=client.RequestUSBPair(ctx);if e!=nil{client.Close();return Credential{},usbPairRequestStage(e)}
+  printed:=false
+  requested:=func(id string){
+   if !printed{fmt.Fprintln(out,"DUAL_NATIVE_PAIR_REQUESTED boardId="+c.BoardID+" compare on phone, then approve");printed=true}
+   if onRequested!=nil{onRequested(id)}
+  }
+  claimed,e=usbPairWithAttestation(ctx,client,q.attest,requested)
+  client.Close()
+  if e!=nil{return Credential{},e}
  }else{
-  req,e=client.RequestPair(ctx,q.Code);if e!=nil{client.Close();return Credential{},pairRequestStage(e)}
- }
+ req,e:=client.RequestPair(ctx,q.Code);if e!=nil{client.Close();return Credential{},pairRequestStage(e)}
  fmt.Fprintln(out,"DUAL_NATIVE_PAIR_REQUESTED boardId="+c.BoardID+" compare on phone, then approve")
  if onRequested!=nil{onRequested(req.RequestID)}
  window,cancel:=context.WithTimeout(ctx,usbOnlyClaimWindow)
- var claimed Credential
- if q.usbRequest(){
-  claimed,e=awaitUSBPairApproval(window,client,req)
-  cancel();client.Close()
-  if e!=nil{return Credential{},e}
- }else{for{
+ for{
   // Before approval P5 refuses the claim without consuming the window.
   claimed,e=client.ClaimPair(window,req)
   if e==nil{break}

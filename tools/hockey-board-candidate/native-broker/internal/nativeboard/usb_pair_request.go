@@ -50,28 +50,62 @@ func usbPairRequestStage(e error)error{
  }
  return pairStage(PairStageP5)
 }
-// Hook (PO decision pending, not built): a further confirmation of the
-// request to the phone app after usb-request succeeds, e.g. a fixed shell
-// broadcast of the request ID. nil = none; an error ends pairing (P5 drops
-// the unconfirmed request at expiry).
-var usbPairConfirmRequest func(ctx context.Context,requestID string)error
+// Shell attestation (PO 2026-12-20, P5 bc6bf3b5 / phone 6ac9435c): right
+// after the 200 the board sends the request ID, and only the ID, to the phone
+// app with a fixed adb shell broadcast on the approved serial. The app shows
+// the request only for an ID received that way. "Broadcast completed" proves
+// nothing: the request is attested when P5 still reports waiting-phone after
+// its grace (usbAttestGrace); an unattested request expires before that. One
+// new request + broadcast is the single retry; then the teacher is asked to
+// check the phone app (PAIR_PHONE_CHECK). There is no path without it.
+var(
+ usbAttestSettle=12*time.Second  // P5 drops unattested requests after 10 s
+ usbAttestRetryDelay=2*time.Second
+)
+const usbAttestAttempts=2
+func usbPairWithAttestation(ctx context.Context,client *Client,attest func(context.Context,string)error,requested func(string))(Credential,error){
+ if attest==nil{return Credential{},pairStage(PairStageFailed)}
+ window,cancel:=context.WithTimeout(ctx,usbOnlyClaimWindow);defer cancel()
+ for attempt:=0;attempt<usbAttestAttempts;attempt++{
+  if attempt>0{select{case <-window.Done():return Credential{},pairStage(PairStageApproval);case <-time.After(usbAttestRetryDelay):}}
+  req,e:=client.RequestUSBPair(window);if e!=nil{return Credential{},usbPairRequestStage(e)}
+  started:=time.Now()
+  if requested!=nil{requested(req.RequestID)}
+  bctx,bcancel:=context.WithTimeout(window,10*time.Second);e=attest(bctx,req.RequestID);bcancel()
+  if e!=nil{continue}
+  claimed,attested,e:=awaitUSBPairApproval(window,client,req,started)
+  if e==nil{return claimed,nil}
+  if attested||PairStage(e)!=PairStageExpired{return Credential{},e}
+ }
+ return Credential{},pairStage(PairStagePhoneCheck)
+}
 // Polls until the phone decides. Only "approved" leads to the one claim;
 // a claim P5 answered but the board rejects is final. Transport errors are
 // retried inside the window (the phone may be busy); timeout = no approval.
-func awaitUSBPairApproval(window context.Context,client *Client,req PairRequest)(Credential,error){
- if usbPairConfirmRequest!=nil{if e:=usbPairConfirmRequest(window,req.RequestID);e!=nil{return Credential{},pairStage(PairStageFailed)}}
+// attested: waiting-phone was still reported after the attestation grace.
+func awaitUSBPairApproval(window context.Context,client *Client,req PairRequest,started time.Time)(Credential,bool,error){
+ attested:=false
  for{
   st,e:=client.USBPairStatus(window,req.RequestID)
   var h HTTPError
   switch{
+  case e==nil&&st=="waiting-phone":if time.Since(started)>=usbAttestSettle{attested=true}
   case e==nil&&st=="approved":
    claimed,ce:=client.ClaimPair(window,req)
-   if ce==nil{return claimed,nil}
-   if strings.Contains(ce.Error(),"claimed board identity")||errors.As(ce,&h){return Credential{},pairStage(PairStageFailed)}
-  case e==nil&&st=="rejected":return Credential{},pairStage(PairStageRejected)
-  case e==nil&&st=="expired":return Credential{},pairStage(PairStageExpired)
-  case e!=nil&&errors.As(e,&h)&&h.Status==404:return Credential{},pairStage(PairStageExpired)
+   if ce==nil{return claimed,true,nil}
+   if strings.Contains(ce.Error(),"claimed board identity")||errors.As(ce,&h){return Credential{},true,pairStage(PairStageFailed)}
+  case e==nil&&st=="rejected":return Credential{},true,pairStage(PairStageRejected)
+  case e==nil&&st=="expired":return Credential{},attested,pairStage(PairStageExpired)
+  case e!=nil&&errors.As(e,&h)&&h.Status==404:return Credential{},attested,pairStage(PairStageExpired)
   }
-  select{case <-window.Done():return Credential{},pairStage(PairStageApproval);case <-time.After(usbOnlyClaimPoll):}
+  select{case <-window.Done():return Credential{},attested,pairStage(PairStageApproval);case <-time.After(usbOnlyClaimPoll):}
  }
+}
+// The fixed broadcast for one request ID on the approved serial. Output is
+// checked only for adb/am errors; delivery is proven by the P5 state.
+func attestUSBPairRequest(ctx context.Context,run adbRun,serial,requestID string)error{
+ if run==nil||!adbSafeSerial(serial)||!hexN(requestID,48){return errors.New("attestation unavailable")}
+ out,e:=run(ctx,"-s",serial,"hoja-pair-attest",requestID);if e!=nil{return errors.New("attestation not sent")}
+ if strings.Contains(out,"Error")||strings.Contains(out,"Exception")||!strings.Contains(out,"Broadcast completed"){return errors.New("attestation not sent")}
+ return nil
 }
