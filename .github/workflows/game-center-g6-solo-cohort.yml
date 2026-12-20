@@ -1,0 +1,24 @@
+name: G6 isolated 21 and 22 human concurrent solo HTTPS
+on:
+  push:
+    branches: [candidate/game-center-g6-solo-cohort-20261220]
+permissions:
+  contents: read
+jobs:
+  cohort:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: node --check tools/game-center-ledger-candidate/worker-g6-fixture.cjs
+      - run: go test -race -count=1 -v -timeout 5m ./coordinator -run '^TestG6RegisteredSoloHTTPSConcurrentCohorts$'
+        working-directory: tools/game-center-student-auth-candidate
