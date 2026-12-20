@@ -12,9 +12,45 @@ const uuid=v=>C.validCharge(v)&&v===v.toLowerCase();
 const digest=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const prefix='gc-v1-';
 const types=new Set(['gc-v1-charge','gc-v1-debit','gc-v1-credit','gc-v1-terminal']);
+// Validate the reserved journal rows before CANONICAL balance projection. This is
+// independent of the new request: orphan credits for another UUID must not fund it.
+// Legacy rows are unchanged; exact roster and transaction intent remain checked by prior().
+function validateStoredRows(events){
+ const groups=new Map();
+ for(const e of events){
+  if(!e.type.startsWith(prefix))continue;
+  if(!uuid(e.gcTx)||!id(e.cls)||!id(e.matchId))throw Error('BAD_GC_ROW');
+  if(!groups.has(e.gcTx))groups.set(e.gcTx,[]);
+  groups.get(e.gcTx).push(e);
+ }
+ for(const rows of groups.values()){
+  const first=rows[0];
+  if(rows.some(e=>e.cls!==first.cls||e.matchId!==first.matchId))throw Error('BAD_GC_SCOPE');
+  const charges=rows.filter(e=>e.type==='gc-v1-charge'),terminals=rows.filter(e=>e.type==='gc-v1-terminal');
+  const debits=rows.filter(e=>e.type==='gc-v1-debit'),credits=rows.filter(e=>e.type==='gc-v1-credit');
+  const charge=charges[0],terminal=terminals[0];
+  if(charges.length>1||terminals.length>1||(!charge&&!terminal)||first!==(charge||terminal)||terminal&&rows.at(-1)!==terminal)throw Error('BAD_GC_SEQUENCE');
+  // Marker rows never change a coin balance.
+  if([charge,terminal].filter(Boolean).some(e=>!revision(e.intent)||Object.hasOwn(e,'id')||Object.hasOwn(e,'amount')))throw Error('BAD_GC_MARKER');
+  if(!charge){
+   if(rows.length!==1||terminal.outcome!=='not-charged')throw Error('BAD_GC_TERMINAL');
+   continue;
+  }
+  if(!int(charge.fee)||charge.fee<0||(charge.fee===0?debits.length!==0:debits.length<1||debits.length>30)||
+   new Set(debits.map(e=>e.id)).size!==debits.length||debits.some(e=>!id(e.id)||e.amount!==-charge.fee||e.source!=='game'||!id(e.game)||e.game!==debits[0].game||typeof e.name!=='string'))throw Error('BAD_GC_DEBITS');
+  if(terminal){
+   if(terminal.intent!==charge.intent||!['settled','refunded'].includes(terminal.outcome)||
+    credits.length!==(terminal.outcome==='refunded'?debits.length:0)||
+    new Set(credits.map(e=>e.id)).size!==credits.length||
+    credits.some(c=>!debits.some(d=>d.id===c.id&&c.amount===-d.amount&&c.game===d.game&&c.name===d.name)||c.source!=='refund'))throw Error('BAD_GC_CREDITS');
+  }else if(credits.length)throw Error('BAD_GC_CREDITS');
+  const ordered=[charge,...debits,...credits,...(terminal?[terminal]:[])];
+  if(rows.some((e,i)=>e!==ordered[i]))throw Error('BAD_GC_SEQUENCE');
+ }
+}
 function parseStrict(text){
  if(typeof text!=='string')throw Error('BAD_LEDGER');
- return text.split('\n').filter(l=>l.trim()).map(l=>{
+ const events=text.split('\n').filter(l=>l.trim()).map(l=>{
   const raw=JSON.parse(l);
   if(!raw||Array.isArray(raw)||typeof raw!=='object'||typeof raw.cls!=='string'||!raw.cls||typeof raw.type!=='string')throw Error('BAD_LEDGER');
   const e=C.decodeEvent(raw);
@@ -23,6 +59,8 @@ function parseStrict(text){
   if(e.type.startsWith(prefix)&&!types.has(e.type))throw Error('BAD_LEDGER_TYPE');
   return e;
  });
+ validateStoredRows(events);
+ return events;
 }
 function validateRequest(q){
  return q&&uuid(q.txId)&&id(q.matchId)&&id(q.cls)&&id(q.gameId)&&['solo','friends'].includes(q.mode)&&
