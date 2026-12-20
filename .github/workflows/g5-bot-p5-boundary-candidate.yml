@@ -1,0 +1,25 @@
+name: G5 bot P5 result boundary (not release)
+on:
+  push:
+    branches: ['candidate/game-center-g5-bot-p5-boundary-20261220']
+permissions:
+  contents: read
+jobs:
+  result-boundary:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        tags: ['', 'hockeyclass extrascoped']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Actual existing result parser and isolated proposed mixed projection
+        working-directory: tools/serverpool-p5
+        env:
+          HOJA_TEST_TAGS: ${{ matrix.tags }}
+        run: go test -race -count=1 -v -tags "$HOJA_TEST_TAGS" -run '^(TestG5P5|TestHockeyClassProjectionCandidate|TestHockeyTimeDrawCandidate)' .
