@@ -10,6 +10,7 @@
 
 ## 2. 게임센터 — 최신 후보 및 다음 작업
 - **12/21 독립 통합 준비:** [학교 기준선·실제 P5 API/manifest 감사](HOJA_GAME_CENTER_SCHOOL_GATE_AUDIT_20261220.md) 완료. 실제 P5 bc6bf3b5에 학생용 API 없음, 기존 교사/admin 인증 경계 재사용 금지. 학교 호스트 6e34cc8 21+봇 signed setup 미지원. 별도 후보 4종 신규 CI 11/11 PASS(아래); 생산 P5/Android/Windows/TTCoins 변경 없음. 통합은 학교 실기 관문 및 담당 합의 후.
+
 | 범위 | 고정 후보 / CI | 상태 |
 |---|---|---|
 | 개인전 5종·reload | [f13e614](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/f13e614597123dff1eeab0e88abe3ef4589343f0) / [50416164714](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50416164714) | 15/15 + reload 6/6 PASS |
@@ -23,7 +24,6 @@
 | G6 독립 21/22 | [c00766b](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c00766b52eff6fcb2bebad8a643bc2ec2837e915) / [50588912353](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50588912353) | 21/22 distinct 등록·HTTPS 개인전 grant·receipt·재시작 2/2 PASS, 중복 debit 0. 실제 3모드/기기 미검증 |
 | G3/4/6 결합 | [14239a2](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/14239a2abb4b48fc903c07fe3fc2ce9aa2a48a3a) / [50589219637](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50589219637) | 동일 tree 5/5 CI PASS, 개별 suite 합성 회귀; 단일 P5/3모드 통합 아님 |
 | G7 실기 기록 검증 | [6c36e540](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/6c36e540c6459abc06e8769a15385a7e2acbf635) / [50588847903](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50588847903) | Windows/Linux 2/2 CI, 16 조건 PASS, read-only와 실제 rejoin 증거 분리 |
-
 | G1 boot read-only fence | [7561ffdd](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/7561ffddacd7586c8ce7a896c0f507c657a375da) / [50675175401](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50675175401) | 6/6 PASS; reload 전/실패/동시 호출에서 불필요 started/end mutation 차단, 기존 브라우저/호스트 회귀. full reload 실제 입력 복귀는 HOLD |
 | G6 21/22 모드 순환 | [50531129](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/505311290cb13353d79da1ac7c2d55fbe9ed2c95) / [50675049031](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50675049031) | 2/2 PASS. 합성 권위 개인 7/8 + 친구 7방 → 전원 교사 → 전원 개인 21/22, 재시작 중복 dispatch 0; 실제 동시 7방 기능 증명 아님 |
 | G5 실제 소스 고정 Hockey | [df008d30](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/df008d30167c704245074bde046c10c3e9c54e0a) / [50675200962](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50675200962) | 1/1 PASS 실제 bc6bf3b5+6e34cc8 Linux 빌드/22 WS/11대진·P5/host 재시작·인간 결과·ACK. 21+봇 기존 signed 거절 PASS(지원 아님) |
