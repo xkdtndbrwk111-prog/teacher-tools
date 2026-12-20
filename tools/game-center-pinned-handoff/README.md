@@ -1,0 +1,10 @@
+# G5 Legacy Pinned Signed Handoff (test-only)
+This isolated diagnostic pins actual school candidate P5 `bc6bf3b577b83d269213f9ec7816b062ce352016` and game host `6e34cc8b7b66d7ccac8f2731b22993daf4123386`. No student Game Center UI/auth/TTCoins, APK installation, Windows native bridge, or actual physical devices. The synthetic board and student peers create fresh local test credentials and an isolated temporary state directory. No production writes/configuration.
+
+## Acceptance (software only)
+1. Existing P5 board rejects a private 21-human Hockey room, creates neither a reservation nor a receipt; signed host status remains unchanged after odd setup and unsupported bot field/roster probes. These are only negative probes against existing schema 1, not a proposal for a new wire format.
+2. Existing signed board/host room flow admits 22 distinct linked human seats and 11 live duels; starts before all seats joined are rejected. Exact setup/start retries are idempotent. Inputs accepted; game continues during P5 crash. One disconnected seat pauses only its own duel, then all eleven duels separately end pending on disconnect without invented winners.
+3. Both processes crash; P5 restores the aggregate of 22 human rows and 11 durable constituent results after restarted host recovery, then acknowledges exact digest. Coin/HOF rewards false. A wrong-digest signed ACK fails; repeated exact ACK is idempotent. Restart again and compare durable final projection.
+4. Existing source trees are separately checked out by SHA in CI. Candidate changes are restricted to this test and its workflow. Pass means only a pinned, synthetic legacy baseline. Actual 21+bot signed allocation/result handshake remains HOLD: the actual P5/host owners must agree a server-owned non-human slot and exact human-only result/ACK protocol before integration. No policy/release authorization.
+
+Run via branch-specific workflow. CI pending until workflow has completed; inspect logs rather than inferring success from a commit.
