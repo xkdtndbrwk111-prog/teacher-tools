@@ -1,6 +1,6 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
 const {connect,bootstrap}=require("./native-webview-bootstrap.js");
-function fixture(responses,usbOnly=true,dual=false){
+function fixture(responses,usbOnly=true,dual=false,registered=true){
  let listener,created=0,ready=0,closed=0,seq=[],states=[],timer=null;
  const web={addEventListener(n,f){listener=f;},removeEventListener(){listener=null;},postMessage(raw){
   const q=JSON.parse(raw);seq.push(q.op);const reply=responses.shift();
@@ -8,7 +8,7 @@ function fixture(responses,usbOnly=true,dual=false){
  }};
  const link=connect(web,{create(id){assert.equal(id.boardId,"synthetic");created++;return {}; }},()=>ready++,usbOnly||dual);
  const realClose=link.close;link.close=()=>{closed++;realClose();};
- const b=bootstrap(link,usbOnly,{dual,state:s=>states.push(s),schedule(f,ms){assert.equal(ms,1000);assert.equal(timer,null);timer=f;return f;},cancel(){timer=null;}});
+ const b=bootstrap(link,usbOnly,{dual,registered:()=>registered,state:s=>states.push(s),schedule(f,ms){assert.equal(ms,1000);assert.equal(timer,null);timer=f;return f;},cancel(){timer=null;}});
  return {b,seq,states,counts:()=>[created,ready,closed],hasTimer:()=>timer!==null,async fire(){assert.ok(timer);const f=timer;timer=null;f();await new Promise(setImmediate);}};
 }
 test("USB waits then mounts exactly once",async()=>{
@@ -48,4 +48,19 @@ test("dual trial unregistered: no notice, registration re-inits",async()=>{
 });
 test("dual trial broker hold shows hold once",async()=>{
  const f=fixture([false],false,true);await f.b.init();await f.b.init();assert.deepEqual(f.states,["hold"]);assert.equal(f.seq.length,1);f.b.close();
+});
+// Field 2026-12-20 (U1/U2): unregistered dual board, broker without a profile
+// (identity fails): no restart notice; the registration event starts the
+// transport so the 멀티게임 panel gets it.
+test("dual unregistered broker error: no hold, registration mounts",async()=>{
+ const f=fixture([false,{boardId:"synthetic"}],false,true,false);
+ await f.b.init();assert.deepEqual(f.states,["ready"]);assert.equal(f.hasTimer(),false);
+ f.b.reset();await f.b.init();assert.deepEqual(f.counts(),[1,1,0]);assert.deepEqual(f.states,["ready","ready"]);
+ f.b.reset();await f.b.init();assert.equal(f.seq.length,2,"mounted transport is never re-created");f.b.close();
+ console.log("HOJA_RESULT DUAL-UNREGISTERED-NO-RESTART PASS broker_error_before_registration_no_notice_registration_mounts_once");
+});
+test("dual registered broker error: hold until registration reset",async()=>{
+ const f=fixture([false,{boardId:"synthetic"}],false,true,true);
+ await f.b.init();await f.b.init();assert.deepEqual(f.states,["hold"]);assert.equal(f.seq.length,1);
+ f.b.reset();await f.b.init();assert.deepEqual(f.counts(),[1,1,0]);assert.deepEqual(f.states,["hold","ready"]);f.b.close();
 });
