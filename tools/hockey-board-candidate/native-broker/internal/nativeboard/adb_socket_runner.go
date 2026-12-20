@@ -13,9 +13,9 @@ import (
 
 // An existing, explicitly approved local ADB server is required. This client
 // cannot launch/kill/upgrade a server or accept raw services from callers. No
-// automatic installation or binary distribution. The only device shell
-// request is the single hard-coded permission grant below (PO approval
-// 2026-12-18, first registration only): no argument comes from input.
+// automatic installation or binary distribution. Device shell requests are
+// fixed strings below (permission grant, PO 2026-12-18; app presence,
+// 2026-12-20): no argument comes from input except the checked serial.
 type adbSocketRunner struct{port int; check adbListenerCheck}
 func newADBSocketRunner(port int,check adbListenerCheck)(*adbSocketRunner,error){
  if port<1024||port>65535||check==nil{return nil,errors.New("invalid local ADB endpoint")}
@@ -31,24 +31,26 @@ type adbRequest struct{transport,service string;forward,remove,shell bool}
 const hojaTestPackage="kr.hoja.classroom.usbrelayreviewlab"
 const adbAppPresentService="shell:pm path "+hojaTestPackage
 const adbAutoSetupService="shell:pm grant "+hojaTestPackage+" android.permission.WRITE_SECURE_SETTINGS"
+// Every device request names the approved serial (-s), never "-d" or a
+// transport ID, so another debugging phone on the same PC does not interfere
+// (PO 2026-12-20). The serial is checked by adbSafeSerial (USB serial
+// characters only; network and emulator serials are refused).
 func fixedADBRequest(args []string)(adbRequest,error){
  switch strings.Join(args," "){
- case "-d get-serialno":if len(args)==2&&args[0]=="-d"&&args[1]=="get-serialno"{return adbRequest{service:"host-usb:get-serialno"},nil}
  case "devices -l":if len(args)==2&&args[0]=="devices"&&args[1]=="-l"{return adbRequest{service:"host:devices-l"},nil}
  case "forward --list":if len(args)==2&&args[0]=="forward"&&args[1]=="--list"{return adbRequest{service:"host:list-forward"},nil}
  }
- if len(args)>=4&&args[0]=="-t"&&adbPositiveID(args[1])&&args[2]=="forward"{
-  prefix:="host-transport-id:"+args[1]+":"
-  if len(args)==6&&args[3]=="--no-rebind"&&args[4]=="tcp:0"&&args[5]==adbBoardRemote{return adbRequest{transport:"host:transport-id:"+args[1],service:prefix+"forward:norebind:tcp:0;"+adbBoardRemote,forward:true},nil}
-  if len(args)==5&&args[3]=="--remove"&&adbLocalPort(args[4]){return adbRequest{transport:"host:transport-id:"+args[1],service:prefix+"killforward:"+args[4],forward:true,remove:true},nil}
+ if len(args)<3||args[0]!="-s"||!adbSafeSerial(args[1]){return adbRequest{},errors.New("ADB request denied")}
+ serial:=args[1];device:="host:transport:"+serial
+ if args[2]=="forward"{
+  prefix:="host-serial:"+serial+":"
+  if len(args)==6&&args[3]=="--no-rebind"&&args[4]=="tcp:0"&&args[5]==adbBoardRemote{return adbRequest{service:prefix+"forward:norebind:tcp:0;"+adbBoardRemote,forward:true},nil}
+  if len(args)==5&&args[3]=="--remove"&&adbLocalPort(args[4]){return adbRequest{service:prefix+"killforward:"+args[4],forward:true,remove:true},nil}
  }
- // Fixed one-time grant on the verified USB transport (the shell service is
- // sent after switching to that transport, like the device forward above).
- if len(args)==3&&args[0]=="-t"&&adbPositiveID(args[1])&&args[2]=="grant-auto-usb-setting"{return adbRequest{transport:"host:transport-id:"+args[1],service:adbAutoSetupService,shell:true},nil}
- // Read-only HOJA app presence (USB auto-pairing notice, 2026-12-20): the
- // fixed package path query on the verified USB transport. No install, no
- // argument from any caller.
- if len(args)==3&&args[0]=="-t"&&adbPositiveID(args[1])&&args[2]=="hoja-app-present"{return adbRequest{transport:"host:transport-id:"+args[1],service:adbAppPresentService,shell:true},nil}
+ // Fixed one-time grant on the approved phone (PO 2026-12-18).
+ if len(args)==3&&args[2]=="grant-auto-usb-setting"{return adbRequest{transport:device,service:adbAutoSetupService,shell:true},nil}
+ // Read-only HOJA app presence (board notice / phone choice, 2026-12-20).
+ if len(args)==3&&args[2]=="hoja-app-present"{return adbRequest{transport:device,service:adbAppPresentService,shell:true},nil}
  return adbRequest{},errors.New("ADB request denied")
 }
 func adbSend(w io.Writer,s string)error{

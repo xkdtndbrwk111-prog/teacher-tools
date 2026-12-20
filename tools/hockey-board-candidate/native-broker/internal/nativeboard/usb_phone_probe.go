@@ -1,9 +1,6 @@
 package nativeboard
 
-import (
- "context"
- "strings"
-)
+import "context"
 
 // Phone presence for the board's one-time notice "휴대폰이 연결되었습니다 ·
 // 등록하기" (PO 2026-12-20). Read-only: exactly one authorized USB device on
@@ -17,10 +14,9 @@ const(
 )
 func classifyUSBPhone(ctx context.Context,run adbRun)string{
  if run==nil{return USBPhoneNone}
- _,transport,e:=adbUSBIdentity(ctx,run);if e!=nil{return USBPhoneNone}
- out,e:=run(ctx,"-t",transport,"hoja-app-present");if e!=nil{return USBPhoneNone}
+ serial,e:=adbSelectUSBDevice(ctx,run);if e!=nil{return USBPhoneNone}
+ out,e:=run(ctx,"-s",serial,"hoja-app-present");if e!=nil{return USBPhoneNone}
  // "package:/data/app/.../base.apk" when installed; nothing otherwise.
- out=strings.TrimSpace(out)
- if strings.HasPrefix(out,"package:")&&!strings.ContainsAny(out,"\r\n")&&strings.HasSuffix(out,".apk"){return USBPhoneHOJA}
+ if adbHojaAppPresent(out){return USBPhoneHOJA}
  return USBPhoneOther
 }

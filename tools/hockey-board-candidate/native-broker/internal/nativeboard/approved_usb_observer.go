@@ -27,8 +27,8 @@ func transientHealth(fallback usbHealthKind)usbHealth{return usbHealth{kind:usbT
 // replacement ADB server is adopted only after inventory digest, path and
 // actual port-owner verification (reacquire). A clean device-list absence,
 // confirmed missing mapping or approved server exit is ordinary loss.
-// Device states that are commonly transient (offline, unauthorized, a second
-// device) block commands immediately and are re-observed within a bounded
+// Device states of the approved phone that are commonly transient (offline,
+// unauthorized) block commands immediately and are re-observed within a bounded
 // window by the coordinator; foreign/malformed identity is a trust hold.
 func(o *approvedUSBObserver)observe(ctx context.Context)usbHealth{
  h,stage:=o.observeStage(ctx)
@@ -71,25 +71,23 @@ func(o *approvedUSBObserver)observeLegacy(ctx context.Context,stage *string)usbH
   return transientHealth(usbUnverified)
  }
  raw,e:=o.run(ctx,"devices","-l");if e!=nil{return failed()};if len(raw)>65536{return hold}
- count:=0;present:=false;transient:=false;ownOffline:=false
+ // Only this profile's approved serial counts (PO 2026-12-20: another
+ // debugging phone on the same PC is ignored, one active at a time).
+ count:=0;state:=""
  for _,line:=range strings.Split(raw,"\n"){
   line=strings.TrimSpace(line);if line==""||line=="List of devices attached"{continue}
-  f:=strings.Fields(line);if len(f)<2||!adbSafeSerial(f[0]){return hold}
-  count++
-  switch f[1]{
-  case "device":if f[0]==o.serial{present=true}else{transient=true}
-  case "offline","unauthorized","authorizing","connecting":transient=true;if f[0]==o.serial&&f[1]=="offline"{ownOffline=true}
-  default:return hold
-  }
+  f:=strings.Fields(line);if len(f)<2||f[0]!=o.serial{continue}
+  count++;state=f[1]
  }
  if count==0{*stage="usb-no-device";return lost}
- if transient||count!=1||!present{
-  // Our phone absent but a sole offline entry of it is physical churn;
-  // anything involving another device or authorization falls back to hold.
-  if count==1&&ownOffline{return transientHealth(usbUnavailable)}
-  return transientHealth(usbUnverified)
+ if count>1{return hold}
+ switch state{
+ case "device":
+ case "offline":return transientHealth(usbUnavailable)
+ case "unauthorized","authorizing","connecting":return transientHealth(usbUnverified)
+ default:return hold
  }
- serial,transport,e:=adbUSBIdentity(ctx,o.run);if e!=nil{return failed()};if serial!=o.serial{*stage="usb-other-device";return hold}
+ serial,transport,e:=adbUSBIdentity(ctx,o.run,o.serial);if e!=nil{return failed()};if serial!=o.serial{*stage="usb-other-device";return hold}
  newForward:=false
  for pass:=0;;pass++{
   raw,e=o.run(ctx,"forward","--list");if e!=nil{return failed()};if len(raw)>65536{return hold}
@@ -102,7 +100,7 @@ func(o *approvedUSBObserver)observeLegacy(ctx context.Context,stage *string)usbH
     // F6: only this profile's own recorded leftover, on the verified
     // current USB transport; never remove-all or a foreign mapping.
     if pass>0||o.staleLocal==""||f[1]!=o.staleLocal||!adbLocalPort(f[1]){return hold}
-    if _,e:=o.run(ctx,"-t",transport,"forward","--remove",f[1]);e!=nil{return hold}
+    if _,e:=o.run(ctx,"-s",o.serial,"forward","--remove",f[1]);e!=nil{return hold}
     o.staleLocal="";removed=true
     if o.recordForward!=nil&&o.recordForward("")!=nil{return hold}
    }

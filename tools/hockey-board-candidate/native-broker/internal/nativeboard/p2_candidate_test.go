@@ -154,16 +154,15 @@ func TestP2F6ForwardCleanupAndD1bRace(t *testing.T){
   q:=strings.Join(args," ");log=append(log,q)
   switch{
   case q=="devices -l":return "List of devices attached\nR3CYA04D3LK device usb:1 transport_id:7\n",nil
-  case q=="-d get-serialno":return "R3CYA04D3LK\n",nil
   case q=="forward --list":return forwards,nil
-  case q=="-t 7 forward --remove tcp:40001":forwards="";return "",nil
-  case strings.HasPrefix(q,"-t 7 forward --no-rebind tcp:0"):return "",errors.New("synthetic stop here")
+  case q=="-s R3CYA04D3LK forward --remove tcp:40001":forwards="";return "",nil
+  case strings.HasPrefix(q,"-s R3CYA04D3LK forward --no-rebind tcp:0"):return "",errors.New("synthetic stop here")
   }
   return "",errors.New("unexpected "+q)
  }
  o:=&approvedUSBObserver{credential:p2Cred(),serial:"R3CYA04D3LK",serverPort:5037,run:run,check:func(context.Context,int)error{return nil},staleLocal:recorded,recordForward:func(l string)error{recorded=l;return nil}}
  o.observe(ctx)
- if !strings.Contains(strings.Join(log,"|"),"-t 7 forward --remove tcp:40001")||recorded!=""||o.staleLocal!=""{t.Fatal("owned leftover not removed",log)}
+ if !strings.Contains(strings.Join(log,"|"),"-s R3CYA04D3LK forward --remove tcp:40001")||recorded!=""||o.staleLocal!=""{t.Fatal("owned leftover not removed",log)}
  // Unrecorded mapping for our serial: hold (never removed).
  forwards="R3CYA04D3LK tcp:40002 tcp:28866\n";log=nil
  if v:=o.observe(ctx);v.kind!=usbUnverified||strings.Contains(strings.Join(log,"|"),"--remove"){t.Fatal("foreign leftover touched",v.kind,log)}

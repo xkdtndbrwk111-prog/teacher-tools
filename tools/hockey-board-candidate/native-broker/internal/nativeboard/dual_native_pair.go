@@ -295,8 +295,8 @@ func DescribeProfile(profile string)[]string{
 // A failure never undoes the registration; the teacher sees one line.
 func grantAutoUSBSetting(ctx context.Context,run adbRun,serial string)bool{
  if run==nil||!adbSafeSerial(serial){return false}
- s,transport,e:=adbUSBIdentity(ctx,run);if e!=nil||s!=serial{return false}
- out,e:=run(ctx,"-t",transport,"grant-auto-usb-setting");if e!=nil{return false}
+ s,_,e:=adbUSBIdentity(ctx,run,serial);if e!=nil||s!=serial{return false}
+ out,e:=run(ctx,"-s",serial,"grant-auto-usb-setting");if e!=nil{return false}
  // pm grant prints nothing on success; any text is an error report.
  return strings.TrimSpace(out)==""
 }

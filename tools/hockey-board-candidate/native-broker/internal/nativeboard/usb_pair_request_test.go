@@ -149,9 +149,8 @@ func TestUSBPhoneProbeClassification(t *testing.T){
   return func(_ context.Context,args ...string)(string,error){
    if _,e:=fixedADBRequest(args);e!=nil{return "",e}
    switch strings.Join(args," "){
-   case "-d get-serialno":if devs==""{return "",errors.New("none")};return "SER1\n",nil
    case "devices -l":return devs,nil
-   case "-t 7 hoja-app-present":return app,appErr
+   case "-s SER1 hoja-app-present":return app,appErr
    }
    return "",errors.New("unexpected "+strings.Join(args," "))
   }
@@ -167,8 +166,23 @@ func TestUSBPhoneProbeClassification(t *testing.T){
  }
  for _,c:=range cases{if got:=classifyUSBPhone(context.Background(),c.run);got!=c.want{p2Result(t,"USB-PHONE-PROBE","FAIL",c.name+" "+got);t.Fatal(c.name,got)}}
  // The only new ADB service is the fixed package query; arguments are never passed through.
- q,e:=fixedADBRequest([]string{"-t","7","hoja-app-present"})
- if e!=nil||q.service!="shell:pm path kr.hoja.classroom.usbrelayreviewlab"||!q.shell||q.transport!="host:transport-id:7"{t.Fatal("fixed query",q,e)}
- for _,bad:=range [][]string{{"-t","7","hoja-app-present","x"},{"-t","0","hoja-app-present"},{"hoja-app-present"},{"-t","7","shell","pm","list","packages"}}{if _,e:=fixedADBRequest(bad);e==nil{t.Fatal("accepted",bad)}}
+ q,e:=fixedADBRequest([]string{"-s","SER1","hoja-app-present"})
+ if e!=nil||q.service!="shell:pm path kr.hoja.classroom.usbrelayreviewlab"||!q.shell||q.transport!="host:transport:SER1"{t.Fatal("fixed query",q,e)}
+ for _,bad:=range [][]string{{"-s","SER1","hoja-app-present","x"},{"-t","7","hoja-app-present"},{"hoja-app-present"},{"-s","SER1","shell","pm","list","packages"}}{if _,e:=fixedADBRequest(bad);e==nil{t.Fatal("accepted",bad)}}
+ // Several phones: the only one with the HOJA app is chosen, by serial (-s).
+ multi:=func(apps map[string]string)adbRun{
+  return func(_ context.Context,args ...string)(string,error){
+   if _,e:=fixedADBRequest(args);e!=nil{return "",e}
+   q:=strings.Join(args," ")
+   if q=="devices -l"{return "SER1\tdevice usb:1-1 transport_id:7\nSER2\tdevice usb:1-2 transport_id:8\nSER3\tunauthorized usb:1-3 transport_id:9\n",nil}
+   if strings.HasPrefix(q,"-s ")&&strings.HasSuffix(q," hoja-app-present"){return apps[strings.Fields(q)[1]],nil}
+   return "",errors.New("unexpected "+q)
+  }
+ }
+ apk:="package:/data/app/x/base.apk\n"
+ if s,e:=adbSelectUSBDevice(context.Background(),multi(map[string]string{"SER2":apk}));e!=nil||s!="SER2"{t.Fatal("pick HOJA phone",s,e)}
+ if got:=classifyUSBPhone(context.Background(),multi(map[string]string{"SER2":apk}));got!=USBPhoneHOJA{t.Fatal("multi hoja",got)}
+ if _,e:=adbSelectUSBDevice(context.Background(),multi(map[string]string{"SER1":apk,"SER2":apk}));e==nil{t.Fatal("two HOJA phones accepted")}
+ if _,e:=adbSelectUSBDevice(context.Background(),multi(map[string]string{}));e==nil{t.Fatal("no HOJA phone among several accepted")}
  p2Result(t,"USB-PHONE-PROBE","PASS","hoja_only_with_one_authorized_device_and_fixed_package_query")
 }

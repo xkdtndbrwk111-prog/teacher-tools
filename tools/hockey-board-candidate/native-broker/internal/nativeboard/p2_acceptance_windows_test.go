@@ -85,31 +85,23 @@ func (f *p1FakeADB)handle(c net.Conn){
   q,e:=p1ADBRead(c);if e!=nil{return}
   f.log(q);state:=f.read("state")
   switch{
-  case q=="host-usb:get-serialno":
-   switch state{
-   case "device":p1ADBData(c,p1Serial)
-   case "two":p1ADBFail(c,"more than one device")
-   case "unauthorized":p1ADBFail(c,"device unauthorized")
-   case "offline":p1ADBFail(c,"device offline")
-   default:p1ADBFail(c,"no devices/emulators found")
-   }
-   return
   case q=="host:devices-l":p1ADBData(c,f.devices(state));return
   case q=="host:list-forward":
    f.mu.Lock();var b strings.Builder
    for p:=range f.forwards{fmt.Fprintf(&b,"%s tcp:%d %s\n",p1Serial,p,adbBoardRemote)}
    f.mu.Unlock();p1ADBData(c,b.String());return
-  case q=="host:transport-id:1":
-   if state!="device"{p1ADBFail(c,"device unavailable");return}
+  case q=="host:transport:"+p1Serial:
+   if state!="device"&&state!="two"{p1ADBFail(c,"device unavailable");return}
    _,_ = io.WriteString(c,"OKAY");continue
-  case q=="host-transport-id:1:forward:norebind:tcp:0;"+adbBoardRemote:
+  case q=="host-serial:"+p1Serial+":forward:norebind:tcp:0;"+adbBoardRemote:
+   if state!="device"&&state!="two"{p1ADBFail(c,"device unavailable");return}
    ln,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{p1ADBFail(c,"cannot bind");return}
    port:=ln.Addr().(*net.TCPAddr).Port
    f.mu.Lock();f.forwards[port]=ln;f.mu.Unlock()
    go f.proxy(ln)
    _,_ = io.WriteString(c,"OKAY");p1ADBData(c,strconv.Itoa(port));return
-  case strings.HasPrefix(q,"host-transport-id:1:killforward:tcp:"):
-   p,_:=strconv.Atoi(strings.TrimPrefix(q,"host-transport-id:1:killforward:tcp:"))
+  case strings.HasPrefix(q,"host-serial:"+p1Serial+":killforward:tcp:"):
+   p,_:=strconv.Atoi(strings.TrimPrefix(q,"host-serial:"+p1Serial+":killforward:tcp:"))
    f.mu.Lock();ln,ok:=f.forwards[p];delete(f.forwards,p);f.mu.Unlock()
    if !ok{p1ADBFail(c,"listener not found");return}
    _ = ln.Close();_,_ = io.WriteString(c,"OKAYOKAY");return
@@ -179,7 +171,7 @@ func (a *p1ADB)clearForwards(){
  a.t.Helper();ctx,c:=context.WithTimeout(context.Background(),5*time.Second);defer c()
  r:=a.raw();out,e:=r.run(ctx,"forward","--list");if e!=nil{a.t.Fatal("list forwards",e)}
  f:=strings.Fields(out)
- for i:=0;i+2<len(f);i+=3{if _,e=r.run(ctx,"-t","1","forward","--remove",f[i+1]);e!=nil{a.t.Fatal("remove forward",e)}}
+ for i:=0;i+2<len(f);i+=3{if _,e=r.run(ctx,"-s",p1Serial,"forward","--remove",f[i+1]);e!=nil{a.t.Fatal("remove forward",e)}}
 }
 
 // ---- synthetic P5 TLS endpoint ------------------------------------------
@@ -417,7 +409,7 @@ func TestP2AD5StartWithoutUSB(t *testing.T){
 func TestP2AD6TransientStates(t *testing.T){
  p:=p1StartP5(t);a:=p1StartADB(t,p.port())
  dir:=p1USBProfile(t,p,a)
- for _,st:=range []string{"offline","unauthorized","two"}{
+ for _,st:=range []string{"offline","unauthorized"}{
   b:=p1ActivateUSBOnly(t,dir)
   time.Sleep(2500*time.Millisecond)
   a.set("state",st)
@@ -430,6 +422,17 @@ func TestP2AD6TransientStates(t *testing.T){
   left:=a.forwardCount()
   p2Check(t,"D6-"+st,m1=="checking"&&ce!=nil&&m2=="usb"&&left==0,fmt.Sprintf("brief %s then device: first=%s (blocked=%v) final=%s modes=%v forwardsLeft=%d",st,m1,ce!=nil,m2,seen,left))
   a.clearForwards()
+ }
+ // PO 2026-12-20: a second debugging phone on the same PC is ignored; the
+ // approved phone stays on USB (every request names its serial).
+ {
+  b:=p1ActivateUSBOnly(t,dir)
+  m0,_:=p1WaitMode(b,func(m string)bool{return m=="usb"},10*time.Second)
+  a.set("state","two")
+  m1,seen:=p1WaitMode(b,func(m string)bool{return m!="usb"},6*time.Second)
+  _,ce:=p1Call(b,"current")
+  a.set("state","device");b.Close();left:=a.forwardCount();a.clearForwards()
+  p2Check(t,"D6-SECOND-PHONE",m0=="usb"&&m1=="usb"&&ce==nil&&left==0,fmt.Sprintf("second phone attached: start=%s during=%s modes=%v current-err=%v forwardsLeft=%d",m0,m1,seen,ce,left))
  }
  // Persisting unauthorized beyond the window is a hold (never silent).
  b:=p1ActivateUSBOnly(t,dir)
@@ -468,7 +471,7 @@ func TestP2AD8StaleForward(t *testing.T){
  p:=p1StartP5(t);a:=p1StartADB(t,p.port())
  dir:=p1USBProfile(t,p,a)
  ctx,c:=context.WithTimeout(context.Background(),10*time.Second);defer c()
- out,e:=a.raw().run(ctx,"-t","1","forward","--no-rebind","tcp:0",adbBoardRemote);if e!=nil{t.Fatal("emulated leftover",e)}
+ out,e:=a.raw().run(ctx,"-s",p1Serial,"forward","--no-rebind","tcp:0",adbBoardRemote);if e!=nil{t.Fatal("emulated leftover",e)}
  local:="tcp:"+strings.TrimSpace(out)
  // Crash state: the dead process had recorded its owned forward.
  if e=ownedForwardRecorder(dir,p1Serial)(local);e!=nil{t.Fatal(e)}
@@ -479,7 +482,7 @@ func TestP2AD8StaleForward(t *testing.T){
  _,fe:=os.Stat(filepath.Join(dir,"forward.dat"))
  p2Check(t,"D8",activated&&n==1&&a.forwardCount()==0&&os.IsNotExist(fe),fmt.Sprintf("recorded leftover %s removed, activated=%v err=%v forwardsWhileActive=%d afterClose=%d recordRemoved=%v",local,activated,e,n,a.forwardCount(),os.IsNotExist(fe)))
  // Unrecorded leftover (not ours): untouched, hold.
- out,e=a.raw().run(ctx,"-t","1","forward","--no-rebind","tcp:0",adbBoardRemote);if e!=nil{t.Fatal(e)}
+ out,e=a.raw().run(ctx,"-s",p1Serial,"forward","--no-rebind","tcp:0",adbBoardRemote);if e!=nil{t.Fatal(e)}
  b,e=OpenUSBOnlyBroker(dir);if e!=nil{t.Fatal(e)}
  _,ie:=p1Call(b,"identity");b.Close()
  p2Check(t,"D8-FOREIGN",ie!=nil&&a.forwardCount()==1,fmt.Sprintf("unrecorded leftover tcp:%s kept and start refused: err=%v",strings.TrimSpace(out),ie))

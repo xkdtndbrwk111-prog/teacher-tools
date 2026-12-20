@@ -31,11 +31,14 @@ func adbSafeSerial(s string)bool {
  for _,c:=range s{if !(c>='a'&&c<='z'||c>='A'&&c<='Z'||c>='0'&&c<='9'||c=='-'||c=='_'){return false}}
  return !strings.HasPrefix(s,"emulator-")
 }
-func adbUSBIdentity(ctx context.Context,run adbRun)(string,string,error){
- fail:=errors.New("approved single USB device unavailable")
- raw,e:=run(ctx,"-d","get-serialno");serial:=strings.TrimSpace(raw)
- if e!=nil||!adbSafeSerial(serial){return "","",fail}
- raw,e=run(ctx,"devices","-l");if e!=nil||len(raw)>65536{return "","",fail}
+// The approved serial's single authorized entry and its current transport ID
+// (kept only to notice a re-attach between operations). Other devices on the
+// same ADB server are ignored (PO 2026-12-20: several phones may be attached,
+// one active at a time). No "-d", which fails as soon as a second phone shows.
+func adbUSBIdentity(ctx context.Context,run adbRun,serial string)(string,string,error){
+ fail:=errors.New("approved USB device unavailable")
+ if run==nil||!adbSafeSerial(serial){return "","",fail}
+ raw,e:=run(ctx,"devices","-l");if e!=nil||len(raw)>65536{return "","",fail}
  var transport string;matches:=0
  for _,line:=range strings.Split(raw,"\n"){
   fields:=strings.Fields(line);if len(fields)<2||fields[0]!=serial{continue}
@@ -49,11 +52,41 @@ func adbUSBIdentity(ctx context.Context,run adbRun)(string,string,error){
  }
  if matches!=1||transport==""{return "","",fail};return serial,transport,nil
 }
+// Authorized USB phones (state "device", USB serial characters) listed once.
+func adbAuthorizedSerials(ctx context.Context,run adbRun)([]string,error){
+ raw,e:=run(ctx,"devices","-l");if e!=nil||len(raw)>65536{return nil,errors.New("ADB device list unavailable")}
+ seen:=map[string]int{};var out []string
+ for _,line:=range strings.Split(raw,"\n"){
+  f:=strings.Fields(line);if len(f)<2||f[1]!="device"||!adbSafeSerial(f[0]){continue}
+  if seen[f[0]]==0{out=append(out,f[0])};seen[f[0]]++
+ }
+ var single []string;for _,s:=range out{if seen[s]==1{single=append(single,s)}}
+ return single,nil
+}
+func adbHojaAppPresent(out string)bool{
+ out=strings.TrimSpace(out)
+ return strings.HasPrefix(out,"package:")&&!strings.ContainsAny(out,"\r\n")&&strings.HasSuffix(out,".apk")
+}
+// First registration, no serial yet: the only authorized phone, or with
+// several, the only one that has the HOJA classroom app. Anything else fails
+// (the teacher is asked to connect one phone); nothing is guessed.
+func adbSelectUSBDevice(ctx context.Context,run adbRun)(string,error){
+ fail:=errors.New("approved single USB device unavailable")
+ if run==nil{return "",fail}
+ list,e:=adbAuthorizedSerials(ctx,run);if e!=nil||len(list)==0||len(list)>8{return "",fail}
+ if len(list)==1{return list[0],nil}
+ pick:=""
+ for _,s:=range list{
+  out,e:=run(ctx,"-s",s,"hoja-app-present");if e!=nil{return "",fail}
+  if adbHojaAppPresent(out){if pick!=""{return "",fail};pick=s}
+ }
+ if pick==""{return "",fail};return pick,nil
+}
 func newADBBoardLink(ctx context.Context,approvedSerial string,run adbRun,check adbListenerCheck)(*adbBoardLink,error){
  fail:=errors.New("USB board connection unavailable")
  if !adbSafeSerial(approvedSerial)||run==nil||check==nil{return nil,fail}
- serial,transport,e:=adbUSBIdentity(ctx,run);if e!=nil||serial!=approvedSerial{return nil,fail}
- raw,e:=run(ctx,"-t",transport,"forward","--no-rebind","tcp:0",adbBoardRemote)
+ serial,transport,e:=adbUSBIdentity(ctx,run,approvedSerial);if e!=nil||serial!=approvedSerial{return nil,fail}
+ raw,e:=run(ctx,"-s",approvedSerial,"forward","--no-rebind","tcp:0",adbBoardRemote)
  if e!=nil{return nil,fail}
  raw=strings.TrimSpace(raw);port,e:=strconv.Atoi(raw)
  if e!=nil||port<1024||port>65535||strconv.Itoa(port)!=raw{return nil,errors.New("ADB allocation outcome unknown; inspect owned forward")}
@@ -67,7 +100,7 @@ func newADBBoardLink(ctx context.Context,approvedSerial string,run adbRun,check 
 }
 func(l *adbBoardLink)ownsMapping(ctx context.Context)error{
  fail:=errors.New("USB forward identity changed")
- serial,transport,e:=adbUSBIdentity(ctx,l.run);if e!=nil||serial!=l.serial||transport!=l.transport{return fail}
+ serial,transport,e:=adbUSBIdentity(ctx,l.run,l.serial);if e!=nil||serial!=l.serial||transport!=l.transport{return fail}
  raw,e:=l.run(ctx,"forward","--list");if e!=nil||len(raw)>65536{return fail}
  count:=0
  for _,line:=range strings.Split(raw,"\n"){f:=strings.Fields(line);if len(f)!=3||f[1]!=l.local{continue};if f[0]!=l.serial||f[2]!=adbBoardRemote{return fail};count++}
@@ -87,7 +120,7 @@ func(l *adbBoardLink)Close(ctx context.Context)error{
  l.mu.Lock();defer l.mu.Unlock()
  l.closed=true
  if e:=l.ownsMapping(ctx);e!=nil{return e}
- _,e:=l.run(ctx,"-t",l.transport,"forward","--remove",l.local)
+ _,e:=l.run(ctx,"-s",l.serial,"forward","--remove",l.local)
  if e!=nil{return errors.New("USB forward cleanup unconfirmed")}
  return nil
 }

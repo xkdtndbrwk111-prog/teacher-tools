@@ -186,7 +186,6 @@ func TestUXGrantAutoUSBSetting(t *testing.T){
    *seen=append(*seen,strings.Join(args," "))
    if _,e:=fixedADBRequest(args);e!=nil{return "",e}
    switch strings.Join(args," "){
-   case "-d get-serialno":return serial+"\n",nil
    case "devices -l":return serial+" device usb:1 transport_id:9\n",nil
    }
    if fail{return "",errors.New("adb")}
@@ -194,7 +193,7 @@ func TestUXGrantAutoUSBSetting(t *testing.T){
   }
  }
  var seen []string
- if !grantAutoUSBSetting(ctx,fake("PHONE1","",false,&seen),"PHONE1")||seen[len(seen)-1]!="-t 9 grant-auto-usb-setting"{p2Result(t,"UX-AUTO-USB-GRANT","FAIL","ok path");t.Fatal(seen)}
+ if !grantAutoUSBSetting(ctx,fake("PHONE1","",false,&seen),"PHONE1")||seen[len(seen)-1]!="-s PHONE1 grant-auto-usb-setting"{p2Result(t,"UX-AUTO-USB-GRANT","FAIL","ok path");t.Fatal(seen)}
  for name,run:=range map[string]adbRun{
   "other-device":fake("PHONE2","",false,&seen),
   "pm-error":fake("PHONE1","Exception occurred while executing 'grant'",false,&seen),

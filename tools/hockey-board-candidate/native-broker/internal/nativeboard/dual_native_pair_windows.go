@@ -34,10 +34,11 @@ func ProvisionDualNativePair(profile string,in io.Reader,out io.Writer)error{
  owner,e:=newApprovedWindowsOwner(ctx,a.Port,a.Path,a.Pin);if e!=nil{return pairStageOf(e,PairStageADBForeign)};defer owner.close()
  q.ADB.PID=owner.pid
  runner,e:=newADBSocketRunner(a.Port,owner.check);if e!=nil{return pairStageOf(e,PairStageADBStopped)}
- // No serial supplied: exactly one authorized USB device of this approved
- // server (-d get-serialno + devices -l). The teacher still compares the
- // board ID on the phone before approving.
- if q.ADB.Serial==""{s,_,e:=adbUSBIdentity(ctx,runner.run);if e!=nil{return pairStageOf(e,PairStageUSBDevice)};q.ADB.Serial=s}
+ // No serial supplied: the only authorized USB phone of this approved
+ // server, or with several, the only one with the HOJA classroom app; from
+ // then on every request names that serial (-s). The teacher still approves
+ // on the phone.
+ if q.ADB.Serial==""{s,e:=adbSelectUSBDevice(ctx,runner.run);if e!=nil{return pairStageOf(e,PairStageUSBDevice)};q.ADB.Serial=s}
  a=q.ADB
  link,e:=newADBBoardLink(ctx,a.Serial,runner.run,owner.check)
  closeLink:=func(){if link!=nil{cleanup,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop();_ = link.Close(cleanup);link=nil}}

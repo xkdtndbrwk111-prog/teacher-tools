@@ -110,9 +110,8 @@ func(f *integADB)serve(t *testing.T)int{
     s,e:=read(c);if e!=nil{return}
     f.mu.Lock();f.services=append(f.services,s);f.mu.Unlock()
     switch{
-    case s=="host-usb:get-serialno":reply(c,f.serial);return
     case s=="host:devices-l":reply(c,f.serial+" device usb:1-1 product:p model:m device:d transport_id:"+f.transport+"\n");return
-    case s=="host:transport-id:"+f.transport:_,_ = io.WriteString(c,"OKAY") // next request on this connection
+    case s=="host:transport:"+f.serial:_,_ = io.WriteString(c,"OKAY") // next request on this connection
     case strings.HasPrefix(s,"shell:"):_,_ = io.WriteString(c,"OKAY");_,_ = io.WriteString(c,f.pmOutput);return
     default:_,_ = io.WriteString(c,"FAIL");return
     }
@@ -149,7 +148,7 @@ func TestIntegFirstRegistrationThenFixedGrantP5Process(t *testing.T){
 
  // Exactly one fixed grant on the verified serial's transport.
  granted:=grantAutoUSBSetting(ctx,runner.run,"R3CYA04D3LK")
- want:=[]string{"host-usb:get-serialno","host:devices-l","host:transport-id:7","shell:pm grant kr.hoja.classroom.usbrelayreviewlab android.permission.WRITE_SECURE_SETTINGS"}
+ want:=[]string{"host:devices-l","host:transport:R3CYA04D3LK","shell:pm grant kr.hoja.classroom.usbrelayreviewlab android.permission.WRITE_SECURE_SETTINGS"}
  got:=adb.log();same:=len(got)==len(want)
  if same{for i:=range want{if got[i]!=want[i]{same=false}}}
  shell:=0;for _,s:=range got{if strings.HasPrefix(s,"shell:"){shell++}}

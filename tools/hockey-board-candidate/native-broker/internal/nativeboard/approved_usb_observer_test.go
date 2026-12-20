@@ -8,10 +8,13 @@ func TestApprovedObserverNoDeviceVersusTrustFailure(t *testing.T){
  {"List of devices attached\n",usbUnavailable,0},
  {"TESTPHONE unauthorized transport_id:1\n",usbTransient,usbUnverified},
  {"TESTPHONE offline transport_id:1\n",usbTransient,usbUnavailable},
- {"FOREIGN device transport_id:1\n",usbTransient,usbUnverified},
- {"TESTPHONE device\nFOREIGN device\n",usbTransient,usbUnverified},
+ // PO 2026-12-20: other phones are ignored; only the approved serial counts.
+ {"FOREIGN device transport_id:1\n",usbUnavailable,0},
+ {"FOREIGN unauthorized transport_id:2\nemulator-5554 device\n",usbUnavailable,0},
+ {"TESTPHONE device\nFOREIGN device\n",usbTransient,usbUnverified}, // no transport ID for ours: unverified
+ {"TESTPHONE device transport_id:1\nTESTPHONE device transport_id:2\n",usbUnverified,0},
  {"TESTPHONE bogus\n",usbUnverified,0},
- {"bad\n",usbUnverified,0},
+ {"bad\n",usbUnavailable,0},
  }{
  o.run=func(_ context.Context,args ...string)(string,error){if strings.Join(args," ")!="devices -l"{t.Fatal("unexpected ADB operation")};return x.listing,nil}
  if v:=o.observe(context.Background());v.kind!=x.want||v.kind==usbTransient&&v.fallback!=x.fallback{t.Fatal(x,v.kind,v.fallback)}
