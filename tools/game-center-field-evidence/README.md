@@ -7,12 +7,12 @@
 Python 3.11 이상에서 이 폴더로 이동한 뒤:
 
 ```powershell
-python field_evidence.py template > field-report.json
+python field_evidence.py template --output field-report.json
 python field_evidence.py check field-report.json
 python -m unittest -v
 ```
 
-- 템플릿은 미기입 상태에서 반드시 INCOMPLETE_RECORD다. 실제 시험 담당자가 승인된 격리 데이터로 실측한 뒤 기록한다.
+- 템플릿의 --output은 UTF-8 신규 파일을 만들고 기존 기록은 덮어쓰지 않는다. 템플릿은 미기입 상태에서 반드시 INCOMPLETE_RECORD다. 실제 시험 담당자가 승인된 격리 데이터로 실측한 뒤 기록한다.
 - environment=PHYSICAL은 실제 학교 기기 시험에만 사용한다. 합성 시험은 SYNTHETIC으로 기록한다. 인증 정보/실명/원장 내용/개인정보를 JSON이나 증거 이름에 넣지 않는다.
 - pins는 최종 조합이 승인된 Board/Android/P5/Host/Game Center의 전체 40자리 SHA, artifact_sha256은 실제 사용한 파일의 64자리 SHA256. 특정 조합이나 artifact를 이 스크립트가 고정·검증하지 않는다. 검증된 별도 키트 및 담당자 기록을 확인한다.
 - preflight 여섯 항목 PASS 전에는 실제 게임 시험 진행하지 않는다. PASS마다 별도 보안·승인·키트·시험 데이터·연결·복원 증거 이름을 기입한다. V3 HOLD 등의 상태를 임의 해제하지 않는다.
