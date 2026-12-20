@@ -11,15 +11,16 @@
 ## 2. 게임센터 — 최신 후보 및 다음 작업
 | 범위 | 고정 후보 / CI | 상태 |
 |---|---|---|
-| 개인전 5종·선택 엔진 및 reload | [f13e614](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/f13e614597123dff1eeab0e88abe3ef4589343f0) / [50416164714](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50416164714) | 5종×paid/zero/lost-charge 15/15, reload 6/6 PASS |
-| 친구/교사 공통 owner | [339dc7a](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/339dc7a477aa9597e533bbe39e7263f59b7aabd3) / [50445820480](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50445820480) | Bubble 3/3 PASS |
+| 개인전 5종·reload | [f13e614](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/f13e614597123dff1eeab0e88abe3ef4589343f0) / [50416164714](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50416164714) | 15/15 + reload 6/6 PASS |
 | 멀티 장애·후속 경기 | [dff32d8](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/dff32d89d47ffdc09afd0e6b9ce2db5b02b530eb) / [50446498399](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50446498399) | Bubble/Hockey 9/9 PASS |
-| 멀티 reload | [abdf891](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/abdf891812a2a630cb395e6903ebc5723522a3d1) / [50463790787](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50463790787) | Bubble 3/3 PASS, Hockey 미시험 |
-| reload deadline | [eed2d28](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/eed2d28932acdb016088ce17aa04bbe6aa8ee376) / [50463966793](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50463966793) | 신규 2조건 및 API 20/20 PASS, abdf891 결합 재검증 전 |
-| 5종 독립 통합 회귀 | [49821679678](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/49821679678) | 독립 10 jobs+gate PASS |
+| G1 reload/deadline 결합 | [313e4e5](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/313e4e5b356fa70d952b66b422960103255afd11) / [50570260836](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50570260836) | Bubble/Hockey 6/6 actual HTTPS read-only 복구 PASS, deadline 단위 2조건; 경기 자체 재접속 미확인 |
+| G3 인증 scope | [c6415343](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/c64153436800e6ee3f1b02b12971049cfd29f49f) / [50570455202](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50570455202), [107676d7](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/107676d78c161aa232325dc87acd8139676dc396) / [50570580607](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50570580607) | backend 3/3·frontend 2/2 jobs PASS, 서버 scope 및 Bubble 복구. 열린 문서 재등록 fence 미완료 |
+| G4 원장·정책 | [7b280548](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/7b280548fcd085582b1d71b9a9a05d71571d3dc1) / [50570539997](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50570539997) | 42 계약/2 CI jobs PASS, 같은 UUID fee mismatch 보강, 합성 원장 |
+| G5 21+봇 | [2b3268b](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/2b3268b000ef592ec74077932b66eb34bf94de75) / [50570621580](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50570621580) | canonical AI 및 22 인간석 boundary PASS. 21+봇 통합 미검증 |
+| G7 실기 기록 검증 | [493337be](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/493337beb3840efd8fe9f24d9bcd46a945e1e2f3) / [50570475294](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50570475294) | Windows/Linux 2/2 CI PASS, 오프라인 기록 형식 검사 14조건, 실제 키트/물리 시험 미완료 |
 
-- 위는 격리 Chromium/Go·시험 원장 기반 CI/후보 성적이며 실제 교실·단일 통합 실행판 PASS 아님. P5 f891328/host d654ee5는 해당 시험 핀, 운영 핀 아님. Browser cookie 기반 test-only HMAC scope, 실제 등록 scope/namespace·정산 권위 미통합. 상세 [보관본 §2](CURRENT_ARCHIVE_20261220.md#2-최신-작업--게임센터).
-- 다음 G1~G7: deadline+Hockey reload → 3모드 동일 owner/단일 backend → 인증 scope·영속 복구 → 원장·시간 정책/장애 → 21명 봇 → 21+봇/22인 합성 리허설 → 검증 핀/실기 체크리스트/키트 인계. 실제 원장·학교 Windows/서버폰 연결 및 실기 미확인; 외부 관문 차단 시 HOLD. 운영 grant 0.
+- 모두 격리 후보 CI/시험 인증·원장 결과이며 단일 실제 통합 실행판·교실 PASS가 아니다. 이전 후보·공통 owner·회귀 상세는 [HISTORY](HOJA_MULTIGAME_HANDOFF.md)와 [보관본 §2](CURRENT_ARCHIVE_20261220.md#2-최신-작업--게임센터). 운영 grant 0.
+- 재개 병렬 범위: G2 세 모드 단일 권위 결합, G3 stale 문서 fence, G5 native 21+봇, G6 독립 21/22 합성 부하, G1 active 재접속 확인. 최종 G6 통합 및 G7 호환 키트/실기 인계는 개별 후보 합류 후. 실제 원장·학교 Windows/서버폰 연결·보안 관문 및 실기는 별도 담당/HOLD.
 
 ## 3. APK/USB·호자보드 — 공통 main 기록의 최신 요약
 - **V3 격리·정상 실행 관문 HOLD**. [출시 선결 관문](HOJA_BROKER_RELEASE_GATE_20261217.md): B0 출처 PASS, B1 서명/공급망·라이선스 HOLD, B2 정상 학교 endpoint HOLD, B3 물리 USB/A11·B4 22인 NOT TESTED, B5 편의 PAUSED. [격리 검토](HOJA_BROKER_V3_FP_REVIEW_20261217.md): 재빌드 SHA 일치, 오탐/안전 확정 아님. 사용자 별도 V3 조치 요청 없이 개발, 보안 우회 금지; 유료 인증서를 필수로 삼지 않음.
