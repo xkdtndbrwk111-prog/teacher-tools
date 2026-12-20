@@ -1,0 +1,42 @@
+name: Isolated registered recovery scope candidate
+on:
+  push:
+    branches:
+      - candidate/game-center-recovery-scope-20261220
+permissions:
+  contents: read
+jobs:
+  registration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Auth persistence and recovery namespace
+        working-directory: tools/game-center-student-auth-candidate
+        run: go test -race -count=1 -v .
+      - name: Registration static checks
+        working-directory: tools/game-center-student-auth-candidate
+        run: go vet .
+  boundary:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        tags: ['', 'hockeyclass extrascoped']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Registered HTTPS boundary, both builds
+        working-directory: tools/serverpool-p5
+        env:
+          HOJA_TEST_TAGS: ${{ matrix.tags }}
+        run: |
+          go test -race -count=1 -v -tags "$HOJA_TEST_TAGS" -run '^TestUnifiedStudentPhoneBoundary$' .
