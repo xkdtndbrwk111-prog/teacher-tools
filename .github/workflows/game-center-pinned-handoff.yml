@@ -1,0 +1,64 @@
+name: G5 pinned legacy signed Hockey handoff (test only)
+on:
+  push:
+    branches: ['candidate/g5-pinned-signed-handoff-20261221']
+    paths:
+      - 'tools/game-center-pinned-handoff/**'
+      - '.github/workflows/game-center-pinned-handoff.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  signed-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/teacher-tools
+          ref: bc6bf3b577b83d269213f9ec7816b062ce352016
+          path: p5-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xkdtndbrwk111-prog/hoja-minigames
+          ref: 6e34cc8b7b66d7ccac8f2731b22993daf4123386
+          path: game-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Verify exact source pins
+        shell: bash
+        run: |
+          test "$(git -C p5-source rev-parse HEAD)" = bc6bf3b577b83d269213f9ec7816b062ce352016
+          test "$(git -C game-source rev-parse HEAD)" = 6e34cc8b7b66d7ccac8f2731b22993daf4123386
+      - name: Build original generated game engine and assets
+        run: |
+          node multiplayer/go-engine-probe/generate-hockey-canonical.mjs
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/hockey-portable-entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/hockey-portable.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/entry.mjs --bundle --format=iife --target=es2017 --outfile=multiplayer/go-engine-probe/engine.bundle.js
+          npx --yes esbuild@0.25.5 multiplayer/go-engine-probe/host-entry.mjs --bundle --format=iife --target=es2017 --alias:node:crypto=./multiplayer/go-engine-probe/crypto-shim.mjs --outfile=multiplayer/go-engine-probe/host.bundle.js
+          node multiplayer/go-engine-probe/pack-web.mjs
+        working-directory: game-source
+      - name: Build pinned Go host
+        run: go mod tidy && go mod verify && go build -trimpath -o "$RUNNER_TEMP/hockey-game" .
+        working-directory: game-source/multiplayer/go-engine-probe
+      - name: Build pinned P5
+        run: go mod verify && go build -tags hockeyclass -trimpath -o "$RUNNER_TEMP/hockey-main" .
+        working-directory: p5-source/tools/serverpool-p5
+      - run: npm install --prefix "$RUNNER_TEMP/hockey-ws" --no-save --ignore-scripts ws@8.18.3
+      - name: Legacy signed 21 rejection and 22 human result / ACK
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOJA_P5="$RUNNER_TEMP/hockey-main" HOJA_GAME="$RUNNER_TEMP/hockey-game" HOJA_TEST_WS="$RUNNER_TEMP/hockey-ws/node_modules/ws" node tools/game-center-pinned-handoff/signed-handoff-e2e.mjs | tee "$RUNNER_TEMP/g5.txt"
+          grep -F 'G5_LEGACY_MIXED_REFUSAL_PASS' "$RUNNER_TEMP/g5.txt"
+          grep -F 'G5_PINNED_22_HUMANS_PASS' "$RUNNER_TEMP/g5.txt"
