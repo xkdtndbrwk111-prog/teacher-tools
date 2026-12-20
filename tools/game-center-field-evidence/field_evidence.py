@@ -148,17 +148,27 @@ def unique_pairs(pairs):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("template", help="emit blank JSON to stdout")
+    create = sub.add_parser("template", help="emit blank JSON to stdout or create a UTF-8 report")
+    create.add_argument("--output", type=Path, help="new file; never overwrite an existing report")
     check = sub.add_parser("check", help="read-only review; exit 0 means record complete, not field PASS")
     check.add_argument("report", type=Path)
     args = parser.parse_args(argv)
     if args.command == "template":
-        print(json.dumps(template(), indent=2))
+        payload = json.dumps(template(), indent=2) + "\n"
+        if args.output is None:
+            print(payload, end="")
+        else:
+            try:
+                with args.output.open("x", encoding="utf-8") as file:
+                    file.write(payload)
+            except OSError:
+                print("Cannot create report; existing file preserved", file=sys.stderr)
+                return 2
         return 0
     try:
         if args.report.stat().st_size > 1024*1024:
             raise ValueError("report too large")
-        with args.report.open(encoding="utf-8") as file:
+        with args.report.open(encoding="utf-8-sig") as file:
             report = json.load(file, object_pairs_hook=unique_pairs)
     except (OSError, ValueError):
         print("INVALID_RECORD: unreadable/malformed JSON", file=sys.stderr)
