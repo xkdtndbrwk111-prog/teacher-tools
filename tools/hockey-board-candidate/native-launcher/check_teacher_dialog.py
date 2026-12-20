@@ -89,6 +89,8 @@ for text in page_korean + korean:
 for key in ("휴대폰 연결하기", "휴대폰이 연결되었습니다 · 등록하기", "'등록'"):
     if key not in page:
         usb.append("board page text missing: " + key)
+if "guide.Visible=!paired;" not in teacher:
+    usb.append("registered dialog must hide the step guide above the result")
 fail += usb
 if fail:
     for f in fail:

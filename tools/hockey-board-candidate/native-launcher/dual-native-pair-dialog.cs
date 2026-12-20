@@ -320,6 +320,9 @@ internal sealed class HojaDualNativePairDialog : Form {
   bool paired=HojaBoardSetup.Paired(root);
   replace.Visible=!paired;
   code.Enabled=start.Enabled=!busy&&!paired;
+  // Field 2026-12-20: once registered, the step-by-step guide is gone; only
+  // the result ("등록 완료 · …") remains.
+  guide.Visible=!paired;
   if(message!=null){status.Text=message;return;}
   if(paired)status.Text=HojaBoardSetup.Message("PAIR_ALREADY_PAIRED");
   else status.Text=codeEntry?"코드를 입력하고 '등록 시작'을 누르세요. 휴대폰에 승인 요청이 뜨면 승인을 눌러 주세요.":HojaBoardSetup.UsbReadyText;
