@@ -146,16 +146,32 @@ func(s *Service)Confirm(claimToken,selection,revision string,confirmed bool)(Sel
  delete(s.claims,h)
  return Self{p.Name,p.Number},nil
 }
-func(s *Service)Authenticate(token string)(Principal,Self,error){
- s.mu.Lock();defer s.mu.Unlock()
- if s.fault{return Principal{},Self{},ErrStorage};if !validHash.MatchString(token){return Principal{},Self{},ErrDenied}
+// Requires s.mu. Both projections use the identical current authenticated
+// binding and roster checks; no lookup by browser-supplied student identity.
+func(s *Service)authenticatedBinding(token string)(binding,Self,error){
+ if s.fault{return binding{},Self{},ErrStorage};if !validHash.MatchString(token){return binding{},Self{},ErrDenied}
  h:=hash(token)
  for _,b:=range s.data.Bindings{if b.Hash==h{
-  r,ok:=s.rosters[b.Scope];if !ok{return Principal{},Self{},ErrStale}
-  p,ok:=r.Students[b.StudentID];if !ok||p.Excluded{return Principal{},Self{},ErrDenied}
-  return Principal{b.Scope,b.StudentID},Self{p.Name,p.Number},nil
+  r,ok:=s.rosters[b.Scope];if !ok{return binding{},Self{},ErrStale}
+  p,ok:=r.Students[b.StudentID];if !ok||p.Excluded{return binding{},Self{},ErrDenied}
+  return b,Self{p.Name,p.Number},nil
  }}
- return Principal{},Self{},ErrDenied
+ return binding{},Self{},ErrDenied
+}
+func(s *Service)Authenticate(token string)(Principal,Self,error){
+ s.mu.Lock();defer s.mu.Unlock()
+ b,self,e:=s.authenticatedBinding(token);if e!=nil{return Principal{},Self{},e}
+ return Principal{b.Scope,b.StudentID},self,nil
+}
+// RecoveryScope is an opaque, NON-bearer browser-journal namespace candidate.
+// Stable across service restart and same-ID roster renumbering, rotated by
+// teacher revocation/re-registration. The persisted session hash and internal
+// registration generation are not disclosed. A scope never authorizes reads,
+// admissions or mutations; those must still independently authenticate.
+func(s *Service)RecoveryScope(token string)(string,error){
+ s.mu.Lock();defer s.mu.Unlock()
+ b,_,e:=s.authenticatedBinding(token);if e!=nil{return "",e}
+ return hash("hoja-center-recovery-scope-v1:"+b.Scope.School+":"+b.Scope.Class+":"+b.StudentID+":"+b.Hash),nil
 }
 // Teacher-only revocation; no balance or match record is deleted.
 // Close the enrollment window to invalidate pending claims on changes.
