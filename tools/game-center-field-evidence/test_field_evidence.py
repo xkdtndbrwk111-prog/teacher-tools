@@ -1,7 +1,7 @@
 import tempfile
 from pathlib import Path
 import unittest
-from field_evidence import CASES, GAMES, PREFLIGHT, review, template, unique_pairs, main
+from field_evidence import CASES, GAMES, PREFLIGHT, REJOIN_KEYS, review, template, unique_pairs, main
 
 def complete():
     data = template()
@@ -15,6 +15,9 @@ def complete():
             data["cases"][k].update(status="PASS", evidence=["synthetic-unit-fixture"], humans=h, bots=b or 0)
         if k.startswith("solo_rotation_"):
             data["cases"][k]["solo_games"] = list(GAMES)
+        if k.startswith("active_same_match_rejoin_"):
+            data["cases"][k]["rejoin_checks"] = {game: dict.fromkeys(REJOIN_KEYS, True)
+                                                   for game in ("bubble", "hockey")}
     return data
 
 class EvidenceTests(unittest.TestCase):
@@ -72,6 +75,14 @@ class EvidenceTests(unittest.TestCase):
             original = path.read_bytes()
             self.assertEqual(main(["template", "--output", str(path)]), 2)
             self.assertEqual(path.read_bytes(), original)
+    def test_read_only_reload_not_playable_rejoin(self):
+        data = complete()
+        data["cases"]["active_same_match_rejoin_21"]["rejoin_checks"]["hockey"]["live_input_after_reload"] = False
+        self.assertTrue(review(data)[0])
+    def test_old_schema_not_silently_complete(self):
+        data = complete()
+        data["schema"] = 1
+        self.assertTrue(review(data)[0])
     def test_duplicate_json_key(self):
         with self.assertRaises(ValueError):
             unique_pairs([("schema", 1), ("schema", 2)])
