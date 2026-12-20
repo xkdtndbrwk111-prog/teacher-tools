@@ -41,7 +41,7 @@ func run(args []string)string{
  if *pair{if nativeboard.ProvisionDualPair(*profile,os.Stdin)!=nil{return "PROFILE_OPEN"};return ""}
  if *provision{if nativeboard.ProvisionDualProfile(*profile,os.Stdin)!=nil{return "PROFILE_OPEN"};return ""}
  var b *nativeboard.Broker
- if *usbOnly{b,e=nativeboard.OpenUSBOnlyBroker(*profile)}else if *dual{b,e=nativeboard.OpenDualBroker(*profile)}else{b,e=nativeboard.OpenBroker(*profile)};if e!=nil{return "PROFILE_OPEN"};defer b.Close()
+ if *usbOnly{b,e=nativeboard.OpenUSBOnlyBroker(*profile)}else if *dual{b,e=nativeboard.OpenDualBroker(*profile)}else{b,e=nativeboard.OpenBroker(*profile)};if e!=nil{return nativeboard.BrokerOpenStage(e)};defer b.Close()
  if b.Serve(os.Stdin,os.Stdout)!=nil{return "PIPE_FRAME"}
  return ""
 }

@@ -106,6 +106,15 @@ once(anchor, """    bool DualNativeDiagnosticsTray(){return File.Exists(Path.Com
             BeginInvoke((Action)(()=>{RestoreBoardFromTray();OpenDualPairDialog(false,true);}));
         }catch(Exception ex){HojaBoardSetup.Log(root,"pair: register request error "+ex.GetType().Name);}
     }
+    // Paired broker could not verify the phone connection server (field
+    // 2026-12-20): one plain message per board run; the broker is started
+    // again on the next board request, nothing is killed.
+    int adbNoticeShown;
+    void BoardBrokerStage(string stage){
+        if(stage!="ADB_FOREIGN"&&stage!="ADB_NOT_APPROVED")return;
+        if(System.Threading.Interlocked.Exchange(ref adbNoticeShown,1)==1)return;
+        try{BeginInvoke((Action)(()=>MessageBox.Show(this,HojaBoardSetup.Message(stage),"호자보드",MessageBoxButtons.OK,MessageBoxIcon.Information)));}catch{}
+    }
     HojaPhoneAttachWatcher phoneWatch;
     async void NotifyHojaPhoneAttached(){
         try{
@@ -168,7 +177,7 @@ once(anchor, 'trayCount==(hockeyTray?5:4)+(DualNativeDiagnosticsTray()?2:0),"Hoj
 #    go to the non-secret board-pair.log; CI-only registration watch (see above).
 anchor = '                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),null,true,HojaHockeyEmbeddedBroker.Verify);\n'
 once(anchor, """#if NATIVE_DUAL_NATIVE_PAIR
-                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),x=>{if(x.StartsWith("NATIVE_BOARD_UNAVAILABLE ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"board: broker "+x.Substring(25));else if(x.StartsWith("NATIVE_BOARD_USB ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"usb: "+x.Substring(17));else if(x=="child EOF")HojaBoardSetup.Log(root,"board: broker exited");},true,HojaHockeyEmbeddedBroker.Verify);
+                    multigamePipe=new HojaNativePipe(core,MultigameBoardDocument,exe,Path.Combine(root,"dual-native-profile"),x=>{if(x.StartsWith("NATIVE_BOARD_UNAVAILABLE ",StringComparison.Ordinal)){HojaBoardSetup.Log(root,"board: broker "+x.Substring(25));BoardBrokerStage(x.Substring(25));}else if(x.StartsWith("NATIVE_BOARD_USB ",StringComparison.Ordinal))HojaBoardSetup.Log(root,"usb: "+x.Substring(17));else if(x=="child EOF")HojaBoardSetup.Log(root,"board: broker exited");},true,HojaHockeyEmbeddedBroker.Verify);
                     if(HojaBoardSetup.Paired(root)){HojaBoardSetup.EnsureAdbServerInBackground(root,exe);phoneFlagScripts.Add(await core.AddScriptToExecuteOnDocumentCreatedAsync(HojaBoardSetup.PhoneRegisteredScript));}
                     if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&File.Exists(Path.Combine(root,"ci-activate-after-pair.flag")))DualCiRegistrationWatch();
                     core.WebMessageReceived+=OnBoardRegisterRequest;

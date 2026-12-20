@@ -163,6 +163,10 @@ internal static class HojaBoardSetup {
    case "PROFILE_LOCK":return "호자보드가 등록 정보를 사용 중입니다. 잠시 뒤 다시 시도해 주세요.";
    case "PAIR_REJECTED":return "휴대폰에서 등록을 거절했습니다. 다시 등록하려면 '등록'을 눌러 주세요.";
    case "PAIR_EXPIRED":return "등록 요청 시간이 지났습니다. 휴대폰 앱이 켜져 있는지 확인하고 '등록'을 다시 눌러 주세요.";
+   // Paired board start (field 2026-12-20): the phone connection is held by
+   // a program the board cannot verify; never stopped by the board.
+   case "ADB_FOREIGN":return "다른 프로그램이 휴대폰 연결을 쓰고 있습니다. 그 프로그램을 닫고 호자보드를 다시 시작해 주세요.";
+   case "ADB_NOT_APPROVED":return "휴대폰 연결 프로그램이 호자보드에서 확인되지 않은 버전입니다. 그 프로그램을 닫고 호자보드를 다시 시작해 주세요. 계속되면 관리자에게 문의해 주세요.";
    case "PAIR_PHONE_BUSY":return "휴대폰에서 다른 등록이 진행 중입니다. 휴대폰 앱의 등록 화면을 닫고 잠시 뒤 '등록'을 다시 눌러 주세요.";
    case "PAIR_PHONE_UPDATE":return "휴대폰 앱이 이 등록 방식을 아직 지원하지 않습니다. 휴대폰 앱을 최신 버전으로 업데이트해 주세요.";
    default:return "등록하지 못했습니다. 휴대폰에서 새 코드를 받아 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.";

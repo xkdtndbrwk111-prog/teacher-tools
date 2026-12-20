@@ -28,3 +28,19 @@ func adbHashApproved(pin string)bool{
 // adb.exe server, that its file digest is in the approved inventory. The
 // broker re-verifies the running owner independently in every mode.
 func ADBDigestApproved(pin string)bool{return adbHashApproved(pin)}
+
+// Fixed stage names for a paired broker that cannot open (field 2026-12-20:
+// a foreign ADB server was reported only as PROFILE_OPEN). The launcher maps
+// them to plain teacher text; nothing else about the error is printed.
+const(
+ BrokerStageADBForeign="ADB_FOREIGN"         // the ADB port belongs to a program the board cannot verify
+ BrokerStageADBNotApproved="ADB_NOT_APPROVED" // a running adb.exe whose digest is not approved
+ BrokerStageProfileOpen="PROFILE_OPEN"
+)
+func BrokerOpenStage(e error)string{
+ switch{
+ case errors.Is(e,errADBForeignOwner):return BrokerStageADBForeign
+ case errors.Is(e,errADBNotApproved):return BrokerStageADBNotApproved
+ }
+ return BrokerStageProfileOpen
+}

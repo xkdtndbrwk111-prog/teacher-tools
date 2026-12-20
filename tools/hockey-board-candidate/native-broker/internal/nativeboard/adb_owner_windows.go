@@ -178,11 +178,11 @@ func(o *adbWindowsOwner)reacquire(ctx context.Context)error{
   rc,_,_:=adbWaitProcess.Call(uintptr(h),0)
   if rc==258{return nil};if rc!=0{return errors.New("approved ADB process state unknown")}
  }
- n,e:=newApprovedWindowsOwner(ctx,port,path,pin);if e!=nil{return e}
+ n,e:=adoptApprovedWindowsOwner(ctx,port,path,pin);if e!=nil{return e}
  o.mu.Lock();defer o.mu.Unlock()
  if o.closed{n.close();return errors.New("ADB owner closed")}
  if o.handle!=0{_ = syscall.CloseHandle(o.handle)}
- o.handle,o.pid=n.handle,n.pid;n.handle=0
+ o.handle,o.pid,o.path,o.pin=n.handle,n.pid,n.path,n.pin;n.handle=0
  return nil
 }
 // Start before the approved ADB server is running (school PC boot): the
@@ -194,9 +194,24 @@ func newDeferredWindowsOwner(port int,path,pin string)(*adbWindowsOwner,error){
  return &adbWindowsOwner{serverPort:port,path:path,pin:pin},nil
 }
 func openApprovedWindowsOwner(ctx context.Context,port int,path,pin string)(*adbWindowsOwner,error){
- o,e:=newApprovedWindowsOwner(ctx,port,path,pin)
+ o,e:=adoptApprovedWindowsOwner(ctx,port,path,pin)
  if errors.Is(e,errApprovedADBStopped){return newDeferredWindowsOwner(port,path,pin)}
  return o,e
+}
+// Field 2026-12-20 (home PC, round 4): a server started by hand from another
+// copy of the same approved adb.exe (e.g. the kit's platform-tools) failed
+// the recorded-path pin and the board did not start. The approved inventory
+// digest is the trust root (pairing already adopts any approved-digest
+// listener), so such a server is adopted after the same full verification:
+// listener owner, image path, file digest in the inventory, single loopback
+// listener. Anything else stays a foreign owner; nothing is killed.
+func adoptApprovedWindowsOwner(ctx context.Context,port int,path,pin string)(*adbWindowsOwner,error){
+ o,e:=newApprovedWindowsOwner(ctx,port,path,pin)
+ if !errors.Is(e,errADBForeignOwner){return o,e}
+ running,runningPin,e2:=approvedRunningADB(port)
+ if e2!=nil{if errors.Is(e2,errADBNotApproved){return nil,errADBNotApproved};return nil,e}
+ if strings.EqualFold(filepath.Clean(running),filepath.Clean(path))&&runningPin==pin{return nil,e}
+ return newApprovedWindowsOwner(ctx,port,running,runningPin)
 }
 // Automatic ADB selection for pairing (teacher UX 2026-12-18): the running
 // single loopback listener's own executable. Returns its canonical path and
