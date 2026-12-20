@@ -36,6 +36,10 @@ type pairingWindow struct {
  // asked over the fenced USB listener; "" for the 8-digit code flow.
  Origin string
  Rejected bool
+ // USB auto-pairing attestation: the phone app received the requestId in an
+ // explicit adb-shell broadcast whose receiver requires WRITE_SECURE_SETTINGS.
+ Attested bool
+ AttestBy time.Time
 }
 func validBoardLabel(s string)bool{
  if !utf8.ValidString(s)||s!=strings.TrimSpace(s)||utf8.RuneCountInString(s)<1||utf8.RuneCountInString(s)>40{return false}
@@ -134,5 +138,6 @@ func(m *Main) pendingBoardPairing()(json.RawMessage,error){
  m.mu.RLock();defer m.mu.RUnlock();p:=m.pairing
  if m.storageFault||p==nil||!m.now().Before(p.Expires)||p.RequestID==""||p.Rejected{return nil,errors.New("no pending pairing")}
  origin:=p.Origin;if origin==""{origin="code"}
- return json.Marshal(map[string]any{"requestId":p.RequestID,"boardId":p.BoardID,"classId":p.ClassID,"classLabel":p.ClassLabel,"approved":p.Approved,"origin":origin})
+ if origin==usbPairOrigin&&!usbWindowLive(p,m.now()){return nil,errors.New("no pending pairing")}
+ return json.Marshal(map[string]any{"requestId":p.RequestID,"boardId":p.BoardID,"classId":p.ClassID,"classLabel":p.ClassLabel,"approved":p.Approved,"origin":origin,"attested":p.Attested})
 }

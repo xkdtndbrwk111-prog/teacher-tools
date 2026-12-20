@@ -6,6 +6,7 @@ func TestUSBPairingApproveRejectExpiryBusy(t *testing.T){
  m,_,_:=fixtureMain(t);a,b:=strings.Repeat("a",48),strings.Repeat("c",48)
  rid,claim,e:=m.requestUSBBoardPairing(a);if e!=nil||!hex48(rid)||!hex64(claim){t.Fatal("request",e)}
  if s:=m.usbBoardPairingState(rid);s!="waiting-phone"{t.Fatal(s)}
+ if e=m.attestUSBBoardPairing(rid);e!=nil{t.Fatal(e)}
  // One window at a time: a second board (or the same board again) is refused while pending.
  if _,_,e=m.requestUSBBoardPairing(b);e==nil||e.Error()!="pairing busy"{t.Fatal("second request accepted",e)}
  if _,_,e=m.requestUSBBoardPairing(a);e==nil{t.Fatal("repeat request accepted")}
@@ -21,12 +22,14 @@ func TestUSBPairingApproveRejectExpiryBusy(t *testing.T){
  if _,_,e=m.claimBoardPairing(rid,claim);e==nil{t.Fatal("claim after reject")}
  if e=m.approveUSBBoardPairing(rid,"class-1","1반",false);e==nil||e.Error()!="pairing unavailable"{t.Fatal("approve after reject",e)}
  if _,e=m.pendingBoardPairing();e==nil{t.Fatal("rejected still pending")}
- rid,claim,e=m.requestUSBBoardPairing(a);if e!=nil{t.Fatal("request after reject",e)}
+ rid,claim,e=m.requestUSBBoardPairing(a);if e!=nil{t.Fatal("request after reject",e)};m.attestUSBBoardPairing(rid)
  // Expiry (2 min): board sees expired, approve and claim fail, a new request may follow.
  base:=m.now;m.now=func()time.Time{return base().Add(usbPairTTL+time.Second)}
  if s:=m.usbBoardPairingState(rid);s!="expired"{t.Fatal(s)}
  if e=m.approveUSBBoardPairing(rid,"class-1","1반",false);e==nil{t.Fatal("approve after expiry")}
  rid,claim,e=m.requestUSBBoardPairing(a);if e!=nil{t.Fatal("request after expiry",e)}
+ if e=m.approveUSBBoardPairing(rid,"class-1","1반",false);e==nil{t.Fatal("unattested approved")}
+ if e=m.attestUSBBoardPairing(rid);e!=nil{t.Fatal(e)}
  // Approve -> claim through the unchanged claim path.
  if e=m.approveUSBBoardPairing(rid,"bad id!","1반",false);e==nil||e.Error()!="invalid pairing scope"{t.Fatal(e)}
  if e=m.approveUSBBoardPairing(rid,"class-1","1반",false);e!=nil{t.Fatal(e)}
@@ -60,7 +63,7 @@ func TestUSBPairingAndCodeFlowAreSeparate(t *testing.T){
 func TestUSBPairingReplaceAndUnsettled(t *testing.T){
  m,_,_:=fixtureMain(t);old,next:=strings.Repeat("a",48),strings.Repeat("c",48);tok:=strings.Repeat("b",64)
  m.data.Boards[old]=BoardBinding{old,"class-1","1반",boardHash(tok)}
- rid,claim,e:=m.requestUSBBoardPairing(next);if e!=nil{t.Fatal(e)}
+ rid,claim,e:=m.requestUSBBoardPairing(next);if e!=nil{t.Fatal(e)};m.attestUSBBoardPairing(rid)
  if e=m.approveUSBBoardPairing(rid,"class-1","1반",false);e==nil||e.Error()!="revoke existing binding before changing class"{t.Fatal("second board approved without replace",e)}
  if _,e=m.authenticateBoard(old,tok);e!=nil{t.Fatal("old board lost without replace")}
  room:=strings.Repeat("d",48);m.data.Rooms[room]=Room{ID:room,Active:true,BoardRoom:&BoardRoom{HostBoardID:old}}
@@ -73,7 +76,7 @@ func TestUSBPairingReplaceAndUnsettled(t *testing.T){
  token,b,e:=m.claimBoardPairing(rid,claim);if e!=nil||b.BoardID!=next{t.Fatal("claim",e)}
  if _,e=m.authenticateBoard(next,token);e!=nil{t.Fatal(e)}
  // Re-pairing the same board for the same class (token lost) needs no replace.
- rid,claim,e=m.requestUSBBoardPairing(next);if e!=nil{t.Fatal(e)}
+ rid,claim,e=m.requestUSBBoardPairing(next);if e!=nil{t.Fatal(e)};m.attestUSBBoardPairing(rid)
  if e=m.approveUSBBoardPairing(rid,"class-1","1반",false);e!=nil{t.Fatal("same board re-pair",e)}
  if _,_,e=m.claimBoardPairing(rid,claim);e!=nil{t.Fatal(e)}
  if _,e=m.authenticateBoard(next,token);e==nil{t.Fatal("old token survived re-pair")}
@@ -105,6 +108,8 @@ func TestUSBPairingHTTPRoutes(t *testing.T){
  st,body:=call(usb,"POST","/board/v1/pair/usb-request",req);if st!=200{t.Fatal(st,body)}
  var got struct{RequestID,Claim,State string;ExpiresIn int `json:"expiresIn"`}
  if json.Unmarshal([]byte(body),&got)!=nil||!hex48(got.RequestID)||!hex64(got.Claim)||got.State!="waiting-phone"||got.ExpiresIn!=120{t.Fatal(body)}
+ if st,body=local("/v1/board/pair/usb-attest",`{"requestId":"`+strings.Repeat("9",48)+`"}`);st!=409||body!=`{"error":"pairing unavailable"}`{t.Fatal("attest unknown",st,body)}
+ if st,body=local("/v1/board/pair/usb-attest",`{"requestId":"`+got.RequestID+`"}`);st!=200{t.Fatal("attest",st,body)}
  if st,body=call(usb,"POST","/board/v1/pair/usb-request",`{"boardId":"`+strings.Repeat("c",48)+`"}`);st!=409||body!="pairing busy"{t.Fatal("second request",st,body)}
  if st,body=call(usb,"GET","/board/v1/pair/usb-request/"+got.RequestID,"");st!=200||body!=`{"state":"waiting-phone"}`{t.Fatal(st,body)}
  if st,_=call(lan,"GET","/board/v1/pair/usb-request/"+got.RequestID,"");st!=403{t.Fatal("LAN status",st)}
@@ -117,8 +122,43 @@ func TestUSBPairingHTTPRoutes(t *testing.T){
  if st,body=call(usb,"POST","/board/v1/pair/claim",`{"requestId":"`+got.RequestID+`","claim":"`+got.Claim+`"}`);st!=200||!strings.Contains(body,`"token":"`){t.Fatal("claim",st,body)}
  // Second class board without replace -> A11-P01 body; reject route.
  st,body=call(usb,"POST","/board/v1/pair/usb-request",`{"boardId":"`+strings.Repeat("c",48)+`"}`);if st!=200{t.Fatal(st,body)};json.Unmarshal([]byte(body),&got)
+ if st,body=local("/v1/board/pair/usb-attest",`{"requestId":"`+got.RequestID+`"}`);st!=200{t.Fatal("attest",st,body)}
  if st,body=local("/v1/board/pair/usb-approve",`{"requestId":"`+got.RequestID+`","classId":"class-1","classLabel":"1반","replace":false}`);st!=409||body!=`{"error":"revoke existing binding before changing class"}`{t.Fatal(st,body)}
  if st,body=local("/v1/board/pair/usb-reject",`{"requestId":"`+got.RequestID+`"}`);st!=200{t.Fatal(st,body)}
  if st,body=call(usb,"GET","/board/v1/pair/usb-request/"+got.RequestID,"");body!=`{"state":"rejected"}`{t.Fatal(st,body)}
  if st,_=call(usb,"POST","/board/v1/pair/claim",`{"requestId":"`+got.RequestID+`","claim":"`+got.Claim+`"}`);st!=403{t.Fatal("claim after reject",st)}
+}
+
+// Shell-origin attestation (PO 2026-12-20): only attested requests can be approved
+// or shown; an unattested one never blocks the real PC and expires after the grace.
+func TestUSBPairingAttestation(t *testing.T){
+ m,_,_:=fixtureMain(t);a,c:=strings.Repeat("a",48),strings.Repeat("c",48)
+ hostile,_,e:=m.requestUSBBoardPairing(c);if e!=nil{t.Fatal(e)}
+ raw,e:=m.pendingBoardPairing();if e!=nil||!strings.Contains(string(raw),`"attested":false`){t.Fatal("pending",string(raw),e)}
+ if e=m.approveUSBBoardPairing(hostile,"class-1","1반",false);e==nil||e.Error()!="pairing unavailable"{t.Fatal("unattested approved",e)}
+ // The real PC is not blocked: its request replaces the unattested one.
+ real,claim,e:=m.requestUSBBoardPairing(a);if e!=nil{t.Fatal("unattested request blocked the real PC",e)}
+ if s:=m.usbBoardPairingState(hostile);s!="expired"{t.Fatal(s)}
+ if e=m.attestUSBBoardPairing(hostile);e==nil{t.Fatal("attest of a replaced id")}
+ if e=m.attestUSBBoardPairing("zz");e==nil{t.Fatal("attest of a bad id")}
+ if e=m.attestUSBBoardPairing(real);e!=nil{t.Fatal(e)}
+ if e=m.attestUSBBoardPairing(real);e!=nil{t.Fatal("attest not idempotent",e)}
+ raw,_=m.pendingBoardPairing();if !strings.Contains(string(raw),`"attested":true`)||!strings.Contains(string(raw),real){t.Fatal(string(raw))}
+ // Once attested, a hostile request is refused and cannot displace it.
+ if _,_,e=m.requestUSBBoardPairing(c);e==nil||e.Error()!="pairing busy"{t.Fatal("attested request displaced",e)}
+ // Unattested expiry after the grace; attested lives the full 2 min.
+ base:=m.now
+ m.now=func()time.Time{return base().Add(usbAttestGrace+time.Second)}
+ if s:=m.usbBoardPairingState(real);s!="waiting-phone"{t.Fatal("attested expired at grace",s)}
+ m.now=base;m.pairing=nil
+ late,_,_:=m.requestUSBBoardPairing(c)
+ m.now=func()time.Time{return base().Add(usbAttestGrace+time.Second)}
+ if s:=m.usbBoardPairingState(late);s!="expired"{t.Fatal("unattested outlived grace",s)}
+ if e=m.attestUSBBoardPairing(late);e==nil{t.Fatal("late attest accepted")}
+ if _,e=m.pendingBoardPairing();e==nil{t.Fatal("expired unattested still pending")}
+ // Attest never answers a code window.
+ m.now=base;m.pairing=nil;code,_:=m.openBoardPairing("class-1","1반",false)
+ crid,_,e:=m.requestBoardPairing(code,a);if e!=nil{t.Fatal(e)}
+ if e=m.attestUSBBoardPairing(crid);e==nil{t.Fatal("attest answered a code window")}
+ _=claim
 }

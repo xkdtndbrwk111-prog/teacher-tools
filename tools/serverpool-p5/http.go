@@ -148,6 +148,8 @@ func (m *Main) handler() http.Handler {
 			e=m.approveBoardPairing(q.RequestID,q.BoardID,q.ClassID)
 		case "/v1/board/pair/usb-approve":
 			e=m.approveUSBBoardPairing(q.RequestID,q.ClassID,q.ClassLabel,q.Replace)
+		case "/v1/board/pair/usb-attest":
+			e=m.attestUSBBoardPairing(q.RequestID)
 		case "/v1/board/pair/usb-reject":
 			e=m.rejectUSBBoardPairing(q.RequestID)
 		case "/v1/board/revoke":

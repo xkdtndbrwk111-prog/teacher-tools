@@ -48,15 +48,24 @@ func TestUSBPairingP5Process(t *testing.T){
  A,C:=strings.Repeat("a",48),strings.Repeat("c",48)
  // The Wi-Fi LAN listener never routes it.
  if st,_:=boardCall(logical,"POST","/board/v1/pair/usb-request",`{"boardId":"`+A+`"}`,nil);st!=403{t.Fatal("LAN listener routed usb-request",st)}
- // Request -> busy -> reject -> rejected, no claim.
+ attest:=func(id string)(int,string){return admin("/v1/board/pair/usb-attest",`{"requestId":"`+id+`"}`)}
+ approveBody:=func(id string,replace bool)string{r:="false";if replace{r="true"};return `{"requestId":"`+id+`","classId":"win-field-20261216a","classLabel":"Windows 시험 학급","replace":`+r+`}`}
+ // Unattested: cannot be approved, does not block a new request (replaced).
+ r0:=request(C)
+ if st,b:=admin("/v1/board/pair/usb-approve",approveBody(r0.RequestID,false));st!=409||b!=`{"error":"pairing unavailable"}`{t.Fatal("unattested approved",st,b)}
  r1:=request(A)
+ if s:=state(r0.RequestID);s!=`{"state":"expired"}`{t.Fatal("replaced unattested request",s)}
+ if st,b:=attest(r0.RequestID);st!=409{t.Fatal("attest of a replaced id",st,b)}
+ if st,b:=attest(strings.Repeat("9",48));st!=409{t.Fatal("attest of an unknown id",st,b)}
+ if st,b:=attest(r1.RequestID);st!=200{t.Fatal("attest",st,b)}
+ // Attested -> busy -> reject -> rejected, no claim.
  if st,b:=usb("POST","/board/v1/pair/usb-request",`{"boardId":"`+C+`"}`);st!=409||b!="pairing busy"{t.Fatal("second request",st,b)}
  if st,b:=admin("/v1/board/pair/pending","{}");st!=200||!strings.Contains(b,`"origin":"usb-loopback"`)||!strings.Contains(b,r1.RequestID){t.Fatal("pending",st,b)}
  if st,b:=admin("/v1/board/pair/usb-reject",`{"requestId":"`+r1.RequestID+`"}`);st!=200{t.Fatal(st,b)}
  if s:=state(r1.RequestID);s!=`{"state":"rejected"}`{t.Fatal(s)}
  if st,_:=usb("POST","/board/v1/pair/claim",`{"requestId":"`+r1.RequestID+`","claim":"`+r1.Claim+`"}`);st!=403{t.Fatal("claim after reject",st)}
  // Request -> approve -> claim -> me.
- r2:=request(A)
+ r2:=request(A);if st,b:=attest(r2.RequestID);st!=200{t.Fatal(st,b)}
  if s:=state(r2.RequestID);s!=`{"state":"waiting-phone"}`{t.Fatal(s)}
  if st,b:=admin("/v1/board/pair/usb-approve",`{"requestId":"`+r2.RequestID+`","classId":"win-field-20261216a","classLabel":"Windows 시험 학급","replace":false}`);st!=200{t.Fatal(st,b)}
  if s:=state(r2.RequestID);s!=`{"state":"approved"}`{t.Fatal(s)}
@@ -65,7 +74,7 @@ func TestUSBPairingP5Process(t *testing.T){
  me:=func(id,token string)int{st,_:=boardCall("127.0.0.1:28866","GET","/board/v1/me","",map[string]string{"Authorization":"Bearer "+token,"X-Hoja-Board-ID":id});return st}
  if me(A,tok.Token)!=200{t.Fatal("paired board")}
  // New PC for the same class: without replace A11-P01 body; with replace the old board is revoked.
- r3:=request(C)
+ r3:=request(C);if st,b:=attest(r3.RequestID);st!=200{t.Fatal(st,b)}
  if st,b:=admin("/v1/board/pair/usb-approve",`{"requestId":"`+r3.RequestID+`","classId":"win-field-20261216a","classLabel":"Windows 시험 학급","replace":false}`);st!=409||b!=`{"error":"revoke existing binding before changing class"}`{t.Fatal(st,b)}
  if me(A,tok.Token)!=200{t.Fatal("old board lost without replace")}
  if st,b:=admin("/v1/board/pair/usb-approve",`{"requestId":"`+r3.RequestID+`","classId":"win-field-20261216a","classLabel":"Windows 시험 학급","replace":true}`);st!=200{t.Fatal(st,b)}
@@ -73,5 +82,5 @@ func TestUSBPairingP5Process(t *testing.T){
  st,b=usb("POST","/board/v1/pair/claim",`{"requestId":"`+r3.RequestID+`","claim":"`+r3.Claim+`"}`);if st!=200{t.Fatal("replace claim",st,b)}
  _ = json.Unmarshal([]byte(b),&tok);if me(C,tok.Token)!=200{t.Fatal("new board")}
  // Expiry and unsettled rooms: unit tests (no 2 min wait in a process test).
- t.Log("PASS USB pairing process e2e: LAN refuses, busy, reject, approve+claim, replace")
+ t.Log("PASS USB pairing process e2e: LAN refuses, unattested not approvable and replaced, attest, busy, reject, approve+claim, replace")
 }

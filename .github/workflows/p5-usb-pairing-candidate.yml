@@ -1,7 +1,7 @@
 name: P5 USB auto-pairing + field regression candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/p5-usb-pairing-20261220']
+    branches: ['candidate/p5-usb-pairing-20261220', 'candidate/p5-usb-attest-20261220']
     paths:
       - 'tools/serverpool-p5/**'
       - 'docs/HOJA_P5_USB_PAIRING_20261220.md'

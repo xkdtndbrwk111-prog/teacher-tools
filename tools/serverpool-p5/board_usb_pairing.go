@@ -16,9 +16,17 @@ import (
 // Security:
 //  - Only on the fenced USB loopback listener (127.0.0.1:28866, dual
 //    transport); the Wi-Fi LAN listener never routes it.
-//  - One window at a time: a live code window or a live USB request refuses
-//    a new USB request ("pairing busy"); a rejected or expired one may be
-//    replaced. 2 minute expiry, as the code window.
+//  - One window at a time: a live code window or a live, attested USB request
+//    refuses a new USB request ("pairing busy"); a rejected or expired one may
+//    be replaced. 2 minute expiry, as the code window.
+//  - Attestation (PO 2026-12-20): 127.0.0.1:28866 is reachable by any app on
+//    the phone, so the board also sends the requestId to the phone app with
+//    an explicit `adb shell am broadcast` whose receiver requires the sender
+//    permission WRITE_SECURE_SETTINGS (shell holds it; ordinary apps cannot).
+//    The app reports it here (/v1/board/pair/usb-attest, admin bearer). An
+//    unattested request does not block a new one (it is replaced) and expires
+//    after usbAttestGrace; only attested requests reach the teacher and can
+//    be approved.
 //  - The phone must approve explicitly (admin loopback API, bearer token);
 //    nothing is auto-approved. The claim still needs the claim secret that
 //    only the requesting connection received.
@@ -27,20 +35,30 @@ import (
 const usbPairOrigin="usb-loopback"
 const usbPairStatusPrefix="/board/v1/pair/usb-request/"
 const usbPairTTL=120*time.Second
+const usbAttestGrace=10*time.Second
+
+// A USB window is live until expiry; an unattested one only until AttestBy.
+func usbWindowLive(p *pairingWindow,now time.Time)bool{
+ return p!=nil&&p.Origin==usbPairOrigin&&now.Before(p.Expires)&&(p.Attested||now.Before(p.AttestBy))
+}
 
 func (m *Main) requestUSBBoardPairing(boardID string)(string,string,error){
  m.mu.Lock();defer m.mu.Unlock()
  if m.storageFault||!hex48(boardID){return "","",errors.New("pairing unavailable")}
- if p:=m.pairing;p!=nil&&m.now().Before(p.Expires)&&!p.Rejected{return "","",errors.New("pairing busy")}
+ // An unattested USB request never blocks: a new request replaces it, so a
+ // local app cannot hold the window against the real PC. Attested USB
+ // requests and live code windows still refuse ("pairing busy").
+ if p:=m.pairing;p!=nil&&!p.Rejected&&(p.Origin==usbPairOrigin&&p.Attested&&usbWindowLive(p,m.now())||p.Origin!=usbPairOrigin&&m.now().Before(p.Expires)){return "","",errors.New("pairing busy")}
  id,e:=randomControlID();if e!=nil{return "","",e};claim,e:=boardSecret();if e!=nil{return "","",e}
- m.pairing=&pairingWindow{Origin:usbPairOrigin,BoardID:boardID,RequestID:id,ClaimHash:boardHash(claim),Expires:m.now().Add(usbPairTTL)}
+ now:=m.now()
+ m.pairing=&pairingWindow{Origin:usbPairOrigin,BoardID:boardID,RequestID:id,ClaimHash:boardHash(claim),Expires:now.Add(usbPairTTL),AttestBy:now.Add(usbAttestGrace)}
  return id,claim,nil
 }
 
 // State for the board's poll: waiting-phone, approved, rejected or expired.
 func (m *Main) usbBoardPairingState(requestID string)string{
  m.mu.RLock();defer m.mu.RUnlock();p:=m.pairing
- if m.storageFault||p==nil||p.Origin!=usbPairOrigin||p.RequestID!=requestID||!m.now().Before(p.Expires){return "expired"}
+ if m.storageFault||p==nil||p.RequestID!=requestID||!usbWindowLive(p,m.now()){return "expired"}
  if p.Rejected{return "rejected"}
  if p.Approved{return "approved"}
  return "waiting-phone"
@@ -53,7 +71,7 @@ func (m *Main) usbBoardPairingState(requestID string)string{
 func (m *Main) approveUSBBoardPairing(requestID,classID,label string,replace bool)error{
  m.mu.RLock()
  p:=m.pairing;valid:=!m.storageFault&&validID(classID)&&validBoardLabel(label)
- live:=p!=nil&&p.Origin==usbPairOrigin&&p.RequestID==requestID&&!p.Rejected&&!p.Approved&&m.now().Before(p.Expires)
+ live:=p!=nil&&p.RequestID==requestID&&p.Attested&&!p.Rejected&&!p.Approved&&usbWindowLive(p,m.now())
  board:="";if p!=nil{board=p.BoardID}
  bound:="";for id,b:=range m.data.Boards{if b.ClassID==classID&&id!=board{bound=id}}
  m.mu.RUnlock()
@@ -66,7 +84,7 @@ func (m *Main) approveUSBBoardPairing(requestID,classID,label string,replace boo
   if e:=m.revokeBoard(bound);e!=nil{if e.Error()=="unsettled board rooms"{return errors.New("existing board history or unsettled room")};return e}
  }
  m.mu.Lock();defer m.mu.Unlock();p=m.pairing
- if m.storageFault||p==nil||p.Origin!=usbPairOrigin||p.RequestID!=requestID||p.Rejected||p.Approved||!m.now().Before(p.Expires){return errors.New("pairing unavailable")}
+ if m.storageFault||p==nil||p.RequestID!=requestID||!p.Attested||p.Rejected||p.Approved||!usbWindowLive(p,m.now()){return errors.New("pairing unavailable")}
  for id,b:=range m.data.Boards{
   if (id==p.BoardID&&b.ClassID!=classID)||(id!=p.BoardID&&b.ClassID==classID){return errors.New("revoke existing binding before changing class")}
  }
@@ -78,8 +96,16 @@ func (m *Main) approveUSBBoardPairing(requestID,classID,label string,replace boo
 // Phone "거절": the board sees "rejected" until expiry; a new USB request may follow.
 func (m *Main) rejectUSBBoardPairing(requestID string)error{
  m.mu.Lock();defer m.mu.Unlock();p:=m.pairing
- if m.storageFault||p==nil||p.Origin!=usbPairOrigin||p.RequestID!=requestID||p.Approved||!m.now().Before(p.Expires){return errors.New("pairing unavailable")}
+ if m.storageFault||p==nil||p.RequestID!=requestID||p.Approved||!usbWindowLive(p,m.now()){return errors.New("pairing unavailable")}
  p.Rejected=true;return nil
+}
+
+// Phone app: the requestId arrived in the shell-only broadcast. Idempotent for
+// the same live request; anything else (unknown, expired, code window) refused.
+func (m *Main) attestUSBBoardPairing(requestID string)error{
+ m.mu.Lock();defer m.mu.Unlock();p:=m.pairing
+ if m.storageFault||!hex48(requestID)||p==nil||p.RequestID!=requestID||p.Rejected||p.Approved||!usbWindowLive(p,m.now()){return errors.New("pairing unavailable")}
+ p.Attested=true;return nil
 }
 
 func(s *boardService)usbPairRequestHandler(w http.ResponseWriter,r *http.Request){
