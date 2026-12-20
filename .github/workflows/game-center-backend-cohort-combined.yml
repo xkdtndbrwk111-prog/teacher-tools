@@ -1,0 +1,87 @@
+name: Combined G3 registration fence G4 ledger G6 cohort (isolated)
+on:
+  push:
+    branches: [candidate/game-center-backend-cohort-combined-20261220]
+permissions:
+  contents: read
+jobs:
+  node-pins-and-ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin integrity and ledger regression
+        run: |
+          test "$(git hash-object runtime-src/system/coins.js)" = fb33573cc91c780aa3a82a89d307459ca36bf803
+          test "$(git hash-object runtime-src/system/dashboard.html)" = 3c9d702891313920c5fb1fb6e26b97b30a04d2d4
+          test "$(git hash-object tools/game-center-student-auth-candidate/auth.go)" = 9b1f432b367a418e2ac8e145c4bb61a1b06944a5
+          test "$(git hash-object tools/game-center-student-auth-candidate/recovery_scope_test.go)" = 68494c2f83f4f44f2150b81df406c1ed0d447393
+          test "$(git hash-object tools/serverpool-p5/student_generation_fence.go)" = 9e93b981c5c2403e5535264d761986c80f67b6c4
+          test "$(git hash-object tools/serverpool-p5/student_generation_fence_test.go)" = 979e5cf3341ff201ef2db9104cb1464a4dbc564d
+          test "$(git hash-object tools/serverpool-p5/student_phone_endpoint.go)" = f8efd982a3245e3bb6a1ff1f905e51219ecf324c
+          test "$(git hash-object tools/serverpool-p5/student_phone_endpoint_test.go)" = 9744c89bcc0bd839544224644a7a59be86c38b95
+          test "$(git hash-object tools/game-center-ledger-candidate/adapter.cjs)" = 8c657989eb68d6c47087d72f0183fa4e7cd1638a
+          test "$(git hash-object tools/game-center-ledger-candidate/persisted-rehearsal.test.cjs)" = 308734d212783c7ed8ce0092b5dc575104a0ebcb
+          test "$(git hash-object tools/game-center-multiplayer-candidate/barrier.test.cjs)" = f9a41d5d82d5780caccb4d03da3c7f8ba5202321
+          test "$(git hash-object tools/game-center-ledger-candidate/worker-g6-fixture.cjs)" = 8b1db01b07aadaaa4355f08562bc48e777ad4f0a
+          test "$(git hash-object tools/game-center-student-auth-candidate/coordinator/g6_https_cohort_test.go)" = e1672f1b6032a151a9a8be108c322e3217b977d2
+          node --test tools/game-center-ledger-candidate/adapter.test.cjs tools/game-center-ledger-candidate/persisted-rehearsal.test.cjs tools/game-center-policy-candidate/project.test.cjs tools/game-center-multiplayer-candidate/barrier.test.cjs
+  registration-and-cohort:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Concurrent cohort and existing authority suite
+        working-directory: tools/game-center-student-auth-candidate
+        run: go test -race -count=1 -v -timeout 6m ./...
+  p5-generation-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        tags: ['', 'hockeyclass extrascoped']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Existing and generation-fenced endpoint
+        working-directory: tools/serverpool-p5
+        env:
+          HOJA_TEST_TAGS: ${{ matrix.tags }}
+        run: go test -race -count=1 -timeout 5m -v -tags "$HOJA_TEST_TAGS" -run '^(TestUnifiedStudentPhoneBoundary|TestStudentGenerationFencedEndpoint|TestStudentGenerationFenceRevocationLinearization)$' .
+  p5-ledger-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing P5 field ledger contract regression
+        working-directory: tools/serverpool-p5
+        run: go test -race -tags hockeyclass -count=1 -v -timeout 6m -run '^(TestUnifiedStudentPhoneBoundary|TestStudentPreparation.*|TestStudentChargeIntent.*|TestStudentMatchStarter.*|TestStudentMatchSettler.*|TestStudentAbort.*|TestStudentAttemptProjection.*|TestStudentAttemptAssignment.*|TestStudentFreshAuthority.*)$' ./...
