@@ -220,9 +220,64 @@
 
 ---
 
+## 6A. 로컬 빌드·시험과 해시 기록 (CI 증명 대체)
+
+배경(PO, 2026-12-21): GitHub Actions 실행 시간이 거의 소진되었고 계정 artifact 저장 한도도 이미 찼다. 이후 빌드·시험은 로컬에서 하는 것을 기본으로 한다.
+
+**[사실]** 지금까지는 다음을 CI가 증명했다:
+- run id와 커밋 SHA
+- 브로커 재현 빌드 일치(KIT.REPRO_BROKER)
+- `HOJA_KIT` notice: 런처, 브로커 resource, inventory SHA
+- GitHub artifact digest. 보존 README에 "ZIP SHA256 = GitHub digest"로 기록되어 있다.
+
+로컬 빌드에는 이런 제3자 기록이 없다. 그래서 아래 기록을 남겨 "이 바이트가 이 소스에서 나왔다"를 나중에 누구나 다시 확인할 수 있게 한다.
+
+### 6A.1 빌드 환경 고정 (제안)
+- 깨끗한 checkout에서만 빌드한다. 별도 worktree를 쓰고 `git status --porcelain`이 비어 있어야 한다. 기록하는 것은 커밋 SHA 하나다.
+- 도구 버전을 기록하고 일치를 확인한다:
+  - Go 1.23.12. CI와 같은 버전이고 `go version` 출력을 기록한다. `GOFLAGS`, `CGO_ENABLED`, `GOOS/GOARCH`를 명시한다.
+  - `csc` 경로와 버전.
+  - Python, Node 버전.
+  - 기준 zip `HOJA-NativeOnly-1.66.75.zip`의 SHA-256 25dac8c7…. 워크플로가 이미 대조하는 값이다.
+- 빌드 스크립트는 워크플로의 PowerShell 단계를 그대로 옮긴 로컬 스크립트 하나로 만든다. 별도 로직을 만들지 않는다. CI와 로컬이 같은 명령을 쓰게 하기 위해서다.
+
+### 6A.2 재현성 확인을 로컬에서
+- 브로커는 GOCACHE를 분리해 두 번 빌드하고 SHA 일치를 게이트로 둔다(현 CI와 동일).
+- 가능하면 **다른 PC 또는 다른 사용자 계정에서 한 번 더** 빌드해 같은 SHA가 나오는지 본다. 같은 커밋과 같은 Go 버전이면 바이트가 같아야 한다. 일치하면 단일 PC 변조에 대한 독립 확인이 된다.
+- 런처는 결정적 빌드(6.1)를 도입하기 전까지 재현되지 않는다 **[사실]**. 그동안은 런처를 빌드한 PC와 사람, 빌드 시각을 기록하고, 런처 소스가 바뀌지 않았으면 이전에 기록된 런처를 그대로 재사용한다.
+
+### 6A.3 빌드 기록 파일 (제안 형식)
+키트마다 `build-record.json`을 만들어 키트와 함께 보관한다. CI artifact를 쓰지 않으므로 보존본 폴더처럼 로컬과 별도 백업에 둔다.
+```json
+{
+  "kind": "hoja-local-build-record-v1",
+  "commit": "<40 hex>", "treeClean": true,
+  "builtBy": "<담당자 이름 또는 역할>", "machine": "<PC 식별 이름>", "builtAt": "<ISO-8601>",
+  "tools": {"go": "go1.23.12 windows/amd64", "csc": "4.0.30319…", "python": "…", "node": "…"},
+  "baselineZipSha256": "25dac8c7…",
+  "files": [{"path": "bin/hoja-board-native.exe", "bytes": 0, "sha256": "…", "reproducedBy": ["<PC1>", "<PC2>"], "sameAsPrevious": true}],
+  "tests": [{"id": "ROOM-CANCEL-WIRE", "result": "PASS"}],
+  "kitZipSha256": "…"
+}
+```
+- `files`는 지금의 `field-inventory.json`과 같은 형식(path, bytes, sha256)이다. 런처의 자가점검과 설치기 대조는 이 값을 그대로 쓴다.
+- 시험 결과는 지금처럼 `HOJA_RESULT <ID> PASS|FAIL` 줄을 로그에서 모아 넣는다. 통과하지 않은 시험을 PASS로 적지 않는다. 돌리지 못한 시험은 `NOT_RUN`으로 적는다.
+
+### 6A.4 기록을 위변조로부터 지키기
+- **[제안]** `build-record.json`의 SHA-256을 리포지토리에 커밋한다. 예: `docs/builds/<date>-<commit>.json`에 기록 전체를 커밋하거나, git 태그 메시지에 해시를 넣는다. 그러면 "그날 기록된 값"이 git 이력으로 고정된다. 커밋 push는 Actions 실행 시간을 쓰지 않는다. 단, 그 경로가 워크플로 트리거에 걸리지 않는지 먼저 확인한다.
+- 코드 서명을 도입하면 서명 단계가 기록을 대신 증명하는 장치가 된다(5장). 서명 직전에 `build-record.json`의 SHA를 재현성 확인과 함께 다시 대조하고, 서명 후 SHA도 기록에 추가한다.
+- 서명 전에는 기록에 개인 키 서명이 없다. 따라서 무결성의 근거는 (1) git에 고정된 해시와 (2) 독립 재빌드 일치, 이 둘뿐이다. 이 한계를 보고서에 그대로 적는다.
+
+### 6A.5 로컬 시험 범위
+- Go: Windows 전용 시험(`*_windows_test.go`, ADB 에뮬레이터 포함)과 일반 시험을 `go test ./...`로 돌린다. Linux 시험은 WSL이 있으면 돌리고, 없으면 `NOT_RUN`으로 기록한다.
+- Node: `node --test`로 보드 UI 시험을 돌린다. Node가 지금 로컬에 없으므로 설치가 필요하다 **[사실: 이 세션 PC에 Go·Node 없음]**.
+- 런처: csc 컴파일, 패처 실행, `check_*.py`를 돌린다. 이 부분은 지금도 로컬에서 하고 있다.
+- 키트 스모크(`Run-Dual-Isolated.ps1 -Stage Prepare/Run`, overlay smoke)는 CI 러너처럼 실행 이력이 없는 **별도 시험 계정이나 VM**에서 돌린다. 담당자 본인의 실제 프로필에서는 돌리지 않는다.
+
 ## 7. 요약 권고
 1. 실행 시 실체화(쓰기 후 실행)를 없애고, 브로커를 보이는 설치 파일로 배포한다. 무결성은 런처에 컴파일된 SHA와 현행 Plain·해시·시작마다 Verify로 같은 수준을 유지한다.
 2. 기본 설치는 사용자별 `%LOCALAPPDATA%\Programs\HOJA\versions\<id>\` + 원자적 포인터로 하고, 직전 버전을 롤백용으로 보관한다. 데이터는 `%LOCALAPPDATA%\HOJA\data\`로 분리한다. 기기 전체 설치는 전산 배포 선택지로 둔다.
 3. 런처·브로커·서버·설치기에 OV 서명과 타임스탬프를 넣는다. CI에서는 클라우드 HSM을 쓰고, 명의와 키 책임자는 PO가 결정한다. 서명은 탐지 없음을 보장하지 않는다.
 4. 브로커를 분리하고 런처를 결정적 빌드로 바꿔, 바뀐 파일만 새 바이트가 되게 한다.
 5. 지금 할 수 있는 것은 B 브로커 오진 신고와 학교 PC 정책 조사다.
+6. CI 대신 로컬에서 빌드·시험한다. 깨끗한 checkout, 도구 버전 고정, 브로커 이중(가능하면 다른 PC) 재현 빌드를 거치고, `build-record.json`을 만들어 그 해시를 git에 고정한다. 서명을 도입하면 서명 단계에서 다시 대조한다.
