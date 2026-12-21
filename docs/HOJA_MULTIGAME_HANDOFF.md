@@ -1,5 +1,40 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-21 — 4인 재시험 APK 로컬 빌드·재현 절차 (PO 지시, Claude Code)
+- **배경:** Android run [50712151597](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/50712151597)은 빌드와 시험을 모두 통과했으나, upload-artifact 단계에서 `Artifact storage quota has been hit`로 실패했다. 이 run의 HOJA_APK 기록: APK `04ee6acd…`, libhoja_p5 `5f154938…`, signer `a29bdf30…`. Actions 재실행·업로드 없이 로컬 빌드로 대체했다.
+- **커밋:** 착수 시점 각 브랜치 HEAD이며 후속 커밋 없음.
+  - Android `2a8ab95014919ee963b57220a36013d89320aaf4` (candidate/apk-4p-fix-20261221)
+  - P5 `de13698437b997db19959e7d9179522a0dd07d13` (candidate/p5-room-cancel-20261221)
+  - game `8e74f5028d87ccc24aadf986bd93980ac4ca6652` (candidate/game-host-join-diag-20261221)
+- **빌드 환경:** MacBook Air Apple M4 10코어, RAM 24GB, macOS 26.6.2.
+  - 학교 Windows PC가 아니며, 반납 예정 장비다.
+  - 관리자 권한 불필요. 이 장비에는 V3가 없다.
+  - 도구: JDK 17.0.21, Go 1.27.5, Gradle 8.11.1, Node 24.21, platform 36, build-tools 36.0.0, NDK 27.2.12479018(darwin-x86_64).
+- **소요 시간:** 최초 환경 구성 약 15분(대부분 NDK 다운로드). 첫 빌드 110초(Gradle 22초). [재현 스크립트](../tools/local-apk-build/)로 다시 빌드 63~75초.
+- **검증 PASS:**
+  - CI 결합 시험판 단계: P5 `windowsfieldpair` 태그·CGO·linker64
+  - Java/Python 단위시험(USB_AUTO_FAULT_GATE 9/9, BoardReturn `PASS board restart with cable in` 포함)
+  - 고정 소스 해시 3/3, `grep -F` 소스 관문 4/4, 잘못된 플래그 거부 2/2
+  - BuildConfig 4개 값, 패키지 `kr.hoja.classroom.usbrelayreviewlab` versionCode 24
+  - 권한(WRITE_SECURE_SETTINGS, RECEIVE_BOOT_COMPLETED, 배터리 예외), UsbCleanupBootReceiver
+  - 내장 .so 일치, ELF 16KB, `zipalign -c -P 16`
+- **산출물(로컬 후보, NOT RELEASE):** `HOJA-USB-Auto-Private-Relay-TEST-NOT-RELEASE.apk`
+  - APK SHA256 `0a884872adfcef3b79209cb8a3a12e1fca8fbdb7256a87a02546156c4f6022d2`
+  - libhoja_p5 `4d6e035f7387554b58ff541977064d76ff63b0748c5cbe246aaf5a974181234e`
+  - libhoja_game `2842583746db50fa9a9af7cbd8b4f998240dc5ed2fa924b2b72b073452a8d9eb`
+  - signer `b94c832670999cdf29542aaa34a9f93a8ccb80aa0cc2185c5333be22110fa9de`(Android Debug 형식 시험 키, 키 파일은 담당자 오프라인 보관, GitHub 미등록)
+  - 같은 키로 스크립트 재빌드 2회 모두 APK SHA256 동일.
+  - P5 .so 해시가 CI와 다른 것은 빌드 호스트 차이 때문이다. CI 후보와는 별도로 관리한다.
+- **호자보드:** 재빌드하지 않았다. 방 닫기 키트 teacher-tools `cd570f8a`, run [50708602965](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50708602965), artifact 17399447095(zip `35057795…`)를 재사용한다.
+  - 키트 보드의 `POST /board/v1/rooms/cancel`·`canCancel`, Android의 `/v1/host-reset/pending`이 APK 내장 P5 de136984의 `board_lan.go`·`board_current.go`·`http.go`와 일치함을 소스로 확인했다.
+  - 키트 inventory `matchedCandidate`는 이전 APK `31358303`/`697c6179…`이다. `Run-Dual-Isolated.ps1`은 이 값이 비어 있는지만 확인하고 설치된 APK 해시는 검사하지 않는다.
+  - 따라서 **로컬 APK `0a884872` + 키트 `cd570f8a`는 새 시험 후보 조합**이다.
+- **현장 영향:** signer가 기존 학교 성공판(`44350e05…`)·CI 후보와 달라, 기존 시험 앱을 삭제하고 설치한 뒤 호자보드에 다시 등록해야 한다. 운영 앱 `kr.hoja.classroom`은 영향 없음.
+- **보존:** 학교 성공판 Windows 키트 artifact 17370660156(zip `857e8209…`)과 APK artifact 17369881836(APK `697c6179…` 확인)을 내려받아, 로컬 산출물·로그·SHA256 목록과 함께 오프라인 반출 묶음으로 보존한다. GitHub 원본 APK artifact는 2026-12-27에 만료된다.
+- **재현:** [로컬 빌드 절차](HOJA_LOCAL_APK_BUILD.md), `tools/local-apk-build/setup-tools.sh`·`build-usb-relay-lab.sh`. Windows 네이티브 빌드는 검증하지 않았으며 WSL2를 권장한다(관리자 승인 필요).
+- **변경 범위:** 운영 코드·동결 후보·Android/P5/게임 소스 변경 0건, Actions 재실행 0건.
+- **학교 실기:** NOT TESTED. 4인 순차 접속, 재접속 대기, 방 닫기, 보드 재시작 복구, USB↔Supabase 전환 순으로 진행한다.
+
 ## 2026-12-21 — 학교 후보 교차사전 감사·게임센터 독립 통합 준비 (PO 승인, GPT)
 - [학교 기준선 API/manifest 감사](HOJA_GAME_CENTER_SCHOOL_GATE_AUDIT_20261220.md) main 43113aef; 검증 브랜치 CURRENT 43a13a61 APK 최신 내용과 게임센터 main 최신 상태를 선별 반영(4a16e08a, 이전 기록 유지). 실제 학교 후보 bdd60226/31358303/내장 bc6bf3b5/6e34cc8 고정, 담당 보고 가정 실기 통과·학교 미시험. Windows KIT metadata fde9e0d8 vs APK 내장 bc6bf3b5 독립 CI annotation 차이(2 commits USB 등록). 패키지 해시 일치, 실행 장애 확정 아님. 실제 학생 API/안정 ID/원장/예약·동시 정책 및 signed mixed/rejoin 계약 공백 확인; 실제 제품 담당과 학교 관문 후 협의. 직접 운영 구현 금지.
 - G1 [7561ffdd / CI 50675175401](https://github.com/xkdtndbrwk111-prog/hoja-minigames/actions/runs/50675175401) 후보 branch candidate/game-center-reload-boot-fence-20261221 (6b96430 기준). 원본에서 loaded playing/settling journal에 restore 호출 전 네트워크 started/reportEnd 효과가 발생 가능한 결함 재현. bridge 생성 시점 read-only, restore 독점 처리, context 실패 시 잠금, 기존 정확 receipt 검증. 868adaba fix, 00cbe1c7 test, 9a603135 legacy ambiguous-start test correction, 654ad656 doc. 로컬 8 Node 모듈 PASS; CI 6/6 SUCCESS including generation fence, friends/teacher Bubble/Hockey 실제 HTTPS Chromium pinned fixtures, composition. 전체 페이지 reload의 active same-seat playable reattach는 미지원/HOLD, 동일 문서 reconnect와 구별.
