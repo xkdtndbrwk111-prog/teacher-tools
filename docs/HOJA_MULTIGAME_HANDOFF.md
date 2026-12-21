@@ -1,5 +1,8 @@
 # HOJA 멀티게임 — 날짜별 변경 이력 (기존 인수인계 경로)
 
+## 2026-12-21 — 학교 V3 A/B 증거 보호 지정 (PO 지시)
+- [고정 빌드 증거 및 전체 해시](HOJA_PROTECTED_BUILD_EVIDENCE_20261221.md): A bdd60226 artifact 17370660156, B cd570f8a artifact 17399447095. 용량 정리 삭제 금지, 만료 전 원본 ZIP 별도 백업·해시 확인 필요. 현재 학교 다운로드는 사용자 보고이며 GPT는 로컬 복사/검증하지 않음. A+신규 APK 4인 퍼즐버블 성공, 에어하키 FAIL, B V3 탐지. 배포 승인 아님.
+
 ## 2026-12-21 — 4인 재시험 APK 로컬 빌드·재현 절차 (PO 지시, Claude Code)
 - **배경:** Android run [50712151597](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/50712151597)은 빌드와 시험을 모두 통과했으나, upload-artifact 단계에서 `Artifact storage quota has been hit`로 실패했다. 이 run의 HOJA_APK 기록: APK `04ee6acd…`, libhoja_p5 `5f154938…`, signer `a29bdf30…`. Actions 재실행·업로드 없이 로컬 빌드로 대체했다.
 - **커밋:** 착수 시점 각 브랜치 HEAD이며 후속 커밋 없음.
