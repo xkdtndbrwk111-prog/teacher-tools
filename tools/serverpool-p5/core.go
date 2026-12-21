@@ -116,6 +116,9 @@ type Main struct {
 	sequences map[string]uint64
 	requiresFreshSeq map[string]bool
 	recoveryInFlight map[string]bool
+	// In-memory: game hosts that may still hold a cancelled reservation (server id -> host boot).
+	hostReset map[string]string
+	diagLast map[string]string
 	revision uint64
 	revisionLimit uint64
 	displayHz float64

@@ -59,7 +59,7 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
  if r.TLS==nil||r.Host!=s.cfg.Bind||r.URL.RawQuery!=""||r.Header.Get("Origin")!=""{http.Error(w,"forbidden",403);return}
  for k:=range r.Header{l:=strings.ToLower(k);if l=="forwarded"||strings.HasPrefix(l,"x-forwarded-"){http.Error(w,"forbidden",403);return}}
  select{case s.clients<-struct{}{}:defer func(){<-s.clients}();default:http.Error(w,"busy",503);return}
- if r.Method=="POST"&&(r.URL.Path=="/board/v1/rooms/open"||r.URL.Path=="/board/v1/rooms/setup"||r.URL.Path=="/board/v1/rooms/ready"||r.URL.Path=="/board/v1/rooms/start"){
+ if r.Method=="POST"&&(r.URL.Path=="/board/v1/rooms/open"||r.URL.Path=="/board/v1/rooms/setup"||r.URL.Path=="/board/v1/rooms/ready"||r.URL.Path=="/board/v1/rooms/start"||r.URL.Path=="/board/v1/rooms/cancel"){
   boot:=r.Header.Values("X-Hoja-P5-Boot");if len(boot)!=1||boot[0]!=s.m.boardBoot{http.Error(w,"P5 boot changed",409);return}
  }
  switch{
@@ -101,6 +101,10 @@ func(s *boardService)handler()http.Handler{return http.HandlerFunc(func(w http.R
   if !boardDecode(w,r,[]string{"commandId","expectedRevision","roomId"},&q){http.Error(w,"invalid request",400);return}
   action:=strings.TrimPrefix(r.URL.Path,"/board/v1/rooms/")
   out,e:=s.m.boardRoomCommand(id,token,action,q);if e!=nil{http.Error(w,"room unavailable or conflict",409);return};boardJSON(w,out)
+ case r.Method=="POST"&&r.URL.Path=="/board/v1/rooms/cancel":
+  id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q boardRoomCommand
+  if !boardDecode(w,r,[]string{"commandId","expectedRevision","roomId"},&q){http.Error(w,"invalid request",400);return}
+  out,e:=s.m.boardRoomCancel(id,token,q);if e!=nil{http.Error(w,"room unavailable or already started",409);return};boardJSON(w,out)
  case r.Method=="POST"&&r.URL.Path=="/board/v1/rooms/invitation":
   id,token,ok:=boardCredentials(r);if !ok{http.Error(w,"forbidden",403);return};var q struct{RoomID string `json:"roomId"`}
   if !boardDecode(w,r,[]string{"roomId"},&q){http.Error(w,"invalid request",400);return}

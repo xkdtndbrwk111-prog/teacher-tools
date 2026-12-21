@@ -25,6 +25,7 @@ type boardCurrentRoom struct{
  Final *boardFinal `json:"final"`
  HockeyMatches []hockeyLiveMatch `json:"hockeyMatches,omitempty"`
  Roster *boardRosterSnapshot `json:"roster,omitempty"`
+ CanCancel bool `json:"canCancel,omitempty"`
 }
 func(m *Main) boardCurrent(id,token string)(map[string]any,error){
  m.boardMu.Lock();defer m.boardMu.Unlock()
@@ -78,6 +79,9 @@ func(m *Main) boardCurrent(id,token string)(map[string]any,error){
     if displayOK&&m.eligibleLocked(r.Server){if rows,remaining,ok:=ownLiveStudents(display,r,status);ok{v.LiveStudents=rows;v.RemainingMS=remaining;if r.Game==hockeyGameID{v.HockeyMatches=display.HockeyMatches};if isCoopGame(r.Game){v.SharedMetrics,_=coopMetrics(r.Game,display.Metrics)}}}
    }
   }
+  // Not started (durable proof, board_room_cancel.go): the teacher may close it.
+  v.CanCancel=notStartedBoardRoom(m.data,r)
+  if v.Joined!=nil&&v.Connected!=nil{m.diagStudentsLocked(r.ID,v.Phase,*v.Joined,*v.Connected)}
   if r.BoardRoom.Roster!=nil&&v.Available&&((v.Phase=="results"&&v.Final!=nil)||(fresh&&r.Binding!=nil&&status.SessionID==r.Binding.GameSessionID&&status.Reservation!=nil&&status.Reservation.SetupDigest==r.Binding.SetupDigest)){v.Roster=r.BoardRoom.Roster}
   if v.Phase=="results"&&v.Final!=nil{_,h,ok:=resultReviewEvidence(m.data,r);v.ReviewAvailable=ok;if ok{receipt,found:=m.data.BoardResultReviews[r.ID];v.ResultReviewed=found&&receipt.ReviewDigest==h}}
   room=v

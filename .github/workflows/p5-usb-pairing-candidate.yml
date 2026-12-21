@@ -1,7 +1,7 @@
 name: P5 USB auto-pairing + field regression candidate (NOT RELEASE)
 on:
   push:
-    branches: ['candidate/p5-usb-pairing-20261220', 'candidate/p5-usb-attest-20261220']
+    branches: ['candidate/p5-usb-pairing-20261220', 'candidate/p5-usb-attest-20261220', 'candidate/p5-room-cancel-20261221']
     paths:
       - 'tools/serverpool-p5/**'
       - 'docs/HOJA_P5_USB_PAIRING_20261220.md'
@@ -32,6 +32,8 @@ jobs:
           go build -tags 'hockeyclass windowsfieldpair' -trimpath -o "$RUNNER_TEMP/p5-usbpair" .
           HOJA_P5_PROCESS_BIN="$RUNNER_TEMP/p5-usbpair" go test -count=1 -v -run 'TestUSBPairingP5Process' . > "$RUNNER_TEMP/usbpair.txt" || { cat "$RUNNER_TEMP/usbpair.txt"; exit 1; }
           cat "$RUNNER_TEMP/usbpair.txt"; grep -F 'PASS USB pairing process e2e' "$RUNNER_TEMP/usbpair.txt"; ! grep -F -- '--- SKIP' "$RUNNER_TEMP/usbpair.txt"
+      - name: New - 4P field 2026-12-21 - cancel not-started room, host reset, started safety, host-restart drop
+        run: go test -race -count=1 -v -run 'TestBoardCancel|TestHostRestartDropsNotStartedRoom' . | tee "$RUNNER_TEMP/cancel.txt"; ! grep -F -- '--- SKIP' "$RUNNER_TEMP/cancel.txt"; grep -c -- '--- PASS: Test' "$RUNNER_TEMP/cancel.txt" | grep -qx 4
       - name: Field regression - board replace and phone error bodies (A11-P01..P04)
         run: go test -race -count=1 -v -run 'TestBoardReplaceRevokesThenIssuesCode|TestBoardPairingErrorBodiesForPhoneCodes|TestPhoneUSBAutoStateReachesBoard' .
       - name: Field regression - pairing request/claim/approve, revoke guard

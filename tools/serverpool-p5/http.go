@@ -164,6 +164,8 @@ func (m *Main) handler() http.Handler {
 			e = m.bindGame(q.ID,q.Server,q.ServerBoot,q.GameSessionID,q.SetupDigest)
 		case "/v1/start":
 			if !m.admissionAllowed(){e=fmt.Errorf("admission paused")}else{e = m.start(q.ID,proof)}
+		case "/v1/host-reset/pending":
+			output,_=json.Marshal(map[string]any{"servers":m.hostResetPending()})
 		case "/v1/release":
 			e = m.releasePending(q.ID)
 		case "/v1/roster":

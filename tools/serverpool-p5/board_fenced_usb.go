@@ -47,7 +47,7 @@ func(s *boardService)fencedUSBHandler()http.Handler{
    f,e:=s.m.activateBoardTransport(id,token,q.Boot,"usb",q.RequestID,*q.Expected);if e!=nil{http.Error(w,"transition denied",409);return}
    s.m.usbStandby.touchUSB()
    boardJSON(w,f);return
-  case "GET /board/v1/current","GET /board/v1/rooms","POST /board/v1/receipt","POST /board/v1/receipt/abandon","POST /board/v1/rooms/open","POST /board/v1/rooms/setup","POST /board/v1/rooms/ready","POST /board/v1/rooms/start","POST /board/v1/rooms/invitation","POST /board/v1/result/review","POST /board/v1/result/confirm":
+  case "GET /board/v1/current","GET /board/v1/rooms","POST /board/v1/receipt","POST /board/v1/receipt/abandon","POST /board/v1/rooms/open","POST /board/v1/rooms/setup","POST /board/v1/rooms/ready","POST /board/v1/rooms/start","POST /board/v1/rooms/cancel","POST /board/v1/rooms/invitation","POST /board/v1/result/review","POST /board/v1/result/confirm":
    boot,epochs:=r.Header.Values("X-Hoja-P5-Boot"),r.Header.Values("X-Hoja-Transport-Epoch")
    if len(boot)!=1||len(epochs)!=1{http.Error(w,"transport fence required",409);return}
    epoch,e:=strconv.ParseUint(epochs[0],10,64);if e!=nil||epoch==0||strconv.FormatUint(epoch,10)!=epochs[0]{http.Error(w,"transport fence required",409);return}

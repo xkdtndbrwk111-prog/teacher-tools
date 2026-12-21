@@ -108,7 +108,12 @@ func (m *Main) discover(id, addr string) error {
 	if changed {
 		d:=cloneState(m.data);d.ServerStates[id]=ServerState{ID:id,Boot:ident.Boot,Endpoint:addr,Epoch:epoch}
 		for rid,r:=range d.Rooms {
-			if r.Server==id&&!r.Complete&&r.ServerEpoch!=epoch {r.Quarantined=true;r.QuarantineReason="server-boot-changed";d.Rooms[rid]=r}
+			if r.Server==id&&!r.Complete&&r.ServerEpoch!=epoch {
+				// A board room that provably never started is dropped, not quarantined:
+				// it can never start on the new epoch and would block the class forever.
+				if notStartedBoardRoom(d,r){if r.ServerBoot==ident.Boot&&hostMayHoldReservation(d,r){m.markHostResetLocked(id,ident.Boot)};if e:=dropBoardRoom(&d,r,"");e!=nil{return e};fmt.Println("HOJA_DIAG room-dropped room="+diagID(rid)+" reason=server-epoch-changed");continue}
+				r.Quarantined=true;r.QuarantineReason="server-boot-changed";d.Rooms[rid]=r
+			}
 			if r.Server==id&&isBoundGame(r.Game)&&r.Complete {
 				acked:=false;for _,res:=range d.Results{if res.Room==rid&&res.Acked{acked=true;break}}
 				if !acked {r.Quarantined=true;r.QuarantineReason="result-awaiting-ack";d.Rooms[rid]=r}
@@ -116,6 +121,7 @@ func (m *Main) discover(id, addr string) error {
 		}
 		if e:=m.commitLocked(d);e!=nil{return e}
 	} else if !wasLive {if e:=m.advanceRevisionLocked();e!=nil{return e}}
+	if b,ok:=m.hostReset[id];ok&&b!=ident.Boot{delete(m.hostReset,id);fmt.Println("HOJA_DIAG host-reset-done server="+diagID(id))}
 	m.sessions[id]=Session{ID:id,Boot:ident.Boot,Endpoint:addr,Epoch:epoch,Seen:m.now().UnixMilli()}
 	if !exists||!wasLive||old.Epoch!=epoch {
 		for rid:=range m.scores {if r,ok:=m.data.Rooms[rid];ok&&r.Server==id{delete(m.scores,rid)}}
