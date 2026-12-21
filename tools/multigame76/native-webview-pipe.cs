@@ -66,7 +66,7 @@ internal sealed class HojaNativePipe : IDisposable {
 #else
    case "open":return (Keys(a,"seats","durationMs")&&Int(a["seats"],2,150)&&Int(a["durationMs"],10000,300000))||(Keys(a,"game","seats","durationMs")&&((Object.Equals(a["game"],"infinite-stairs")&&Int(a["seats"],2,30)&&Int(a["durationMs"],40000,40000))||(Object.Equals(a["game"],"fish-bread")&&(Int(a["seats"],2,2)||Int(a["seats"],4,4))&&Int(a["durationMs"],120000,120000))||(Object.Equals(a["game"],"dance")&&Int(a["seats"],2,2)&&Int(a["durationMs"],63000,63000))));
 #endif
-   case "setup":case "ready":case "start":return Keys(a,"roomId")&&Hex(a["roomId"],48);
+   case "setup":case "ready":case "start":case "cancel":return Keys(a,"roomId")&&Hex(a["roomId"],48);
    // Exactly the Go broker contract. The broker re-reads current and refuses unless the
    // same boot/room/result is reviewAvailable; Supabase (minimal) mode refuses in the broker.
    case "confirm-result-review":return Keys(a,"roomId","resultId","p5Boot")&&Hex(a["roomId"],48)&&ReviewResultId(a["resultId"])&&Hex(a["p5Boot"],48);

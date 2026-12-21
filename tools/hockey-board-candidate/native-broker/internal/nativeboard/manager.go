@@ -22,7 +22,7 @@ func(i Intent)id()string{if i.Open!=nil{return i.Open.CommandID};if i.Command!=n
 func(i Intent)valid()bool{
  if !hexN(i.Boot,48)||!hexN(i.id(),48){return false}
  if i.Action=="open"{q:=i.Open;return i.Command==nil&&q!=nil&&q.ExpectedRevision>0&&validOpenGame(q.Game,q.Seats,q.DurationMS)&&q.Mode=="individual"&&q.Scope=="private"&&(q.Roster==nil||(q.Game=="puzzle-bubble"||q.Game=="air-hockey")&&validRoomRoster(q.Roster,q.Seats))}
- switch i.Action{case "setup","ready","start":default:return false}
+ switch i.Action{case "setup","ready","start","cancel":default:return false}
  return i.Open==nil&&i.Command!=nil&&i.Command.ExpectedRevision>0&&hexN(i.Command.RoomID,48)
 }
 type journalData struct{Version int `json:"version"`;Owner string `json:"owner"`;Intent *Intent `json:"intent"`}
@@ -130,6 +130,23 @@ func(m *Manager)RoomAction(ctx context.Context,action,room string)(State,error){
  id,e:=ID();if e!=nil{return State{},e}
  return m.begin(ctx,Intent{Boot:s.P5Boot,Action:action,Command:&Command{id,s.ExpectedRevision,room}})
 }
+// Room cancel (field 2026-12-21, 4-player test): the teacher closes a room
+// that has not started. P5 decides (409 once started); the board only sends
+// it for the current room while P5 offers canCancel and the phase is not a
+// started one. ControlReady is not required: a room P5 reports as
+// "unavailable" (host restarted before the start) must still be clearable.
+// Same journal/receipt rules as setup/ready/start.
+func(m *Manager)CancelRoom(ctx context.Context,room string)(State,error){
+ m.mu.Lock();defer m.mu.Unlock()
+ if m.intent!=nil{return State{Unresolved:true},errors.New("previous command unresolved")}
+ s,e:=m.read(ctx);if e!=nil{return State{},e}
+ var current struct{RoomID string `json:"roomId"`;Phase string `json:"phase"`;CanCancel bool `json:"canCancel"`}
+ if json.Unmarshal(s.Room,&current)!=nil||current.RoomID!=room||!hexN(room,48){return State{},errors.New("room not current")}
+ if !current.CanCancel||!cancelPhase(current.Phase){return State{},errors.New("room cannot be closed")}
+ id,e:=ID();if e!=nil{return State{},e}
+ return m.begin(ctx,Intent{Boot:s.P5Boot,Action:"cancel",Command:&Command{id,s.ExpectedRevision,room}})
+}
+func cancelPhase(p string)bool{return p=="reserved"||p=="waiting"||p=="unavailable"}
 // Only an explicit teacher retry may re-send an unresolved identical intent.
 // Refresh first; if it already committed or was missing after restart, stop.
 func(m *Manager)Retry(ctx context.Context)(State,error){

@@ -14,6 +14,8 @@ function mount(host,{adapter,projection,qrEncoder}={}){
   if(nextSetup!==null&&(nextSetup!==r.id||r.phase!=='results'||r.canOpenNext!==true))nextSetup=null;
   if(nextSetup===r.id){drawSetup();button(host,'뒤로',()=>{nextSetup=null;draw();},busy);return;}
   const summary=add(host,'p',`입장 ${r.joined??'확인 중'} / ${r.seats} · 접속 ${r.connected??'확인 중'} / ${r.seats}`);summary.className='hockey-summary';const board=add(host,'section');projection.render(board,r.board);
+  // Room cancel (2026-12-21): a room that has not started, confirm first.
+  if(r.canClose===true){if(r.phase==='unavailable')add(host,'p','시작하지 않은 경기가 남아 있습니다. 방을 닫으면 새 경기를 만들 수 있습니다.');button(host,'방 닫기',()=>{const id=r.id,ask=globalThis.confirm;if(typeof ask!=='function'||ask.call(globalThis,'아직 시작하지 않은 경기를 닫을까요? 입장한 학생은 다시 입장해야 합니다.')!==true)return;return action(()=>adapter.close(b,id));},busy);}
   if(r.phase==='reserved')button(host,'입장 대기실 준비',()=>action(()=>adapter.setup(b,r.id)),busy||!current.controlReady);
   if(r.phase==='waiting'){button(host,'학급 접속 QR',showQR,busy||!current.controlReady||typeof qrEncoder!=='function');button(host,'준비 완료',()=>action(()=>adapter.ready(b,r.id)),busy||!current.controlReady||r.joined!==r.seats||r.connected!==r.seats);button(host,'경기 시작',()=>action(()=>adapter.start(b,r.id)),busy||!r.canStart);}
   if(r.phase==='playing')button(host,'접속 QR',showQR,busy||!current.controlReady||typeof qrEncoder!=='function');

@@ -133,7 +133,7 @@ func(c *Client)Open(ctx context.Context,q Open)(Receipt,error){
  e:=c.call(ctx,"rooms/open",q,true,&v);if e==nil&&(!hexN(v.RoomID,48)||v.CommandID!=q.CommandID||v.Action!=""){e=errors.New("receipt mismatch")};return v,e
 }
 func(c *Client)Command(ctx context.Context,action string,q Command)(Receipt,error){
- var v Receipt;switch action{case "setup","ready","start":default:return v,errors.New("unsupported command")}
+ var v Receipt;switch action{case "setup","ready","start","cancel":default:return v,errors.New("unsupported command")}
  if !hexN(q.RoomID,48)||!hexN(q.CommandID,48)||q.ExpectedRevision==0{return v,errors.New("invalid command")}
  e:=c.call(ctx,"rooms/"+action,q,true,&v);if e==nil&&(v.RoomID!=q.RoomID||v.CommandID!=q.CommandID||v.Action!=action){e=errors.New("receipt mismatch")};return v,e
 }
@@ -160,7 +160,7 @@ func(c *Client)ReceiptState(ctx context.Context,command string)(ReceiptState,err
  e:=c.call(ctx,"receipt",map[string]string{"commandId":command},true,&v)
  if e!=nil{return v,e}
  if !hexN(v.P5Boot,48)||v.CommandID!=command{return v,errors.New("receipt scope mismatch")}
- switch v.State{case "missing","abandoned":if v.RoomID!=""||v.Action!=""{return v,errors.New("invalid missing receipt")};case "pending","committed":if !hexN(v.RoomID,48){return v,errors.New("invalid receipt room")};switch v.Action{case "open","setup","ready","start":default:return v,errors.New("invalid receipt action")};default:return v,errors.New("invalid receipt state")}
+ switch v.State{case "missing","abandoned":if v.RoomID!=""||v.Action!=""{return v,errors.New("invalid missing receipt")};case "pending","committed":if !hexN(v.RoomID,48){return v,errors.New("invalid receipt room")};switch v.Action{case "open","setup","ready","start","cancel":default:return v,errors.New("invalid receipt action")};default:return v,errors.New("invalid receipt state")}
  return v,nil
 }
 

@@ -97,6 +97,7 @@ type SafeRoom struct{
  Phase string `json:"phase"`
  Available bool `json:"available"`
  CanStart bool `json:"canStart"`
+ CanCancel bool `json:"canCancel,omitempty"`
  Joined *int `json:"joined"`
  Connected *int `json:"connected"`
  ResultID string `json:"resultId,omitempty"`
@@ -130,6 +131,10 @@ func safeState(s State,c Credential)(SafeState,error){
  if bytes.Equal(bytes.TrimSpace(v.Room),[]byte("null")){return out,nil}
  var room SafeRoom;if json.Unmarshal(v.Room,&room)!=nil||!hexN(room.RoomID,48)||room.HostBoardID!=c.BoardID||room.Scope!="private"||!validOpenGame(room.Game,room.Seats,room.DurationMS)||room.Mode!="individual"||len(room.Classes)!=1{return SafeState{},errors.New("room scope invalid")}
  cl:=room.Classes[0];if cl.BoardID!=c.BoardID||cl.ClassID!=c.ClassID||cl.ClassLabel!=c.ClassLabel||cl.Seats!=room.Seats{return SafeState{},errors.New("class scope invalid")}
+ // canCancel only for a room that has not started; a stale linked room
+ // (unavailable) is shown without its roster so it can still be closed.
+ if !cancelPhase(room.Phase){room.CanCancel=false}
+ if room.Roster!=nil&&room.CanCancel&&room.Phase=="unavailable"{room.Roster=nil}
  if room.Roster!=nil{if (room.Game!="puzzle-bubble"&&room.Game!="air-hockey")||room.Roster.ClassID!=c.ClassID||!validRoomRoster(room.Roster,room.Seats){return SafeState{},errors.New("invalid roster binding")};if !room.Available||room.Phase=="reserved"||room.Phase=="result-pending"||room.Phase=="unavailable"{return SafeState{},errors.New("roster without verified room")}}
  switch room.Phase{case "reserved","waiting","countdown","playing","result-pending","results","unavailable":default:return SafeState{},errors.New("unknown room phase")}
  if room.Joined!=nil&&(*room.Joined<0||*room.Joined>room.Seats)||room.Connected!=nil&&(room.Joined==nil||*room.Connected<0||*room.Connected>*room.Joined){return SafeState{},errors.New("invalid room counts")}
@@ -192,6 +197,8 @@ func(b *Broker)runLegacy(ctx context.Context,q pipeRequest)(any,error){
   };s,e=b.manager.OpenGameRoom(ctx,a.Game,a.Seats,a.DurationMS)
  case "setup","ready","start":
   var a struct{RoomID string `json:"roomId"`};if !strictObject(q.Args,[]string{"roomId"},&a){return nil,errors.New("invalid arguments")};s,e=b.manager.RoomAction(ctx,q.Op,a.RoomID)
+ case "cancel":
+  var a struct{RoomID string `json:"roomId"`};if !strictObject(q.Args,[]string{"roomId"},&a)||!hexN(a.RoomID,48){return nil,errors.New("invalid arguments")};s,e=b.manager.CancelRoom(ctx,a.RoomID)
  case "confirm-result-review":
   var a struct{RoomID string `json:"roomId"`;ResultID string `json:"resultId"`;P5Boot string `json:"p5Boot"`}
   if !strictObject(q.Args,[]string{"roomId","resultId","p5Boot"},&a)||!hexN(a.RoomID,48)||!validReviewResultID(a.ResultID)||!hexN(a.P5Boot,48){return nil,errors.New("invalid review arguments")}

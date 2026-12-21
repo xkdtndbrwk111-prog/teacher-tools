@@ -125,3 +125,18 @@ test("read started before reopening cannot establish the new visible baseline",a
  try{await tick();const old=ctrl.refresh();ctrl.setVisible(false);ctrl.setVisible(true);assert.doesNotMatch(d.read(),/42점/);pendingRead(state(BOOT_A,99));await old;await tick();assert.equal(reads,3);assert.match(d.read(),/42점/);
  }finally{ctrl.dispose();}
 });
+test("room cancel: 방 닫기 asks first, sends once, then home; stale room shows only 방 닫기",async()=>{
+ const d=fakeDOM(),oldConfirm=globalThis.confirm;let answer=false,asked=[],closes=0;globalThis.confirm=m=>{asked.push(m);return answer;};
+ let next=state(BOOT_A,1,{...sampleRoom("waiting",1),nativePhase:"waiting",canClose:true});
+ const api={async current(){return next},supports:()=>true,async close(b,id){closes++;assert.equal(id,"room-1");next=state(BOOT_A,3,null);}};
+ const ctrl=W.mount(d.el,{transport:api,board});
+ try{await tick();const btn=d.button("방 닫기");assert.ok(btn);
+  await btn.onclick();await tick();assert.equal(closes,0,"declined confirm sends nothing");assert.deepEqual(asked,[W.CLOSE_CONFIRM_TEXT]);
+  answer=true;await d.button("방 닫기").onclick();await tick();await tick();assert.equal(closes,1);assert.equal(d.button("방 닫기"),undefined);assert.doesNotMatch(d.read(),/입장 대기실/);
+  next=state(BOOT_A,4,{...sampleRoom("waiting",4),nativePhase:"unavailable",stale:true,canClose:true,canStart:false});await ctrl.refresh();
+  assert.match(d.read(),/시작하지 않은 경기가 남아 있습니다/);assert.ok(d.button("방 닫기"));assert.equal(d.button("경기 시작"),undefined);assert.equal(d.button("우리 반 접속 QR"),undefined);assert.doesNotMatch(d.read(),/상세 경기 정보 확인 중/);
+  next=state(BOOT_A,5,{...sampleRoom("waiting",5),nativePhase:"reserved",canClose:true});await ctrl.refresh();assert.ok(d.button("입장 대기실 준비"));assert.ok(d.button("방 닫기"));
+  next=state(BOOT_A,6,{...sampleRoom("playing",6),canClose:false});await ctrl.refresh();assert.equal(d.button("방 닫기"),undefined);
+  console.log("HOJA_RESULT ROOM-CANCEL-WORKSPACE PASS confirm_first_declined_sends_nothing_one_cancel_then_home_stale_room_only_close_reserved_close_started_none");
+ }finally{ctrl.dispose();globalThis.confirm=oldConfirm;}
+});
