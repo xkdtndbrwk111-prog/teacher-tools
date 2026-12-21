@@ -86,7 +86,7 @@ func TestRoomCancelWire(t *testing.T){
   if status!=200{w.WriteHeader(status);_,_=w.Write([]byte(`{"error":"already started"}`));return}
   _=json.NewEncoder(w).Encode(map[string]string{"roomId":body["roomId"].(string),"commandId":body["commandId"].(string),"action":action})
  }));s.TLS=&tls.Config{Certificates:[]tls.Certificate{cert}};s.StartTLS();defer s.Close()
- cl,e:=newBoardLinkClient(Credential{Endpoint:ip+":28864",Pin:hex.EncodeToString(sum[:]),BoardID:strings.Repeat("d",48)},&testBoardLink{server:s.Listener.Addr().String()})
+ cl,e:=newBoardLinkClient(Credential{Endpoint:ip+":28864",Pin:hex.EncodeToString(sum[:]),BoardID:strings.Repeat("d",48),Token:strings.Repeat("e",64)},&testBoardLink{server:s.Listener.Addr().String()})
  if e!=nil{t.Fatal(e)};defer cl.Close()
  q:=Command{CommandID:strings.Repeat("1",48),ExpectedRevision:9,RoomID:strings.Repeat("b",48)}
  r,e:=cl.Command(context.Background(),"cancel",q)
