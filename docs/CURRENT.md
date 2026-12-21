@@ -35,7 +35,7 @@
 ## 3. APK/USB·호자보드 — 12/20 23시 담당 보고 및 별도 확인
 - **12/21 4인 재시험 로컬 후보(Claude Code, Actions 저장 한도로 CI 업로드 실패 대체):**
   - 커밋: Android [2a8ab950](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/2a8ab95014919ee963b57220a36013d89320aaf4), P5 [de136984](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/de13698437b997db19959e7d9179522a0dd07d13)(방 닫기), game [8e74f502](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/8e74f5028d87ccc24aadf986bd93980ac4ca6652).
-  - 산출물: 결합 시험판 `usbrelayreviewlab`, APK SHA256 `0a884872…22d2`, signer `b94c8326…a9de`(시험용 debug 키, 담당자 오프라인 보관). 같은 키로 다시 빌드한 APK가 비트 단위로 동일.
+  - 산출물: 결합 시험판 `usbrelayreviewlab`, APK SHA256 `0a884872…22d2`, signer `b94c8326…a9de`(임시 시험용 debug 키, PO 결정으로 보존하지 않음). 이후 로컬 빌드는 signer가 바뀌므로 시험 앱을 삭제 후 재설치하고 재등록해야 함.
   - 보드: 방 닫기 키트 [cd570f8a](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/cd570f8ac3fea68ec811d5b36242618938c76e93)/artifact 17399447095를 재사용(재빌드 없음). `rooms/cancel`·`canCancel` 계약이 일치함을 소스로 확인.
   - **이 조합은 새 시험 후보**다. 키트 inventory에는 이전 APK `697c…`가 적혀 있다. 기존 시험 앱을 삭제하고 설치한 뒤 다시 등록해야 한다.
   - 학교 실기: **NOT TESTED**. 4인 접속과 재접속 대기 확인을 우선한다. 절차는 [로컬 빌드](HOJA_LOCAL_APK_BUILD.md).

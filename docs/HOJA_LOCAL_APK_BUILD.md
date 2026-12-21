@@ -63,9 +63,9 @@ tools/local-apk-build/build-usb-relay-lab.sh candidate/apk-4p-fix-20261221
   - 같은 키를 계속 쓰면 덮어쓰기 업데이트가 된다.
 - 시험 키는 `HOJA_DEBUG_KEYSTORE`로 지정한다. 지정한 파일만 임시 `ANDROID_USER_HOME`에 복사해 쓰고, 빌드가 끝나면 지운다.
 - `HOJA_EXPECT_SIGNER`를 지정하면 다른 키로 서명된 APK는 실패 처리한다.
-- 2026-12-21 로컬 후보의 시험 키는 Android Debug 형식이다.
+- 2026-12-21 로컬 후보의 시험 키는 Android Debug 형식 임시 키다.
   - 인증서 SHA-256: `b94c832670999cdf29542aaa34a9f93a8ccb80aa0cc2185c5333be22110fa9de`
-  - 키 파일은 담당자가 오프라인으로 따로 보관한다.
+  - PO 결정으로 보존하지 않는다(빌드 장비 반납). 다음 로컬 빌드는 signer가 달라지므로 시험 앱을 삭제한 뒤 설치하고 다시 등록한다.
 - **서명 키 파일과 비밀번호는 GitHub, 공유 드라이브, 채팅에 올리지 않는다.**
 - 정식 배포 키는 로컬 빌드에 쓰지 않는다.
 - CI 후보(`a29bdf30…`)와 기존 학교 성공판(`44350e05…`)은 각각 다른 키다.

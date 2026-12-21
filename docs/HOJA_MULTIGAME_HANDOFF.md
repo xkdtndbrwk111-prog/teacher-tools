@@ -22,7 +22,7 @@
   - APK SHA256 `0a884872adfcef3b79209cb8a3a12e1fca8fbdb7256a87a02546156c4f6022d2`
   - libhoja_p5 `4d6e035f7387554b58ff541977064d76ff63b0748c5cbe246aaf5a974181234e`
   - libhoja_game `2842583746db50fa9a9af7cbd8b4f998240dc5ed2fa924b2b72b073452a8d9eb`
-  - signer `b94c832670999cdf29542aaa34a9f93a8ccb80aa0cc2185c5333be22110fa9de`(Android Debug 형식 시험 키, 키 파일은 담당자 오프라인 보관, GitHub 미등록)
+  - signer `b94c832670999cdf29542aaa34a9f93a8ccb80aa0cc2185c5333be22110fa9de`(Android Debug 형식 임시 시험 키. PO 결정으로 보존하지 않음, GitHub 미등록. 이후 빌드는 signer가 달라 시험 앱을 삭제 후 재설치해야 함)
   - 같은 키로 스크립트 재빌드 2회 모두 APK SHA256 동일.
   - P5 .so 해시가 CI와 다른 것은 빌드 호스트 차이 때문이다. CI 후보와는 별도로 관리한다.
 - **호자보드:** 재빌드하지 않았다. 방 닫기 키트 teacher-tools `cd570f8a`, run [50708602965](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50708602965), artifact 17399447095(zip `35057795…`)를 재사용한다.
