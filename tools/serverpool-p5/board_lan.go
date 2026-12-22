@@ -1,6 +1,6 @@
 package main
 import("bytes";"crypto/tls";"crypto/x509";"encoding/json";"errors";"fmt";"io";"net";"net/http";"os";"strings";"time")
-type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`;DualTransport bool `json:"dualTransport,omitempty"`;USBSessionEvidence bool `json:"usbSessionEvidence,omitempty"`;Relay *relayStandbyConfig `json:"relay,omitempty"`}
+type boardConfig struct {Bind string `json:"bind"`;Cert string `json:"cert"`;Key string `json:"key"`;USBLoopback bool `json:"usbLoopback,omitempty"`;DualTransport bool `json:"dualTransport,omitempty"`;USBSessionEvidence bool `json:"usbSessionEvidence,omitempty"`;USBOnly bool `json:"usbOnly,omitempty"`;Relay *relayStandbyConfig `json:"relay,omitempty"`}
 type boardService struct {m *Main;cfg boardConfig;ln net.Listener;srv *http.Server;usbLn net.Listener;usbSrv *http.Server;clients chan struct{};standby *relayStandby}
 func openBoard(m *Main,file string)(*boardService,error){
  raw,e:=os.ReadFile(file);if e!=nil||len(raw)>16384{return nil,errors.New("board config unavailable")}
@@ -10,7 +10,10 @@ func openBoard(m *Main,file string)(*boardService,error){
  pair,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil||len(pair.Certificate)==0{return nil,errors.New("board certificate unavailable")}
  cert,e:=x509.ParseCertificate(pair.Certificate[0]);host,_,_:=net.SplitHostPort(c.Bind);now:=m.now()
  if e!=nil||cert.VerifyHostname(host)!=nil||now.Before(cert.NotBefore)||!now.Before(cert.NotAfter){return nil,errors.New("board certificate IP SAN or validity mismatch")}
- ln,e:=net.Listen("tcp4",c.Bind);if e!=nil{return nil,errors.New("board listener unavailable")}
+ // usbOnly: the phone left the provisioned Wi-Fi address (DHCP). The board keeps the
+ // logical identity (Bind host = cert IP SAN, pinned); only the USB loopback serves it.
+ var ln net.Listener
+ if !c.USBOnly{ln,e=net.Listen("tcp4",c.Bind);if e!=nil{return nil,errors.New("board listener unavailable")}}
  s:=&boardService{m:m,cfg:c,ln:ln,clients:make(chan struct{},16)}
  s.srv=&http.Server{Handler:s.lanBoardHandler(),TLSConfig:&tls.Config{Certificates:[]tls.Certificate{pair},MinVersion:tls.VersionTLS12},ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:8192}
  if c.USBLoopback{
@@ -28,6 +31,7 @@ func openBoard(m *Main,file string)(*boardService,error){
 func decodeBoardConfig(raw []byte)(boardConfig,error){
  var c boardConfig;d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields();if d.Decode(&c)!=nil||d.Decode(new(any))!=io.EOF||!exactPrivate(c.Bind)||c.Cert==""||c.Key==""{return boardConfig{},errors.New("invalid board TLS config")}
  if c.USBSessionEvidence&&!c.DualTransport{return boardConfig{},errors.New("USB session evidence requires dual transport")}
+ if c.USBOnly&&!c.USBLoopback{return boardConfig{},errors.New("USB-only board requires USB loopback")}
  if c.DualTransport&&!c.USBLoopback{return boardConfig{},errors.New("dual transport requires USB loopback")}
  if c.Relay!=nil&&!c.DualTransport{return boardConfig{},errors.New("relay standby requires dual transport")}
  return c,nil
@@ -45,7 +49,7 @@ func(s *boardService)openUSBBoard()error{
  return nil
 }
 func(s *boardService)close(){s.standby.close();if s.usbSrv!=nil{_ = s.usbSrv.Close()};if s.usbLn!=nil{_ = s.usbLn.Close()};if s.srv!=nil{_ = s.srv.Close()};if s.ln!=nil{_ = s.ln.Close()}}
-func(s *boardService)start(){go func(){if e:=s.srv.ServeTLS(s.ln,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"BOARD_LISTENER_FAILED")}}();fmt.Println("BOARD_READY",s.ln.Addr().String());if s.usbLn!=nil{go func(){if e:=s.usbSrv.ServeTLS(s.usbLn,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"USB_BOARD_LISTENER_FAILED")}}();fmt.Println("USB_BOARD_LOOPBACK_READY")};if s.standby!=nil{s.standby.start();fmt.Println("USB_RELAY_STANDBY_READY",s.standby.mode)}}
+func(s *boardService)start(){if s.ln!=nil{go func(){if e:=s.srv.ServeTLS(s.ln,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"BOARD_LISTENER_FAILED")}}();fmt.Println("BOARD_READY",s.ln.Addr().String())}else{fmt.Println("BOARD_READY usb-only")};if s.usbLn!=nil{go func(){if e:=s.usbSrv.ServeTLS(s.usbLn,"","");e!=nil&&e!=http.ErrServerClosed{fmt.Fprintln(os.Stderr,"USB_BOARD_LISTENER_FAILED")}}();fmt.Println("USB_BOARD_LOOPBACK_READY")};if s.standby!=nil{s.standby.start();fmt.Println("USB_RELAY_STANDBY_READY",s.standby.mode)}}
 func boardJSON(w http.ResponseWriter,v any){w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(v)}
 func boardDecode(w http.ResponseWriter,r *http.Request,allowed []string,out any)bool{
  if r.Header.Get("Content-Type")!="application/json"{return false}
