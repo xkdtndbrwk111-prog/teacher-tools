@@ -1,5 +1,5 @@
 # HOJA CURRENT — 현재 작업 상태
-갱신: 2026-12-21 KST · 게임센터 독립 준비 4개 신규 CI 11/11 PASS · 4인 재시험(퍼즐버블 완주·에어하키 FAIL), V3 A/B 증거 보호 · 실제 통합/정식 배포 HOLD.
+갱신: 2026-12-22 KST · **학교 실기 21인 퍼즐버블 7판·22인 에어하키 2판 결과까지 진행(서버폰 1대, 학교 공용 Wi-Fi)** · 서버폰 Wi-Fi 주소 변경 시작 불가 수정 · 게임센터 독립 준비 CI 11/11 PASS · V3 A/B 증거 보호 · 실제 통합/정식 배포 HOLD.
 
 [AGENTS](../AGENTS.md) · [통합 지도](HOJA_INTEGRATION_MAP.md) · [HISTORY](HOJA_MULTIGAME_HANDOFF.md) · [12/20 압축 전 원문](CURRENT_ARCHIVE_20261220.md) · [12/17 보관본](CURRENT_ARCHIVE_20261217.md) · [12/16 보관본](CURRENT_ARCHIVE_20261216.md). CURRENT는 최신 상태와 다음 작업만 관리한다. 과거 기록의 다음 작업은 현재 지시가 아니다.
 
@@ -32,14 +32,19 @@
 - 모두 격리 후보 CI/시험 인증·원장 결과이며 단일 실제 통합 실행판·교실 PASS가 아니다. 이전 후보·공통 owner·회귀 상세는 [HISTORY](HOJA_MULTIGAME_HANDOFF.md)와 [보관본 §2](CURRENT_ARCHIVE_20261220.md#2-최신-작업--게임센터). 운영 grant 0.
 - 다음: [통합 인계](HOJA_GAME_CENTER_INTEGRATION_HANDOFF_20261220.md)에 따라 P5/원장·USB/APK 실제 소유자와 pin/contract 합류. 학교 후보 및 기존 frontend 6b96430 보존, 새로운 7561ffdd는 별도 검증 후보, 실제 P5 공통 실행권·봇 signed setup/result ACK·full reload active reattach·실원장 결합은 별도 담당과 중복 구현 없이 진행. 이후 동일 조합 3모드·21+봇/22인 종합 시험 준비 및 실기. 현재 물리 기기/학교 보안/운영 HOLD.
 
-## 3. APK/USB·호자보드 — 12/20 23시 담당 보고 및 별도 확인
+## 3. APK/USB·호자보드 — 12/22 학교 실기 결과 및 별도 확인
+- **12/22 학교 실기 (APK/USB 담당 Claude Code, [결과 요약·원 보고서](field-20261221-22/README.md)):**
+  - 22인: 학급 전원 퍼즐버블 21인 7판, 에어하키 22인 2판 모두 입장→시작→결과. 서버폰 CPU 최대 36%, 메모리 여유 3.8GB 이상, 경기 중 44℃. 에어하키 22인만 `slow-peer-queue-full` 4회·체감 지연 높음(게임센터 과제).
+  - 끊김 원인: **학생 기기(아이패드 포함) Wi-Fi 25~30초 정지**, 페이지는 교사 조작 없이 다시 붙음. 12/21 "학교망 원인"·12/22 오전 "Safari 원인" 판정은 정정.
+  - 수정: 서버폰 Wi-Fi 주소가 등록 때와 다르면 교실 서버가 켜지지 않던 문제 → Android [676f216](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/676f2166daaf1d83819c79e5f98298fd0de39529)+dbed1f8, P5 [bfbe04bc](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/bfbe04bc106e915e7b65c133ab3d2a235a4c4c04)(보드 `usbOnly`), 학교 A~E 5/5 PASS. 로컬 빌드 APK `e3335230…b55d`(no CI attestation, 로컬 debug 서명 `cda5f59b…`). 후보 브랜치만, main 미병합.
+  - 남은 과제: 에어하키 22인 전송량·재연결 안내·기기별 익명 진단 번호(게임센터), P5 방 단계 기록 누락(APK/P5), 반복 끊김 기기 확인(현장). 보드 방 닫기 키트 cd570f8a는 V3 격리로 미검증, 배포 구조 HOLD.
 - **보호 증거 지정(12/21 PO):** [V3 비교 빌드 A/B 보존 목록](HOJA_PROTECTED_BUILD_EVIDENCE_20261221.md). Windows A bdd60226/artifact 17370660156(학교 정상), B cd570f8a/artifact 17399447095(V3 탐지), 관련 APK 원본 삭제 금지. 별도 원본 백업 및 해시 확인 필요. A+로컬 APK 퍼즐버블 4인 완주, 에어하키 4인 실사용 FAIL; 정식 배포 HOLD.
 - **12/21 4인 재시험 로컬 후보(Claude Code, Actions 저장 한도로 CI 업로드 실패 대체):**
   - 커밋: Android [2a8ab950](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/2a8ab95014919ee963b57220a36013d89320aaf4), P5 [de136984](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/de13698437b997db19959e7d9179522a0dd07d13)(방 닫기), game [8e74f502](https://github.com/xkdtndbrwk111-prog/hoja-minigames/commit/8e74f5028d87ccc24aadf986bd93980ac4ca6652).
   - 산출물: 결합 시험판 `usbrelayreviewlab`, APK SHA256 `0a884872…22d2`, signer `b94c8326…a9de`(임시 시험용 debug 키, PO 결정으로 보존하지 않음). 이후 로컬 빌드는 signer가 바뀌므로 시험 앱을 삭제 후 재설치하고 재등록해야 함.
   - 보드: 방 닫기 키트 [cd570f8a](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/cd570f8ac3fea68ec811d5b36242618938c76e93)/artifact 17399447095를 재사용(재빌드 없음). `rooms/cancel`·`canCancel` 계약이 일치함을 소스로 확인.
   - **이 조합은 새 시험 후보**다. 키트 inventory에는 이전 APK `697c…`가 적혀 있다. 기존 시험 앱을 삭제하고 설치한 뒤 다시 등록해야 한다.
-  - 학교 실기: B는 V3 탐지로 중단. A+로컬 APK 퍼즐버블 4인 완주, 에어하키 4인 실사용 FAIL. 자세한 근거는 보호 빌드 문서 참조. 절차는 [로컬 빌드](HOJA_LOCAL_APK_BUILD.md).
+  - 학교 실기: B는 V3 탐지로 중단. A+로컬 APK 퍼즐버블 4인 완주, 에어하키 4인 실사용 FAIL(12/22 재판정: 기기 Wi-Fi 정지, 위 12/22 항목). 자세한 근거는 보호 빌드 문서 참조. 절차는 [로컬 빌드](HOJA_LOCAL_APK_BUILD.md).
   - 학교 성공판(bdd60226/31358303)은 변경 없이 별도 보존한다.
 - 최신 담당 보고: [검증 브랜치 CURRENT 43a13a61](https://github.com/xkdtndbrwk111-prog/teacher-tools/blob/43a13a61/docs/CURRENT.md). **가정 5차 실기·재시험 PASS; 12/21 학교 실기 예정, 학교 endpoint/V3 및 22인 NOT TESTED, 정식 배포 HOLD.** 최초 USB 자동 등록 약 20초, 단절→Supabase 약 6초, 재연결→USB 약 2초, 반복 연결, 12시간 후 인증 갱신, 재부팅 자동 ON 수정 후 PASS(담당 보고). 최신 APK의 디버깅 잔존 정리/배터리 안내는 CI만 통과, OS 강제 종료 후 자동 재시작 미구현. AOA HOLD. 시험 발급 OFF(담당 보고); 실제 DB/운영 설정 변경 금지.
 - 학교 시험 지정 후보: Windows [bdd60226](https://github.com/xkdtndbrwk111-prog/teacher-tools/commit/bdd602263da3960c09c374c8d998582a7be2cd2a), Android [31358303](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/commit/313583030a516c1037c732931bdf86696a73192e), 내장 P5 bc6bf3b5, game 6e34cc8. 직접 확인: [Windows 6/6](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50635546387) artifact 17370660156, [브로커/SQL/relay 4/4](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50635546268), [P5 1/1](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/50635546365), [Android 1/1](https://github.com/xkdtndbrwk111-prog/HOJA-CLASSROOM-ANDROID/actions/runs/50634973716) artifact 17369881836. APK 서명 변경에 따른 재등록 등 현장 절차·ADB 미포함은 담당 확인. Windows workflow P5 fde9e0d8 vs APK 내장 bc6bf3b5 핀 표기 차이(2 commits ahead, USB 등록 관련) 담당 확인 필요; 실제 장애로 확정하지 않음. 기존 학교 후보 및 동결 핀 교체/배포 승인 아님.
@@ -47,7 +52,7 @@
 
 ## 4. 공통 실기 및 후속 HOLD
 - 학급당 서버폰 한 대 기본(P5+게임). 승인된 USB 우선 → 승인된 Supabase 최소 중계 → 동일 identity USB 복귀, 전환 시 쓰기 fence/미확정 재전송 금지. 학생 경기 Wi-Fi 직접 통신. 실제 22인, 21명+필요 봇, 원장·결과·부하·복구 실측 필수.
-- [전광판 V3](HOJA_COMMON_SCOREBOARD_V3.md), 기존 [부하 CI 49463795221](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49463795221) 5게임/110 합성 seat admissions PASS, 실제 단일 S25 지속 부하/발열/22인 미검증. Cloudflare 임시 터널 학교 정책 차단, Mac 대체 중계 후순위.
+- [전광판 V3](HOJA_COMMON_SCOREBOARD_V3.md), 기존 [부하 CI 49463795221](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/49463795221) 5게임/110 합성 seat admissions PASS, 실제 단일 S25 22인은 12/22 학교 실기에서 퍼즐버블 21인·에어하키 22인 결과까지 진행(지속 부하·장시간 발열은 미검증). Cloudflare 임시 터널 학교 정책 차단, Mac 대체 중계 후순위.
 - 정식 출시 HOLD, 서명·rollback·학교 정책 및 실제 원장 검증, 실기 후 별도 승인. [반 대항전·서버풀](HOJA_FUTURE_MULTICLASS_SCENARIO.md) 및 장기 로드맵 HOLD; 복수폰/40명 부하/학교 서버풀/2~5개 반·전국 기록 착수 보류.
 
 ## 5. 기록 규칙
