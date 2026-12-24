@@ -66,7 +66,8 @@ jobs:
           "$RUNNER_TEMP/hoja-wrangler/node_modules/.bin/wrangler" pages deploy --help
       - name: Report safe hold when not enabled
         if: ${{ vars.HOJA_PAGES_AUTO_DEPLOY != 'true' }}
-        run: echo 'Verified only. Production HOLD: HOJA_PAGES_AUTO_DEPLOY is not true.' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo 'Verified only. Production HOLD: HOJA_PAGES_AUTO_DEPLOY is not true.' >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: verify
     if: ${{ vars.HOJA_PAGES_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/candidate/hoja-domain-20261224' }}
