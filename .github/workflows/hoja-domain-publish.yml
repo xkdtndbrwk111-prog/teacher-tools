@@ -102,11 +102,11 @@ jobs:
           "$RUNNER_TEMP/hoja-wrangler/node_modules/.bin/wrangler" --version
       - name: Publish exact tested static archive to existing production project
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.HOJA_CF_PAGES_ACCOUNT_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.HOJA_CF_PAGES_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 03b915d135c1cc014e687b4c1f157381
           WRANGLER_SEND_METRICS: 'false'
         run: |
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing environment secret HOJA_CF_PAGES_ACCOUNT_TOKEN'; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing environment secret HOJA_CF_PAGES_DEPLOY_TOKEN'; exit 1; }
           [[ "$CLOUDFLARE_API_TOKEN" =~ ^cfat_[A-Za-z0-9_-]{48}$ ]] || { echo "Unexpected account token format; check encrypted secret replacement (no value logged)."; exit 1; }
           echo "Account token format validated (value not logged)."
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
