@@ -1,0 +1,64 @@
+'use strict';
+// Isolated real browser smoke: deny non-local requests, use synthetic roster only.
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright');
+const root = path.resolve(process.env.HOJA_DOMAIN_OUTPUT);
+const mime = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.json':'application/json','.md':'text/plain; charset=utf-8'};
+const server = http.createServer((req,res)=>{
+  const url = new URL(req.url,'http://localhost');
+  let file = path.resolve(root, '.'+decodeURIComponent(url.pathname));
+  if (!file.startsWith(root+path.sep) && file!==root) {res.writeHead(403).end();return;}
+  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file=path.join(file,'index.html');
+  if (!fs.existsSync(file)) {res.writeHead(404).end();return;}
+  res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});
+  fs.createReadStream(file).pipe(res);
+});
+(async()=>{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const base='http://127.0.0.1:'+server.address().port;
+  let browser;
+  try {
+    browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+    const context=await browser.newContext();
+    const missing=[];
+    await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+    context.on('response',response=>{if(response.url().startsWith(base+'/') && response.status()>=400) missing.push(response.url())});
+    const page=await context.newPage();
+    await page.goto(base+'/');
+    await page.locator('a[href="'+base+'/seating/"]').waitFor();
+    await page.locator('a[href="'+base+'/hanja/"]').waitFor();
+    await page.goto(base+'/seating/');
+    await page.waitForFunction(()=>window.__TT_MANAGER_HOME && window.__TT_STAGE031_CLASS &&
+      !document.documentElement.classList.contains('tt-manager-starting') &&
+      !document.querySelector('.tt-start-blocked'), {timeout:30000});
+    assert.equal(await page.evaluate(()=>localStorage.getItem('tt.classroom.active-roster') ? JSON.parse(localStorage.getItem('tt.classroom.active-roster')).students.length : 0),0);
+    // Exercise the real seating store's roster publisher with a disposable record.
+    await page.evaluate(()=>{
+      const k=window.__TT_STAGE031_CLASS.seatingKey;
+      const store=window.__TT_STORE;
+      const current=JSON.parse(store.getItem(k)||'{}');
+      store.setItem(k,JSON.stringify({...current,students:[{id:'domain-ci-virtual',name:'가상학생',gender:'none'}]}));
+    });
+    const hanja=await context.newPage();
+    await hanja.goto(base+'/hanja/');
+    await hanja.locator('[data-student-id="domain-ci-virtual"]').waitFor();
+    assert.equal(await hanja.locator('[data-student-id="domain-ci-virtual"]').count(),1);
+    assert.match(await hanja.locator('#rosterSummary').innerText(),/전체 1명/);
+    await hanja.close();
+    // Check grade iframe / real module loading without Google login.
+    await page.evaluate(()=>document.getElementById('tt-grade-tab').click());
+    await page.waitForFunction(()=>[...document.querySelectorAll('iframe')].some(f=>f.src.includes('/classroom/grades/index.html')));
+    const iframe=page.frameLocator('iframe[src*="classroom/grades/index.html"]');
+    await iframe.locator('#app').waitFor({state:'attached'});
+    await page.waitForTimeout(800);
+    assert.deepEqual(missing,[], 'No missing same-site requests during smoke');
+    console.log('Browser smoke PASS: hub, fresh classroom, real store roster, Hanja card, grade iframe; blocked all external requests.');
+    await context.close();
+  } finally {
+    if(browser)await browser.close();
+    server.close();
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;server.close()});
