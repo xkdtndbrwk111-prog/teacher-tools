@@ -35,18 +35,17 @@ const server = http.createServer((req,res)=>{
       !document.documentElement.classList.contains('tt-manager-starting') &&
       !document.querySelector('.tt-start-blocked'), {timeout:30000});
     assert.equal(await page.evaluate(()=>localStorage.getItem('tt.classroom.active-roster') ? JSON.parse(localStorage.getItem('tt.classroom.active-roster')).students.length : 0),0);
-    // Exercise the real seating store's roster publisher with a disposable record.
-    await page.evaluate(()=>{
-      const k=window.__TT_STAGE031_CLASS.seatingKey;
-      const store=window.__TT_STORE;
-      const current=JSON.parse(store.getItem(k)||'{}');
-      store.setItem(k,JSON.stringify({...current,students:[{id:'domain-ci-virtual',name:'가상학생',gender:'none'}]}));
-    });
+    // Actual new-class UI creates a single disposable student.
+    await page.evaluate(()=>{if(!document.getElementById('initialRosterDialog').open)document.getElementById('openRosterOnboarding').click()});
+    await page.locator('#studentInput').fill('가상학생');
+    await page.locator('#applyStudents').click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tt.classroom.active-roster')||'{"students":[]}').students.some(s=>s.name==='가상학생'));
+    const studentId=await page.evaluate(()=>JSON.parse(localStorage.getItem('tt.classroom.active-roster')).students[0].id);
     const hanja=await context.newPage();
     await hanja.goto(base+'/hanja/');
-    await hanja.locator('[data-student-id="domain-ci-virtual"]').waitFor();
-    assert.equal(await hanja.locator('[data-student-id="domain-ci-virtual"]').count(),1);
-    assert.match(await hanja.locator('#rosterSummary').innerText(),/전체 1명/);
+    await hanja.locator('[data-student-id="'+studentId+'"]').waitFor({state:'attached'});
+    assert.equal(await hanja.locator('[data-student-id="'+studentId+'"]').count(),1);
+    assert.match(await hanja.locator('#rosterSummary').textContent(),/전체 1명/);
     await hanja.close();
     // Check grade iframe / real module loading without Google login.
     await page.evaluate(()=>document.getElementById('tt-grade-tab').click());
