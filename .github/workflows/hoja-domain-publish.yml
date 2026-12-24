@@ -107,6 +107,8 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing environment secret HOJA_CF_PAGES_TOKEN'; exit 1; }
+          [[ "$CLOUDFLARE_API_TOKEN" =~ ^cfat_[A-Za-z0-9_-]{48}$ ]] || { echo "Unexpected account token format; check encrypted secret replacement (no value logged)."; exit 1; }
+          echo "Account token format validated (value not logged)."
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/hoja-wrangler/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/hoja-site" --project-name=hoja-domain-preview --branch=main --commit-hash="$GITHUB_SHA"
