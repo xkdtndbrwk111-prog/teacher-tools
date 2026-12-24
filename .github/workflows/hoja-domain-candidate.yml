@@ -1,0 +1,27 @@
+name: HOJA domain candidate (test only)
+on:
+  push:
+    branches: ['candidate/hoja-domain-20261224']
+    paths: ['tools/hoja-domain/**', '.github/workflows/hoja-domain-candidate.yml', 'docs/HOJA_DOMAIN_TRANSITION_20261224.md']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build isolated site and print inventory
+        run: python3 tools/hoja-domain/build.py --output "$RUNNER_TEMP/hoja-domain-preview"
+      - name: Verify synthetic roster, relative links and exact signed manifest rules
+        run: |
+          export HOJA_DOMAIN_OUTPUT="$RUNNER_TEMP/hoja-domain-preview"
+          node --test tools/hoja-domain/domain.test.cjs
+      - name: Read-only public CORS header diagnostics (no student data)
+        run: |
+          for file in stable/native-v2/installer.json stable/native-v2/latest.json stable/android-v1/installer.json stable/android-v1/HOJA-Classroom.apk; do
+            printf '\n%s\n' "$file"
+            curl --silent --show-error --head --max-time 20 -H 'Origin: https://hoja.kr' "https://xkdtndbrwk111-prog.github.io/teacher-tools/$file" || true
+          done
