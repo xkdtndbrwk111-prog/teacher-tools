@@ -101,6 +101,10 @@ def build(output):
         shutil.copyfile(ROOT / name, dst)
     page = output / "hoja-board/index.html"
     page.write_text(install_overlay(page.read_text(encoding="utf-8")), encoding="utf-8")
+    # New semester: remove only the built-in example roster in the mirror.
+    # This never accesses or deletes browser data and never alters legacy source.
+    seat = output / "seating/app.js"
+    seat.write_text(once(seat.read_text(encoding="utf-8"), 'const DEFAULT_NAMES=["김민수","이서연","박준호","최유진","정하늘","윤지호","한서아","오도윤","강채원","임현우"];', "const DEFAULT_NAMES=[];"), encoding="utf-8")
     check_entries(output)
     # Inventory is written to stdout, not publicly served. No deployment command.
     inventory = [{"path": n, "bytes": (output / n).stat().st_size,
