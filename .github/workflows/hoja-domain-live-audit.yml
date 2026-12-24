@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import hashlib, os, difflib
+          import hashlib, os, re
           from pathlib import Path
           from urllib.request import Request, build_opener, HTTPRedirectHandler
           from urllib.error import HTTPError, URLError
@@ -43,25 +43,24 @@ jobs:
                    "classroom/host/life-mount.js","classroom/host/life-public-url.mjs",
                    "classroom/host/manager-home.js","classroom/survey/v0.2.md","classroom/grades/index.html",
                    "classroom/grades/google-cloud.mjs","classroom/grades/google-config.mjs"]
-          lines = ["## Public site integrity", "", "| Origin | Path | HTTP | SHA256 match | noindex |", "|---|---|---|---|---|"]
+          lines = ["## Public site integrity", "", "| Origin | Path | HTTP | Raw SHA256 match | Only known CF beacon excluded | noindex |", "|---|---|---|---|---|---|"]
           def check_file(pair):
               origin, rel = pair
               try:
                   route = rel.removesuffix("index.html") if rel.endswith("index.html") else rel
                   status, headers, body = request(origin+"/"+route, read=True)
-                  same = hashlib.sha256(body).digest() == hashlib.sha256((root/rel).read_bytes()).digest()
-                  if not same and rel.endswith(".html"):
-                      expected = (root/rel).read_text(encoding="utf-8")
-                      actual = body.decode("utf-8", errors="replace")
-                      changes = []
-                      for op, a, b, c, d in difflib.SequenceMatcher(None, expected.splitlines(), actual.splitlines(), autojunk=False).get_opcodes():
-                          if op != "equal":
-                              changes.append((op, [s[:350] for s in expected.splitlines()[a:b][:3]], [s[:350] for s in actual.splitlines()[c:d][:3]]))
-                      print("HTML_DIFF", origin, rel, repr(changes[:8]))
+                  expected = (root/rel).read_bytes()
+                  same = hashlib.sha256(body).digest() == hashlib.sha256(expected).digest()
+                  beacon_only = False
+                  if not same and origin == "https://hoja.kr" and rel.endswith(".html"):
+                      # Permit only a single Cloudflare Insights beacon on its own line.
+                      # The entire remaining byte sequence must exactly match the built file.
+                      cleaned, count = re.subn(rb'(?m)^[ \t]*<script\b(?=[^<>\r\n]*\bsrc="https://static\.cloudflareinsights\.com/beacon\.min\.js(?:/[A-Za-z0-9]+)?")(?=[^<>\r\n]*\bdata-cf-beacon=)[^<>\r\n]*></script>[ \t]*\r?\n?', b"", body)
+                      beacon_only = count == 1 and cleaned == expected
                   noindex = "noindex" in headers.get("X-Robots-Tag","").lower()
-                  return f"| {origin} | {rel} | {status} | {same} | {noindex} |", status==200 and same and noindex
+                  return f"| {origin} | {rel} | {status} | {same} | {beacon_only} | {noindex} |", status==200 and (same or beacon_only) and noindex
               except (URLError, OSError) as exc:
-                  return f"| {origin} | {rel} | {type(exc).__name__} | False | False |", False
+                  return f"| {origin} | {rel} | {type(exc).__name__} | False | False | False |", False
           with ThreadPoolExecutor(max_workers=4) as pool:
               results = list(pool.map(check_file, [(origin, rel) for origin in origins for rel in files]))
           lines.extend(row for row, _ in results)
