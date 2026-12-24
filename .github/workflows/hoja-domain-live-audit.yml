@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import hashlib, os
+          import hashlib, os, difflib
           from pathlib import Path
           from urllib.request import Request, build_opener, HTTPRedirectHandler
           from urllib.error import HTTPError, URLError
@@ -50,6 +50,14 @@ jobs:
                   route = rel.removesuffix("index.html") if rel.endswith("index.html") else rel
                   status, headers, body = request(origin+"/"+route, read=True)
                   same = hashlib.sha256(body).digest() == hashlib.sha256((root/rel).read_bytes()).digest()
+                  if not same and rel.endswith(".html"):
+                      expected = (root/rel).read_text(encoding="utf-8")
+                      actual = body.decode("utf-8", errors="replace")
+                      changes = []
+                      for op, a, b, c, d in difflib.SequenceMatcher(None, expected.splitlines(), actual.splitlines(), autojunk=False).get_opcodes():
+                          if op != "equal":
+                              changes.append((op, [s[:350] for s in expected.splitlines()[a:b][:3]], [s[:350] for s in actual.splitlines()[c:d][:3]]))
+                      print("HTML_DIFF", origin, rel, repr(changes[:8]))
                   noindex = "noindex" in headers.get("X-Robots-Tag","").lower()
                   return f"| {origin} | {rel} | {status} | {same} | {noindex} |", status==200 and same and noindex
               except (URLError, OSError) as exc:
