@@ -23,8 +23,8 @@ const server = http.createServer((req,res)=>{
   try {
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
     const context=await browser.newContext();
-    const missing=[];
-    await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+    const missing=[], external=[];
+    await context.route('**/*',route=>{const url=route.request().url();if(url.startsWith(base+'/'))return route.continue();external.push(url);return route.abort();});
     context.on('response',response=>{if(response.url().startsWith(base+'/') && response.status()>=400) missing.push(response.url())});
     const page=await context.newPage();
     await page.goto(base+'/');
@@ -47,14 +47,30 @@ const server = http.createServer((req,res)=>{
     assert.equal(await hanja.locator('[data-student-id="'+studentId+'"]').count(),1);
     assert.match(await hanja.locator('#rosterSummary').textContent(),/전체 1명/);
     await hanja.close();
+    // Candidate class-life deliberately has no submission or QR.
+    await page.evaluate(()=>document.getElementById('tt-life-tab').click());
+    await page.locator('#life-phone-status').waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>window.__TT_MANAGER_HOME.page()),'life');
+    assert.equal(await page.locator('#life-phone-send').isDisabled(),true);
+    assert.equal(await page.locator('#life-qr').count(),0);
+    await page.locator('#life-phone-preview').click();
+    await page.locator('#life-phone-questions li').nth(7).waitFor();
+    assert.equal(await page.locator('#life-phone-questions li').count(),8);
+    await page.locator('#life-phone-month').selectOption('9');
+    await page.locator('#life-phone-preview').click();
+    await page.locator('#life-phone-questions li').nth(7).waitFor();
+    assert.equal(await page.locator('#life-phone-questions li').count(),8);
+    assert.deepEqual(external.filter(u=>/teacher-tools-class-life|tt-cloud-test-111-20261108|firebasejs|identitytoolkit/.test(u)),[]);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tt.classroom.active-roster')).students[0].id),studentId);
     // Check grade iframe / real module loading without Google login.
     await page.evaluate(()=>document.getElementById('tt-grade-tab').click());
     await page.waitForFunction(()=>[...document.querySelectorAll('iframe')].some(f=>f.src.includes('/classroom/grades/index.html')));
     const iframe=page.frameLocator('iframe[src*="classroom/grades/index.html"]');
     await iframe.locator('#app').waitFor({state:'attached'});
     await page.waitForTimeout(800);
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('tt-life-active')),false);
     assert.deepEqual(missing,[], 'No missing same-site requests during smoke');
-    console.log('Browser smoke PASS: hub, fresh classroom, real store roster, Hanja card, grade iframe; blocked all external requests.');
+    console.log('Browser smoke PASS: hub, fresh classroom, real store roster, Hanja card, read-only survey preview, grade iframe; blocked all external requests.');
     await context.close();
   } finally {
     if(browser)await browser.close();

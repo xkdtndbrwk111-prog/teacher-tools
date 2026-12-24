@@ -129,3 +129,20 @@ test('no signed payload, workflow, backend, or legacy release copies in candidat
   assert.equal(read(out, 'hub.js'), read(root, 'hub.js'));
   assert.notEqual(original, preview);
 });
+
+test('candidate class-life has no cloud implementation or working survey QR', async () => {
+  for (const rel of ['classroom/host/life-cloud.mjs','classroom/host/life-cloud-config.mjs']) {
+    assert.equal(fs.existsSync(path.join(out,rel)),false,rel);
+    assert.equal(fs.existsSync(path.join(root,rel)),true,'legacy preserved: '+rel);
+  }
+  assert.match(read(out,'classroom/host/life-mount.js'),/id="life-phone-send" disabled/);
+  const {normalizePresentation}=await import(require('node:url').pathToFileURL(path.join(out,'classroom/host/presentation-protocol.mjs')).href);
+  for(const url of ['https://teacher-tools-class-life-397335421867.asia-northeast3.run.app/survey/','http://127.0.0.1:4188/','https://example.invalid/']){
+    assert.throws(()=>normalizePresentation({kind:'life-qr',payload:{url,year:2027,month:3,className:'가상',open:true}},mirror),/서버폰 설문 QR/);
+  }
+  const src=mirror+'shared/assets/students/boy1_brown_green.png';
+  assert.equal(normalizePresentation({kind:'pe',payload:{teams:[[{id:'a',name:'가상1',src}],[{id:'b',name:'가상2',src}]]}},mirror).kind,'pe');
+  for(const rel of ['classroom/grades/google-config.mjs','classroom/grades/google-cloud.mjs']){
+    assert.equal(read(out,rel),read(root,rel),rel);
+  }
+});

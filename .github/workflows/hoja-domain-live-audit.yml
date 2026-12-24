@@ -2,7 +2,7 @@ name: HOJA domain live audit (read only)
 on:
   push:
     branches: ['candidate/hoja-domain-20261224']
-    paths: ['.github/workflows/hoja-domain-live-audit.yml']
+    paths: ['tools/hoja-domain/live-audit-trigger.txt']
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - name: Rebuild preview without deploying
         run: python3 tools/hoja-domain/build.py --output "$RUNNER_TEMP/hoja-audit" > "$RUNNER_TEMP/hoja-inventory.json"
-      - name: Check public files and anonymous CORS preflight
+      - name: Check public files and existing redirect (no cloud API calls)
         shell: bash
         run: |
           python3 - <<'PY'
@@ -40,7 +40,8 @@ jobs:
           files = ["index.html","hub.js","hub.css","seating/index.html","seating/app.js",
                    "hanja/index.html","hanja/app.js","shared/student-registry.js",
                    "hoja-board/index.html","classroom/host/class-store.js",
-                   "classroom/host/life-cloud.mjs","classroom/grades/index.html",
+                   "classroom/host/life-mount.js","classroom/host/life-public-url.mjs",
+                   "classroom/host/manager-home.js","classroom/survey/v0.2.md","classroom/grades/index.html",
                    "classroom/grades/google-cloud.mjs","classroom/grades/google-config.mjs"]
           lines = ["## Public preview file integrity", "", "| Path | HTTP | SHA256 match | noindex |", "|---|---|---|---|"]
           def check_file(rel):
@@ -67,20 +68,13 @@ jobs:
               except (URLError, OSError) as exc:
                   lines.append(f"- {host}: {type(exc).__name__}")
                   passed = False
-          lines.extend(["", "## Class-life API origin diagnostics (no credentials or real API call)",
-                        "", "| Origin | OPTIONS status | GET/POST + request headers allowed |", "|---|---|---|"])
-          endpoint = "https://teacher-tools-class-life-397335421867.asia-northeast3.run.app"
-          for origin in ("https://xkdtndbrwk111-prog.github.io",preview,"https://hoja.kr","https://www.hoja.kr"):
-              try:
-                  status, h, _ = request(endpoint+"/api/v2/teacher/sync", method="OPTIONS",
-                      headers={"Origin":origin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"authorization,content-type"})
-                  allowed = (200 <= status < 300 and h.get("Access-Control-Allow-Origin")==origin
-                      and {"GET","POST"} <= {x.strip().upper() for x in h.get("Access-Control-Allow-Methods","").split(",")}
-                      and {"authorization","content-type"} <= {x.strip().lower() for x in h.get("Access-Control-Allow-Headers","").split(",")})
-                  lines.append(f"| {origin} | {status} | {allowed} |")
-              except (URLError, OSError) as exc:
-                  lines.append(f"| {origin} | {type(exc).__name__} | unverified |")
-          lines.extend(["","Origin diagnostics are informational, not authentication tests. No data writes or authenticated requests."])
+          lines.extend(["", "## Class-life cloud code not published"])
+          for rel in ("classroom/host/life-cloud.mjs","classroom/host/life-cloud-config.mjs"):
+              status, headers, body = request(preview+"/"+rel, read=True)
+              # Pages can serve an HTML fallback for a missing route; never accept JS.
+              absent = status == 404 or (status == 200 and "text/html" in headers.get("Content-Type","").lower() and b"teacher-tools-class-life-397335421867" not in body and b"tt-cloud-test-111-20261108" not in body)
+              lines.append(f"- {rel}: HTTP {status}; no old module served: {absent}")
+              passed = passed and absent
           result = "\n".join(lines)
           print(result)
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as out:

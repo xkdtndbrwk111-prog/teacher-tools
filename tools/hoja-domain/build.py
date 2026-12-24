@@ -13,10 +13,10 @@ LEGACY = "https://xkdtndbrwk111-prog.github.io/teacher-tools/"
 ROOT_FILES = {"index.html", "hub.css", "hub.js", "usage-stats.js", "launch-metrics-config.js"}
 PREFIXES = ("assets/hub/", "shared/", "hanja/", "seating/", "hoja-board/", "classroom/host/", "classroom/shared/", "classroom/grades/")
 SURVEY_FILES = {"classroom/survey/core.mjs", "classroom/survey/charm-recommendation.mjs", "classroom/survey/v0.2.md"}
-EXCLUDED_FILES = {"hoja-board/release.json", "hanja/recover-20261006.html", "hanja/recovery-inspector-20261007.html"}
+EXCLUDED_FILES = {"hoja-board/release.json", "hanja/recover-20261006.html", "hanja/recovery-inspector-20261007.html", "classroom/host/life-cloud.mjs", "classroom/host/life-cloud-config.mjs"}
 TYPES = {".html", ".css", ".js", ".mjs", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff2", ".woff", ".ttf", ".mp4", ".webm", ".mp3", ".wav", ".ogg", ".wasm", ".avif", ".txt"}
 BLOCK = {"test", "tests", "fixtures", "fixture", "node_modules", "private", "secrets", "backup", "backups", "docs", "dev", "tools", "cloud", "server"}
-REQUIRED = {"index.html", "hub.js", "hub.css", "usage-stats.js", "hanja/index.html", "hanja/app.js", "seating/index.html", "seating/app.js", "shared/student-registry.js", "classroom/host/class-store.js", "hoja-board/index.html", "classroom/grades/index.html", "classroom/grades/model.mjs", "classroom/grades/storage.mjs"} | SURVEY_FILES
+REQUIRED = {"index.html", "hub.js", "hub.css", "usage-stats.js", "hanja/index.html", "hanja/app.js", "seating/index.html", "seating/app.js", "shared/student-registry.js", "classroom/host/class-store.js", "classroom/host/life-mount.js", "classroom/host/life-public-url.mjs", "classroom/host/manager-home.js", "hoja-board/index.html", "classroom/grades/index.html", "classroom/grades/model.mjs", "classroom/grades/storage.mjs"} | SURVEY_FILES
 
 def selected(name):
     p = PurePosixPath(name)
@@ -105,6 +105,28 @@ def build(output):
     # This never accesses or deletes browser data and never alters legacy source.
     seat = output / "seating/app.js"
     seat.write_text(once(seat.read_text(encoding="utf-8"), 'const DEFAULT_NAMES=["김민수","이서연","박준호","최유진","정하늘","윤지호","한서아","오도윤","강채원","임현우"];', "const DEFAULT_NAMES=[];"), encoding="utf-8")
+    # Candidate only: disable class-life cloud at both the manager and shared
+    # presentation boundary. Keep the legacy source and other Google integrations.
+    shutil.copyfile(ROOT / "tools/hoja-domain/life-phone-pending.js",
+                    output / "classroom/host/life-mount.js")
+    (output / "classroom/host/life-public-url.mjs").write_text(
+        "export function validatePublicSurveyUrl(){throw Error('서버폰 설문 QR 연동 준비 중');}\n",
+        encoding="utf-8")
+    manager = output / "classroom/host/manager-home.js"
+    manager_source = once(manager.read_text(encoding="utf-8"),
+        "설문 · 관찰 기록 · 분석", "서버폰 연동 준비 중")
+    manager.write_text(once(manager_source,
+        "자리배치·체육 모둠·학급생활 QR 발표는 각 메뉴의 학생 화면에서 실행할 수 있습니다.",
+        "자리배치·체육 모둠 발표는 각 메뉴의 학생 화면에서 실행할 수 있습니다. 학급생활 QR은 서버폰 연동 후 지원합니다."),
+        encoding="utf-8")
+    # Refuse to publish any known class-life backend/project reference in web text.
+    blocked = ("teacher-tools-class-life-397335421867", "tt-cloud-test-111-20261108",
+               "life-cloud-config.mjs", "life-cloud.mjs")
+    for path in output.rglob("*"):
+        if path.is_file() and path.suffix in {".html", ".js", ".mjs", ".json", ".md", ".txt", ".css"}:
+            raw = path.read_text(encoding="utf-8")
+            if any(value in raw for value in blocked):
+                raise ValueError(f"Class-life cloud reference in {path.relative_to(output)}")
     check_entries(output)
     # Inventory is written to stdout, not publicly served. No deployment command.
     inventory = [{"path": n, "bytes": (output / n).stat().st_size,
