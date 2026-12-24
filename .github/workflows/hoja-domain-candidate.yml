@@ -19,6 +19,12 @@ jobs:
         run: |
           export HOJA_DOMAIN_OUTPUT="$RUNNER_TEMP/hoja-domain-preview"
           node --test tools/hoja-domain/domain.test.cjs
+      - name: Isolated Chromium smoke (no external requests or production data)
+        run: |
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/hoja-domain-deps" --no-audit --no-fund --no-package-lock playwright@1.55.0
+          export NODE_PATH="$RUNNER_TEMP/hoja-domain-deps/node_modules"
+          export HOJA_DOMAIN_OUTPUT="$RUNNER_TEMP/hoja-domain-preview"
+          node tools/hoja-domain/browser.cjs
       - name: Read-only public CORS header diagnostics (no student data)
         run: |
           for file in stable/native-v2/installer.json stable/native-v2/latest.json stable/android-v1/installer.json stable/android-v1/HOJA-Classroom.apk; do
