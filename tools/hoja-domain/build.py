@@ -11,13 +11,19 @@ from urllib.parse import urlsplit, unquote
 ROOT = Path(__file__).resolve().parents[2]
 LEGACY = "https://xkdtndbrwk111-prog.github.io/teacher-tools/"
 ROOT_FILES = {"index.html", "hub.css", "hub.js", "usage-stats.js", "launch-metrics-config.js"}
-PREFIXES = ("assets/hub/", "shared/", "hanja/", "seating/", "hoja-board/", "classroom/host/", "classroom/shared/")
+PREFIXES = ("assets/hub/", "shared/", "hanja/", "seating/", "hoja-board/", "classroom/host/", "classroom/shared/", "classroom/grades/")
+SURVEY_FILES = {"classroom/survey/core.mjs", "classroom/survey/charm-recommendation.mjs", "classroom/survey/v0.2.md"}
+EXCLUDED_FILES = {"hoja-board/release.json", "hanja/recover-20261006.html", "hanja/recovery-inspector-20261007.html"}
 TYPES = {".html", ".css", ".js", ".mjs", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff2", ".woff", ".ttf", ".mp4", ".webm", ".mp3", ".wav", ".ogg", ".wasm", ".avif", ".txt"}
 BLOCK = {"test", "tests", "fixtures", "fixture", "node_modules", "private", "secrets", "backup", "backups", "docs", "dev", "tools", "cloud", "server"}
-REQUIRED = {"index.html", "hub.js", "hub.css", "usage-stats.js", "hanja/index.html", "hanja/app.js", "seating/index.html", "seating/app.js", "shared/student-registry.js", "classroom/host/class-store.js", "hoja-board/index.html"}
+REQUIRED = {"index.html", "hub.js", "hub.css", "usage-stats.js", "hanja/index.html", "hanja/app.js", "seating/index.html", "seating/app.js", "shared/student-registry.js", "classroom/host/class-store.js", "hoja-board/index.html", "classroom/grades/index.html", "classroom/grades/model.mjs", "classroom/grades/storage.mjs"} | SURVEY_FILES
 
 def selected(name):
     p = PurePosixPath(name)
+    if name in EXCLUDED_FILES or p.name.startswith(("recover-", "recovery-")):
+        return False
+    if name in SURVEY_FILES:
+        return True
     if any(part.startswith(".") or part.lower() in BLOCK for part in p.parts):
         return False
     if any(word in p.name.lower() for word in (".test.", ".spec.", ".secret.", "credentials", "service-account", "package-lock", "firebase-admin")):
@@ -52,7 +58,7 @@ class Links(HTMLParser):
                 self.links.append(val)
 
 def check_entries(output):
-    for rel in ("index.html", "seating/index.html", "hanja/index.html", "hoja-board/index.html"):
+    for rel in ("index.html", "seating/index.html", "hanja/index.html", "hoja-board/index.html", "classroom/grades/index.html"):
         parser = Links()
         parser.feed((output / rel).read_text(encoding="utf-8"))
         for link in parser.links:
