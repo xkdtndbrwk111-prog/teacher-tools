@@ -1,0 +1,129 @@
+name: HOJA Pages publish (verified)
+on:
+  push:
+    branches: ['candidate/hoja-domain-20261224']
+    paths:
+      - '.github/workflows/hoja-domain-publish.yml'
+      - 'tools/hoja-domain/build.py'
+      - 'tools/hoja-domain/life-phone-pending.js'
+      - 'tools/hoja-domain/domain.test.cjs'
+      - 'tools/hoja-domain/browser.cjs'
+      - 'tools/hoja-domain/production-audit.py'
+      - 'tools/hoja-domain/publish-trigger.txt'
+      - 'index.html'
+      - 'hub.js'
+      - 'hub.css'
+      - 'usage-stats.js'
+      - 'launch-metrics-config.js'
+      - 'assets/hub/**'
+      - 'shared/**'
+      - 'hanja/**'
+      - 'seating/**'
+      - 'hoja-board/**'
+      - 'classroom/host/**'
+      - 'classroom/shared/**'
+      - 'classroom/grades/**'
+      - 'classroom/survey/**'
+permissions:
+  contents: read
+concurrency:
+  group: hoja-pages-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      archive_sha: ${{ steps.package.outputs.archive_sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build selected static files (never native releases or class-life cloud)
+        run: python3 tools/hoja-domain/build.py --output "$RUNNER_TEMP/hoja-site" > "$RUNNER_TEMP/hoja-inventory.json"
+      - name: Unit regression
+        run: HOJA_DOMAIN_OUTPUT="$RUNNER_TEMP/hoja-site" node --test tools/hoja-domain/domain.test.cjs
+      - name: Isolated browser smoke
+        run: |
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/hoja-deps" --no-audit --no-fund --no-package-lock playwright@1.55.0
+          NODE_PATH="$RUNNER_TEMP/hoja-deps/node_modules" HOJA_DOMAIN_OUTPUT="$RUNNER_TEMP/hoja-site" node tools/hoja-domain/browser.cjs
+      - name: Stage current noindex policy and package tested bytes
+        id: package
+        run: |
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$RUNNER_TEMP/hoja-site/_headers"
+          tar -czf "$RUNNER_TEMP/hoja-site.tar.gz" -C "$RUNNER_TEMP/hoja-site" .
+          printf 'archive_sha=%s\n' "$(sha256sum "$RUNNER_TEMP/hoja-site.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hoja-site-tested
+          path: ${{ runner.temp }}/hoja-site.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+      - name: Verify pinned deploy CLI availability without credentials
+        if: ${{ vars.HOJA_PAGES_AUTO_DEPLOY != 'true' }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hoja-wrangler" --no-audit --no-fund --no-package-lock wrangler@4.176.1
+          "$RUNNER_TEMP/hoja-wrangler/node_modules/.bin/wrangler" pages deploy --help
+      - name: Report safe hold when not enabled
+        if: ${{ vars.HOJA_PAGES_AUTO_DEPLOY != 'true' }}
+        run: echo 'Verified only. Production HOLD: HOJA_PAGES_AUTO_DEPLOY is not true.' >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: verify
+    if: ${{ vars.HOJA_PAGES_AUTO_DEPLOY == 'true' && github.ref == 'refs/heads/candidate/hoja-domain-20261224' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: hoja-production
+      url: https://hoja.kr/
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: hoja-site-tested
+          path: ${{ runner.temp }}/hoja-package
+      - name: Verify archive digest and extract
+        env:
+          EXPECTED: ${{ needs.verify.outputs.archive_sha }}
+        run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          cd "$RUNNER_TEMP/hoja-package"
+          echo "$EXPECTED  hoja-site.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/hoja-site"
+          tar -xzf hoja-site.tar.gz -C "$RUNNER_TEMP/hoja-site" --no-same-owner --no-same-permissions
+          test -f "$RUNNER_TEMP/hoja-site/index.html"
+          test -f "$RUNNER_TEMP/hoja-site/_headers"
+          test ! -e "$RUNNER_TEMP/hoja-site/classroom/host/life-cloud.mjs"
+          test ! -e "$RUNNER_TEMP/hoja-site/classroom/host/life-cloud-config.mjs"
+          test ! -e "$RUNNER_TEMP/hoja-site/functions"
+          test ! -e "$RUNNER_TEMP/hoja-site/_worker.js"
+      - name: Install pinned official deploy CLI without credentials
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hoja-wrangler" --no-audit --no-fund --no-package-lock wrangler@4.176.1
+          "$RUNNER_TEMP/hoja-wrangler/node_modules/.bin/wrangler" --version
+      - name: Publish exact tested static archive to existing production project
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.HOJA_CF_PAGES_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 03b915d135c1cc014e687b4c1f157381
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing environment secret HOJA_CF_PAGES_TOKEN'; exit 1; }
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/hoja-wrangler/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/hoja-site" --project-name=hoja-domain-preview --branch=main --commit-hash="$GITHUB_SHA"
+  live-check:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Rebuild expected bytes for read-only audit
+        run: python3 tools/hoja-domain/build.py --output "$RUNNER_TEMP/hoja-audit" > "$RUNNER_TEMP/hoja-inventory.json"
+      - name: Verify actual HTTPS, canonical redirects, legacy hub and absent cloud modules
+        run: |
+          for delay in 0 10 20 30; do
+            sleep "$delay"
+            if python3 tools/hoja-domain/production-audit.py "$RUNNER_TEMP/hoja-audit"; then exit 0; fi
+          done
+          echo 'Live check failed: inspect deployment and use existing Pages rollback if needed.'
+          exit 1
