@@ -1,0 +1,1 @@
+2026-12-25 KST: PO approved scoped Cloudflare Pages token and activation. First verified automatic deployment; existing DNS, GitHub Pages and native releases remain untouched.
