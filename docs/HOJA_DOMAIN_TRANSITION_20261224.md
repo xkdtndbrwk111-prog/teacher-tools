@@ -27,3 +27,5 @@ The generic migration does not make new-origin data appear on the old origin or 
 ## Evidence so far
 - Run 51494770033: initial candidate build (266 files) and 11/11 regression PASS; actual public HEAD on 2 Windows JSON files, Android JSON and APK returned HTTP 200 and Access-Control-Allow-Origin: *.
 - Run 51495121372: expanded 286-file build and 11/11 regression PASS; Chrome failed because old seating code seeds ten example names. Corrected by build-only overlay and revised actual UI test; run 51495325874 covers correction.
+
+- Run [51495325874](https://github.com/xkdtndbrwk111-prog/teacher-tools/actions/runs/51495325874), code `8c9da1a4ebbed1b30ec29784ad1de0338cf25a86`: SUCCESS. Build 286 files (3,589,716 bytes); 11/11 unit tests; actual isolated Chrome hub, empty roster → synthetic student UI registration → shared Hanja card, grade iframe; no missing same-site HTTP requests in those exercised views. External network blocked in Chrome; separately all four public HEAD requests returned 200 and wildcard CORS. No production merge/deploy/DNS change. Remaining live origin/auth/device checks are not claimed passed.
