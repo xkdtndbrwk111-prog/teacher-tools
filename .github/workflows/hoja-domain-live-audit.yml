@@ -1,0 +1,90 @@
+name: HOJA domain live audit (read only)
+on:
+  push:
+    branches: ['candidate/hoja-domain-20261224']
+    paths: ['.github/workflows/hoja-domain-live-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Rebuild preview without deploying
+        run: python3 tools/hoja-domain/build.py --output "$RUNNER_TEMP/hoja-audit" > "$RUNNER_TEMP/hoja-inventory.json"
+      - name: Check public files and anonymous CORS preflight
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError, URLError
+          from concurrent.futures import ThreadPoolExecutor
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          def request(url, method="GET", headers=None, read=False):
+              req = Request(url, method=method, headers={"User-Agent": "HOJA-domain-read-only-audit/1", **(headers or {})})
+              try:
+                  response = build_opener(NoRedirect()).open(req, timeout=15)
+              except HTTPError as exc:
+                  response = exc
+              with response:
+                  return response.code, response.headers, response.read(26*1024*1024) if read else b""
+          root = Path(os.environ["RUNNER_TEMP"]) / "hoja-audit"
+          preview = "https://hoja-domain-preview.pages.dev"
+          files = ["index.html","hub.js","hub.css","seating/index.html","seating/app.js",
+                   "hanja/index.html","hanja/app.js","shared/student-registry.js",
+                   "hoja-board/index.html","classroom/host/class-store.js",
+                   "classroom/host/life-cloud.mjs","classroom/grades/index.html",
+                   "classroom/grades/google-cloud.mjs","classroom/grades/google-config.mjs"]
+          lines = ["## Public preview file integrity", "", "| Path | HTTP | SHA256 match | noindex |", "|---|---|---|---|"]
+          def check_file(rel):
+              try:
+                  route = rel.removesuffix("index.html") if rel.endswith("index.html") else rel
+                  status, headers, body = request(preview+"/"+route, read=True)
+                  same = hashlib.sha256(body).digest() == hashlib.sha256((root/rel).read_bytes()).digest()
+                  noindex = "noindex" in headers.get("X-Robots-Tag","").lower()
+                  return f"| {rel} | {status} | {same} | {noindex} |", status==200 and same and noindex
+              except (URLError, OSError) as exc:
+                  return f"| {rel} | {type(exc).__name__} | False | False |", False
+          with ThreadPoolExecutor(max_workers=4) as pool:
+              results = list(pool.map(check_file, files))
+          lines.extend(row for row, _ in results)
+          passed = all(ok for _, ok in results)
+          lines.extend(["", "## Existing root redirect"])
+          for host in ("hoja.kr","www.hoja.kr"):
+              try:
+                  status, h, _ = request("https://"+host+"/")
+                  loc = h.get("Location","")
+                  preserved = status in (301,302,307,308) and loc.startswith("https://xkdtndbrwk111-prog.github.io/teacher-tools/")
+                  lines.append(f"- {host}: HTTP {status}; existing GitHub target: {preserved}")
+                  passed = passed and preserved
+              except (URLError, OSError) as exc:
+                  lines.append(f"- {host}: {type(exc).__name__}")
+                  passed = False
+          lines.extend(["", "## Class-life API origin diagnostics (no credentials or real API call)",
+                        "", "| Origin | OPTIONS status | GET/POST + request headers allowed |", "|---|---|---|"])
+          endpoint = "https://teacher-tools-class-life-397335421867.asia-northeast3.run.app"
+          for origin in ("https://xkdtndbrwk111-prog.github.io",preview,"https://hoja.kr","https://www.hoja.kr"):
+              try:
+                  status, h, _ = request(endpoint+"/api/v2/teacher/sync", method="OPTIONS",
+                      headers={"Origin":origin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"authorization,content-type"})
+                  allowed = (200 <= status < 300 and h.get("Access-Control-Allow-Origin")==origin
+                      and {"GET","POST"} <= {x.strip().upper() for x in h.get("Access-Control-Allow-Methods","").split(",")}
+                      and {"authorization","content-type"} <= {x.strip().lower() for x in h.get("Access-Control-Allow-Headers","").split(",")})
+                  lines.append(f"| {origin} | {status} | {allowed} |")
+              except (URLError, OSError) as exc:
+                  lines.append(f"| {origin} | {type(exc).__name__} | unverified |")
+          lines.extend(["","Origin diagnostics are informational, not authentication tests. No data writes or authenticated requests."])
+          result = "\n".join(lines)
+          print(result)
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as out:
+              out.write(result+"\n")
+          if not passed:
+              raise SystemExit("Public preview or legacy redirect requires review")
+          PY
