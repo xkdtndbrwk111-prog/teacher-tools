@@ -31,3 +31,14 @@ jobs:
             printf '\n%s\n' "$file"
             curl --silent --show-error --head --max-time 20 -H 'Origin: https://hoja.kr' "https://xkdtndbrwk111-prog.github.io/teacher-tools/$file" || true
           done
+      - name: Stage preview-only no-index header
+        run: |
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$RUNNER_TEMP/hoja-domain-preview/_headers"
+      - name: Package verified static files for manual preview upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hoja-domain-preview-only
+          path: ${{ runner.temp }}/hoja-domain-preview/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 6
